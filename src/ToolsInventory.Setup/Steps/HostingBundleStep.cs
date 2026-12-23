@@ -66,7 +66,17 @@ public sealed class HostingBundleStep(string setupDirectory, string programFiles
         }
 
         var log = Path.Combine(Path.GetTempPath(), "ToolsInventory-HostingBundle.log");
-        var (exitCode, _) = SystemTool.Try(file, HasRuntime ? "/repair" : "/install", "/quiet", "/norestart", "/log", log);
+        // It skips what Windows believes installed, even if the files are gone: then it takes a repair.
+        var exitCode = 0;
+        foreach (var action in HasRuntime ? (string[])["/repair"] : ["/install", "/repair"])
+        {
+            (exitCode, _) = SystemTool.Try(file, action, "/quiet", "/norestart", "/log", log);
+            if (exitCode is not (0 or 3010) || IsInstalled)
+            {
+                break;
+            }
+        }
+
         if (exitCode is not (0 or 3010) || !IsInstalled)
         {
             var missing = (HasRuntime, HasModule) switch { (true, true) => "", (false, true) => ", manca ASP.NET Core", (true, false) => ", manca il modulo per IIS", _ => ", mancano ASP.NET Core e il modulo per IIS" };

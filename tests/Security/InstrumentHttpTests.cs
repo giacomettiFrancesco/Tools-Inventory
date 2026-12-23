@@ -197,6 +197,14 @@ public partial class InstrumentHttpTests
         }
 
         Assert.DoesNotContain("PRESTATO", (await site.GetAsync("lettore", "/scadenziario?mese=2030-02&condizione=InUse")).Body, StringComparison.Ordinal);
+        // Another order, page or month keeps every filter.
+        foreach (var (list, link) in ((string, string)[])[("/strumenti", "ordine=DueDate"), ("/scadenziario", "mese=2030-02")])
+        {
+            var filtered = (await site.GetAsync("lettore", $"{list}?testo=PRE&tipo=1&reparto=1&ubicazione=1&responsabile=0&condizione=OnLoan")).RawBody;
+            var href = System.Text.RegularExpressions.Regex.Matches(filtered, "href=\"([^\"]*)\"").Select(m => System.Net.WebUtility.HtmlDecode(m.Groups[1].Value)).First(h => h.Contains(link, StringComparison.Ordinal));
+            Assert.All(["testo=PRE", "tipo=1", "reparto=1", "ubicazione=1", "responsabile=0", "condizione=OnLoan"], filter => Assert.Contains(filter, href, StringComparison.Ordinal));
+        }
+
         Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", address, ("to", "InUse"), ("reason", "Rientrato"))).Status);
         Assert.DoesNotContain("In prestito dal 02/11/2026", (await site.GetAsync("lettore", "/strumenti")).Body, StringComparison.Ordinal);
     }
