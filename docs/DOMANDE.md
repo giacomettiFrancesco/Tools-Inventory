@@ -23,3 +23,4 @@ Le domande D1–D11 del brief restano valide con le assunzioni già scritte. Qui
 |---|---|---|---|
 | D12 | Storico importato con decisione "non registrata": che stato ha lo strumento? | Si applica §5.3 alla lettera: conta la scadenza, quindi può risultare "Valido". La scheda e gli elenchi mostrano "decisione non registrata". L'alternativa più prudente è "Da tarare" | Fase 5 |
 | D13 | Un nuovo responsabile riceve subito un promemoria per gli strumenti già in scadenza? | No: lo riceve alla soglia successiva, al massimo dopo 7 giorni se lo strumento è scaduto, fino a 23 se è appena entrato in scadenza | Fase 3 |
+| D14 | Per quanto tempo si conservano le mail inviate? Contengono indirizzi e nomi | Nessuna cancellazione automatica, finché l'ufficio Qualità non conferma i tempi (D8) | Fase 6 |

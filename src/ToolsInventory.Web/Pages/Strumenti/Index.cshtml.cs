@@ -2,15 +2,13 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Instruments;
-using ToolsInventory.Application.People;
-using ToolsInventory.Domain.Instruments;
 
 namespace ToolsInventory.Web.Pages.Strumenti;
 
 /// <summary>The filters are in the address of the page: a view can be shared with a link (brief §9).</summary>
-public sealed class IndexModel(SearchInstruments search, ReadInstrumentChoices choices, ReadAssignments assignments) : PageModel
+public sealed class IndexModel(SearchInstruments search, InstrumentFilters filters) : PageModel
 {
-    public InstrumentFilter Filter { get; private set; } = new();
+    public InstrumentFilterForm Form { get; private set; } = null!;
 
     public InstrumentSort Sort { get; private set; } = InstrumentSort.Code;
 
@@ -18,40 +16,29 @@ public sealed class IndexModel(SearchInstruments search, ReadInstrumentChoices c
 
     public PageOf<InstrumentListItem> Result { get; private set; } = new([], 0, 1, 1);
 
-    public IReadOnlyList<ResponsibleSummary> People { get; private set; } = [];
-
-    public IReadOnlyList<(string Name, string Label, IReadOnlyList<LookupItem> Options, IReadOnlyList<int> Selected)> Lists { get; private set; } = [];
-
     public async Task<IActionResult> OnGetAsync(
-        string? testo, int[] tipo, int[] reparto, int[] ubicazione, int[] responsabile, InstrumentStatus[] stato, InstrumentSort? ordine, bool inverso, int pagina,
-        CancellationToken cancellationToken)
+        [FromQuery(Name = "")] InstrumentFilterQuery query, InstrumentSort? ordine, bool inverso, int pagina, CancellationToken cancellationToken)
     {
         if (!ModelState.IsValid)
         {
             return BadRequest(); // A value outside the closed lists.
         }
 
-        Filter = new InstrumentFilter { Text = testo, Types = tipo, Departments = reparto, Locations = ubicazione, Responsible = responsabile, Statuses = stato };
+        var filter = query.ToFilter();
         (Sort, Descending) = (ordine ?? InstrumentSort.Code, inverso);
-        Result = await search.ExecuteAsync(Filter, Sort, Descending, pagina, cancellationToken);
-        People = await assignments.ResponsibleAsync(cancellationToken);
-        var lists = await choices.ExecuteAsync(cancellationToken);
-        Lists =
-        [
-            ("tipo", "Tipo", lists.Types, Filter.Types), ("reparto", "Reparto", lists.Departments, Filter.Departments),
-            ("ubicazione", "Ubicazione", lists.Locations, Filter.Locations),
-        ];
+        Result = await search.ExecuteAsync(filter, Sort, Descending, pagina, cancellationToken);
+        Form = await filters.FormAsync(filter, withStatus: true, "/strumenti", cancellationToken);
         return Page();
     }
 
     public string? LinkTo(int page, InstrumentSort sort, bool descending) => Url.Page(null, new
     {
-        testo = Filter.Text,
-        tipo = Filter.Types,
-        reparto = Filter.Departments,
-        ubicazione = Filter.Locations,
-        responsabile = Filter.Responsible,
-        stato = Filter.Statuses,
+        testo = Form.Filter.Text,
+        tipo = Form.Filter.Types,
+        reparto = Form.Filter.Departments,
+        ubicazione = Form.Filter.Locations,
+        responsabile = Form.Filter.Responsible,
+        stato = Form.Filter.Statuses,
         ordine = sort == InstrumentSort.Code ? (InstrumentSort?)null : sort,
         inverso = descending ? "true" : null,
         pagina = page == 1 ? (int?)null : page,

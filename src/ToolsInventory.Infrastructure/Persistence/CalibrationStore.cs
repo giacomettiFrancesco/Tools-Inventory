@@ -33,7 +33,11 @@ public sealed class CalibrationStore(InventoryDbContext db) : ICalibrationStore
         return calibration.Id;
     }
 
-    public void Add(CalibrationVoid voiding) => db.CalibrationVoids.Add(voiding);
+    public async Task AddAsync(CalibrationVoid voiding, CancellationToken cancellationToken)
+    {
+        db.CalibrationVoids.Add(voiding);
+        await db.SaveChangesAsync(cancellationToken);
+    }
 
     // The document is read without its content, which is only ever streamed.
     private IQueryable<CalibrationItem> Items(IQueryable<Calibration> query) =>

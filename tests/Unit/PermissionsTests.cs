@@ -21,6 +21,7 @@ public class PermissionsTests
         { Operation.ManageSharedTemplates, "M" },
         { Operation.Administer, "A" },
         { Operation.AlignPeople, "" },
+        { Operation.SendMail, "" },
     };
 
     [Theory]

@@ -19,12 +19,14 @@ using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Appearance;
 using ToolsInventory.Application.Calibrations;
 using ToolsInventory.Application.Instruments;
+using ToolsInventory.Application.Mail;
 using ToolsInventory.Application.People;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Infrastructure;
 using ToolsInventory.Infrastructure.Administration;
 using ToolsInventory.Infrastructure.Appearance;
 using ToolsInventory.Infrastructure.Ldap;
+using ToolsInventory.Infrastructure.Mail;
 using ToolsInventory.Infrastructure.Persistence;
 using ToolsInventory.Web.Appearance;
 using ToolsInventory.Web.Calibrations;
@@ -91,7 +93,6 @@ public static class WebApp
         AddSecurity(builder);
         AddPersistence(builder);
         builder.Services.AddSingleton(TimeProvider.System);
-        builder.Services.AddSingleton<IClock, RomeClock>();
         builder.Services.AddScoped<ListLookups>();
         builder.Services.AddScoped<SaveLookup>();
         builder.Services.AddScoped<SearchInstruments>();
@@ -101,6 +102,8 @@ public static class WebApp
         builder.Services.AddScoped<ChangeCondition>();
         builder.Services.AddScoped<ListOwnInstruments>();
         builder.Services.AddScoped<CountInstrumentsToFix>();
+        builder.Services.AddScoped<ReadSchedule>();
+        builder.Services.AddScoped<InstrumentFilters>();
         builder.Services.AddScoped<ICalibrationStore, CalibrationStore>();
         builder.Services.AddScoped<ReadCalibrations>();
         builder.Services.AddScoped<RecordCalibration>();
@@ -116,7 +119,8 @@ public static class WebApp
         builder.Services.AddHealthChecks()
             .AddCheck<DatabaseHealthCheck>("ready", timeout: TimeSpan.FromSeconds(5))
             .AddCheck<SettingsHealthCheck>("settings")
-            .AddCheck<SqlSignInHealthCheck>("sql-signin", timeout: TimeSpan.FromSeconds(5));
+            .AddCheck<SqlSignInHealthCheck>("sql-signin", timeout: TimeSpan.FromSeconds(5))
+            .AddCheck<MailHealthCheck>("mail", timeout: TimeSpan.FromSeconds(30));
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.AddServerHeader = false);
 
         var app = builder.Build();
@@ -189,8 +193,8 @@ public static class WebApp
         app.MapCalibrationDocuments();
         // "live" says that the process answers; "ready" that it can work. Neither says why it cannot.
         app.MapHealthChecks("/health/live", new() { Predicate = _ => false }).AllowAnonymous();
-        // The other two are for the final verification of Setup.
-        foreach (var name in (string[])["ready", "settings", "sql-signin"])
+        // The others are for the final verification of Setup; "mail" also for the monitoring.
+        foreach (var name in (string[])["ready", "settings", "sql-signin", "mail"])
         {
             app.MapHealthChecks($"/health/{name}", new() { Predicate = check => check.Name == name }).AllowAnonymous();
         }
@@ -247,7 +251,7 @@ public static class WebApp
             {
                 var request = context.Request;
                 var post = HttpMethods.IsPost(request.Method);
-                var probe = post ? request.Path.StartsWithSegments("/admin/connessione") : request.Query.ContainsKey("persona") || request.Query.ContainsKey("text");
+                var probe = post ? request.Path.StartsWithSegments("/admin/connessione") || request.Path.StartsWithSegments("/admin/posta") : request.Query.ContainsKey("persona") || request.Query.ContainsKey("text");
                 return probe || post
                     ? RateLimitPartition.GetFixedWindowLimiter((context.User.Identity?.Name, probe), key => new FixedWindowRateLimiterOptions
                     {
@@ -342,7 +346,6 @@ public static class WebApp
         services.AddScoped<ChangeConnection>();
         services.AddScoped<SearchAudit>();
 
-        services.AddScoped<IAppearanceStore, AppearanceStore>();
         services.AddSingleton<IAppearanceProvider, AppearanceProvider>();
         services.AddSingleton<ThemeCache>();
         services.AddScoped<IThemePreferences, ThemePreferences>();
@@ -357,6 +360,16 @@ public static class WebApp
         var files = configuration["DataDirectory"] is { Length: > 0 } directory ? new InstallationFiles(directory) : null;
         var host = files?.ReadHost();
         services.AddSingleton(new OverviewOptions(version, connection, host));
+        services.AddMail(
+            host is null ? MailOptions.ForDevelopment(configuration["Mail:SiteUrl"] ?? "http://localhost") : MailOptions.For(host),
+            host is null ? new KeyProtection(null, ThisMachine: true) : KeyProtection.For(host));
+        services.AddScoped<ReadPanelSettings>();
+        services.AddScoped<ReadUploadLimit>();
+        services.AddScoped<SaveRules>();
+        services.AddScoped<SaveMailServer>();
+        services.AddScoped<SendTestMail>();
+        services.AddScoped<ReadOutbox>();
+        services.AddScoped<RetryFailedMail>();
         if (files is not null && host is not null)
         {
             services.AddSingleton<IConnectionManager>(s => new ConnectionManager(

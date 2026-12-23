@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using ToolsInventory.Application;
 using ToolsInventory.Application.Calibrations;
 using ToolsInventory.Application.Instruments;
+using ToolsInventory.Application.Mail;
 using ToolsInventory.Domain.Calibrations;
 
 namespace ToolsInventory.Web.Pages.Strumenti;
@@ -14,12 +15,14 @@ namespace ToolsInventory.Web.Pages.Strumenti;
 [RequestTimeout(WebApp.LongRequestPolicy)]
 [RequestSizeLimit(MaximumRequest)]
 [RequestFormLimits(MultipartBodyLengthLimit = MaximumRequest)]
-public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record, IClock clock) : PageModel
+public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record, ReadUploadLimit limit, IClock clock) : PageModel
 {
     // A little more than the limit of the document: slightly larger files get a message beside the field. IIS stops at 28.6 MB.
     private const int MaximumRequest = 28 * 1024 * 1024;
 
     public InstrumentListItem? Item { get; private set; }
+
+    public int MaximumMegabytes { get; private set; }
 
     public CalibrationInput Input { get; private set; } = new();
 
@@ -90,6 +93,7 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
 
     private async Task<IActionResult> ShowAsync(int id, CancellationToken cancellationToken)
     {
+        MaximumMegabytes = await limit.MegabytesAsync(cancellationToken);
         Item = (await open.ExecuteAsync(id, cancellationToken))?.Item;
         return Item is null ? NotFound() : Page();
     }

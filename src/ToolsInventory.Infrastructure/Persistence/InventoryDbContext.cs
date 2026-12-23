@@ -10,7 +10,7 @@ using ToolsInventory.Infrastructure.Appearance;
 namespace ToolsInventory.Infrastructure.Persistence;
 
 /// <summary>
-/// The schema of phase 1 plus the calibration tables used by the trials, which phase 2 completes. Writes go through
+/// The whole schema. Writes go through
 /// <see cref="UnitOfWork"/>: saving outside of it is an error. Bulk and raw SQL writes would bypass guard and audit, so
 /// ArchitectureTests forbids them in the product.
 /// </summary>
@@ -36,6 +36,9 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<RoleMapping> RoleMappings => Set<RoleMapping>();
     public DbSet<JobRun> JobRuns => Set<JobRun>();
     public DbSet<Setting> Settings => Set<Setting>();
+    public DbSet<OutboxMail> OutboxMails => Set<OutboxMail>();
+    public DbSet<ReminderSent> RemindersSent => Set<ReminderSent>();
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
     public DbSet<AppearanceRow> Appearances => Set<AppearanceRow>();
     public DbSet<AppearanceImage> AppearanceImages => Set<AppearanceImage>();
     public DbSet<UserPreference> UserPreferences => Set<UserPreference>();
@@ -80,6 +83,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         ConfigureCalibrations(modelBuilder);
         ConfigureSystem(modelBuilder);
         ConfigureAppearance(modelBuilder);
+        ConfigureMail(modelBuilder);
 
         // Identifiers are known before saving, so the audit entry can name the new row in the same transaction.
         // Set on each property: from a model-wide setting EF Core writes a snapshot that never matches the model.
@@ -273,6 +277,43 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             e.Property(x => x.RequestId).HasMaxLength(100);
             e.HasIndex(x => x.At).IsDescending();
             e.HasIndex(x => new { x.Entity, x.EntityId, x.At });
+        });
+    }
+
+    private static void ConfigureMail(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<OutboxMail>(e =>
+        {
+            e.ToTable("OutboxMail", "ops", t => t.HasCheckConstraint("CK_OutboxMail_Content", "ISJSON([Content]) = 1"));
+            e.Property(x => x.DedupKey).HasMaxLength(400).UseCollation(CaseInsensitive);
+            e.HasIndex(x => x.DedupKey).IsUnique();
+            e.Property(x => x.Recipient).HasMaxLength(320);
+            e.Property(x => x.Subject).HasMaxLength(200);
+            e.Property(x => x.LastError).HasMaxLength(500);
+            // The site puts back what has failed while the jobs send what is waiting: nobody works on an old state.
+            e.Property(x => x.State).IsConcurrencyToken();
+            foreach (var time in (string[])[nameof(OutboxMail.CreatedAt), nameof(OutboxMail.FirstAttemptAt), nameof(OutboxMail.NextAttemptAt), nameof(OutboxMail.SentAt)])
+            {
+                e.Property(time).HasPrecision(0);
+            }
+
+            e.HasIndex(x => new { x.State, x.NextAttemptAt });
+            e.HasIndex(x => x.CreatedAt).IsDescending();
+        });
+        modelBuilder.Entity<ReminderSent>(e =>
+        {
+            e.ToTable("ReminderSent", "ops");
+            e.HasKey(x => new { x.InstrumentId, x.DueDate, x.ThresholdDays });
+            e.Property(x => x.Address).HasMaxLength(320);
+            e.Property(x => x.PreparedAt).HasPrecision(0);
+            e.HasIndex(x => x.DueDate);
+            e.HasOne<Instrument>().WithMany().HasForeignKey(x => x.InstrumentId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<DataProtectionKey>(e =>
+        {
+            e.ToTable("DataProtectionKey", "ops");
+            e.Property(x => x.FriendlyName).HasMaxLength(200);
+            e.Property(x => x.CreatedAt).HasPrecision(0);
         });
     }
 

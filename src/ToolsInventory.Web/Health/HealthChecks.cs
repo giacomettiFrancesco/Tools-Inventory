@@ -2,6 +2,8 @@ using System.Net;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using ToolsInventory.Application.Mail;
+using ToolsInventory.Infrastructure.Administration;
 using ToolsInventory.Infrastructure.Persistence;
 
 namespace ToolsInventory.Web.Health;
@@ -47,6 +49,24 @@ public sealed class SqlSignInHealthCheck(IServiceScopeFactory scopes) : IHealthC
         var db = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
         var scheme = await db.Database.SqlQuery<string>($"SELECT CAST(CONNECTIONPROPERTY('auth_scheme') AS nvarchar(40)) AS Value").ToListAsync(cancellationToken);
         return scheme is ["KERBEROS"] ? HealthCheckResult.Healthy() : HealthCheckResult.Degraded();
+    }
+}
+
+/// <summary>Healthy when the mail is not configured yet, or the server accepts a connection and no message is stuck.</summary>
+public sealed class MailHealthCheck(IServiceScopeFactory scopes, TimeProvider time) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        if (!(await services.GetRequiredService<IPanelSettings>().ReadMailServerAsync(cancellationToken)).Value.IsConfigured())
+        {
+            return HealthCheckResult.Healthy();
+        }
+
+        await using var session = await services.GetRequiredService<IMailTransport>().OpenAsync(cancellationToken);
+        var oldest = (await services.GetRequiredService<IOutbox>().SummariseAsync(cancellationToken)).OldestPending;
+        return oldest < time.GetUtcNow().UtcDateTime - Overview.MailError ? HealthCheckResult.Unhealthy("Some messages are stuck.") : HealthCheckResult.Healthy();
     }
 }
 

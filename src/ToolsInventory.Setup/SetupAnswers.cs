@@ -45,9 +45,16 @@ public sealed partial record SetupAnswers
     public string DataDirectory { get; init; } = @"C:\ProgramData\ToolsInventory";
     public bool AllowUntrustedSqlCertificate { get; init; }
 
+    /// <summary>The messages may travel in clear to a mail server that cannot encrypt. Never with a password (SEC-12).</summary>
+    public bool AllowUnencryptedMail { get; init; }
+
+    /// <summary>DOMAIN\group or SID, with the two service accounts as members: only it can read the password of the mail server. Empty: no password can be saved.</summary>
+    public string? SecretsGroup { get; init; }
+
     /// <summary>DNS suffixes of the servers that the panel may use. By default, those of the SQL server and of the site.</summary>
     public IReadOnlyList<string>? AllowedDnsSuffixes { get; init; }
     public IReadOnlyList<int> AllowedSqlPorts { get; init; } = [1433];
+    public IReadOnlyList<int> AllowedMailPorts { get; init; } = [25, 465, 587];
     public bool TestEnvironment { get; init; }
 
     [JsonIgnore]
@@ -83,10 +90,11 @@ public sealed partial record SetupAnswers
         Require(IsServiceAccount(JobsAccount, LocalService), "jobsAccount: serve un gMSA, scritto DOMINIO\\nome$.");
         Require(!string.Equals(WebAccount, JobsAccount, StringComparison.OrdinalIgnoreCase), "webAccount e jobsAccount: servono due account diversi.");
         Require(GroupPattern().IsMatch(AdministratorsGroup ?? ""), "administratorsGroup: serve DOMINIO\\gruppo oppure un SID.");
+        Require(string.IsNullOrEmpty(SecretsGroup) || GroupPattern().IsMatch(SecretsGroup), "secretsGroup: serve DOMINIO\\gruppo oppure un SID, o niente.");
         Require(SqlServerPattern().IsMatch(SqlServer ?? ""), "sqlServer: scrivi server, server,porta oppure server\\istanza.");
         Require(InstallationScript.IsValidDatabaseName(Database), "database: solo lettere, cifre e trattini bassi, iniziando con una lettera.");
-        Require((AllowedDnsSuffixes ?? []).All(HostPattern().IsMatch) && AllowedSqlPorts.All(p => p is > 0 and <= 65535),
-            "allowedDnsSuffixes e allowedSqlPorts: suffissi DNS senza punto iniziale e porte valide.");
+        Require((AllowedDnsSuffixes ?? []).All(HostPattern().IsMatch) && AllowedSqlPorts.Concat(AllowedMailPorts).All(p => p is > 0 and <= 65535) && AllowedMailPorts.Count > 0,
+            "allowedDnsSuffixes, allowedSqlPorts e allowedMailPorts: suffissi DNS senza punto iniziale e porte valide.");
         Require(IsUsableFolder(InstallDirectory) && IsUsableFolder(DataDirectory), "installDirectory e dataDirectory: percorsi completi di cartelle locali, non di un disco.");
         if (problems.Count == 0)
         {

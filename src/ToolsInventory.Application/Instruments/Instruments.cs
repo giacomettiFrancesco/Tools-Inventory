@@ -1,4 +1,5 @@
 using ToolsInventory.Application.Administration;
+using ToolsInventory.Application.Mail;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Instruments;
 using ToolsInventory.Domain.People;
@@ -37,7 +38,14 @@ public sealed record InstrumentFilter
     /// <summary>Only the instruments of the person with this SID (FR-013).</summary>
     public string? ResponsibleSid { get; init; }
 
+    /// <summary>First and last due date.</summary>
+    public DateOnly? DueFrom { get; init; }
+    public DateOnly? DueTo { get; init; }
+
     public const int Nobody = 0;
+
+    /// <summary>Nobody, or somebody whose account does not work any more.</summary>
+    public const int NobodyActive = -1;
 }
 
 public sealed record InstrumentListItem
@@ -112,7 +120,10 @@ public interface IInstrumentStore
     Task<PageOf<InstrumentListItem>> SearchAsync(
         InstrumentFilter filter, InstrumentSort sort, bool descending, int page, DateOnly today, CancellationToken cancellationToken);
 
-    Task<IReadOnlyDictionary<InstrumentStatus, int>> CountByStatusAsync(DateOnly today, CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<InstrumentStatus, int>> CountByStatusAsync(InstrumentFilter filter, DateOnly today, CancellationToken cancellationToken);
+
+    /// <summary>How many due dates in each month, among the instruments of the filter.</summary>
+    Task<IReadOnlyList<MonthCount>> CountByMonthAsync(InstrumentFilter filter, DateOnly today, CancellationToken cancellationToken);
 
     Task<InstrumentDetails?> ReadAsync(int id, DateOnly today, CancellationToken cancellationToken);
 
@@ -123,6 +134,9 @@ public interface IInstrumentStore
     Task<Instrument?> LoadAsync(int id, byte[]? expectedVersion, CancellationToken cancellationToken);
 
     void Add(InstrumentConditionChange change);
+
+    /// <summary>Saves what has been changed so far: from here on the status is the new one.</summary>
+    Task SaveAsync(CancellationToken cancellationToken);
 }
 
 public sealed class SearchInstruments(ICaller caller, IInstrumentStore store, IClock clock)
@@ -157,8 +171,32 @@ public sealed class CountInstrumentsToFix(ICaller caller, IInstrumentStore store
     public async Task<IReadOnlyList<StatusCount>> ExecuteAsync(CancellationToken cancellationToken)
     {
         caller.Demand(Operation.ViewInstruments);
-        var counts = await store.CountByStatusAsync(clock.Today, cancellationToken);
+        var counts = await store.CountByStatusAsync(new InstrumentFilter(), clock.Today, cancellationToken);
         return [.. Shown.Select(s => new StatusCount(s, counts.GetValueOrDefault(s)))];
+    }
+}
+
+/// <param name="Month">First day of the month.</param>
+/// <param name="Count">Instruments with a due date in it.</param>
+public sealed record MonthCount(DateOnly Month, int Count);
+
+public sealed record DueSchedule(int Expired, int DueSoon, IReadOnlyList<MonthCount> Months);
+
+/// <summary>What is due and when, with the same filters as the list (FR-030).</summary>
+public sealed class ReadSchedule(ICaller caller, IInstrumentStore store, IClock clock)
+{
+    /// <summary>The statuses that have a due date to respect. The others are not used, or need something else first.</summary>
+    public static readonly IReadOnlyList<InstrumentStatus> WithDueDate = [InstrumentStatus.Expired, InstrumentStatus.DueSoon, InstrumentStatus.Valid];
+
+    public async Task<DueSchedule> ExecuteAsync(InstrumentFilter filter, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        caller.Demand(Operation.ViewInstruments);
+        var relevant = filter with { Statuses = WithDueDate, DueFrom = null, DueTo = null };
+        var counts = await store.CountByStatusAsync(relevant, clock.Today, cancellationToken);
+        return new DueSchedule(
+            counts.GetValueOrDefault(InstrumentStatus.Expired), counts.GetValueOrDefault(InstrumentStatus.DueSoon),
+            await store.CountByMonthAsync(relevant, clock.Today, cancellationToken));
     }
 }
 
@@ -191,7 +229,7 @@ public sealed class ReadInstrumentChoices(ICaller caller, ILookupStore lookups)
 }
 
 /// <summary>Creates an instrument, or modifies one (FR-002).</summary>
-public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInstrumentStore store, ILookupStore lookups)
+public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInstrumentStore store, ILookupStore lookups, NotSuitableNotice notice)
 {
     private const string Duplicate = "Questo codice è già usato, anche da uno strumento dismesso. I codici non si riutilizzano.";
 
@@ -239,6 +277,12 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
         {
             var instrument = await store.LoadAsync(id, version, token) ?? throw new BusinessRuleException("Lo strumento non esiste.");
             var valid = await ValidateAsync(input, instrument, token);
+            // An instrument that was not subject to calibration may have a bad one: now it counts.
+            await notice.AroundAsync(id, () => ChangeAsync(instrument, valid, token), token);
+        }, cancellationToken);
+
+        Task ChangeAsync(Instrument instrument, InstrumentInput valid, CancellationToken token)
+        {
             instrument.Code = valid.Code!;
             instrument.Description = valid.Description!;
             instrument.Manufacturer = valid.Manufacturer;
@@ -253,7 +297,8 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
             instrument.SubjectToCalibration = valid.SubjectToCalibration;
             instrument.IntervalMonths = valid.IntervalMonths;
             instrument.FirstDueDate = valid.FirstDueDate;
-        }, cancellationToken);
+            return store.SaveAsync(token);
+        }
     }
 
     private async Task RunAsync(Func<CancellationToken, Task> work, CancellationToken cancellationToken)
@@ -331,7 +376,7 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
 }
 
 /// <summary>In use, out of service, retired: always with a reason. An instrument is never deleted (FR-003).</summary>
-public sealed class ChangeCondition(ICaller caller, IUnitOfWork unitOfWork, IInstrumentStore store, TimeProvider time)
+public sealed class ChangeCondition(ICaller caller, IUnitOfWork unitOfWork, IInstrumentStore store, NotSuitableNotice notice, TimeProvider time)
 {
     public const int ReasonMaximumLength = 500;
 
@@ -368,7 +413,15 @@ public sealed class ChangeCondition(ICaller caller, IUnitOfWork unitOfWork, IIns
                     ChangedBy = caller.Name,
                     ChangedAt = time.GetUtcNow().UtcDateTime,
                 });
-                instrument.Condition = to;
+                // Back in use after a bad calibration: it is now that somebody could use it.
+                await notice.AroundAsync(
+                    id,
+                    () =>
+                    {
+                        instrument.Condition = to;
+                        return store.SaveAsync(token);
+                    },
+                    token);
             },
             cancellationToken);
     }

@@ -1,13 +1,14 @@
+using Microsoft.Extensions.DependencyInjection;
 using ToolsInventory.Application;
 using ToolsInventory.Application.People;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Infrastructure;
 using ToolsInventory.Infrastructure.Ldap;
+using ToolsInventory.Infrastructure.Mail;
 using ToolsInventory.Infrastructure.Persistence;
 
 // Usage: ToolsInventory.Jobs run --data <folder>
-// Exit codes: 0 done or nothing to do, 1 failed, 2 wrong usage. A run aligns the people with the directory once a day;
-// the reminders join it with their phase.
+// Exit codes: 0 done or nothing to do, 1 failed, 2 wrong usage. What a run does is in ScheduledWork.
 if (args is not ["run", "--data", { Length: > 0 } dataDirectory])
 {
     await Console.Error.WriteLineAsync("Usage: ToolsInventory.Jobs run --data <folder>");
@@ -32,40 +33,26 @@ try
     }
 
     var host = files.ReadHost();
-    await using var db = new InventoryDbContext(
-        InventoryDbContext.OptionsFor(InstallationFiles.ConnectionString(connection.Current, host)));
-    var server = InstallationFiles.Identity(host);
-    var runner = new JobRunner(db, server, TimeProvider.System);
-    var outcome = await runner.RunAsync("run", AlignPeopleAsync, stop.Token);
-
-    async Task AlignPeopleAsync(CancellationToken token)
+    var services = new ServiceCollection();
+    services.AddDbContext<InventoryDbContext>(o => InventoryDbContext.Configure(o, InstallationFiles.ConnectionString(connection.Current, host)));
+    services.AddSingleton(TimeProvider.System);
+    services.AddSingleton(InstallationFiles.Identity(host));
+    services.AddSingleton<ICaller>(new JobsCaller(Environment.UserName, Guid.NewGuid().ToString("N")));
+    services.AddScoped<IUnitOfWork, UnitOfWork>();
+    services.AddScoped<IPeopleStore, PeopleStore>();
+    services.AddScoped<AlignPeople>();
+    services.AddMail(MailOptions.For(host), KeyProtection.For(host));
+    if (OperatingSystem.IsWindows())
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        // A context of its own: the one of the runner holds the lock of this run.
-        await using var own = new InventoryDbContext(InventoryDbContext.OptionsFor(InstallationFiles.ConnectionString(connection.Current, host)));
-        var caller = new JobsCaller(Environment.UserName, Guid.NewGuid().ToString("N"));
-        var align = new AlignPeople(
-            caller, new UnitOfWork(own, caller, server, TimeProvider.System), new PeopleStore(own), new ActiveDirectory());
-        try
-        {
-            await runner.OnceADayAsync("sync-people", new RomeClock(TimeProvider.System).Today, RomeClock.Zone, async t =>
-            {
-                var result = await align.ExecuteAsync(t);
-                Console.WriteLine($"sync-people: {result.Checked} checked, {result.Changed} changed");
-            }, token);
-        }
-        catch (DirectoryUnavailableException error)
-        {
-            // Tried again at the next run. The rest of the run does not depend on the directory.
-            await Console.Error.WriteLineAsync($"sync-people: {error.Message}");
-        }
+        services.AddSingleton<IPeopleDirectory, ActiveDirectory>();
     }
 
-    Console.WriteLine($"run: {outcome}");
+    await using var provider = services.BuildServiceProvider(validateScopes: true);
+    await using var scope = provider.CreateAsyncScope();
+    var runner = new JobRunner(
+        scope.ServiceProvider.GetRequiredService<InventoryDbContext>(), provider.GetRequiredService<ServerIdentity>(), TimeProvider.System);
+    var work = new ScheduledWork(runner, provider.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System, Console.Out);
+    Console.WriteLine($"run: {await runner.RunAsync("run", work.RunAsync, stop.Token)}");
     return 0;
 }
 #pragma warning disable CA1031 // Last barrier: the scheduler needs an exit code, not a crash dialog.

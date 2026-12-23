@@ -1,5 +1,6 @@
 using System.Globalization;
 using ToolsInventory.Application.Instruments;
+using ToolsInventory.Application.Mail;
 using ToolsInventory.Domain.Instruments;
 using ToolsInventory.Domain.People;
 
@@ -57,6 +58,29 @@ public static class Display
         InstrumentSort.DueDate => "Scadenza",
         InstrumentSort.Responsible => "Responsabile",
         _ => "Stato",
+    };
+
+    public static string Label(MailKind kind) => kind switch
+    {
+        MailKind.Reminder => "Promemoria",
+        MailKind.WeeklySummary => "Riepilogo",
+        MailKind.NotSuitable => "Non idoneo",
+        _ => "Prova",
+    };
+
+    public static string Label(MailState state) => state switch
+    {
+        MailState.Pending => "In attesa",
+        MailState.Sent => "Inviata",
+        MailState.Failed => "Non inviata",
+        _ => "Trattenuta",
+    };
+
+    public static string Level(MailState state) => state switch
+    {
+        MailState.Sent => "good",
+        MailState.Failed => "error",
+        _ => "neutral",
     };
 
     public static string Result(bool? inTolerance) => inTolerance switch

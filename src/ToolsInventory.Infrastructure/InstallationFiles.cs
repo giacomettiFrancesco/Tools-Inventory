@@ -25,6 +25,16 @@ public sealed record HostSettings
     /// <summary>Exception granted only by Setup and always reported: the SQL certificate is not verified (SEC-12).</summary>
     public bool TrustSqlCertificate { get; init; }
 
+    /// <summary>Of the site, for the links in the messages.</summary>
+    public int HttpsPort { get; init; } = 443;
+    public IReadOnlyList<int> AllowedMailPorts { get; init; } = [25, 465, 587];
+
+    /// <summary>Exception granted only by Setup and always reported: messages may travel in clear (SEC-12).</summary>
+    public bool AllowUnencryptedMail { get; init; }
+
+    /// <summary>Domain group with the two service accounts, who alone can read the password of the mail server. Null: none can be saved.</summary>
+    public string? SecretsGroupSid { get; init; }
+
     /// <summary>Local accounts and NTLM instead of gMSA and Kerberos. Never for production.</summary>
     public bool TestEnvironment { get; init; }
 }

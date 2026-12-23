@@ -47,6 +47,12 @@ public sealed partial class WizardForm : Form
         Text = "Accetto un certificato di SQL Server non verificato (sconsigliato, resta segnalato)",
     };
 
+    private readonly CheckBox _unencryptedMail = new()
+    {
+        AutoSize = true,
+        Text = "Accetto un server di posta senza cifratura (sconsigliato, resta segnalato)",
+    };
+
     private readonly TableLayoutPanel _form;
     private Page _page;
     private bool _busy;
@@ -57,8 +63,8 @@ public sealed partial class WizardForm : Form
         Text = "Tools Inventory - Installazione";
         Font = new Font("Segoe UI", 9.75f);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(820, 640);
-        MinimumSize = new Size(820, 640);
+        ClientSize = new Size(820, 710);
+        MinimumSize = new Size(820, 710);
         StartPosition = FormStartPosition.CenterScreen;
 
         _form = BuildForm();
@@ -115,6 +121,8 @@ public sealed partial class WizardForm : Form
         InstallDirectory = _fields["installDirectory"].Text.Trim(),
         DataDirectory = _fields["dataDirectory"].Text.Trim(),
         AllowUntrustedSqlCertificate = _untrustedSql.Checked,
+        AllowUnencryptedMail = _unencryptedMail.Checked,
+        SecretsGroup = _fields["secretsGroup"].Text.Trim() is { Length: > 0 } group ? group : null,
     };
 
     public void Fill(SetupAnswers answers)
@@ -129,6 +137,8 @@ public sealed partial class WizardForm : Form
         _fields["installDirectory"].Text = answers.InstallDirectory;
         _fields["dataDirectory"].Text = answers.DataDirectory;
         _untrustedSql.Checked = answers.AllowUntrustedSqlCertificate;
+        _unencryptedMail.Checked = answers.AllowUnencryptedMail;
+        _fields["secretsGroup"].Text = answers.SecretsGroup ?? "";
         LoadCertificates(answers.CertificateThumbprint);
     }
 
@@ -140,9 +150,11 @@ public sealed partial class WizardForm : Form
         AddText("webAccount", "Account del sito (gMSA)", "", @"DOMINIO\nome$");
         AddText("jobsAccount", "Account dei processi (gMSA)", "", @"DOMINIO\nome$");
         AddText("administratorsGroup", "Gruppo degli amministratori", "", @"DOMINIO\gruppo");
+        AddText("secretsGroup", "Gruppo dei due account", "", "facoltativo: serve solo se il server di posta chiede una password");
         AddText("sqlServer", "Istanza SQL Server", "", "server,porta");
         AddText("database", "Database", "ToolsInventory", "");
         AddRow("", _untrustedSql, null);
+        AddRow("", _unencryptedMail, null);
         AddText("installDirectory", "Cartella del programma", @"C:\Program Files\ToolsInventory", "");
         AddText("dataDirectory", "Cartella delle impostazioni", @"C:\ProgramData\ToolsInventory", "");
         var files = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 8, 0, 0) };

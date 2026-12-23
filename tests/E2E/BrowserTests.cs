@@ -94,6 +94,8 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         ("amministratore", "/admin"), ("amministratore", "/admin/connessione"), ("amministratore", "/admin/ruoli?role=Reader&text=TI-"),
         ("amministratore", "/admin/aspetto"), ("amministratore", "/admin/aspetto/anteprima"),
         ("amministratore", "/admin/manutenzione"), ("amministratore", "/admin/audit"),
+        ("amministratore", "/admin/regole"), ("amministratore", "/admin/posta"), ("amministratore", "/admin/invii"),
+        ("lettore", "/scadenziario"), ("gestore", "/scadenziario?mese=2027-04"),
     ];
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -149,9 +151,9 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
                 Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= window.innerWidth"), $"{path} is wider than the window.");
             }
 
-            if (Environment.GetEnvironmentVariable("TI_SCREENSHOTS") is { Length: > 0 } folder && group.Key == "gestore")
+            if (Environment.GetEnvironmentVariable("TI_SCREENSHOTS") is { Length: > 0 } folder && group.Key is "gestore" or "amministratore")
             {
-                foreach (var (path, name) in new[] { ("/strumenti", "elenco"), ("/strumenti/7", "scheda"), ("/strumenti/7/modifica", "modifica"), ("/elenchi/tipi", "tipi"), ("/", "miei"), ("/strumenti/7/taratura", "taratura"), ("/riassegna?da=2&persona=prova", "riassegna") })
+                foreach (var (path, name) in group.Key == "amministratore" ? [("/admin/regole", "regole"), ("/admin/posta", "posta"), ("/admin/invii", "invii"), ("/admin", "admin")] : new[] { ("/strumenti", "elenco"), ("/strumenti/7", "scheda"), ("/strumenti/7/modifica", "modifica"), ("/elenchi/tipi", "tipi"), ("/", "miei"), ("/strumenti/7/taratura", "taratura"), ("/riassegna?da=2&persona=prova", "riassegna"), ("/scadenziario", "scadenziario") })
                 {
                     await page.GotoAsync(path);
                     await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"{name}-{scheme}.png"), FullPage = true });
@@ -185,6 +187,25 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await other.CheckAsync("#theme-System");
         await other.ClickAsync("text=Salva");
         await other.WaitForSelectorAsync("html[data-bs-theme=light]", new() { State = WaitForSelectorState.Attached });
+    }
+
+    [Theory]
+    [Trait("Req", "FR-001")]
+    [Trait("Req", "FR-030")]
+    [InlineData("/strumenti")]
+    [InlineData("/scadenziario")]
+    public async Task The_filters_work_with_the_lists_left_on_all(string path)
+    {
+        await using var context = await running.SignInAsync("lettore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(path);
+        await page.SelectOptionAsync("#reparto", new SelectOptionValue { Index = 1 });
+        await page.ClickAsync("text=Filtra");
+        await page.WaitForURLAsync("**reparto=*");
+        var chosen = await page.Locator("#reparto option:checked").InnerTextAsync();
+        Assert.All(await page.Locator("tbody tr td:nth-child(4)").AllInnerTextsAsync(), text => Assert.Contains(text, (string[])[chosen, ""]));
+        Assert.True(await page.IsVisibleAsync("h1"));
+        Assert.Equal(path == "/strumenti" ? "Strumenti" : "Scadenziario", await page.InnerTextAsync("h1"));
     }
 
     [Fact]

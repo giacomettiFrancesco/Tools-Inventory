@@ -114,6 +114,20 @@ internal static class ListTrial
 
         results.Add(new Measure("home page counters, p95", Stats.Percentile95(counters), "ms"));
         all.AddRange(counters);
+        var months = new List<double>();
+        for (var i = -2; i < Repetitions; i++)
+        {
+            await using var db = database.NewContext();
+            var watch = Stopwatch.StartNew();
+            var store = new InstrumentStore(db);
+            var filter = new InstrumentFilter { Statuses = ReadSchedule.WithDueDate };
+            var byStatus = await store.CountByStatusAsync(filter, SyntheticInventory.ReferenceDate, default);
+            var byMonth = await store.CountByMonthAsync(filter, SyntheticInventory.ReferenceDate, default);
+            Record(months, i, watch, byStatus.Count == 3 && byMonth.Count > 0);
+        }
+
+        results.Add(new Measure("schedule, p95", Stats.Percentile95(months), "ms"));
+        all.AddRange(months);
         results.Add(new Measure("NFR-01, p95 of all requests", Stats.Percentile95(all), "ms", 500));
         return results;
     }

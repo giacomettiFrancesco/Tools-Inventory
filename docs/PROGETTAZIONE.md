@@ -66,10 +66,10 @@ Indice portante: `Calibration (InstrumentId, Date DESC, Id DESC) INCLUDE (Suitab
 | `ops.Installation` | Una riga: `InstallationId`, `IsTestCopy`, `ActiveHost`, `ActivationEpoch`, `MaintenanceOn`, `MaintenanceMessage`, `RetiredAt`, copia di `host.json` |
 | `ops.SchemaVersion` | Versione dello schema e versione minima dell'applicativo compatibile |
 | `ops.JobRun` | Inizio, fine, esito e contatori di ogni esecuzione |
-| `ops.OutboxMail` | `DedupKey` univoca, destinatari, oggetto, corpi HTML e testo, `State`, tentativi, `NextAttemptAt`, `LastError`, `MessageId` |
-| `ops.ReminderSent` | Univoca su (`InstrumentId`, `DueDate`, `ThresholdDays`) |
+| `ops.OutboxMail` | `DedupKey` univoca, un destinatario, oggetto, contenuto in JSON (DEC-043), `State`, tentativi, `NextAttemptAt`, `LastError`, chiave del messaggio |
+| `ops.ReminderSent` | Univoca su (`InstrumentId`, `DueDate`, `ThresholdDays`); segna i promemoria trattenuti (DEC-040) |
 | `ops.DataProtectionKey` | Chiavi per la sola password SMTP |
-| `app.Setting` | Una riga per sezione (regole, posta, documenti), JSON con tipo e validazione nel codice, `RowVersion`, autore |
+| `app.Setting` | Una riga per sezione (regole, posta, documenti), JSON con tipo e validazione nel codice, `RowVersion`, autore. La password di posta è cifrata in una colonna a parte, fuori dall'audit |
 | `app.RoleMapping` | Ruolo → SID e nome del gruppo AD |
 | `app.Appearance`, `app.AppearanceAsset` | Versioni pubblicate (ultime 10), bozze per autore, immagini |
 | `app.ExportTemplate` | Definizione JSON con versione, proprietario, condiviso sì/no |
@@ -221,14 +221,18 @@ EF Core non trasmette i binari in streaming: `IDocumentStore` usa ADO.NET sulla 
 per ogni strumento "in scadenza" o "scaduto":
     soglia = la più recente già raggiunta oggi
     se (strumento, scadenza, soglia) non è in ReminderSent → inserisci e aggiungi alla mail del destinatario
-una mail per destinatario al giorno, chiave "reminder:{persona}:{data}"
+una mail per indirizzo al giorno, chiave "reminder:{data}:{indirizzo}"
 ```
 
 Usare solo la soglia più recente risolve da sé il recupero dopo un fermo. Le righe in `ReminderSent` e la mail in coda nascono nella stessa transazione.
 
-**Coda.** `Pending → Sending → Sent`, oppure nuovo tentativo con attesa 1, 5, 15, 60 minuti e poi ogni 4 ore fino a 24, quindi `Failed`. Se il processo cade tra l'accettazione del relay e l'aggiornamento della riga, la mail riparte con lo stesso `Message-ID`: è il limite residuo di un invio "almeno una volta".
+**Coda.** `Pending → Sent`, oppure nuovo tentativo con attesa 1, 5, 15, 60 minuti e poi ogni 4 ore fino a 24, quindi `Failed`. Se il processo cade tra l'accettazione del relay e l'aggiornamento della riga, la mail riparte con lo stesso `Message-ID`: è il limite residuo di un invio "almeno una volta".
 
-**Interruttore spento** (DEC-006): i messaggi si registrano come `Suppressed` e non partono mai, nemmeno alla riaccensione. In manutenzione invece la coda aspetta.
+Invio ed esito stanno nella stessa transazione, che comincia dalla guardia di §4 (DEC-039). Un rifiuto definitivo del server (5xx) porta subito a `Failed`; dalla pagina Invii si può rimettere in coda.
+
+**Parti indipendenti.** Se una parte dell'esecuzione fallisce le altre proseguono, e l'esecuzione risulta fallita.
+
+**Interruttore spento** (DEC-006, DEC-040): i messaggi si registrano come `Suppressed` e non partono mai, nemmeno alla riaccensione. In manutenzione invece la coda aspetta.
 
 ---
 
@@ -293,7 +297,7 @@ interface ISetupStep { Check(); Plan(); Apply(); Undo(); }
 | `/elenchi` | Reparti, ubicazioni, tipi | 1 |
 | `/scadenziario` | Scadute, in scadenza, per mese | 3 |
 | `/export`, `/export/modelli` | Export massivo, modelli | 4 |
-| `/admin/…` | Panoramica, connessione, ruoli, aspetto, manutenzione, audit; poi regole, posta, invii | 1, 3 |
+| `/admin/…` | Panoramica, connessione, ruoli, aspetto, manutenzione, audit; regole, posta, invii | 1, 3 |
 
 ---
 

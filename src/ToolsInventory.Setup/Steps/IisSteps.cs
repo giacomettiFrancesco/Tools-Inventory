@@ -45,7 +45,8 @@ public sealed class AppPoolStep(SetupContext context) : ISetupStep
     public void Apply()
     {
         SystemTool.Run(SystemTool.AppCmd, "add", "apppool", $"/name:{_name}", "/managedRuntimeVersion:",
-            "/startMode:AlwaysRunning", "/processModel.idleTimeout:00:00:00", "/processModel.maxProcesses:1");
+            "/startMode:AlwaysRunning", "/processModel.idleTimeout:00:00:00", "/processModel.maxProcesses:1",
+            "/autoStart:false"); // StartSiteStep starts it, once everything is configured.
         if (!context.UsesPoolIdentity)
         {
             // Windows supplies the password of a gMSA.
@@ -177,6 +178,29 @@ public sealed class RedirectSiteStep(SetupContext context) : ISetupStep
     }
 
     public void Undo() => Iis.DeleteSite(context.RedirectSiteName, Redirect);
+}
+
+/// <summary>
+/// Starts the site when nothing is left to configure. IIS restarts a running application at every change of its
+/// configuration: several changes in a row, on a site that is starting, may leave it answering 503.
+/// </summary>
+public sealed class StartSiteStep(SetupContext context) : ISetupStep
+{
+    public string Id => "start";
+    public string Name => $"Avvio di {context.SiteUrl}";
+
+    public IReadOnlyList<string> Check() => [];
+
+    public void Apply()
+    {
+        SystemTool.Run(SystemTool.AppCmd, "set", "apppool", context.Answers.SiteName, "/autoStart:true");
+        SystemTool.Run(SystemTool.AppCmd, "start", "apppool", $"/apppool.name:{context.Answers.SiteName}");
+    }
+
+    /// <summary>Removing the pool stops it.</summary>
+    public void Undo()
+    {
+    }
 }
 
 internal static class LocalAddress

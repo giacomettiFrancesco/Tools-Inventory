@@ -1,0 +1,36 @@
+@page "/admin/posta"
+@model ToolsInventory.Web.Pages.Admin.PostaModel
+@{
+    ViewData["Title"] = "Posta";
+}
+<h1>Posta</h1>
+<partial name="_AdminMenu" />
+<partial name="_SaveResult" model="(Model.Saved, Model.Problem, Model.Errors.Count > 0)" />
+@foreach (var warning in Model.Warnings)
+{
+    <p class="alert alert-warning">@warning</p>
+}
+<div class="row g-4">
+    <form method="post" asp-page-handler="Save" class="col-lg-7" novalidate>
+        <h2 class="fs-4">Server di posta</h2>
+        <input type="hidden" name="version" value="@Model.Version" />
+        @foreach (var field in Model.Fields)
+        {
+            <partial name="_Field" model="field" />
+        }
+        <button class="btn btn-primary" type="submit">Salva</button>
+    </form>
+    <form method="post" asp-page-handler="Test" class="col-lg-5">
+        <h2 class="fs-4">Mail di prova</h2>
+        <p>Usa i valori salvati e parte subito, anche con le mail spente.</p>
+        <div class="mb-3">
+            <label class="form-label" for="recipient">Invia a</label>
+            <input class="form-control" id="recipient" name="recipient" type="email" maxlength="254" value="@Model.Recipient" autocomplete="off" />
+        </div>
+        <button class="btn btn-outline-primary" type="submit" disabled="@(!Model.IsConfigured)">Invia la prova</button>
+        @if (Model.TestResult is var (sent, text))
+        {
+            <p class="alert @(sent ? "alert-success" : "alert-danger") mt-3" role="status">@text</p>
+        }
+    </form>
+</div>

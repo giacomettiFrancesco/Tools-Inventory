@@ -1,6 +1,5 @@
 @page "/strumenti/{id:int}/taratura"
 @using ToolsInventory.Application.Calibrations
-@using ToolsInventory.Domain.Calibrations
 @model ToolsInventory.Web.Pages.Strumenti.TaraturaModel
 @{
     var item = Model.Item!;
@@ -45,7 +44,7 @@ else if (Model.Errors.Count > 0)
         <partial name="_Field" model="Model.NotesField" />
         <div class="mb-3">
             <label class="form-label" for="Document">Certificato in PDF (obbligatorio)</label>
-            <input class="form-control @(Model.Errors.ContainsKey(RecordCalibration.DocumentField) ? "is-invalid" : null)" type="file" id="Document" name="Document" accept="application/pdf,.pdf" aria-describedby="Document-help" data-maximum="@CalibrationDocument.MaximumBytes" />
+            <input class="form-control @(Model.Errors.ContainsKey(RecordCalibration.DocumentField) ? "is-invalid" : null)" type="file" id="Document" name="Document" accept="application/pdf,.pdf" aria-describedby="Document-help" data-maximum="@(Model.MaximumMegabytes * 1024L * 1024)" />
             <div id="Document-help" class="form-text">
                 @if (Model.Errors.TryGetValue(RecordCalibration.DocumentField, out var wrong))
                 {
@@ -53,7 +52,7 @@ else if (Model.Errors.Count > 0)
                 }
                 else
                 {
-                    <span>Al massimo @(CalibrationDocument.MaximumBytes / (1024 * 1024)) MB.</span>
+                    <span>Al massimo @Model.MaximumMegabytes MB.</span>
                 }
             </div>
         </div>

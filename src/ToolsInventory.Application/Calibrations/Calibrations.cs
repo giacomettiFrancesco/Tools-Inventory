@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using ToolsInventory.Application.Administration;
+using ToolsInventory.Application.Mail;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Domain.Instruments;
@@ -63,7 +64,8 @@ public interface ICalibrationStore
     /// <summary>Saves the row at once, because the document refers to it. Returns its identifier.</summary>
     Task<int> AddAsync(Calibration calibration, CancellationToken cancellationToken);
 
-    void Add(CalibrationVoid voiding);
+    /// <summary>Saves the row at once: from here on the status of the instrument is the new one.</summary>
+    Task AddAsync(CalibrationVoid voiding, CancellationToken cancellationToken);
 }
 
 public sealed class ReadCalibrations(ICaller caller, ICalibrationStore store)
@@ -83,7 +85,8 @@ public sealed class ReadCalibrations(ICaller caller, ICalibrationStore store)
 
 /// <summary>Records a calibration with its document: both or neither (FR-020).</summary>
 public sealed class RecordCalibration(
-    ICaller caller, IUnitOfWork unitOfWork, ICalibrationStore store, IDocumentStore documents, IClock clock, TimeProvider time)
+    ICaller caller, IUnitOfWork unitOfWork, ICalibrationStore store, IDocumentStore documents, NotSuitableNotice notice, IPanelSettings settings,
+    IClock clock, TimeProvider time)
 {
     public const string DocumentField = "Document";
     private const string Retired = "Lo strumento è dismesso: per registrare una taratura cambia prima la sua condizione.";
@@ -106,7 +109,8 @@ public sealed class RecordCalibration(
         // A browser counts a line break as one character and sends two.
         var notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.ReplaceLineEndings("\n").Trim();
         var problems = Problems(input, notes);
-        if (await ProblemOfAsync(document, cancellationToken) is { } wrongDocument)
+        var megabytes = (await settings.ReadRulesAsync(cancellationToken)).Value.MaximumDocumentMegabytes;
+        if (await ProblemOfAsync(document, megabytes, cancellationToken) is { } wrongDocument)
         {
             problems[DocumentField] = wrongDocument;
         }
@@ -165,6 +169,11 @@ public sealed class RecordCalibration(
                             Sha256 = hash,
                         },
                         document.Content, token);
+                    // An older one does not decide the status: there is nothing new to announce.
+                    if (input.Suitable == false && (await store.ListAsync(instrumentId, token)).First(c => c.Void is null).Id == id)
+                    {
+                        await notice.PrepareAsync(instrumentId, $"calibration:{id}", token);
+                    }
                 },
                 cancellationToken);
             return id;
@@ -235,7 +244,7 @@ public sealed class RecordCalibration(
     }
 
     /// <summary>Extension, size and first bytes. The content is never opened or interpreted (SEC-07).</summary>
-    private static async Task<string?> ProblemOfAsync(UploadedDocument? document, CancellationToken cancellationToken)
+    private static async Task<string?> ProblemOfAsync(UploadedDocument? document, int megabytes, CancellationToken cancellationToken)
     {
         if (document is null)
         {
@@ -247,9 +256,9 @@ public sealed class RecordCalibration(
             return "Il file è vuoto.";
         }
 
-        if (document.Content.Length > CalibrationDocument.MaximumBytes)
+        if (document.Content.Length > megabytes * 1024L * 1024)
         {
-            return $"Il file supera {CalibrationDocument.MaximumBytes / (1024 * 1024)} MB.";
+            return $"Il file supera {megabytes} MB.";
         }
 
         var start = new byte[PdfSignature.Length];
@@ -270,7 +279,7 @@ public sealed class RecordCalibration(
 }
 
 /// <summary>A mistake is voided with a reason and stays visible (FR-023).</summary>
-public sealed class VoidCalibration(ICaller caller, IUnitOfWork unitOfWork, ICalibrationStore store, ISecurityEvents events, TimeProvider time)
+public sealed class VoidCalibration(ICaller caller, IUnitOfWork unitOfWork, ICalibrationStore store, NotSuitableNotice notice, ISecurityEvents events, TimeProvider time)
 {
     private const string AlreadyVoided = "Questa taratura è già annullata.";
 
@@ -301,13 +310,21 @@ public sealed class VoidCalibration(ICaller caller, IUnitOfWork unitOfWork, ICal
                     }
 
                     instrumentId = calibration.InstrumentId;
-                    store.Add(new CalibrationVoid
+                    var already = await notice.IsNotSuitableAsync(instrumentId, token);
+                    await store.AddAsync(
+                        new CalibrationVoid
+                        {
+                            CalibrationId = calibrationId,
+                            Reason = clean,
+                            VoidedBy = caller.Name,
+                            VoidedAt = time.GetUtcNow().UtcDateTime,
+                        },
+                        token);
+                    if (!already)
                     {
-                        CalibrationId = calibrationId,
-                        Reason = clean,
-                        VoidedBy = caller.Name,
-                        VoidedAt = time.GetUtcNow().UtcDateTime,
-                    });
+                        // Without this calibration an older one counts again, and it may be a bad one.
+                        await notice.PrepareAsync(instrumentId, $"void:{calibrationId}", token);
+                    }
                 },
                 cancellationToken);
             events.CalibrationVoided(calibrationId, instrumentId);

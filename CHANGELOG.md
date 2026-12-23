@@ -2,6 +2,9 @@
 
 ## Non rilasciato
 
+- Mail: promemoria ai responsabili, riepilogo settimanale ai gestori, avviso di strumento non idoneo, coda con nuovi tentativi, mail di prova.
+- Scadenziario con scaduti, in scadenza e calendario per mese.
+- Regole modificabili dal pannello: soglie, destinatari, dimensione dei certificati, interruttore delle mail.
 - Tarature: registrazione con certificato PDF, consultazione, annullo con motivo, contatori in pagina iniziale.
 - Responsabili: ricerca in Active Directory, storico, riassegnazione in blocco, "I miei strumenti", allineamento giornaliero.
 - Strumenti ed elenchi gestiti, con filtri, ordinamenti e cambi di condizione.

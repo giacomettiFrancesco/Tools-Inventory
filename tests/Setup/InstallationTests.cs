@@ -22,6 +22,7 @@ namespace ToolsInventory.Tests.Setup;
 public sealed class Installation : IAsyncLifetime
 {
     private readonly string _name = $"TI-Test-{Guid.NewGuid():N}"[..20];
+    internal TestData.FakeRelay Relay { get; } = new();
     private X509Certificate2? _certificate;
     private string _work = "";
     private bool _localServiceLoginExisted;
@@ -66,6 +67,9 @@ public sealed class Installation : IAsyncLifetime
             InstallDirectory = Path.Combine(_work, name, "program"),
             DataDirectory = Path.Combine(_work, name, "data"),
             AllowUntrustedSqlCertificate = true,
+            AllowUnencryptedMail = true,
+            AllowedDnsSuffixes = ["localhost"],
+            AllowedMailPorts = [Relay.Port],
             TestEnvironment = true,
         };
         return new SetupContext(change?.Invoke(answers) ?? answers, Payload.FromFile(Package!));
@@ -287,11 +291,11 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
             () => AppCmd("stop", "site", $"/site.name:{_context.RedirectSiteName}"),
             () => AppCmd("start", "site", $"/site.name:{_context.RedirectSiteName}"));
         await FaultAsync("site",
-            () => AppCmd("set", "config", name, "-section:system.webServer/security/authentication/windowsAuthentication", "/+providers.[value='NTLM']", "/commit:apphost"),
-            () => AppCmd("set", "config", name, "-section:system.webServer/security/authentication/windowsAuthentication", "/-providers.[value='NTLM']", "/commit:apphost"));
+            () => Reconfigure(name, "-section:system.webServer/security/authentication/windowsAuthentication", "/+providers.[value='NTLM']"),
+            () => Reconfigure(name, "-section:system.webServer/security/authentication/windowsAuthentication", "/-providers.[value='NTLM']"));
         await FaultAsync("signin",
-            () => AppCmd("set", "config", name, "-section:system.webServer/security/authentication/windowsAuthentication", "/extendedProtection.tokenChecking:None", "/commit:apphost"),
-            () => AppCmd("set", "config", name, "-section:system.webServer/security/authentication/windowsAuthentication", "/extendedProtection.tokenChecking:Require", "/commit:apphost"));
+            () => Reconfigure(name, "-section:system.webServer/security/authentication/windowsAuthentication", "/extendedProtection.tokenChecking:None"),
+            () => Reconfigure(name, "-section:system.webServer/security/authentication/windowsAuthentication", "/extendedProtection.tokenChecking:Require"));
         await FaultAsync("group",
             () => File.WriteAllText(_context.Files.HostFile, hostFile.Replace("S-1-5-32-545", "S-1-5-32-546", StringComparison.Ordinal)),
             () => File.WriteAllText(_context.Files.HostFile, hostFile));
@@ -331,6 +335,18 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         await FaultAsync("schema",
             () => Sql("master", $"ALTER DATABASE [{database}] SET READ_COMMITTED_SNAPSHOT OFF WITH ROLLBACK IMMEDIATE;"),
             () => Sql("master", $"ALTER DATABASE [{database}] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;"));
+        await using (installation.Relay)
+        {
+            // Configured as the panel would do it: the site reaches the server, and the jobs send with their own account.
+            Sql(database, $$"""INSERT INTO app.Setting (Section, Value, ChangedBy, ChangedAt) VALUES (N'mail', N'{"Server":"localhost","Port":{{installation.Relay.Port}},"Encryption":"None","Sender":"strumenti@example.invalid"}', N'x', SYSUTCDATETIME()), (N'rules', N'{"MailOn":true}', N'x', SYSUTCDATETIME());""");
+            Sql(database, """INSERT INTO ops.OutboxMail (Id, Kind, DedupKey, Recipient, Subject, Content, MessageKey, State, CreatedAt, NextAttemptAt, Attempts) VALUES (1, 1, N'prova', N'uno@example.invalid', N'Prova', N'{"Title":"Prova","Paragraphs":[],"Tables":[]}', NEWID(), 1, SYSUTCDATETIME(), SYSUTCDATETIME(), 0);""");
+            await FaultAsync("mail", installation.Relay.Stop, installation.Relay.Start);
+            Sql(database, "UPDATE ops.OutboxMail SET NextAttemptAt = CreatedAt;"); // The attempt made with the server stopped has moved it.
+            Assert.DoesNotContain(await VerifyAsync(), r => r.Status == CheckStatus.Failed);
+            Assert.Equal(["uno@example.invalid"], Assert.Single(installation.Relay.Received).Recipients);
+            Sql(database, "DELETE FROM app.Setting;");
+        }
+
         await FaultAsync("jobs",
             () => Run("schtasks.exe", "/Change", "/TN", _context.TaskName, "/DISABLE"),
             () => Run("schtasks.exe", "/Change", "/TN", _context.TaskName, "/ENABLE"));
@@ -586,7 +602,10 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
             // Only its own check may fail: this also proves that the previous fault has been repaired.
             var failed = await FailedUntilAsync(ids => ids.Contains(id) && ids.All(f => f == id || f == alsoAffected));
             Assert.True(failed.Contains(id), $"The fault of \"{id}\" was not detected.");
-            Assert.True(failed.All(f => f == id || f == alsoAffected), $"The fault of \"{id}\" was also reported by: {string.Join(", ", failed)}.");
+            if (!failed.All(f => f == id || f == alsoAffected))
+            {
+                Assert.Fail($"The fault of \"{id}\" was also reported by: {string.Join(", ", failed)}.{Environment.NewLine}{await DiagnoseAsync()}");
+            }
         }
         finally
         {
@@ -616,8 +635,10 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         var text = new System.Text.StringBuilder();
         using var client = Client(signIn: false);
         using var answer = await client.GetAsync(new Uri(_context.SiteUrl + "/health/live"), Token);
-        var body = await answer.Content.ReadAsStringAsync(Token);
-        text.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"/health/live: {(int)answer.StatusCode} {answer.ReasonPhrase}: {body[..Math.Min(400, body.Length)]}");
+        // The page of IIS says which module has refused and why, after a long style sheet.
+        var body = System.Text.RegularExpressions.Regex.Replace(await answer.Content.ReadAsStringAsync(Token), "(?s)<style.*?</style>|<[^>]+>|&nbsp;|\\s+", " ");
+        text.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"/health/live: {(int)answer.StatusCode} {answer.ReasonPhrase}: {System.Text.RegularExpressions.Regex.Replace(body, " +", " ")[..Math.Min(1_500, System.Text.RegularExpressions.Regex.Replace(body, " +", " ").Length)]}");
+        text.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{DateTime.Now:HH:mm:ss} now");
         foreach (var file in new DirectoryInfo(_context.Files.LogsDirectory).EnumerateFiles())
         {
             using var reader = new StreamReader(new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
@@ -647,6 +668,14 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
     private static void Sql(string database, string statement) => Installation.ExecuteAsync(database, statement).GetAwaiter().GetResult();
 
     private static void AppCmd(params string[] arguments) => Run(Path.Combine("inetsrv", "appcmd.exe"), arguments);
+
+    /// <summary>With the pool stopped, like Setup does: changes to a site that is starting may leave it unavailable.</summary>
+    private static void Reconfigure(string name, string section, string change)
+    {
+        StopPool(name);
+        AppCmd("set", "config", name, section, change, "/commit:apphost");
+        AppCmd("start", "apppool", $"/apppool.name:{name}");
+    }
 
     /// <summary>A recycle keeps the old process alive while the new one starts: here the old one must be gone.</summary>
     private static void StopPool(string name)
