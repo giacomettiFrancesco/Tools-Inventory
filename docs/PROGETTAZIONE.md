@@ -53,6 +53,7 @@ Nella riassegnazione, `EndedAt` del periodo chiuso e `StartedAt` del nuovo sono 
 |---|---|---|
 | `app.Calibration` | `InstrumentId`, `Number`, `Date`, `InTolerance`, `Suitable`, `OperatorSid`, `OperatorName`, `Notes`, `Origin`, `LegacyId`, `RequestId`, `CreatedAt` | Esito, decisione e numero nulli solo se `Origin` = importato; `Number` univoco e mai riusato; note obbligatorie se in contrasto; `RequestId` univoco contro il doppio invio |
 | `app.CalibrationVoid` | `CalibrationId`, `Reason`, `VoidedBy`, `VoidedAt` | Una sola riga per taratura |
+| `app.CalibrationNumber` | `Number`, `PersonSid`, `InstrumentId`, `ReservedUntil` | Numero riservato a chi ha il modulo aperto (DEC-087). Sparisce quando la taratura lo usa |
 | `app.CalibrationDocument` | `CalibrationId`, `Number`, `FileName`, `ContentType`, `Size`, `Sha256`, `Content varbinary(max)` | Una riga per documento, da 1 in poi; mai lo stesso contenuto due volte nella stessa taratura (DEC-074) |
 
 L'annullo è una **riga in più**, non una modifica. Così agli account applicativi si nega `UPDATE` e `DELETE` su tutte e tre le tabelle: "una taratura salvata non si modifica" vale anche se il codice ha un difetto.
@@ -79,7 +80,7 @@ Indice portante: `Calibration (InstrumentId, Date DESC, CreatedAt DESC, Id DESC)
 
 | | gMSA web | gMSA jobs |
 |---|---|---|
-| `app` | `SELECT`, `INSERT`, `UPDATE`; `DELETE` solo su bozze di aspetto, versioni oltre la decima, modelli, associazioni ruoli | `SELECT`; `UPDATE` su `Person`; `INSERT` sulle tabelle dell'import |
+| `app` | `SELECT`, `INSERT`, `UPDATE`; `DELETE` solo su bozze di aspetto, versioni oltre la decima, modelli, associazioni ruoli, numeri riservati | `SELECT`; `UPDATE` su `Person`; `INSERT` sulle tabelle dell'import |
 | `app.Calibration*` | `SELECT`, `INSERT`. **`DENY UPDATE, DELETE`** | Come web |
 | `audit.Entry` | `SELECT`, `INSERT`. **`DENY UPDATE, DELETE`** | `INSERT`. **`DENY UPDATE, DELETE`** |
 | `ops` | `SELECT`, `INSERT`, `UPDATE` | Come web |

@@ -79,11 +79,12 @@ public class ArchitectureTests
             "InstallationDatabase.cs", // Setup only: activation, maintenance, copies. It leaves its trace in the event log of Windows.
             "JobRunner.cs", // Its own record of the runs, after the guard.
             "DevDatabase.cs", // Development only.
+            "CalibrationStore.cs", // Numbers kept for a form that is open: they are not data yet, and the calibration that uses one is audited (DEC-087).
             "SqlDocumentStore.cs", // Streams the content inside a unit of work and adds its own audit entry.
         ];
         var source = Path.Combine(RepositoryRoot(), "src");
         var files = Directory.GetFiles(source, "*.cs", SearchOption.AllDirectories)
-            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"\.(ExecuteUpdate|ExecuteDelete|ExecuteSql|ExecuteNonQuery)\w*\s*\("))
+            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"\.(ExecuteUpdate|ExecuteDelete|ExecuteSql|ExecuteNonQuery)\w*\s*\(|SqlQuery(Raw)?<\w+>\(\s*\$*""""""[^""]*\b(INSERT INTO|UPDATE|DELETE)\b"))
             .Select(f => Path.GetFileName(f)).Order();
         Assert.Equal(allowed.Order(), files);
     }

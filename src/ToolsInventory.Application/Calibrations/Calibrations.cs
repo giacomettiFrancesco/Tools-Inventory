@@ -72,7 +72,13 @@ public interface ICalibrationStore
     /// Keeps a number for whoever is filling in the form of an instrument, and gives back the same one if they open it again.
     /// It is one that somebody has let expire without using it, or one more than the highest, voided and imported ones included.
     /// </summary>
-    Task<int> ReserveNumberAsync(int instrumentId, string personSid, DateTime now, DateTime until, CancellationToken cancellationToken);
+    /// <param name="instrumentId">Instrument.</param>
+    /// <param name="wanted">The one that the form already shows: kept again if nobody else has it.</param>
+    /// <param name="personSid">Person.</param>
+    /// <param name="now">Now, in UTC.</param>
+    /// <param name="until">After this, and if it has not been used, it may go to somebody else.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    Task<int> ReserveNumberAsync(int instrumentId, int? wanted, string personSid, DateTime now, DateTime until, CancellationToken cancellationToken);
 
     /// <summary>The number is kept for this person and this instrument, and nobody has used it.</summary>
     Task<bool> HoldsNumberAsync(int number, int instrumentId, string personSid, CancellationToken cancellationToken);
@@ -119,16 +125,32 @@ public sealed class RecordCalibration(
     /// For the page that shows the form: the number that this calibration will have. It is kept for the person, who may write it
     /// in the PDF and take their time, while others record theirs (DEC-087).
     /// </summary>
-    public async Task<int> ReserveNumberAsync(int instrumentId, CancellationToken cancellationToken)
+    /// <param name="instrumentId">Instrument.</param>
+    /// <param name="shown">The number that the form already shows. Another one comes back only if somebody else has it.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    public async Task<int> ReserveNumberAsync(int instrumentId, int? shown, CancellationToken cancellationToken)
     {
         caller.Demand(Operation.RecordCalibration);
         var number = 0;
         var now = time.GetUtcNow().UtcDateTime;
         await unitOfWork.RunAsync(
             Operation.RecordCalibration,
-            async token => number = await store.ReserveNumberAsync(instrumentId, caller.Sid, now, now + Reservation, token),
+            async token =>
+            {
+                await EnsureMayBeCalibratedAsync(instrumentId, token);
+                number = await store.ReserveNumberAsync(instrumentId, shown, caller.Sid, now, now + Reservation, token);
+            },
             cancellationToken);
         return number;
+    }
+
+    private async Task EnsureMayBeCalibratedAsync(int instrumentId, CancellationToken cancellationToken)
+    {
+        var condition = await store.ConditionOfAsync(instrumentId, cancellationToken) ?? throw new BusinessRuleException("Lo strumento non esiste.");
+        if (condition == InstrumentCondition.Retired)
+        {
+            throw new BusinessRuleException(Retired);
+        }
     }
 
     /// <summary>Returns the identifier of the calibration. The same form sent twice returns the same one.</summary>
@@ -165,6 +187,13 @@ public sealed class RecordCalibration(
             return already;
         }
 
+        // Kept again before the documents start, which may take long: meanwhile nobody else must be shown this number.
+        if (await ReserveNumberAsync(instrumentId, input.Number, cancellationToken) != input.Number)
+        {
+            // It may have been used a moment ago by this same form.
+            return await AlreadyRecordedAsync(input.RequestId, content, cancellationToken) ?? throw new BusinessRuleException(NumberTaken(input.Number.Value));
+        }
+
         var id = 0;
         try
         {
@@ -172,12 +201,7 @@ public sealed class RecordCalibration(
                 Operation.RecordCalibration,
                 async token =>
                 {
-                    var condition = await store.ConditionOfAsync(instrumentId, token) ?? throw new BusinessRuleException("Lo strumento non esiste.");
-                    if (condition == InstrumentCondition.Retired)
-                    {
-                        throw new BusinessRuleException(Retired);
-                    }
-
+                    await EnsureMayBeCalibratedAsync(instrumentId, token);
                     if (!await store.HoldsNumberAsync(input.Number.Value, instrumentId, caller.Sid, token))
                     {
                         // It may have been used a moment ago by this same form.

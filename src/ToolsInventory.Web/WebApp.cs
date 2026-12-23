@@ -302,7 +302,7 @@ public static class WebApp
                     ? RateLimitPartition.GetFixedWindowLimiter(
                         context.User.Identity?.Name ?? "", _ => new FixedWindowRateLimiterOptions { PermitLimit = ExportsPerMinute, Window = TimeSpan.FromMinutes(1) })
                     : RateLimitPartition.GetNoLimiter(""));
-            // Only the sending of a file counts: opening the form costs nothing.
+            // Only the sending of a file counts: opening the form keeps a number and little else.
             options.AddPolicy(UploadPolicy, context => !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method)
                 ? RateLimitPartition.GetFixedWindowLimiter(
                     context.User.Identity?.Name ?? "", _ => new FixedWindowRateLimiterOptions { PermitLimit = UploadsPerMinute, Window = TimeSpan.FromMinutes(1) })
