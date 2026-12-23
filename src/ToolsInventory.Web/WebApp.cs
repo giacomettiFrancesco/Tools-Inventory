@@ -139,6 +139,7 @@ public static class WebApp
         {
             options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
             options.Filters.Add(new KnownHandlerFilter());
+            options.Filters.Add(new FormValuesOnlyFilter());
         });
         builder.Services.AddHealthChecks()
             .AddCheck<DatabaseHealthCheck>("ready", timeout: TimeSpan.FromSeconds(5))

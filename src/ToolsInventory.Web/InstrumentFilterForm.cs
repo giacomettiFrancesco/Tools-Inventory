@@ -41,7 +41,7 @@ public sealed record InstrumentFilterQuery
     };
 
     private static IReadOnlyList<T> Chosen<T>(IReadOnlyList<T?>? values)
-        where T : struct => [.. (values ?? []).OfType<T>()];
+        where T : struct => [.. (values ?? []).OfType<T>().Distinct()]; // Each repeated status would make SQL Server work out the rule once more.
 }
 
 public sealed class InstrumentFilters(ReadInstrumentChoices choices, ReadAssignments assignments)

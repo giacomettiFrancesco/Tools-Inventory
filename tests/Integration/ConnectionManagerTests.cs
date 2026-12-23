@@ -199,6 +199,7 @@ public class AdministrationRulesTests
     [InlineData("sql02.example.invalid;User ID=sa", false)]
     [InlineData("", false)]
     [InlineData(null, false)]
+    [InlineData("sql2.example.invalid,\u0663", false)] // A digit, but not one of ours.
     public void Only_destinations_allowed_by_setup_can_be_reached(string? server, bool allowed) =>
         Assert.Equal(allowed, ConnectionManager.IsAllowed(server, ConnectionManagerTests.Host));
 
