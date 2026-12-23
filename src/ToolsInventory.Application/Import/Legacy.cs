@@ -163,8 +163,9 @@ public sealed record ImportFacts(
 public sealed record ArchivedDocument(int Number, string FileName, byte[] Sha256);
 
 /// <param name="Id">Identifier in the archive.</param>
+/// <param name="Number">Its number.</param>
 /// <param name="Documents">Its documents.</param>
-public sealed record ArchivedCalibration(int Id, IReadOnlyList<ArchivedDocument> Documents)
+public sealed record ArchivedCalibration(int Id, int? Number, IReadOnlyList<ArchivedDocument> Documents)
 {
     public bool Has(byte[] sha256) => Documents.Any(d => d.Sha256.AsSpan().SequenceEqual(sha256));
 

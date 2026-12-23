@@ -191,7 +191,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             e.ToTable("Calibration", t =>
             {
                 t.HasCheckConstraint("CK_Calibration_Complete", "[Origin] = 2 OR ([InTolerance] IS NOT NULL AND [Suitable] IS NOT NULL AND [OperatorSid] IS NOT NULL)");
-                t.HasCheckConstraint("CK_Calibration_Number", "ISNULL([Number], 0) > 0 OR ([Origin] = 2 AND [Number] IS NULL)");
+                t.HasCheckConstraint("CK_Calibration_Number", $"ISNULL([Number], 0) BETWEEN 1 AND {Calibration.MaximumNumber} OR ([Origin] = 2 AND [Number] IS NULL)");
                 t.HasCheckConstraint("CK_Calibration_Notes", "[Origin] = 2 OR [InTolerance] = [Suitable] OR LEN(LTRIM(ISNULL([Notes], N''))) > 0");
             });
             e.Property(x => x.Notes).HasMaxLength(Calibration.NotesMaximumLength);

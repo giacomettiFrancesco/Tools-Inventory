@@ -1,3 +1,4 @@
+using System.Globalization;
 using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Mail;
 using ToolsInventory.Application.Security;
@@ -427,6 +428,16 @@ public sealed class ChangeCondition(ICaller caller, IUnitOfWork unitOfWork, IIns
                 if (instrument.Condition == to && !to.IsAway())
                 {
                     throw new BusinessRuleException("Lo strumento è già in questa condizione.");
+                }
+
+                if (instrument.Condition != to && day < instrument.ConditionSince)
+                {
+                    throw new BusinessRuleException($"La data non può essere prima di quella della condizione attuale, {instrument.ConditionSince.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}. Se è quella a essere sbagliata, prima aggiornala.");
+                }
+
+                if ((instrument.Condition, instrument.ConditionSince, instrument.ConditionNote) == (to, day, clean))
+                {
+                    throw new BusinessRuleException("Questa condizione è già registrata, con la stessa data e la stessa nota.");
                 }
 
                 store.Add(new InstrumentConditionChange

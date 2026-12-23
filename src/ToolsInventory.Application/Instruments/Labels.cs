@@ -1,3 +1,4 @@
+using System.Globalization;
 using ToolsInventory.Domain.Instruments;
 
 namespace ToolsInventory.Application.Instruments;
@@ -43,6 +44,10 @@ public static class Labels
         InstrumentCondition.OutOfService => "Fuori servizio",
         _ => "Dismesso",
     };
+
+    /// <summary>Where to look for an instrument that is not in its place: Armadio 1, in prestito dal 05/10/2026 (Cantiere Alfa).</summary>
+    public static string Place(string location, InstrumentCondition condition, DateOnly? since, string? note) =>
+        $"{location}, {Of(condition).ToLowerInvariant()}{(since is { } day ? $" dal {day.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}" : "")}{(note is null ? "" : $" ({note})")}";
 
     public static string Of(InstrumentSort sort) => sort switch
     {

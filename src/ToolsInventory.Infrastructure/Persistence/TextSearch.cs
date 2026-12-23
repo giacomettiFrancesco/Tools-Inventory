@@ -12,10 +12,13 @@ internal static class TextSearch
 {
     /// <summary>What comes after stays together, as one text: nothing is ignored, and the query stays of a reasonable size.</summary>
     private const int MaximumWords = 8;
+
+    /// <summary>As much as an export accepts. The page allows less: longer texts only come from an address written by hand.</summary>
+    private const int MaximumLength = 200;
     private const char Escape = '\\';
 
     public static IQueryable<InstrumentRow> Search(this IQueryable<InstrumentRow> query, string text) =>
-        text.Split((char[]?)null, MaximumWords, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        text[..Math.Min(text.Length, MaximumLength)].Split((char[]?)null, MaximumWords, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Aggregate(query, (rows, word) => rows.Where(Has(Pattern(word))));
 
     private static Expression<Func<InstrumentRow, bool>> Has(string pattern) => r =>

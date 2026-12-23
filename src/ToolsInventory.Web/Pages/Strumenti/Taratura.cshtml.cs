@@ -92,7 +92,13 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
     private async Task<IActionResult> ShowAsync(int id, CancellationToken cancellationToken)
     {
         // Always the next one: while the form was open somebody else may have used the one it had.
-        Input = Input with { Number = await record.ProposeNumberAsync(cancellationToken) };
+        var next = await record.ProposeNumberAsync(cancellationToken);
+        if (Input.Number is { } shown && shown != next)
+        {
+            Problem ??= RecordCalibration.NumberTaken(shown);
+        }
+
+        Input = Input with { Number = next };
         ModelState.Clear();
         MaximumMegabytes = await limit.MegabytesAsync(cancellationToken);
         Item = (await open.ExecuteAsync(id, cancellationToken))?.Item;

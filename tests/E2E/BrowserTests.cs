@@ -369,6 +369,8 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await page.SetInputFilesAsync("#Document", new FilePayload { Name = "rapporto.pdf", MimeType = "application/pdf", Buffer = "%PDF-1.4\n%2\n%%EOF"u8.ToArray() });
         Assert.Equal(["certificato.pdf, 1 KB", "rapporto.pdf, 1 KB"], await page.Locator("[data-chosen] li span").AllInnerTextsAsync());
         Assert.Empty(await ViolationsAsync(page));
+        await page.GetByRole(AriaRole.Button, new() { Name = "Togli rapporto.pdf" }).HoverAsync();
+        Assert.Empty(await ViolationsAsync(page));
         await page.ClickAsync("main button[type=submit]");
         await page.WaitForURLAsync("**/strumenti/11?salvato=Taratura");
         Assert.Matches("^Taratura n\\. \\d+ registrata\\. Ora lo stato è", await page.InnerTextAsync("main [role=status]"));
@@ -457,6 +459,8 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
 
     internal static async Task<List<string>> ViolationsAsync(IPage page)
     {
+        // What people read is the colour at the end of a transition, not one in the middle of it.
+        await page.EvaluateAsync("() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {})))");
         var result = await page.RunAxe();
         return [.. result.Violations.Select(v => $"{page.Url} {v.Id} ({v.Impact}): {string.Join(" | ", v.Nodes.Take(3).Select(n => n.Html))}")];
     }

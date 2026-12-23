@@ -49,7 +49,7 @@ Se un responsabile non è in Active Directory, o è di un altro dominio, lo stru
 |---|---|---|
 | `legacy_id` | Sì | Identificativo |
 | `instrument_legacy_id` | Sì | `legacy_id` dello strumento |
-| `number` | No | Numero progressivo della taratura, da 1 in poi. Unico, anche rispetto all'archivio. Le nuove tarature ripartono dal più alto |
+| `number` | No | Numero progressivo della taratura, da 1 a 9.999.999. Unico, anche rispetto all'archivio. Le nuove tarature ripartono dal più alto |
 | `date` | Sì | Non futura, non prima del 1950 |
 | `in_tolerance` | No | Esito: `true` in tolleranza, `false` fuori tolleranza |
 | `suitable` | No | Decisione: `true` idoneo, `false` non idoneo |
@@ -79,6 +79,7 @@ Basta un errore bloccante perché non venga importato nulla. Il rapporto li elen
 | Bloccante | Solo segnalato |
 |---|---|
 | Colonna mancante o sconosciuta, file non in UTF-8 | File in `files` non citato in `documents.csv`, collegamento ad altre cartelle non citato |
+| | Numero di taratura molto più alto degli altri, o diverso da quello già in archivio |
 | Valore obbligatorio vuoto, troppo lungo o scritto in modo errato | File chiamato PDF che non lo è: si potrà solo scaricare |
 | `legacy_id`, `code` o `number` ripetuto, o già usato nell'archivio | Esito e decisione in contrasto senza note |
 | Taratura di uno strumento che non c'è, documento di una taratura che non c'è | Responsabile non trovato, o con l'account disabilitato |

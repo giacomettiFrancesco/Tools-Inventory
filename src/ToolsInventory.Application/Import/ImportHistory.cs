@@ -100,7 +100,7 @@ public sealed class ImportHistory(
         }
 
         var byCalibration = attachments.GroupBy(d => d.CalibrationLegacyId, plan.Facts.SameText).ToDictionary(g => g.Key, g => g.ToArray(), plan.Facts.SameText);
-        foreach (var some in Pieces(calibrations, c => byCalibration.TryGetValue(c.LegacyId, out var some) ? some.Sum(d => d.Size) : 0))
+        foreach (var some in Pieces(HighestNumberFirst(calibrations, plan.Facts.SameText), c => byCalibration.TryGetValue(c.LegacyId, out var some) ? some.Sum(d => d.Size) : 0))
         {
             await unitOfWork.RunAsync(
                 Operation.ImportHistory,
@@ -125,6 +125,21 @@ public sealed class ImportHistory(
             var first = archived.Documents.Select(d => d.Number).DefaultIfEmpty().Max() + 1;
             await unitOfWork.RunAsync(Operation.ImportHistory, token => AttachAsync(its, archived.Id, first, token), cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// The site stays open: from the first piece on it must propose numbers beyond those of the files, or a calibration recorded
+    /// meanwhile would take one of them. Those of the same instrument and day come along, because their order matters.
+    /// </summary>
+    private static LegacyCalibration[] HighestNumberFirst(LegacyCalibration[] calibrations, IEqualityComparer<string> sameText)
+    {
+        if (calibrations.Where(c => c.Number is not null).MaxBy(c => c.Number) is not { } highest)
+        {
+            return calibrations;
+        }
+
+        bool Along(LegacyCalibration c) => c.Date == highest.Date && c.Line <= highest.Line && sameText.Equals(c.InstrumentLegacyId, highest.InstrumentLegacyId);
+        return [.. calibrations.Where(Along), .. calibrations.Where(c => !Along(c))];
     }
 
     /// <summary>Few enough, and light enough: a transaction with gigabytes of documents would hold the log of the database.</summary>

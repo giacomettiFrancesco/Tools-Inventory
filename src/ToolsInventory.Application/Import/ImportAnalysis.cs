@@ -27,6 +27,7 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
 {
     private const int LegacyIdMaximumLength = 100;
     private const int PersonMaximumLength = 200;
+    private const int SuspiciousGap = 1_000;
     private static readonly DateOnly Oldest = new(1950, 1, 1);
 
     /// <summary>What the archive compares: two of these that are equal there must be found now, not by a failed import.</summary>
@@ -123,8 +124,14 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
             var date = row.PastDate("date", today, Oldest, required: true);
             var number = row.Number("number");
             row.Unique("number", number?.ToString(CultureInfo.InvariantCulture), numbers);
-            // What is already here keeps its number: only a new calibration could take one that is in use.
-            if (number is { } used && facts.Numbers.Contains(used) && id is not null && !facts.Calibrations.ContainsKey(id))
+            if (id is not null && facts.Calibrations.TryGetValue(id, out var archived))
+            {
+                if (number is not null && number != archived.Number)
+                {
+                    row.Warn("number", $"Nell'archivio questa taratura {(archived.Number is { } other ? $"ha il numero {other}" : "non ha un numero")}: resta così.");
+                }
+            }
+            else if (number is { } used && facts.Numbers.Contains(used))
             {
                 row.Block("number", $"Il numero {used} è già di un'altra taratura dell'archivio.");
             }
@@ -151,6 +158,13 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
             {
                 found.Add(calibration);
             }
+        }
+
+        LegacyCalibration[] numbered = [.. found.Where(c => c.Number is not null).OrderByDescending(c => c.Number).Take(2)];
+        if (numbered is [{ Number: { } highest } top, { Number: { } second }] && highest - second > SuspiciousGap)
+        {
+            _problems.Add(new ImportProblem(
+                file, top.Line, "number", false, $"Il numero {highest} è molto più alto del precedente, {second}. Le nuove tarature ripartiranno da qui e non si potrà tornare indietro: controlla che non sia un errore."));
         }
 
         return found;
@@ -382,12 +396,12 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
                 return null;
             }
 
-            if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0)
+            if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number is > 0 and <= Calibration.MaximumNumber)
             {
                 return number;
             }
 
-            Block(column, $"\"{Short(text)}\" non è un numero intero maggiore di zero.");
+            Block(column, $"\"{Short(text)}\" non è un numero intero da 1 a {Calibration.MaximumNumber}.");
             return null;
         }
 

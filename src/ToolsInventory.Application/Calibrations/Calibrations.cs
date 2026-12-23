@@ -232,8 +232,8 @@ public sealed class RecordCalibration(
         : throw new BusinessRuleException(
             "Questi dati NON sono stati salvati: da questa pagina era già stata registrata una taratura con altri dati. Controlla la scheda; se devi registrarne un'altra, scegli di nuovo i PDF e premi Registra.");
 
-    // Not changed in silence: the number may already be printed in the PDF.
-    private static string NumberTaken(int number) =>
+    /// <summary>Never changed in silence: the number may already be printed in the PDF.</summary>
+    public static string NumberTaken(int number) =>
         $"Questi dati NON sono stati salvati: nel frattempo il numero {number} è stato usato per un'altra taratura. Il nuovo numero è qui sotto: se compare nei PDF correggili, poi sceglili di nuovo e premi Registra.";
 
     private Dictionary<string, string> Problems(CalibrationInput input, string? notes)

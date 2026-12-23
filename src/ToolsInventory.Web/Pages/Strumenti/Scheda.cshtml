@@ -103,13 +103,13 @@
                     <select class="form-select" id="to" name="to" required>
                         @foreach (var condition in InstrumentConditions.All.Where(c => c != instrument.Condition || c.IsAway()))
                         {
-                            <option value="@condition">@Display.Label(condition)@(condition == instrument.Condition ? " (aggiorna)" : "")</option>
+                            <option value="@condition" selected="@(condition == Model.To)">@Display.Label(condition)@(condition == instrument.Condition ? " (aggiorna)" : "")</option>
                         }
                     </select>
                 </div>
                 <div class="mb-3">
                     <label class="form-label" for="since">Dal</label>
-                    <input class="form-control" type="date" id="since" name="since" required max="@Model.Today.ToString("yyyy-MM-dd")" value="@Model.Since.ToString("yyyy-MM-dd")" />
+                    <input class="form-control" type="date" id="since" name="since" required min="1970-01-01" max="@Model.Today.ToString("yyyy-MM-dd")" value="@Model.Since.ToString("yyyy-MM-dd")" />
                 </div>
                 <div class="mb-3">
                     <label class="form-label" for="reason">Motivo o nota (obbligatorio)</label>

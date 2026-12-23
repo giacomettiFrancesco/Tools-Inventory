@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using ToolsInventory.Application;
 using ToolsInventory.Application.Calibrations;
@@ -39,6 +40,9 @@ public sealed class SchedaModel(OpenInstrument open, ChangeCondition change, Rea
 
     public DateOnly Today => clock.Today;
 
+    /// <summary>The condition chosen in a form that has been refused.</summary>
+    public InstrumentCondition? To { get; private set; }
+
     /// <summary>What to say after a change has been saved. Null when the card is simply opened.</summary>
     public string? Done { get; private set; }
 
@@ -62,6 +66,11 @@ public sealed class SchedaModel(OpenInstrument open, ChangeCondition change, Rea
     {
         try
         {
+            if (ModelState.GetFieldValidationState(nameof(since)) == ModelValidationState.Invalid)
+            {
+                throw new BusinessRuleException("La data non è valida.");
+            }
+
             await change.ExecuteAsync(id, to, since, reason, cancellationToken);
             return RedirectToPage(new { id, salvato = SavedChange.Condizione });
         }
@@ -74,7 +83,8 @@ public sealed class SchedaModel(OpenInstrument open, ChangeCondition change, Rea
             (Problem, Reason) = ("Qualcun altro ha appena modificato lo strumento. Controlla i dati e riprova.", reason);
         }
 
-        Since = since ?? Since;
+        (Since, To) = (since ?? Since, to);
+        ModelState.Clear();
         return await ShowAsync(id, cancellationToken);
     }
 

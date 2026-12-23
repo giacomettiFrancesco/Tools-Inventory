@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.Mail;
 using ToolsInventory.Domain.Instruments;
 using ToolsInventory.Domain.People;
@@ -13,13 +14,20 @@ public sealed class NoticeStore(InventoryDbContext db) : INoticeStore
         var window = await PanelSettingsStore.DueSoonDaysAsync(db, cancellationToken);
         var items = await db.WithFacts()
             .Where(r => (instrumentId == null || r.Instrument.Id == instrumentId) && r.Instrument.Condition != InstrumentCondition.Retired)
-            .Select(InstrumentQueries.WithStatus(today, window, (r, status, due) => new NoticeItem(
-                r.Instrument.Id, r.Instrument.Code, r.Instrument.Description, r.LocationName, status, due,
-                r.ResponsibleName, r.ResponsibleState == AccountState.Enabled, r.ResponsibleState == AccountState.Enabled ? r.ResponsibleMail : null)))
+            .Select(InstrumentQueries.WithStatus(today, window, (r, status, due) => new
+            {
+                Item = new NoticeItem(
+                    r.Instrument.Id, r.Instrument.Code, r.Instrument.Description, r.LocationName, status, due,
+                    r.ResponsibleName, r.ResponsibleState == AccountState.Enabled, r.ResponsibleState == AccountState.Enabled ? r.ResponsibleMail : null),
+                r.Instrument.Condition,
+                r.Instrument.ConditionSince,
+                r.Instrument.ConditionNote,
+            }))
             .ToListAsync(cancellationToken);
         return
         [
-            .. items.Select(i => MailAddresses.IsValid(i.Address) ? i : i with { Address = null })
+            .. items.Select(i => i.Condition.IsAway() ? i.Item with { Location = Labels.Place(i.Item.Location, i.Condition, i.ConditionSince, i.ConditionNote) } : i.Item)
+                .Select(i => MailAddresses.IsValid(i.Address) ? i : i with { Address = null })
                 .OrderBy(i => i.DueDate ?? DateOnly.MaxValue).ThenBy(i => i.Code, StringComparer.OrdinalIgnoreCase),
         ];
     }
