@@ -277,7 +277,8 @@ public static class WebApp
                 var request = context.Request;
                 var post = HttpMethods.IsPost(request.Method);
                 var probe = post ? request.Path.StartsWithSegments("/admin/connessione") || request.Path.StartsWithSegments("/admin/posta") : request.Query.ContainsKey("persona") || request.Query.ContainsKey("text");
-                return probe || post
+                // The page that asks for the confirmation also looks for one person.
+                return probe || post || request.Query.ContainsKey("a")
                     ? RateLimitPartition.GetFixedWindowLimiter((context.User.Identity?.Name, probe), key => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = key.probe ? ProbesPerMinute : SavesPerMinute,

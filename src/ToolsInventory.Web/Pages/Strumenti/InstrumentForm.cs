@@ -45,7 +45,7 @@ public abstract class InstrumentForm(ReadInstrumentChoices choices) : PageModel
     public IEnumerable<FormField> RightFields =>
     [
         Text(nameof(Input.IntervalMonths), "Intervallo di taratura, in mesi", Input.IntervalMonths?.ToString(CultureInfo.InvariantCulture), null,
-            IsNew ? "Se lo lasci vuoto vale quello scritto accanto al tipo. Se il tipo non ne ha uno, è obbligatorio." : "Obbligatorio se lo strumento è soggetto a taratura.")
+            IsNew ? "Se lo lasci vuoto vale quello scritto accanto al tipo. Se il tipo non ne ha uno, scrivilo qui." : "Obbligatorio se lo strumento è soggetto a taratura.")
             with { Type = "number", Minimum = Instrument.MinimumInterval, Maximum = Instrument.MaximumInterval },
         Text(nameof(Input.FirstDueDate), "Prima scadenza", Input.FirstDueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), null,
             "Vale solo finché non c'è una taratura.") with { Type = "date" },

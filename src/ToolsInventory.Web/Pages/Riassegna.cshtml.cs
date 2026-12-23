@@ -58,7 +58,7 @@ public sealed class RiassegnaModel(ReadAssignments assignments, SearchPeople sea
         string problem;
         try
         {
-            var (count, personId) = await assign.AllAsync(da, sid ?? "", attesi, cancellationToken);
+            var (count, personId) = await assign.AllAsync(da, sid ?? "", attesi ?? 0, cancellationToken); // Without the confirmation nothing moves.
             return RedirectToPage(new { fatti = count, nuovo = personId });
         }
         catch (BusinessRuleException error)
@@ -70,7 +70,13 @@ public sealed class RiassegnaModel(ReadAssignments assignments, SearchPeople sea
             problem = PersonSearch.Unavailable;
         }
 
+        // The confirmation again, with the number of now: who has been chosen stays chosen.
         await LoadAsync(da, cancellationToken);
+        if (From is not null && sid is not null)
+        {
+            await ChooseAsync(sid, cancellationToken);
+        }
+
         Search = Search with { Problem = problem };
         return Page();
     }

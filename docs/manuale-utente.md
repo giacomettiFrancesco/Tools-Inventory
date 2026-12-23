@@ -106,7 +106,7 @@ Prepara i certificati in PDF: almeno uno, al massimo dieci. La dimensione massim
 6. In **Certificati in PDF** scegli il file. Per aggiungerne altri ripeti la scelta: quelli già scelti restano. L'elenco sotto il campo mostra che cosa verrà salvato; **Togli** ne elimina uno.
 7. Controlla tutto e premi **Registra**.
 
-**Molte tarature di seguito.** Filtra l'elenco o lo scadenziario, apri il primo strumento e registra la taratura con **Registra e passa a**: il pulsante porta il codice dello strumento che viene dopo nella pagina. In alto leggi che cosa hai appena registrato. All'ultimo strumento della pagina il pulsante non c'è: torna all'elenco e apri la pagina successiva.
+**Molte tarature di seguito.** Filtra l'elenco o lo scadenziario, apri il primo strumento e registra la taratura con **Registra e passa a**: il pulsante porta il codice dello strumento che viene dopo nella pagina. In alto leggi che cosa hai appena registrato. All'ultimo strumento della pagina il pulsante non c'è: torna all'elenco. **Se avevi filtrato per stato, per esempio gli scaduti, riparti dalla prima pagina:** quelli appena tarati sono usciti dall'elenco e gli altri si sono spostati avanti. Il pulsante manca anche se hai aperto la scheda in un'altra finestra del browser.
 
 **Che cosa succede dopo.** Torni alla scheda, con la nuova taratura, lo stato e la scadenza aggiornati. Come operatore resta scritto il tuo utente. Se la decisione è **Non idoneo** e la taratura è la più recente, parte un avviso (vedi §7).
 

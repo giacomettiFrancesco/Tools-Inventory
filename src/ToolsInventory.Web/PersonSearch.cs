@@ -27,7 +27,13 @@ public sealed record PersonSearch(string Action, IReadOnlyList<(string Name, str
 
         try
         {
-            return this with { Text = text, Found = [.. (await search.ExecuteAsync(text, cancellationToken)).Where(p => p.Sid != Except)] };
+            var found = await search.ExecuteAsync(text, cancellationToken);
+            return this with
+            {
+                Text = text,
+                Found = [.. found.Where(p => p.Sid != Except)],
+                Problem = found is [var only] && only.Sid == Except ? $"{only.DisplayName} è la persona di partenza: cercane un'altra." : null,
+            };
         }
         catch (BusinessRuleException error)
         {

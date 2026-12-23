@@ -89,6 +89,7 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         ("lettore", "/strumenti"), ("lettore", "/strumenti?stato=Expired&ordine=DueDate"), ("lettore", "/strumenti?testo=nessuno"), ("lettore", "/strumenti/7"), ("lettore", "/strumenti/7?salvato=Taratura"),
         ("gestore", "/"), ("gestore", "/strumenti/7"), ("gestore", "/strumenti/nuovo"), ("gestore", "/strumenti/7/modifica"),
         ("gestore", "/strumenti/7/responsabile?persona=prova"), ("gestore", "/riassegna"), ("gestore", "/riassegna?da=2&persona=prova"),
+        ("gestore", "/riassegna?da=2&a=S-1-5-21-1000000001-1000000002-1000000003-1002"),
         ("operatore", "/strumenti/7/taratura"), ("gestore", "/tarature/1/annulla"),
         ("gestore", "/elenchi/tipi"), ("gestore", "/elenchi/reparti"), ("gestore", "/elenchi/ubicazioni"),
         ("amministratore", "/admin"), ("amministratore", "/admin/connessione"), ("amministratore", "/admin/ruoli?role=Reader&text=TI-"),

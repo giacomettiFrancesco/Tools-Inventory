@@ -102,7 +102,7 @@ public sealed class RecordCalibration(
 {
     public const string DocumentField = "Document";
     public const int MaximumDocuments = 10;
-    private const string Retired = "Lo strumento è dismesso: per registrare una taratura cambia prima la sua condizione.";
+    public const string Retired = "Lo strumento è dismesso: per registrare una taratura cambia prima la sua condizione.";
     private static readonly DateOnly Oldest = new(1970, 1, 1);
     private static readonly byte[] PdfSignature = "%PDF-"u8.ToArray();
 

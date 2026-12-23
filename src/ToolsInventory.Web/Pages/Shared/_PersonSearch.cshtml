@@ -15,7 +15,7 @@
 {
     <p class="alert alert-danger" role="alert">@problem</p>
 }
-@if (Model.Found is { } found)
+@if (Model is { Found: { } found, Problem: null })
 {
     <p role="status">@(found.Count == 0 ? "Nessuna persona trovata." : Display.Count(found.Count, "persona trovata.", "persone trovate."))</p>
     <ul class="list-group">
@@ -29,7 +29,7 @@
                         <input type="hidden" name="@name" value="@value" />
                     }
                     <input type="hidden" name="@(Model.IsOnlyChoice ? "a" : "sid")" value="@person.Sid" />
-                    <button class="btn btn-primary btn-sm" type="submit" aria-label="@Model.Action a @person.DisplayName">@Model.Action</button>
+                    <button class="btn btn-primary btn-sm" type="submit" aria-label="@(Model.IsOnlyChoice ? $"Scegli {person.DisplayName}" : $"{Model.Action} a {person.DisplayName}")">@Model.Action</button>
                 </form>
             </li>
         }

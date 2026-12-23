@@ -8,6 +8,7 @@ using ToolsInventory.Application.Calibrations;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.Mail;
 using ToolsInventory.Domain.Calibrations;
+using ToolsInventory.Domain.Instruments;
 
 namespace ToolsInventory.Web.Pages.Strumenti;
 
@@ -33,13 +34,16 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
     /// <summary>The calibration just recorded on the instrument before this one, when they are recorded one after the other.</summary>
     public (int Number, string Code)? Before { get; private set; }
 
+    /// <summary>Number of a calibration of this instrument that came after that one: who comes back with the browser must not do it twice.</summary>
+    public int? AlreadyDone { get; private set; }
+
     public FormField DateField => new(nameof(Input.Date), "Data della taratura", Input.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
     {
         Type = "date",
         Required = true,
         LatestDate = clock.Today,
         Error = Errors.GetValueOrDefault(nameof(Input.Date)),
-        Help = $"Non oltre oggi, {Display.Date(clock.Today)}.",
+        Help = $"È proposta oggi, {Display.Date(clock.Today)}: controlla che sia quella del certificato.",
     };
 
     public FormField NotesField => new(nameof(Input.Notes), "Note", Input.Notes)
@@ -69,6 +73,7 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
             && await open.ExecuteAsync(before, cancellationToken) is { } previous)
         {
             Before = (number, previous.Item.Code);
+            AlreadyDone = (await calibrations.OfInstrumentAsync(id, cancellationToken)).Where(c => c.Number > number && c.Void is null).Max(c => c.Number);
         }
 
         return await ShowAsync(id, cancellationToken);
@@ -119,6 +124,11 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
         ModelState.Clear();
         MaximumMegabytes = await limit.MegabytesAsync(cancellationToken);
         Item = (await open.ExecuteAsync(id, cancellationToken))?.Item;
+        if (Item?.Condition == InstrumentCondition.Retired)
+        {
+            Problem ??= RecordCalibration.Retired; // Before the PDFs are chosen, and not after they have been sent.
+        }
+
         return Item is null ? NotFound() : Page();
     }
 }

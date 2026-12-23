@@ -10,7 +10,18 @@
 <p class="fs-5">@item.Description</p>
 @if (Model.Before is var (number, code))
 {
-    <p class="alert alert-success" role="status">Taratura n. @number di @code registrata. Ora tocca a questo strumento.</p>
+    <p class="alert @(Model.AlreadyDone is null ? "alert-success" : "alert-warning")" role="status">
+        Taratura n. @number di @code registrata.
+        @if (Model.AlreadyDone is { } done)
+        {
+            <strong>Anche questo strumento è già tarato, con la n. @done: non registrarla due volte.</strong>
+            <a href="/strumenti/@item.Id">Apri la scheda</a>
+        }
+        else if (Model.Problem is null)
+        {
+            <text>Ora tocca a questo strumento.</text>
+        }
+    </p>
 }
 @if (Model.Problem is { } problem)
 {
