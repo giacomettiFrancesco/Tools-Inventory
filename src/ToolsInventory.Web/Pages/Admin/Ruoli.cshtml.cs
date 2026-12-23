@@ -23,9 +23,11 @@ public sealed class RuoliModel(ListRoleGroups list, SearchGroups search, SetRole
 
     public string AdministratorsSid => options.AdministratorsGroupSid;
 
-    public async Task OnGetAsync([FromQuery] AppRole? role, [FromQuery] string? text, CancellationToken cancellationToken)
+    public bool Saved { get; private set; }
+
+    public async Task OnGetAsync([FromQuery] AppRole? role, [FromQuery] string? text, [FromQuery] bool salvato, CancellationToken cancellationToken)
     {
-        (Role, Text) = (role, text);
+        (Role, Text, Saved) = (role, text, salvato);
         await TryAsync(async () => Found = text is null ? null : await search.ExecuteAsync(text, cancellationToken));
         Roles = await list.ExecuteAsync(cancellationToken);
     }
@@ -47,7 +49,7 @@ public sealed class RuoliModel(ListRoleGroups list, SearchGroups search, SetRole
     {
         if (await TryAsync(() => set.ExecuteAsync(role, sid, cancellationToken)))
         {
-            return RedirectToPage();
+            return RedirectToPage(new { salvato = true });
         }
 
         Roles = await list.ExecuteAsync(cancellationToken);

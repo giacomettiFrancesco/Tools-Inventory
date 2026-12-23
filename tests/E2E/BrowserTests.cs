@@ -177,6 +177,7 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
             await page.CheckAsync("#theme-Dark");
             await page.ClickAsync("text=Salva");
             await page.WaitForSelectorAsync("html[data-bs-theme=dark]", new() { State = WaitForSelectorState.Attached });
+            Assert.Contains("Salvato", await page.InnerTextAsync("main [role=status]"), StringComparison.Ordinal);
         }
 
         await using var second = await running.SignInAsync("operatore", ColorScheme.Light);
