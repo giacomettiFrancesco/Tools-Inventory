@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <UsesSqlClient>true</UsesSqlClient>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Export/Fonts/*.ttf" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="DocumentFormat.OpenXml" />
+    <PackageReference Include="MailKit" />
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="System.DirectoryServices.Protocols" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ToolsInventory.Application/ToolsInventory.Application.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,39 @@
+using ToolsInventory.Domain.Calibrations;
+
+namespace ToolsInventory.Application;
+
+public interface IClock
+{
+    /// <summary>Today in the business time zone (Europe/Rome).</summary>
+    DateOnly Today { get; }
+}
+
+/// <summary>A person as read from the directory. No other attribute is read or stored (brief §5.5, DEC-003).</summary>
+public sealed record DirectoryPerson(
+    Guid ObjectGuid, string Sid, string DisplayName, string? Mail, string? Department, bool Enabled);
+
+public static class DirectorySearch
+{
+    public const int MinimumLength = 3;
+    public const int MaximumResults = 20;
+}
+
+public interface IPeopleDirectory
+{
+    /// <summary>
+    /// Searches enabled people. Returns nothing under <see cref="DirectorySearch.MinimumLength"/> characters and
+    /// at most <see cref="DirectorySearch.MaximumResults"/> people.
+    /// </summary>
+    Task<IReadOnlyList<DirectoryPerson>> SearchAsync(string text, CancellationToken cancellationToken);
+
+    Task<DirectoryPerson?> FindBySidAsync(string sid, CancellationToken cancellationToken);
+}
+
+public interface IDocumentStore
+{
+    /// <summary>Stores a document in the current transaction, streaming its content.</summary>
+    Task AddAsync(CalibrationDocument document, Stream content, CancellationToken cancellationToken);
+
+    /// <summary>Streams a document to <paramref name="destination"/>. Returns false when it does not exist.</summary>
+    Task<bool> CopyToAsync(int calibrationId, Stream destination, CancellationToken cancellationToken);
+}

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPublishable>false</IsPublishable>
+    <UsesSqlClient>true</UsesSqlClient>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/ToolsInventory.DevAuth/ToolsInventory.DevAuth.csproj" />
+    <ProjectReference Include="../../src/ToolsInventory.Jobs/ToolsInventory.Jobs.csproj" />
+    <ProjectReference Include="../../src/ToolsInventory.Web/ToolsInventory.Web.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>

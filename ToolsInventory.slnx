@@ -1,0 +1,33 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ToolsInventory.Application/ToolsInventory.Application.csproj" />
+    <Project Path="src/ToolsInventory.DevAuth/ToolsInventory.DevAuth.csproj" />
+    <Project Path="src/ToolsInventory.Domain/ToolsInventory.Domain.csproj" />
+    <Project Path="src/ToolsInventory.Infrastructure/ToolsInventory.Infrastructure.csproj" />
+    <Project Path="src/ToolsInventory.Jobs/ToolsInventory.Jobs.csproj" />
+    <Project Path="src/ToolsInventory.Setup/ToolsInventory.Setup.csproj" />
+    <Project Path="src/ToolsInventory.Web/ToolsInventory.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/" />
+  <Folder Name="/tests/Benchmarks/">
+    <Project Path="tests/Benchmarks/ToolsInventory.Benchmarks.csproj" />
+  </Folder>
+  <Folder Name="/tests/E2E/">
+    <Project Path="tests/E2E/ToolsInventory.Tests.E2E.csproj" />
+  </Folder>
+  <Folder Name="/tests/Integration/">
+    <Project Path="tests/Integration/ToolsInventory.Tests.Integration.csproj" />
+  </Folder>
+  <Folder Name="/tests/Security/">
+    <Project Path="tests/Security/ToolsInventory.Tests.Security.csproj" />
+  </Folder>
+  <Folder Name="/tests/Setup/">
+    <Project Path="tests/Setup/ToolsInventory.Tests.Setup.csproj" />
+  </Folder>
+  <Folder Name="/tests/TestData/">
+    <Project Path="tests/TestData/ToolsInventory.TestData.csproj" />
+  </Folder>
+  <Folder Name="/tests/Unit/">
+    <Project Path="tests/Unit/ToolsInventory.Tests.Unit.csproj" />
+  </Folder>
+</Solution>
