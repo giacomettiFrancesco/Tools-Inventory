@@ -1,6 +1,6 @@
 # Tools Inventory, manuale operativo
 
-Per il reparto ICT. Prima bozza, versione 0.4 del programma, fasi 1, 2 e 3. Tutti i nomi sono inventati: sostituiscili con i tuoi, ma non scriverli nel repository, che è pubblico.
+Per il reparto ICT. Prima bozza, versione 0.6 del programma, fasi da 1 a 5. Tutti i nomi sono inventati: sostituiscili con i tuoi, ma non scriverli nel repository, che è pubblico.
 
 `[DA VERIFICARE]` indica ciò che è stato letto nel codice ma si può confermare solo sull'ambiente reale: dominio, gMSA, relay di posta, istanza SQL.
 
@@ -11,6 +11,7 @@ Per il reparto ICT. Prima bozza, versione 0.4 del programma, fasi 1, 2 e 3. Tutt
 | Sito | IIS, sito e pool di applicazioni `ToolsInventory` | Solo HTTPS, accesso Windows |
 | Reindirizzamento | IIS, sito `ToolsInventory-http` | Manda dalla porta 80 a HTTPS |
 | Processi | Utilità di pianificazione, `\ToolsInventory\run` | Ogni 15 minuti |
+| Import dello storico | Utilità di pianificazione, `\ToolsInventory\import-trial` e `\ToolsInventory\import` | Solo a richiesta (§17) |
 | Programma | `C:\Program Files\ToolsInventory\releases\<versione>` | Sola lettura per gli account di servizio |
 | Impostazioni e log | `C:\ProgramData\ToolsInventory` | Vedi sotto |
 | Dati | Database su un'istanza SQL Server esistente | Strumenti, tarature, PDF, ruoli, impostazioni, registro modifiche, coda delle mail |
@@ -22,7 +23,9 @@ In `C:\ProgramData\ToolsInventory`:
 | `host.json` | Scelte fatte con Setup. Non modificabile dagli account di servizio |
 | `connection\connection.json` | Server e database in uso. Nessuna password |
 | `keys` | Chiavi per proteggere i moduli del sito. Legate a questo computer, si ricreano da sole |
-| `logs` | Log del sito |
+| `logs` | Log del sito e dei processi |
+| `import` | Storico da importare. Ci scrivono solo gli amministratori del server (§17) |
+| `import-report` | Rapporti dell'import. Contengono dati aziendali |
 | `setup\journal.json` | Diario di Setup: serve alla rimozione. Non modificarlo |
 | `setup\verify.txt` | Ultimo rapporto di verifica |
 
@@ -33,7 +36,6 @@ Leggili prima di mettere dati veri.
 - **Non c'è il collegamento a un'installazione esistente.** Dopo il primo uso, un database non si può più agganciare con Setup. Se rimuovi il programma o perdi il server, i dati restano nel database ma Setup rifiuta di riusarlo. Fino alla fase 6 conserva anche una copia della VM (§9).
 - **Setup non ripara e non modifica un'installazione completa.** Rieseguito, risponde "Già installato su questo server: nulla da fare."
 - Per questo certificato, gruppo degli amministratori, suffissi DNS, porte e gruppo per la password di posta vanno scelti bene la prima volta. Cambiarli dopo richiede una modifica a mano (§10).
-- **I processi non scrivono un log.** Si controllano dalla **Panoramica** e dal database (§8).
 
 ## 3. Prerequisiti
 
@@ -438,7 +440,8 @@ Salva i log, se ti servono, poi:
 - Non chiede conferma.
 - Rimuove sito, pool, assegnazione del certificato, attività pianificata, origine degli eventi, programma, impostazioni e log.
 - Usa i valori registrati durante l'installazione, anche se il file di risposte è cambiato. Conta però `dataDirectory`, che dice dove cercarli.
-- Restano database, accessi SQL, certificato, funzionalità di Windows, Hosting Bundle, gMSA, gruppi, DNS e SPN.
+- Le cartelle `import` e `import-report` restano, se contengono file: eliminale tu quando non servono più.
+- Restano anche database, accessi SQL, certificato, funzionalità di Windows, Hosting Bundle, gMSA, gruppi, DNS e SPN.
 - La voce tra i programmi installati non offre la rimozione: si usa solo questo comando.
 
 ## 14. Aggiornamento della versione
@@ -455,7 +458,57 @@ Non ancora disponibile: arriva con la fase 6.
 
 ## 17. Importazione dello storico
 
-Non ancora disponibile: arriva con la fase 5.
+Porta nell'applicativo strumenti, tarature e documenti del vecchio programma. I file da preparare sono descritti in [FORMATO-IMPORT.md](FORMATO-IMPORT.md).
+
+L'import si può ripetere: aggiunge ciò che manca e non modifica ciò che c'è già. Se viene interrotto, rilancialo.
+
+### Prima
+
+1. Controlla in **Amministrazione**, **Regole** che le mail siano spente. Altrimenti partono promemoria su dati incompleti.
+2. Analizza con l'antimalware la cartella dei documenti: dopo l'import sono nel database, dove l'antimalware non guarda.
+3. Copia i file in `C:\ProgramData\ToolsInventory\import`. **Copia, non spostare**: un file spostato conserva i permessi di prima e i processi potrebbero non leggerlo.
+
+### Prova a vuoto
+
+```powershell
+schtasks /Run /TN "\ToolsInventory\import-trial"
+```
+
+Non scrive nulla nel database. Alla fine lascia in `C:\ProgramData\ToolsInventory\import-report` un file `prova-AAAAMMGG-HHMMSS.xlsx` con tre fogli:
+
+| Foglio | Contenuto |
+|---|---|
+| Riepilogo | Quante righe ci sono nei file, quante sono già nell'archivio, quante verrebbero aggiunte |
+| Errori e avvisi | File, riga, colonna e che cosa correggere. Prima quelli bloccanti, al massimo 10.000 righe |
+| Quadratura | Per ogni strumento: numero di tarature, ultima taratura e scadenza, nei file e qui. Prima quelli diversi |
+
+Correggi i file e ripeti finché non restano errori bloccanti. Le differenze di scadenza vanno approvate dall'ufficio che usa gli strumenti: ognuna ha la sua spiegazione.
+
+### Import
+
+Con il vecchio applicativo in sola lettura e una copia recente del database:
+
+```powershell
+schtasks /Run /TN "\ToolsInventory\import"
+```
+
+L'import ripete gli stessi controlli: con un errore bloccante non scrive nulla. Il rapporto si chiama `import-AAAAMMGG-HHMMSS.xlsx` e confronta i file con ciò che c'è davvero nell'archivio. Con 5.000 strumenti e 50.000 tarature servono circa 20 secondi sulla macchina di sviluppo; i documenti aggiungono il tempo di copia.
+
+Dopo l'approvazione, elimina i file da `import`, conserva altrove una copia dell'export e accendi le mail.
+
+### Se il rapporto non compare
+
+Leggi la fine del log dei processi:
+
+```powershell
+Get-Content C:\ProgramData\ToolsInventory\logs\jobs-*.log -Tail 20
+```
+
+| Messaggio | Che cosa fare |
+|---|---|
+| Il server è in manutenzione o non è quello attivo | Termina la manutenzione e rilancia |
+| Un'altra attività è ancora in corso | Riprova più tardi. L'import aspetta già fino a 10 minuti |
+| The document … is not the one that was examined | Un file è cambiato durante l'import. Rilancia: riprende da dove era arrivato |
 
 ## 18. Quando qualcosa non funziona
 
