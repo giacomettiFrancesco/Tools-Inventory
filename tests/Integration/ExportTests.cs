@@ -3,6 +3,7 @@ using System.Text;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 using DocumentFormat.OpenXml.Validation;
+using SkiaSharp;
 using ToolsInventory.Infrastructure.Export;
 using Xunit;
 
@@ -92,6 +93,69 @@ public class ExportTests
     }
 
     [Fact]
+    [Trait("Req", "FR-041")]
+    public void Pdf_rows_taller_than_a_page_continue_without_losing_text()
+    {
+        const float available = 400;
+        List<string>[] cells = [["breve"], [.. Enumerable.Range(1, 205).Select(i => $"riga {i}")]];
+        var row = new PdfTableWriter.LaidOutRow(cells, PdfTableWriter.HeightOf(205));
+
+        var pieces = PdfTableWriter.Split(row, available).ToList();
+        var pages = PdfTableWriter.Paginate(pieces, firstTop: 500, nextTop: 100, bottom: 100 + available);
+
+        Assert.True(pieces.Count > 1);
+        Assert.All(pieces, piece => Assert.InRange(piece.Height, 1, available));
+        Assert.Equal(cells[1], pieces.SelectMany(piece => piece.Cells[1]));
+        Assert.Equal(cells[0], pieces.SelectMany(piece => piece.Cells[0]));
+        Assert.Equal(pieces, pages.SelectMany(page => pieces[page]));
+        // Nothing fits on the first page here, so it stays empty instead of overflowing.
+        Assert.Equal(0..0, pages[0]);
+        Assert.All(pages.Skip(1), page => Assert.InRange(pieces[page].Sum(piece => piece.Height), 1, available));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-040")]
+    public void Pdf_keeps_an_opaque_logo_lossless()
+    {
+        using var bitmap = new SKBitmap(new SKImageInfo(64, 32, SKColorType.Rgba8888, SKAlphaType.Opaque));
+        bitmap.Erase(new SKColor(200, 30, 60));
+        using var png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+        using var stream = new MemoryStream();
+
+        PdfTableWriter.Write(Sample([["x", "y", null, null]], logo: LogoImage.TryRead(png.ToArray())), stream);
+
+        var text = Encoding.Latin1.GetString(stream.ToArray());
+        Assert.Contains("/Subtype /Image", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("/DCTDecode", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-08")]
+    public void Invalid_characters_titles_and_headings_cannot_hide_a_formula()
+    {
+        using var stream = new MemoryStream();
+        var document = Sample([["\u0001=1+1", "", null, null]], title: "=titolo", heading: "+colonna");
+        XlsxTableWriter.Write(document, stream);
+
+        using var package = SpreadsheetDocument.Open(stream, false);
+        var formats = package.WorkbookPart!.WorkbookStylesPart!.Stylesheet!.CellFormats!.Elements<CellFormat>().ToList();
+        var cells = package.WorkbookPart.WorksheetParts.Single().Worksheet!.Descendants<Cell>()
+            .Where(c => c.InnerText is "=1+1" or "=titolo" or "+colonna").ToList();
+        Assert.Equal(3, cells.Count);
+        Assert.All(cells, c => Assert.True(formats[(int)c.StyleIndex!.Value].QuotePrefix?.Value));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-041")]
+    public void What_the_formats_cannot_hold_is_refused()
+    {
+        Assert.Throws<ArgumentException>(() => XlsxTableWriter.Write(Sample([[new string('x', 32_768), "", null, null]]), new MemoryStream()));
+        var empty = new TableDocument { AppName = "x", Title = "x", Details = [], Columns = [], Rows = [] };
+        Assert.Throws<ArgumentException>(() => XlsxTableWriter.Write(empty, new MemoryStream()));
+        Assert.Throws<ArgumentException>(() => PdfTableWriter.Write(empty, new MemoryStream()));
+    }
+
+    [Fact]
     [Trait("Req", "SEC-09")]
     public void Only_real_png_and_jpeg_logos_are_accepted()
     {
@@ -116,18 +180,20 @@ public class ExportTests
             [$"STR-{i:00000}", $"Calibro a corsoio n. {i}, àèìòù €", new DateOnly(2027, 1, 1).AddDays(i), 12]),
         landscape);
 
-    private static TableDocument Sample(IEnumerable<IReadOnlyList<object?>> rows, bool landscape = true) => new()
-    {
-        AppName = "Tools Inventory",
-        Title = "Elenco strumenti",
-        Details = ["15/03/2027, Gestore Di Prova", "Filtri: nessuno"],
-        Columns =
+    private static TableDocument Sample(
+        IEnumerable<IReadOnlyList<object?>> rows, bool landscape = true, string title = "Elenco strumenti", string heading = "Codice",
+        LogoImage? logo = null) => new()
+        {
+            AppName = "Tools Inventory",
+            Title = title,
+            Details = ["15/03/2027, Gestore Di Prova", "Filtri: nessuno"],
+            Columns =
         [
-            new("Codice", ColumnKind.Text, 14), new("Descrizione", ColumnKind.Text, 40),
+            new(heading, ColumnKind.Text, 14), new("Descrizione", ColumnKind.Text, 40),
             new("Scadenza", ColumnKind.Date, 12), new("Intervallo", ColumnKind.Number, 10),
         ],
-        Rows = rows,
-        Logo = LogoImage.TryRead(Logo),
-        Landscape = landscape,
-    };
+            Rows = rows,
+            Logo = logo ?? LogoImage.TryRead(Logo),
+            Landscape = landscape,
+        };
 }

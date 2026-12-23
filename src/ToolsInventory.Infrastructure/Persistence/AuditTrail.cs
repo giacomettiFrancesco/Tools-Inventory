@@ -6,6 +6,7 @@ using System.Text.Unicode;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using ToolsInventory.Application.Security;
+using ToolsInventory.Domain.Calibrations;
 
 namespace ToolsInventory.Infrastructure.Persistence;
 
@@ -35,6 +36,11 @@ internal static class AuditTrail
             };
             if (before is null && after is null)
             {
+                if (change.State is EntityState.Added or EntityState.Deleted or EntityState.Modified)
+                {
+                    throw new InvalidOperationException($"A change to {change.Metadata.ClrType.Name} would leave no audit entry.");
+                }
+
                 continue;
             }
 
@@ -56,15 +62,50 @@ internal static class AuditTrail
         return entries;
     }
 
-    private static bool Changed(PropertyEntry property) =>
-        property.IsModified && !Equals(property.OriginalValue, property.CurrentValue);
+    /// <summary>For the only write that does not go through the change tracker: the content of a document.</summary>
+    public static AuditEntry ForDocument(CalibrationDocument document, WriteScope scope) => new()
+    {
+        At = scope.Now,
+        ActorSid = scope.ActorSid,
+        ActorName = scope.ActorName,
+        Operation = scope.Operation.ToString(),
+        Entity = nameof(CalibrationDocument),
+        EntityId = document.CalibrationId.ToString(CultureInfo.InvariantCulture),
+        After = ToJson(new Dictionary<string, object?>
+        {
+            [nameof(document.FileName)] = document.FileName,
+            [nameof(document.ContentType)] = document.ContentType,
+            [nameof(document.Size)] = document.Size,
+            [nameof(document.Sha256)] = Convert.ToHexStringLower(document.Sha256),
+        }),
+        RequestId = scope.RequestId,
+    };
+
+    private static string ToJson(Dictionary<string, object?> values) => JsonSerializer.Serialize(values, Json);
+
+    private static bool Changed(PropertyEntry property)
+    {
+        if (!property.IsModified)
+        {
+            return false;
+        }
+
+        // Update() on an object read without tracking marks everything as modified, but the previous values are lost.
+        if (property.Metadata.ClrType != typeof(byte[]) && Equals(property.OriginalValue, property.CurrentValue))
+        {
+            throw new InvalidOperationException(
+                $"The previous value of {property.EntityEntry.Metadata.ClrType.Name}.{property.Metadata.Name} is unknown: read the row with AsTracking() and then change it.");
+        }
+
+        return true;
+    }
 
     private static string? Values(EntityEntry change, Func<PropertyEntry, object?> value, Func<PropertyEntry, bool> include)
     {
-        // Binary values (row versions, documents) say nothing to a reader and would bloat the log.
+        // Row versions change by themselves. Of other binary values only the size is worth writing down.
         var values = change.Properties
-            .Where(p => p.Metadata.ClrType != typeof(byte[]) && include(p))
-            .ToDictionary(p => p.Metadata.Name, value);
-        return values.Count == 0 ? null : JsonSerializer.Serialize(values, Json);
+            .Where(p => !p.Metadata.IsConcurrencyToken && include(p))
+            .ToDictionary(p => p.Metadata.Name, p => value(p) is byte[] bytes ? $"{bytes.Length} bytes" : value(p));
+        return values.Count == 0 ? null : ToJson(values);
     }
 }

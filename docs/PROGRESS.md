@@ -10,7 +10,7 @@
 | 0.2 Soluzione e test di architettura | Fatto |
 | 0.3 Versioni e licenze | Fatto. PDFsharp sostituito (DEC-015) |
 | 0.4 `scripts/verify` | Fatto, con autotest di ogni controllo |
-| 0.5 CI | Linux verde il 23/12/2026 (108 secondi). Il job Windows parte solo sulle pull request verso `main`: **mai eseguito** |
+| 0.5 CI | Linux verde il 23/12/2026 (108 secondi). Windows verde sulla pull request n. 1 (5 minuti) |
 | 0.6 Accesso simulato | Fatto |
 | 0.7 Dati sintetici | Fatto |
 | 0.8–0.11 Prove tecniche | Fatte, ADR 0001–0004 |
@@ -19,7 +19,7 @@
 
 **Prossimo passo:** blocco 1b, Setup. `main` su GitHub lo crea il committente: l'agente non vi scrive direttamente.
 
-Verificato il 23/12/2026: `scripts/verify` verde anche su un clone pulito in modalità CI, su Windows. La verifica indipendente di §13.3 è da fare prima del merge in `main`.
+Verificato il 23/12/2026: `scripts/verify` verde anche su un clone pulito in modalità CI, su Windows. Verifica indipendente di §13.3 fatta lo stesso giorno sulla pull request n. 1: 2 difetti seri e 12 minori. Corretti tutti tranne uno, la disinstallazione che non distingue ciò che Setup ha creato: si chiude con il diario del blocco 1b.
 
 ## Macchina di sviluppo
 

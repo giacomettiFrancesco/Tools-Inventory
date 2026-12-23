@@ -31,6 +31,7 @@ try {
   Expect 'a forbidden licence fails' 'licence outside' (Check 'MailKit' '4.18.2' 'AGPL-3.0-only')
   Expect 'a missing licence fails' 'licence outside' (Check 'MailKit' '4.18.2' '')
   Expect 'a licence that adds a forbidden one fails' 'licence outside' (Check 'MailKit' '4.18.2' 'MIT AND AGPL-3.0-only')
+  Expect 'a mixed licence expression fails' 'licence outside' (Check 'MailKit' '4.18.2' '(MIT OR GPL-3.0-only) AND AGPL-3.0-only')
   Expect 'a choice with an allowed licence passes' '' (Check 'MailKit' '4.18.2' '(GPL-2.0-only OR MIT)')
   Expect 'a test package in the product fails' 'only in tests' (Check 'xunit.v3' '4.0.4' 'Apache-2.0')
   Expect 'a test package in tests passes' '' (Check 'xunit.v3' '4.0.4' 'Apache-2.0' @('none'))

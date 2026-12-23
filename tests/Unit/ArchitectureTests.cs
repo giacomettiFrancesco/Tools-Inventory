@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Xunit;
 
@@ -52,6 +53,24 @@ public class ArchitectureTests
             Assert.DoesNotContain("Html.Raw", text, StringComparison.Ordinal);
             Assert.DoesNotMatch(@"(?i)<script(?![^>]*\bsrc=)|\son[a-z]+\s*=|\sstyle\s*=|<style|javascript:", text);
         }
+    }
+
+    /// <summary>These calls bypass guard and audit. Each exception must be justified here.</summary>
+    [Fact]
+    [Trait("Req", "FR-061")]
+    public void Only_known_files_write_without_the_change_tracker()
+    {
+        string[] allowed =
+        [
+            "SchemaInstaller.cs", // Schema, run by Setup.
+            "DevDatabase.cs", // Development only.
+            "SqlDocumentStore.cs", // Streams the content inside a unit of work and adds its own audit entry.
+        ];
+        var source = Path.Combine(RepositoryRoot(), "src");
+        var files = Directory.GetFiles(source, "*.cs", SearchOption.AllDirectories)
+            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"\.(ExecuteUpdate|ExecuteDelete|ExecuteSql|ExecuteNonQuery)\w*\s*\("))
+            .Select(f => Path.GetFileName(f)).Order();
+        Assert.Equal(allowed.Order(), files);
     }
 
     private static IEnumerable<string> Violations(string project, XDocument document)

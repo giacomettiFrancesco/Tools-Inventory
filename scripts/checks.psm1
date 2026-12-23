@@ -39,8 +39,10 @@ function Test-Components {
 
     $exception = @($Allowed.licenseExceptions | Where-Object id -EQ $package.Id)
     # In a choice (A OR B) one allowed licence is enough. Anything that cannot be read is a problem.
+    # Mixed expressions are refused too: they need a person, not a parser.
+    $mixed = $package.License -match '\sAND\s' -and $package.License -match '\sOR\s'
     $choices = "$($package.License)".Trim('(', ')') -split '\s+OR\s+'
-    if (-not $exception -and -not ($choices | Where-Object { $Allowed.licenses -ccontains $_ })) {
+    if (-not $exception -and ($mixed -or -not ($choices | Where-Object { $Allowed.licenses -ccontains $_ }))) {
       "$name has a licence outside the list: '$($package.License)'."
     }
   }
@@ -70,11 +72,11 @@ function Get-ShippedIds([string]$SourceDirectory) {
   @($ids | Sort-Object -Unique)
 }
 
-function Test-PackageContent([string]$Directory) {
+function Test-PackageContent([string]$Directory, [string]$Program = 'ToolsInventory.Web.dll') {
   $forbidden = 'ToolsInventory.DevAuth*', 'ToolsInventory.Test*', 'msalruntime*', 'Microsoft.Identity.Client.NativeInterop*',
     'Microsoft.Identity.Client.Broker*', 'xunit*', '*.pfx', 'appsettings.Development.json', 'host.json', 'connection.json'
   $files = @(Get-ChildItem $Directory -Recurse -File)
-  if (-not ($files | Where-Object Name -EQ 'ToolsInventory.Web.dll')) { "$Directory does not contain the application." }
+  if (-not ($files | Where-Object Name -EQ $Program)) { "$Directory does not contain the application." }
   foreach ($file in $files) {
     foreach ($pattern in $forbidden) { if ($file.Name -like $pattern) { "$($file.Name) must not be in the package." } }
   }

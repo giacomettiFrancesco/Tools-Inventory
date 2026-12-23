@@ -21,7 +21,10 @@ public static class XlsxTableWriter
     private const uint NumberStyle = 3;
     private const uint HeadingStyle = 4;
     private const uint TitleStyle = 5;
-    private const uint InertTextStyle = 6;
+
+    /// <summary>Every text style has a twin with the quote prefix, this many positions further.</summary>
+    private const uint InertOffset = 5;
+    private const int MaximumCellLength = 32_767;
     private const string SheetName = "Elenco";
     private const long EmuPerPixel = 9_525;
     private const int LogoHeightPixels = 48;
@@ -33,6 +36,7 @@ public static class XlsxTableWriter
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(output);
+        document.EnsureHasColumns();
 
         using var package = SpreadsheetDocument.Create(output, SpreadsheetDocumentType.Workbook);
         var workbook = package.AddWorkbookPart();
@@ -161,12 +165,19 @@ public static class XlsxTableWriter
     private static Cell TextCell(string reference, string text, uint style)
     {
         // Inline text is never evaluated. The quote prefix keeps it inert even if the user edits the cell (SEC-08).
-        var inert = text.Length > 0 && text[0] is '=' or '+' or '-' or '@' or '\t' or '\r' or '\n';
-        return new Cell(new InlineString(new Text(WithoutInvalidXml(text)) { Space = SpaceProcessingModeValues.Preserve }))
+        // Checked on the cleaned text: an invalid character must not hide the sign behind it.
+        var clean = WithoutInvalidXml(text);
+        if (clean.Length > MaximumCellLength)
+        {
+            throw new ArgumentException($"A cell cannot contain more than {MaximumCellLength} characters.", nameof(text));
+        }
+
+        var inert = clean.Length > 0 && clean[0] is '=' or '+' or '-' or '@' or '\t' or '\r' or '\n';
+        return new Cell(new InlineString(new Text(clean) { Space = SpaceProcessingModeValues.Preserve }))
         {
             CellReference = reference,
             DataType = CellValues.InlineString,
-            StyleIndex = inert && style == TextStyle ? InertTextStyle : style,
+            StyleIndex = inert ? style + InertOffset : style,
         };
     }
 
@@ -236,8 +247,12 @@ public static class XlsxTableWriter
             new CellFormat { NumberFormatId = 0 },
             new CellFormat { FontId = 1, FillId = 2, ApplyFont = true, ApplyFill = true },
             new CellFormat { FontId = 2, ApplyFont = true },
-            new CellFormat { NumberFormatId = 49, ApplyNumberFormat = true, QuotePrefix = true })
-        { Count = 7 });
+            new CellFormat { NumberFormatId = 49, ApplyNumberFormat = true, QuotePrefix = true },
+            new CellFormat(), // Twins of date and number: never used, they only keep the offset the same for all.
+            new CellFormat(),
+            new CellFormat { FontId = 1, FillId = 2, ApplyFont = true, ApplyFill = true, QuotePrefix = true },
+            new CellFormat { FontId = 2, ApplyFont = true, QuotePrefix = true })
+        { Count = 11 });
 
     private static string Reference(int column, uint row) =>
         ColumnName(column) + row.ToString(CultureInfo.InvariantCulture);

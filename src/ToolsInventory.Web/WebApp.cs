@@ -26,6 +26,9 @@ public static class WebApp
     public const string ConnectionName = "Inventory";
     private const int LogRetentionDays = 30;
 
+    /// <summary>Protects the disk from a flood of errors: 10 GB at most.</summary>
+    private const int MaximumLogFiles = 100;
+
     /// <param name="args">Command line arguments.</param>
     /// <param name="customise">Used by the development host and by tests. It runs before the application is built.</param>
     /// <param name="authenticationMode">The mode the caller has registered. Production only knows Windows.</param>
@@ -124,8 +127,8 @@ public static class WebApp
             .Enrich.FromLogContext()
             .WriteTo.File(
                 new CompactJsonFormatter(), Path.Combine(directory, "web-.log"),
-                rollingInterval: RollingInterval.Day, retainedFileCountLimit: LogRetentionDays, fileSizeLimitBytes: 100_000_000,
-                rollOnFileSizeLimit: true)
+                rollingInterval: RollingInterval.Day, retainedFileTimeLimit: TimeSpan.FromDays(LogRetentionDays),
+                fileSizeLimitBytes: 100_000_000, rollOnFileSizeLimit: true, retainedFileCountLimit: MaximumLogFiles)
             .CreateLogger();
         builder.Logging.ClearProviders().AddSerilog(logger, dispose: true);
     }

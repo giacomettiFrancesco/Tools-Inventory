@@ -56,6 +56,28 @@ public class UnitOfWorkTests(EmptyDatabase fixture) : IClassFixture<EmptyDatabas
 
     [Fact]
     [Trait("Req", "FR-061")]
+    public async Task An_update_that_would_leave_no_audit_entry_is_refused()
+    {
+        await AddAsync("Non tracciato");
+        await using var db = _database.NewContext();
+        var department = await db.Departments.SingleAsync(d => d.Name == "Non tracciato", Token);
+
+        // Read without tracking, changed and passed to Update(): the previous value is lost.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => TestCaller.UnitOfWork(db, AppRole.Manager).RunAsync(
+            Operation.ManageInstruments,
+            _ =>
+            {
+                department.Name = "Cambiato senza traccia";
+                db.Departments.Update(department);
+                return Task.CompletedTask;
+            },
+            Token));
+
+        Assert.False(await db.Departments.AnyAsync(d => d.Name == "Cambiato senza traccia", Token));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-061")]
     public async Task Changes_outside_a_unit_of_work_cannot_be_saved()
     {
         await using var db = _database.NewContext();

@@ -26,4 +26,12 @@ public sealed class TableDocument
     public required IEnumerable<IReadOnlyList<object?>> Rows { get; init; }
     public LogoImage? Logo { get; init; }
     public bool Landscape { get; init; } = true;
+
+    internal void EnsureHasColumns()
+    {
+        if (Columns.Count == 0)
+        {
+            throw new ArgumentException("A table needs at least one column.");
+        }
+    }
 }
