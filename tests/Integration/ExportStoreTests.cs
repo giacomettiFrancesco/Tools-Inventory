@@ -23,11 +23,12 @@ public class ExportStoreTests(LargeDatabase large) : IClassFixture<LargeDatabase
         var facts = Facts();
 #pragma warning disable CA5394 // Reproducible on purpose.
         var random = new Random(4);
-        var (found, used) = (0, new HashSet<(string, FilterOperator)>());
-        for (var i = 0; i < 50; i++)
-        {
-            var conditions = Enumerable.Range(0, random.Next(1, 4)).Select(_ => Any(random, facts)).ToList();
+        var combinations = Enumerable.Range(0, 50).Select(_ => Enumerable.Range(0, random.Next(1, 4)).Select(_ => Any(random, facts)).ToList()).ToList();
 #pragma warning restore CA5394
+        var found = 0;
+        // SQL Server prepares a different plan for each one: that is what takes the time, and it can be done side by side.
+        await Parallel.ForEachAsync(combinations, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = Token }, async (conditions, _) =>
+        {
             Assert.All(conditions, c => Assert.True(ExportRules.IsComplete(c)));
             var expected = facts.Where(f => conditions.All(c => Matches(f, c))).Select(f => f.Text[FieldCatalog.Code]).Order(StringComparer.Ordinal).ToList();
 
@@ -38,10 +39,10 @@ public class ExportStoreTests(LargeDatabase large) : IClassFixture<LargeDatabase
             var what = string.Join("; ", conditions.Select(c => $"{c.Field} {c.Operator} {string.Join(',', c.Values)}"));
             Assert.True(expected.SequenceEqual(rows.Select(r => r.Code)), $"{what}: expected {expected.Count}, found {rows.Count}.");
             Assert.Equal(expected.Count, (await store.PreviewAsync(definition, 1, Today, Token)).Total);
-            found += expected.Count > 0 ? 1 : 0;
-            used.UnionWith(conditions.Select(c => (c.Field, c.Operator)));
-        }
+            Interlocked.Add(ref found, expected.Count > 0 ? 1 : 0);
+        });
 
+        var used = combinations.SelectMany(c => c).Select(c => (c.Field, c.Operator)).ToHashSet();
         Assert.True(found >= 25, $"Only {found} combinations found something: the comparison would prove little.");
         Assert.True(used.Count >= 45, $"Only {used.Count} pairs of field and operator have been tried.");
     }

@@ -31,6 +31,7 @@ public sealed class LargeDatabase : IAsyncLifetime
 public class InstrumentStoreTests(LargeDatabase large) : IClassFixture<LargeDatabase>
 {
     private static readonly DateOnly Today = SyntheticInventory.ReferenceDate;
+    private static readonly string[] Texts = ["metro", "STR-0012", "SN4", "00%", "_", "[a]", "' OR 1=1 --", "CALIBRO"];
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -39,18 +40,19 @@ public class InstrumentStoreTests(LargeDatabase large) : IClassFixture<LargeData
     {
 #pragma warning disable CA5394 // Reproducible on purpose.
         var random = new Random(1);
-        for (var i = 0; i < 40; i++)
+        var filters = Enumerable.Range(0, 40).Select(_ => new InstrumentFilter
         {
-            var filter = new InstrumentFilter
-            {
-                Text = random.Next(3) == 0 ? new[] { "metro", "STR-0012", "SN4", "00%", "_", "[a]", "' OR 1=1 --", "CALIBRO" }[random.Next(8)] : null,
-                Types = Some(8),
-                Departments = Some(12),
-                Locations = Some(40),
-                Statuses = [.. Some(8).Select(n => (InstrumentStatus)n)],
-                Responsible = random.Next(3) == 0 ? [0, .. Enumerable.Range(1, 60)] : [],
-            };
+            Text = random.Next(3) == 0 ? Texts[random.Next(8)] : null,
+            Types = Some(8),
+            Departments = Some(12),
+            Locations = Some(40),
+            Statuses = [.. Some(8).Select(n => (InstrumentStatus)n)],
+            Responsible = random.Next(3) == 0 ? [0, .. Enumerable.Range(1, 60)] : [],
+        }).ToList();
 #pragma warning restore CA5394
+        // SQL Server prepares a different plan for each one: that is what takes the time, and it can be done side by side.
+        await Parallel.ForEachAsync(filters, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = Token }, async (filter, _) =>
+        {
             var expected = Expected(filter).Order(StringComparer.Ordinal).ToList();
 
             var first = await SearchAsync(filter, InstrumentSort.Code, false, 1);
@@ -61,7 +63,7 @@ public class InstrumentStoreTests(LargeDatabase large) : IClassFixture<LargeData
             var last = await SearchAsync(filter, InstrumentSort.Code, false, 9_999);
             Assert.InRange(last.Items.Count, expected.Count == 0 ? 0 : 1, SearchInstruments.PageSize);
             Assert.Equal(expected.Count == 0 ? 1 : ((expected.Count - 1) / SearchInstruments.PageSize) + 1, last.Number);
-        }
+        });
 
         List<int> Some(int maximum) => random.Next(3) != 0 ? [] : [.. Enumerable.Range(1, random.Next(1, 4)).Select(_ => random.Next(1, maximum + 1)).Distinct()];
     }
