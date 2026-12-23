@@ -1,0 +1,32 @@
+{
+  "trial": "document",
+  "processors": 32,
+  "runtime": "10.0.16",
+  "measures": [
+    {
+      "name": "write 25 MB, slowest",
+      "value": 286,
+      "unit": "ms",
+      "limit": null
+    },
+    {
+      "name": "write, peak live memory above the baseline",
+      "value": 0.1,
+      "unit": "MB",
+      "limit": 8
+    },
+    {
+      "name": "read 25 MB, slowest",
+      "value": 173,
+      "unit": "ms",
+      "limit": null
+    },
+    {
+      "name": "read, peak live memory above the baseline",
+      "value": 0.2,
+      "unit": "MB",
+      "limit": 8
+    }
+  ],
+  "passed": true
+}

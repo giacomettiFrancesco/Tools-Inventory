@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPublishable>false</IsPublishable>
+    <UsesSqlClient>true</UsesSqlClient>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/ToolsInventory.Infrastructure/ToolsInventory.Infrastructure.csproj" />
+    <ProjectReference Include="../TestData/ToolsInventory.TestData.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../samples/logo-placeholder.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

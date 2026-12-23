@@ -1,0 +1,45 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup Label="Product">
+    <PackageVersion Include="DocumentFormat.OpenXml" Version="3.5.1" />
+    <PackageVersion Include="MailKit" Version="4.18.2" />
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="6.1.8" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
+    <PackageVersion Include="Serilog.Extensions.Logging" Version="10.0.0" />
+    <PackageVersion Include="Serilog.Formatting.Compact" Version="3.1.0" />
+    <PackageVersion Include="Serilog.Sinks.File" Version="8.0.0" />
+    <PackageVersion Include="SkiaSharp" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+    <PackageVersion Include="System.DirectoryServices.Protocols" Version="10.0.16" />
+  </ItemGroup>
+  <ItemGroup Label="Transitive packages pinned to the .NET 10 LTS line (DEC-013)">
+    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.16" />
+    <PackageVersion Include="System.Configuration.ConfigurationManager" Version="10.0.16" />
+    <PackageVersion Include="System.Diagnostics.EventLog" Version="10.0.16" />
+    <PackageVersion Include="System.Memory.Data" Version="10.0.16" />
+    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
+  </ItemGroup>
+  <ItemGroup Label="Entra ID components of the SQL driver, excluded from every output (DEC-013)">
+    <PackageVersion Include="Microsoft.Identity.Client.Broker" Version="4.84.2" />
+    <PackageVersion Include="Microsoft.Identity.Client.NativeInterop" Version="0.20.6" />
+  </ItemGroup>
+  <ItemGroup Label="Test only">
+    <PackageVersion Include="System.CodeDom" Version="10.0.16" />
+    <PackageVersion Include="System.Composition" Version="10.0.16" />
+    <PackageVersion Include="System.Composition.AttributedModel" Version="10.0.16" />
+    <PackageVersion Include="System.Composition.Convention" Version="10.0.16" />
+    <PackageVersion Include="System.Composition.Hosting" Version="10.0.16" />
+    <PackageVersion Include="System.Composition.Runtime" Version="10.0.16" />
+    <PackageVersion Include="System.Composition.TypedParts" Version="10.0.16" />
+    <PackageVersion Include="coverlet.MTP" Version="10.1.1" />
+    <PackageVersion Include="Deque.AxeCore.Playwright" Version="4.14.0" />
+    <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Playwright" Version="1.66.1" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,123 @@
+using System.Data;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using ToolsInventory.Infrastructure.Persistence;
+using ToolsInventory.TestData;
+
+namespace ToolsInventory.Tests.Integration;
+
+/// <summary>A database with synthetic data, dropped at the end. Also compiled into the benchmarks.</summary>
+public sealed class InventoryDatabase : IAsyncDisposable
+{
+    private InventoryDatabase(string connectionString) => ConnectionString = connectionString;
+
+    public static ServerIdentity Server { get; } = new(new Guid("d0000000-0000-0000-0000-000000000001"), Environment.MachineName, 1);
+
+    public string ConnectionString { get; }
+
+    public static async Task<InventoryDatabase> CreateAsync(SyntheticInventory? data, CancellationToken cancellationToken)
+    {
+        var connectionString = new SqlConnectionStringBuilder(TestDatabase.ServerConnectionString)
+        {
+            InitialCatalog = TestDatabase.NewName(),
+        }.ConnectionString;
+        var database = new InventoryDatabase(connectionString);
+        try
+        {
+            await database.PrepareAsync(data, cancellationToken);
+            return database;
+        }
+        catch
+        {
+            await database.DisposeAsync();
+            throw;
+        }
+    }
+
+    public InventoryDbContext NewContext() => new(InventoryDbContext.OptionsFor(ConnectionString));
+
+    public async ValueTask DisposeAsync()
+    {
+        await using var db = NewContext();
+        await db.Database.EnsureDeletedAsync();
+        SqlConnection.ClearAllPools();
+    }
+
+    private async Task PrepareAsync(SyntheticInventory? data, CancellationToken cancellationToken)
+    {
+        await using var db = NewContext();
+        await SchemaInstaller.ApplyAsync(db, cancellationToken);
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO ops.Installation (Id, InstallationId, IsTestCopy, ActiveHost, ActivationEpoch, MaintenanceOn)
+            VALUES (1, {Server.InstallationId}, 1, {Server.HostName}, {Server.ActivationEpoch}, 0);
+            """,
+            cancellationToken);
+        await db.Database.ExecuteSqlAsync($"ALTER SEQUENCE app.Ids RESTART WITH 1000001;", cancellationToken);
+        if (data is not null)
+        {
+            await LoadAsync(data, cancellationToken);
+        }
+    }
+
+    private async Task LoadAsync(SyntheticInventory data, CancellationToken cancellationToken)
+    {
+        await using var connection = new SqlConnection(ConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await CopyAsync("InstrumentType", ["Id", "Name"], data.Types.Select(x => new object?[] { x.Id, x.Name }));
+        await CopyAsync("Department", ["Id", "Name"], data.Departments.Select(x => new object?[] { x.Id, x.Name }));
+        await CopyAsync("Location", ["Id", "Name"], data.Locations.Select(x => new object?[] { x.Id, x.Name }));
+        await CopyAsync(
+            "Instrument",
+            ["Id", "Code", "Description", "Serial", "TypeId", "DepartmentId", "LocationId", "SubjectToCalibration", "IntervalMonths", "FirstDueDate", "Condition"],
+            data.Instruments.Select(x => new object?[]
+            {
+                x.Id, x.Code, x.Description, x.Serial, x.TypeId, x.DepartmentId, x.LocationId, x.SubjectToCalibration,
+                x.IntervalMonths, x.FirstDueDate?.ToDateTime(default), (int)x.Condition,
+            }));
+        await CopyAsync(
+            "Calibration",
+            ["Id", "InstrumentId", "Date", "InTolerance", "Suitable"],
+            data.Calibrations.Select(x => new object?[] { x.Id, x.InstrumentId, x.Date.ToDateTime(default), x.InTolerance, x.Suitable }));
+        await CopyAsync(
+            "CalibrationVoid",
+            ["CalibrationId", "Reason"],
+            data.Calibrations.Where(x => x.Void is not null).Select(x => new object?[] { x.Id, x.Void!.Reason }));
+
+        async Task CopyAsync(string table, string[] columns, IEnumerable<object?[]> rows)
+        {
+            using var buffer = new DataTable { Locale = System.Globalization.CultureInfo.InvariantCulture };
+            var values = rows.ToList();
+            for (var c = 0; c < columns.Length; c++)
+            {
+                buffer.Columns.Add(columns[c], values.Select(v => v[c]).FirstOrDefault(v => v is not null)?.GetType() ?? typeof(string));
+            }
+
+            foreach (var row in values)
+            {
+                buffer.Rows.Add(row);
+            }
+
+            if (values.Count > 0 && columns.Contains("Name"))
+            {
+                buffer.Columns.Add(new DataColumn("IsActive", typeof(bool)) { DefaultValue = true });
+                foreach (DataRow row in buffer.Rows)
+                {
+                    row["IsActive"] = true;
+                }
+            }
+
+            using var copy = new SqlBulkCopy(connection, SqlBulkCopyOptions.CheckConstraints, null)
+            {
+                DestinationTableName = $"app.{table}",
+                BatchSize = 10_000,
+            };
+            foreach (var column in buffer.Columns.Cast<DataColumn>().Select(c => c.ColumnName))
+            {
+                copy.ColumnMappings.Add(column, column);
+            }
+
+            await copy.WriteToServerAsync(buffer, cancellationToken);
+        }
+    }
+}

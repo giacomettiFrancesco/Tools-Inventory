@@ -12,7 +12,7 @@ Versione 0.1 del 23/12/2026, basata sul brief 1.4. Dice **come** si realizza ci�
 Web ───┐
 Jobs ──┼──▶ Infrastructure ──▶ Application ──▶ Domain
 Setup ─┘
-DevAuth ──▶ Application        (solo sviluppo, mai nel pacchetto)
+DevAuth ──▶ Web                (host di sviluppo, mai nel pacchetto: DEC-016)
 ```
 
 | Progetto | Contiene | Non può contenere |
@@ -107,7 +107,7 @@ static Expression<Func<CalibrationFacts, InstrumentStatus>> Status(DateOnly toda
 | Traduzione in SQL di filtro e proiezione | Riuscita; `AddMonths` diventa `DATEADD(month…)` |
 | Ultima taratura letta con `FirstOrDefault()` nella proiezione | **Da evitare**: la sottoquery si ripete circa dieci volte per riga |
 | Ultima taratura con `Take(1).DefaultIfEmpty()` in join | **Adottata**: un solo `LEFT JOIN` con `ROW_NUMBER()` |
-| Esecuzione su SQL Server e tempi | **Non provati**: nessuna istanza disponibile. Fase 0 |
+| Esecuzione su SQL Server e tempi | Provati in Fase 0: 134 ms al 95° percentile, una richiesta alla volta (ADR 0001) |
 
 Lo stato non si salva in tabella: dipende dalla data di oggi. Se in Fase 0 l'elenco non rientra in NFR-01, il ripiego è salvare su `Instrument` data e decisione dell'ultima taratura valida, aggiornate nella stessa transazione.
 
@@ -123,7 +123,7 @@ All'inizio di ogni transazione di scrittura:
 
 ```sql
 SELECT ActivationEpoch, ActiveHost, MaintenanceOn, RetiredAt
-FROM ops.Installation WITH (READCOMMITTEDLOCK, HOLDLOCK);
+FROM ops.Installation WITH (HOLDLOCK);
 ```
 
 - Il blocco condiviso resta fino al commit. Chi attiva un altro server o accende la manutenzione deve attendere le scritture in corso; quelle successive vedono il nuovo valore. Nessuna finestra scoperta.
@@ -249,7 +249,7 @@ FieldDefinition(Key, Etichetta, Tipo, Operatori, Espressione, Formato, Larghezza
 |---|---|
 | XLSX | `OpenXmlWriter` in streaming su file temporaneo che si cancella alla chiusura, poi risposta. Un errore a metà non produce un file scaricato a metà |
 | CSV | UTF-8 con BOM, separatore `;` |
-| PDF | MigraDoc con carattere OFL incorporato. Se la prova di Fase 0 su 2.000 righe non regge, tabelle disegnate direttamente con PDFsharp |
+| PDF | Tabelle disegnate con SkiaSharp e carattere OFL incorporato (DEC-015, ADR 0003) |
 
 I valori di testo passano tutti da un'unica funzione di neutralizzazione (SEC-08). In XLSX sono celle di tipo testo; date e numeri sono tipizzati.
 
@@ -302,7 +302,7 @@ Verificato sui pacchetti scaricati, solo per il ramo EF Core + driver SQL. Il re
 
 | Pacchetto transitivo | Problema | Rimedio |
 |---|---|---|
-| `Microsoft.Identity.Client.NativeInterop` 0.20.6 | Versione 0.x e licenza proprietaria Microsoft fuori elenco | Escluso insieme a `Microsoft.Identity.Client.Broker`: compila e non finisce nell'output. Serve ad accessi Entra ID, qui non usati. Apertura di una connessione reale `[DA VERIFICARE]` in Fase 0 |
+| `Microsoft.Identity.Client.NativeInterop` 0.20.6 | Versione 0.x e licenza proprietaria Microsoft fuori elenco | Escluso insieme a `Microsoft.Identity.Client.Broker`: compila e non finisce nell'output. Serve ad accessi Entra ID, qui non usati. Connessione reale provata in Fase 0 (ADR 0001) |
 | `System.Configuration.ConfigurationManager`, `System.Diagnostics.EventLog`, `System.Security.Cryptography.ProtectedData` 9.0.21 | Linea 9.0, STS e fuori supporto dal 10/11/2026 | Fissare la versione 10.0 in `Directory.Packages.props` |
 | `Azure.*`, `Microsoft.Identity.*`, `Microsoft.IdentityModel.*` | MIT, ma assenti dall'Allegato D | Da aggiungere all'elenco come transitivi |
 | `Microsoft.Data.SqlClient.SNI.runtime` 6.0.3 | Licenza Microsoft, già ammessa da §13.8 | Registrare i termini in `THIRD_PARTY.md` |
@@ -313,8 +313,8 @@ Verificato sui pacchetti scaricati, solo per il ramo EF Core + driver SQL. Il re
 
 | Rischio | Dove si chiude |
 |---|---|
-| Tempi dell'elenco con stato calcolato su 5.000 strumenti e 50.000 tarature | Fase 0, SQL Server reale |
-| MigraDoc lento su tabelle lunghe | Fase 0, prova da 2.000 righe |
-| Driver SQL senza i pacchetti Entra ID | Fase 0 |
+| Tempi dell'elenco con stato calcolato su 5.000 strumenti e 50.000 tarature | **Chiuso** (ADR 0001). Resta la prova di carico |
+| Generazione dei PDF lunghi | **Chiuso** con SkiaSharp (ADR 0003) |
+| Driver SQL senza i pacchetti Entra ID | **Chiuso** (ADR 0001) |
 | Combinazione IIS + Kerberos + gMSA + Extended Protection | Fase 1 `hw`: da provare **presto**, non a fine fase |
 | DPAPI-NG con gruppo di gMSA | Fase 3 `hw`; ripiego già previsto in Allegato C.1 |

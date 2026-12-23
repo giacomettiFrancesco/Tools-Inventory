@@ -1,0 +1,7 @@
+<Project>
+  <!-- Every project that reaches the SQL driver sets UsesSqlClient. scripts/verify fails if one forgets it. -->
+  <ItemGroup Condition="'$(UsesSqlClient)' == 'true'">
+    <PackageReference Include="Microsoft.Identity.Client.Broker" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.Identity.Client.NativeInterop" ExcludeAssets="all" />
+  </ItemGroup>
+</Project>

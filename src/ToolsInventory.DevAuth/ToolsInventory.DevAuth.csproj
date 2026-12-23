@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Development host: starts the web application with simulated sign-in. Nothing in production references it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPublishable>false</IsPublishable>
+    <UsesSqlClient>true</UsesSqlClient>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../ToolsInventory.Web/ToolsInventory.Web.csproj" />
+  </ItemGroup>
+</Project>

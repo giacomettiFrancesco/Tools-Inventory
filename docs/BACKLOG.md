@@ -28,11 +28,11 @@ La fase è ampia: si divide in sei blocchi. Il primo contiene le basi che FR-064
 
 | Blocco | Contenuto | ID |
 |---|---|---|
-| 1a. Basi | Schema, `ops.Installation` con guardia, intercettore di audit, casi d'uso con permessi, pagine di errore, intestazioni di sicurezza, health check | FR-060 e FR-061 (motore), SEC-02, SEC-04, SEC-05, SEC-06, SEC-10, SEC-13 |
-| 1b. Setup | Motore a passi, `install`, `verify`, script per il DBA, permessi SQL, integrità del pacchetto | FR-070, FR-075, SEC-01, SEC-03, SEC-11, SEC-12, SEC-18 |
+| 1a. Basi. **Fatto il 23/12/2026** | Schema, `ops.Installation` con guardia, intercettore di audit, casi d'uso con permessi, pagine di errore, intestazioni di sicurezza, health check | FR-060 e FR-061 (motore), SEC-02, SEC-04, SEC-05, SEC-06, SEC-10, SEC-13 |
+| 1b. Setup | Sorgente e scrittura nel Registro eventi (SEC-10, SEC-15), cartelle di chiavi e log, binding dedicato per `/health`, motore a passi, `install`, `verify`, script per il DBA, permessi SQL, integrità del pacchetto | FR-070, FR-075, SEC-01, SEC-03, SEC-11, SEC-12, SEC-18 |
 | 1c. Pannello | Connessione SQL, ruoli, manutenzione, panoramica, pagina di audit | FR-064, FR-066, FR-067, FR-063, FR-061, SEC-15, SEC-16 |
 | 1d. Aspetto | Generatore di palette, versioni, anteprima, tema personale | FR-068, FR-069, SEC-09, SEC-19 |
 | 1e. Strumenti | Catalogo dei campi, elenco, moduli, condizione, elenchi gestiti, scheda | FR-001, FR-002, FR-003, FR-004, FR-005 |
-| 1f. Responsabili | Persone, ricerca AD, assegnazioni, blocco, "I miei strumenti", allineamento giornaliero | FR-010, FR-011, FR-012, FR-013, FR-014 |
+| 1f. Responsabili | Escape dei valori LDAP (SEC-05), persone, ricerca AD, assegnazioni, blocco, "I miei strumenti", allineamento giornaliero | FR-010, FR-011, FR-012, FR-013, FR-014 |
 
 1e e 1f usano le variabili di aspetto di 1d. **La prova `hw` di Kerberos con gMSA va chiesta appena chiuso 1b**, non a fine fase: con la VM in dominio si può fare lì, previa conferma (DEC-014). È il rischio che può cambiare di più il progetto.

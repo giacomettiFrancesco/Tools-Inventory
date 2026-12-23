@@ -1,0 +1,25 @@
+@page "/elenchi/reparti"
+@model ToolsInventory.Web.Pages.Elenchi.RepartiModel
+@{
+    ViewData["Title"] = "Reparti";
+}
+<h1>Reparti</h1>
+<form method="post">
+    <label asp-for="NewName">Nuovo reparto</label>
+    <input asp-for="NewName" maxlength="100" required aria-describedby="new-name-error" />
+    <button type="submit">Aggiungi</button>
+    <span id="new-name-error" asp-validation-for="NewName" role="alert"></span>
+</form>
+@if (Model.Departments.Count == 0)
+{
+    <p>Nessun reparto.</p>
+}
+else
+{
+    <ul>
+        @foreach (var department in Model.Departments)
+        {
+            <li>@department.Name</li>
+        }
+    </ul>
+}

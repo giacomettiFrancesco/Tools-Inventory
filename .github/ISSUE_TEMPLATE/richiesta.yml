@@ -1,0 +1,29 @@
+name: Richiesta o problema
+description: Una issue per ogni richiesta. Non inserire dati aziendali, nomi di persone o schermate con dati reali.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problema
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Risultato atteso
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Criterio di accettazione
+      description: Come si verifica che sia fatto.
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priorità
+      options: [Alta, Media, Bassa]
+    validations:
+      required: true

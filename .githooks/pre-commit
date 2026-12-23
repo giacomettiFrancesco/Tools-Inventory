@@ -1,0 +1,14 @@
+#!/bin/sh
+# Blocks commits that contain secrets (brief 13.7). Fails closed when gitleaks is missing.
+set -u
+PATH="$PATH:/c/Tools/gitleaks"
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks not found, commit blocked. Install it or add it to PATH." >&2
+  exit 1
+fi
+
+if ! gitleaks git --pre-commit --staged --redact --no-banner --log-level warn .; then
+  echo "pre-commit: possible secret in the staged changes, commit blocked." >&2
+  exit 1
+fi
