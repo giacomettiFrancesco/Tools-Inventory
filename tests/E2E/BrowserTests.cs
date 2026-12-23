@@ -493,6 +493,83 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         static FilePayload Pdf(string name, char content) => new() { Name = name, MimeType = "application/pdf", Buffer = System.Text.Encoding.ASCII.GetBytes($"%PDF-1.4\n%{content}\n%%EOF") };
     }
 
+    [Fact]
+    [Trait("Req", "FR-020")]
+    public async Task After_an_error_nothing_has_to_be_typed_or_chosen_again()
+    {
+        await using var context = await running.SignInAsync("gestore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/strumenti/14/taratura");
+        var names = page.Locator("[data-chosen] li span");
+        var alert = page.Locator("main > .alert-danger");
+        var record = page.GetByRole(AriaRole.Button, new() { Name = "Registra", Exact = true });
+        await page.CheckAsync("#InTolerance-True");
+        await page.CheckAsync("#Suitable-True");
+        await page.FillAsync("#Notes", "Da non perdere");
+
+        // Only the server looks inside: the message is beside the field, and the good file is still there.
+        await page.SetInputFilesAsync("#Document", Pdf("buono.pdf", "%PDF-1.4 a"));
+        await page.SetInputFilesAsync("#Document", Pdf("finto.pdf", "testo"));
+        await record.ClickAsync();
+        await Assertions.Expect(page.Locator("#Document-error")).ToContainTextAsync("\"finto.pdf\" non è un PDF");
+        await Assertions.Expect(alert).ToHaveTextAsync("Non è stato salvato nulla. Correggi i campi segnalati.");
+        await Assertions.Expect(names).ToHaveCountAsync(2);
+        Assert.Equal("Da non perdere", await page.InputValueAsync("#Notes"));
+        Assert.Empty(await ViolationsAsync(page));
+        await page.GetByRole(AriaRole.Button, new() { Name = "Togli finto.pdf" }).ClickAsync();
+
+        // Without a connection.
+        await context.SetOfflineAsync(true);
+        await record.ClickAsync();
+        await Assertions.Expect(alert).ToContainTextAsync("Il server non è raggiungibile");
+        await Assertions.Expect(names).ToHaveTextAsync(["buono.pdf, 1 KB"]);
+        await context.SetOfflineAsync(false);
+
+        // The same instrument in another window has used the number: it may be written in the PDFs, which are to be chosen again.
+        var other = await context.NewPageAsync();
+        await other.GotoAsync("/strumenti/14/taratura");
+        var number = await page.InnerTextAsync("[data-number]");
+        Assert.Equal(number, await other.InnerTextAsync("[data-number]"));
+        await other.CheckAsync("#InTolerance-True");
+        await other.CheckAsync("#Suitable-True");
+        await other.SetInputFilesAsync("#Document", Pdf("altro.pdf", "%PDF-1.4 b"));
+        await other.GetByRole(AriaRole.Button, new() { Name = "Registra", Exact = true }).ClickAsync();
+        await other.WaitForURLAsync("**?salvato=Taratura");
+        await record.ClickAsync();
+        await Assertions.Expect(alert).ToContainTextAsync($"il numero {number} è stato assegnato");
+        await Assertions.Expect(page.Locator("[data-number]")).Not.ToHaveTextAsync(number);
+        await Assertions.Expect(names).ToHaveCountAsync(0);
+        Assert.Equal("Da non perdere", await page.InputValueAsync("#Notes"));
+
+        await page.SetInputFilesAsync("#Document", Pdf("buono.pdf", "%PDF-1.4 a"));
+        await record.ClickAsync();
+        await page.WaitForURLAsync("**?salvato=Taratura");
+
+        static FilePayload Pdf(string name, string content) => new() { Name = name, MimeType = "application/pdf", Buffer = System.Text.Encoding.ASCII.GetBytes(content) };
+    }
+
+    [Theory]
+    [Trait("Req", "FR-001")]
+    [Trait("Req", "NFR-08")]
+    [InlineData(1400, 8)]
+    [InlineData(1100, 7)]
+    [InlineData(800, 5)]
+    public async Task In_a_narrow_window_status_and_responsible_person_stay_in_sight(int width, int columns)
+    {
+        await using var context = await running.SignInAsync("gestore");
+        var page = await context.NewPageAsync();
+        await page.SetViewportSizeAsync(width, 900);
+        foreach (var path in (string[])["/strumenti", "/scadenziario"])
+        {
+            await page.GotoAsync(path);
+            var table = page.Locator("table.ti-instruments");
+            Assert.Equal(columns, await table.Locator("thead th:visible").CountAsync());
+            Assert.Equal(columns, await table.Locator("tbody tr").First.Locator("td:visible").CountAsync());
+            Assert.True(await table.EvaluateAsync<bool>("t => t.parentElement.scrollWidth <= t.parentElement.clientWidth"), $"{path} at {width} has to be scrolled.");
+            Assert.True(await table.Locator("thead th").Last.IsVisibleAsync());
+        }
+    }
+
     internal static async Task<List<string>> ViolationsAsync(IPage page)
     {
         // What people read is the colour at the end of a transition, not one in the middle of it.
