@@ -93,6 +93,10 @@ public sealed class Verification(SetupContext context)
                     return;
                 }
             }
+            catch (HttpRequestException error) when (error.HttpRequestError == HttpRequestError.SecureConnectionError)
+            {
+                return; // It answers, with the wrong certificate: waiting changes nothing and its check will say so.
+            }
             catch (HttpRequestException)
             {
                 // Not listening yet.
