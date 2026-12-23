@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using ToolsInventory.Setup;
 using ToolsInventory.Setup.Steps;
 using Xunit;
@@ -165,5 +167,22 @@ public sealed class SafetyTests : IDisposable
         })!;
         process.StandardOutput.ReadToEnd();
         process.WaitForExit();
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-18")]
+    public void A_program_below_a_folder_that_others_can_replace_is_refused()
+    {
+        // The site is watched by a program that runs as SYSTEM: whoever can rename a folder above it chooses what runs.
+        var step = new FilesStep(Context("applicazioni"));
+        var above = Directory.CreateDirectory(Path.GetDirectoryName(Context("applicazioni").Answers.InstallDirectory)!);
+        Assert.Empty(step.Check());
+        foreach (var (rights, refused) in ((FileSystemRights, bool)[])[(FileSystemRights.ReadAndExecute, false), (FileSystemRights.CreateDirectories, false), (FileSystemRights.Modify, true)])
+        {
+            var security = above.GetAccessControl();
+            security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), rights, AccessControlType.Allow));
+            above.SetAccessControl(security);
+            Assert.Equal((rights, refused), (rights, step.Check().Any(problem => problem.Contains("può sostituire", StringComparison.Ordinal))));
+        }
     }
 }

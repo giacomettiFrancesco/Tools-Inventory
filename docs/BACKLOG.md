@@ -43,7 +43,7 @@ Quattro analisi sulle Fasi 1-3 (codice, interfaccia, sicurezza, manuali). I dife
 
 I punti su Setup sono stati chiusi con la Fase 6 (DEC-062…DEC-069).
 
-**Robustezza**, chiesta dal committente il 23/12/2026: fatta (DEC-079…081), con una prova automatica per ogni guasto. Restano il riavvio vero della macchina (HW-11) e il disco pieno, che qui non si può provocare senza rischi per il resto.
+**Robustezza**, chiesta dal committente il 23/12/2026: fatta (DEC-079…081). Hanno una prova automatica: arresti ripetuti, avvio senza visitatori, processo bloccato, SQL Server chiuso, spento o interrotto, avvio prima del database. Restano il riavvio vero della macchina (HW-11) e il disco pieno, che qui non si può provocare senza rischi per il resto.
 
 **Prima della 1.0:** ripetere la prova di sicurezza e l'analisi del codice su tutto. Le prime due riguardavano le Fasi 1-3.
 

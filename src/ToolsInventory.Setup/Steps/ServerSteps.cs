@@ -140,10 +140,47 @@ public sealed class WindowsFeaturesStep : ISetupStep
         // Other sites may have started to use them: Windows features are left enabled, as stated in the plan.
     }
 
-    private static List<string> Missing()
+    public static List<string> Missing()
     {
         using var components = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\InetStp\Components");
         return [.. Needed.Where(n => components?.GetValue(n.Component) is not 1).Select(n => n.Feature)];
+    }
+}
+
+/// <summary>
+/// If the web service of Windows dies, by default nothing starts it again: the one below it, WAS, comes back alone and no site
+/// answers. What an administrator has already decided is respected.
+/// </summary>
+public sealed class WebServiceRecoveryStep : ISetupStep
+{
+    private const string Service = "W3SVC";
+
+    public string Id => "recovery";
+    public string Name => IsSet ? "Servizio web di Windows: ripartenza automatica già attiva" : "Ripartenza automatica del servizio web di Windows dopo un arresto anomalo (resta attiva)";
+
+    public static bool IsSet
+    {
+        get
+        {
+            // Four numbers of four bytes come first; the third one is how many actions there are.
+            using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{Service}");
+            return key?.GetValue("FailureActions") is byte[] { Length: > 16 } actions && BitConverter.ToInt32(actions, 12) > 0;
+        }
+    }
+
+    public IReadOnlyList<string> Check() => [];
+
+    public void Apply()
+    {
+        if (!IsSet)
+        {
+            SystemTool.Run(SystemTool.Services, "failure", Service, "reset=", "86400", "actions=", "restart/5000/restart/30000/restart/60000");
+        }
+    }
+
+    public void Undo()
+    {
+        // It is good for every site of the server: it stays, as stated in the plan.
     }
 }
 
@@ -153,7 +190,9 @@ public sealed class FilesStep(SetupContext context) : ISetupStep
     public string Id => "files";
     public string Name => $"Programma in {context.ReleaseDirectory}";
 
-    public IReadOnlyList<string> Check() => Folder.ProblemsOf(context.Answers.InstallDirectory);
+    public IReadOnlyList<string> Check() => Permissions.ProblemAbove(new DirectoryInfo(context.Answers.InstallDirectory)) is { } above
+        ? [above]
+        : Folder.ProblemsOf(context.Answers.InstallDirectory);
 
     public void Apply()
     {

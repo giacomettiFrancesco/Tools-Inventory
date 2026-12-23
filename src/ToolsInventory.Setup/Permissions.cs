@@ -35,6 +35,37 @@ internal static class Permissions
     }
 
     /// <summary>
+    /// Whoever can rename a folder above the program can put another program in its place, and SYSTEM would run it. Null when
+    /// only system and administrators can.
+    /// </summary>
+    public static string? ProblemAbove(DirectoryInfo directory)
+    {
+        const FileSystemRights replacing = FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
+        using var current = WindowsIdentity.GetCurrent();
+        for (var folder = directory.Parent; folder is not null; folder = folder.Parent)
+        {
+            folder.Refresh();
+            if (!folder.Exists)
+            {
+                continue; // Setup will create it.
+            }
+
+            var security = folder.GetAccessControl();
+            // The root cannot be renamed. Of the others, who can delete them can also rename them.
+            var rights = folder.Parent is null ? replacing : replacing | FileSystemRights.Delete;
+            var other = security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
+                .Where(r => r.AccessControlType == AccessControlType.Allow && (r.PropagationFlags & PropagationFlags.InheritOnly) == 0 && (r.FileSystemRights & rights) != 0)
+                .Select(r => (SecurityIdentifier)r.IdentityReference).Append(OwnerOf(security)).FirstOrDefault(a => !IsTrusted(a) && a != current.User && !IsCapability(a));
+            if (other is not null)
+            {
+                return $"{NameOf(other)} può sostituire {folder.FullName}, e con essa il programma. Togli i suoi diritti, oppure installa in {Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)}.";
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Creates the folder already closed, or takes possession of an existing one that is safe. Full control to system and
     /// administrators, the given rights to the others.
     /// </summary>
@@ -133,6 +164,9 @@ internal static class Permissions
     }
 
     private static SecurityIdentifier OwnerOf(FileSystemSecurity security) => (SecurityIdentifier)security.GetOwner(typeof(SecurityIdentifier))!;
+
+    /// <summary>Not an account: it only narrows what an isolated application, started by somebody who has the right, may do.</summary>
+    private static bool IsCapability(SecurityIdentifier account) => account.Value.StartsWith("S-1-15-", StringComparison.Ordinal);
 
     private static bool IsTrusted(SecurityIdentifier account) =>
         account.Equals(System) || account.Equals(Administrators) || account.Equals(TrustedInstaller);

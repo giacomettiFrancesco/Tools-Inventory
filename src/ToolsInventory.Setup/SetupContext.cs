@@ -75,6 +75,7 @@ internal static class SystemTool
     public static readonly string AppCmd = Path.Combine(Environment.SystemDirectory, "inetsrv", "appcmd.exe");
     public static readonly string Netsh = Path.Combine(Environment.SystemDirectory, "netsh.exe");
     public static readonly string TaskScheduler = Path.Combine(Environment.SystemDirectory, "schtasks.exe");
+    public static readonly string Services = Path.Combine(Environment.SystemDirectory, "sc.exe");
     public static readonly string Dism = Path.Combine(Environment.SystemDirectory, "dism.exe");
 
     public static (int ExitCode, string Output) Try(string tool, params string[] arguments)

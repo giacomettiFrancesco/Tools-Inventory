@@ -59,6 +59,7 @@ public sealed class Verification(SetupContext context)
             ("jobs", "L'attività pianificata lavora sul database", _ => jobs.Value),
             ("events", "Eventi di sicurezza nel Registro eventi", _ => Task.FromResult(Events())),
             ("mail", "Il sito raggiunge il server di posta", MailAsync),
+            ("restart", "Il sito riparte da solo", _ => Task.FromResult(Restart())),
         ];
 
         await WaitForSiteAsync(cancellationToken);
@@ -440,6 +441,28 @@ public sealed class Verification(SetupContext context)
 
         return (CheckStatus.Failed, $"nessuna esecuzione completata in {JobTimeout.TotalSeconds:0} secondi. "
             + $"Guarda la cronologia di {context.TaskName} e il diritto di {context.JobsLogin} di accedere come processo batch.");
+    }
+
+    /// <summary>Everything that brings the site back after a restart of Windows, a crash or a freeze.</summary>
+    private (CheckStatus, string) Restart()
+    {
+        var pool = SystemTool.Try(SystemTool.AppCmd, "list", "apppool", $"/name:{_answers.SiteName}", "/config:*").Output;
+        var site = SystemTool.Try(SystemTool.AppCmd, "list", "app", $"/app.name:{_answers.SiteName}/", "/config:*").Output;
+        var watch = context.TaskNameOf(SetupContext.WatchCommand);
+        var (found, definition) = SystemTool.Try(SystemTool.TaskScheduler, "/Query", "/TN", watch, "/XML");
+        XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+        List<string> missing =
+        [
+            .. WindowsFeaturesStep.Missing(),
+            .. pool.Contains("startMode=\"AlwaysRunning\"", StringComparison.Ordinal) ? Array.Empty<string>() : ["avvio del pool con Windows"],
+            .. pool.Contains("rapidFailProtection=\"false\"", StringComparison.Ordinal) ? Array.Empty<string>() : ["pool sempre riavviato dopo un arresto"],
+            .. site.Contains("preloadEnabled=\"true\"", StringComparison.Ordinal) ? Array.Empty<string>() : ["avvio dell'applicazione prima del primo utente"],
+            .. found == 0 && XDocument.Parse(definition).Root?.Element(ns + "Settings")?.Element(ns + "Enabled")?.Value != "false" ? Array.Empty<string>() : [$"attività {watch}"],
+            .. WebServiceRecoveryStep.IsSet ? Array.Empty<string>() : ["ripartenza automatica del servizio W3SVC"],
+        ];
+        return missing.Count == 0
+            ? (CheckStatus.Passed, "dopo un riavvio, un arresto o un blocco.")
+            : (CheckStatus.Failed, $"manca: {string.Join(", ", missing)}. Esegui configure senza file di risposte.");
     }
 
     private (CheckStatus, string) Events() => EventLog.SourceExists(_answers.SiteName)

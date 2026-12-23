@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.Eventing.Reader;
 using System.Net;
 using ToolsInventory.Setup;
 using Xunit;
@@ -74,7 +75,6 @@ public sealed class ResilienceTests(Installation installation) : IClassFixture<I
         await AnswersAsync("/health/live", HttpStatusCode.OK, "at the beginning");
         using var frozen = Worker() ?? throw new InvalidOperationException("The pool has no process.");
         Assert.Equal(0, NtSuspendProcess(frozen.Handle));
-        var before = DateTime.Now.AddSeconds(-1);
         try
         {
             Run("schtasks.exe", "/Run", "/TN", _context.TaskNameOf(SetupContext.WatchCommand));
@@ -91,22 +91,68 @@ public sealed class ResilienceTests(Installation installation) : IClassFixture<I
 
         Assert.True(frozen.HasExited);
 
-        using var log = new EventLog("Application");
-        Assert.Contains(log.Entries.Cast<EventLogEntry>().Reverse().TakeWhile(e => e.TimeGenerated >= before), e => e.Source == Pool && e.InstanceId == 4011);
-
-        Run("inetsrv\\appcmd.exe", "stop", "apppool", $"/apppool.name:{Pool}");
-        try
+        Assert.Equal(1, Replacements());
+        foreach (var kind in (string[])["apppool", "site"])
         {
-            Run("schtasks.exe", "/Run", "/TN", _context.TaskNameOf(SetupContext.WatchCommand));
-            await Task.Delay(TimeSpan.FromSeconds(5), Token);
-            Assert.Null(Worker());
-        }
-        finally
-        {
-            Run("inetsrv\\appcmd.exe", "start", "apppool", $"/apppool.name:{Pool}");
+            // Run to its end, as the task does: nothing happens and nothing is written.
+            Run("inetsrv\\appcmd.exe", "stop", kind, $"/{kind}.name:{Pool}");
+            try
+            {
+                using var watch = Process.Start(new ProcessStartInfo(_context.JobsExecutable, [SetupContext.WatchCommand, "--site", Pool, "--url", _context.SiteUrl, "--server", "127.0.0.1"]) { CreateNoWindow = true })!;
+                await watch.WaitForExitAsync(Token);
+                Assert.Equal((kind, 0, 1), (kind, watch.ExitCode, Replacements()));
+            }
+            finally
+            {
+                Run("inetsrv\\appcmd.exe", "start", kind, $"/{kind}.name:{Pool}");
+            }
         }
 
         await AnswersAsync("/health/live", HttpStatusCode.OK, "at the end");
+    }
+
+    /// <summary>Replacements written by the watchdog of this installation, whose name is unique.</summary>
+    private int Replacements()
+    {
+        using var log = new EventLogReader(new EventLogQuery("Application", PathType.LogName, $"*[System[Provider[@Name='{Pool}'] and EventID=4011]]"));
+        var count = 0;
+        while (log.ReadEvent() is { } entry)
+        {
+            entry.Dispose();
+            count++;
+        }
+
+        return count;
+    }
+
+    [Fact]
+    [Trait("Req", "FR-075")]
+    public async Task The_final_verification_notices_what_would_leave_the_site_down()
+    {
+        RequireInstallation();
+        await AnswersAsync("/health/live", HttpStatusCode.OK, "at the beginning");
+        Assert.Equal(CheckStatus.Passed, await RestartCheckAsync());
+        Run("inetsrv\\appcmd.exe", "set", "apppool", Pool, "/failure.rapidFailProtection:true");
+        try
+        {
+            Assert.Equal(CheckStatus.Failed, await RestartCheckAsync());
+        }
+        finally
+        {
+            Run("inetsrv\\appcmd.exe", "set", "apppool", Pool, "/failure.rapidFailProtection:false");
+        }
+
+        Run("schtasks.exe", "/Change", "/TN", _context.TaskNameOf(SetupContext.WatchCommand), "/DISABLE");
+        try
+        {
+            Assert.Equal(CheckStatus.Failed, await RestartCheckAsync());
+        }
+        finally
+        {
+            Run("schtasks.exe", "/Change", "/TN", _context.TaskNameOf(SetupContext.WatchCommand), "/ENABLE");
+        }
+
+        async Task<CheckStatus> RestartCheckAsync() => (await new Verification(Program.InstalledContext(_context)).RunAsync(Token, "jobs", "sqlsignin", "redirect", "mail")).Single(r => r.Id == "restart").Status;
     }
 
     [System.Runtime.InteropServices.DllImport("ntdll.dll")]
@@ -185,7 +231,9 @@ public sealed class ResilienceTests(Installation installation) : IClassFixture<I
     {
         using var process = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, tool), arguments)
         {
-            CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
         })!;
         var error = process.StandardError.ReadToEndAsync(Token);
         var output = process.StandardOutput.ReadToEnd();

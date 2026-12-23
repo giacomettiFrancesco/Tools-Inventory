@@ -1,6 +1,12 @@
+using System.Diagnostics;
 using System.Net;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
-using Microsoft.EntityFrameworkCore;
+using ToolsInventory.Application;
+using ToolsInventory.Application.Administration;
+using ToolsInventory.Application.Security;
+using ToolsInventory.Web.Security;
 using Xunit;
 
 namespace ToolsInventory.Tests.Security;
@@ -36,8 +42,49 @@ public class ResilienceHttpTests
         }
 
         await SetAsync(site, "ONLINE");
-        // At once, however many times it has failed.
-        Assert.Equal(HttpStatusCode.OK, (await site.GetAsync("lettore", "/strumenti")).Status);
+        // Soon, however many times it has failed.
+        var watch = Stopwatch.StartNew();
+        while ((await site.GetAsync("lettore", "/strumenti")).Status != HttpStatusCode.OK)
+        {
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), "The site still says that the database is away.");
+            await Task.Delay(200, Token);
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "FR-005")]
+    public async Task With_sql_server_stopped_a_page_is_refused_without_asking_the_database()
+    {
+        // Otherwise the time-outs of many people together would add up: the driver opens its connections one after the other.
+        var opened = new List<string>();
+        var middleware = new AvailabilityMiddleware(context => { opened.Add(context.Request.Path); return Task.CompletedTask; }, new Away());
+        await Assert.ThrowsAsync<DatabaseUnavailableException>(() => middleware.InvokeAsync(Request("/strumenti", AppRole.Reader)));
+        await Assert.ThrowsAsync<DatabaseUnavailableException>(() => middleware.InvokeAsync(Request("/", AppRole.Manager)));
+        Assert.Empty(opened);
+
+        // Whoever has to repair it gets in.
+        await middleware.InvokeAsync(Request("/", AppRole.Administrator));
+        await middleware.InvokeAsync(Request("/admin/connessione", AppRole.Administrator));
+        await middleware.InvokeAsync(Request("/health/live", AppRole.Reader));
+        Assert.Equal(["/", "/admin/connessione", "/health/live"], opened);
+
+        static HttpContext Request(string path, AppRole role)
+        {
+            var context = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(AppClaims.Role, role.ToString())], "test")) };
+            context.Request.Path = path;
+            return context;
+        }
+    }
+
+    /// <summary>What the monitor says when the database, known until a moment ago, no longer answers.</summary>
+    private sealed class Away : IInstallationMonitor
+    {
+        public Task<InstallationStatus> GetAsync(CancellationToken cancellationToken) => Task.FromResult(new InstallationStatus(
+            false, true, false, null, new RoleMap(new Dictionary<AppRole, string> { [AppRole.Administrator] = "S-1-5-32-544" })));
+
+        public void Invalidate()
+        {
+        }
     }
 
     /// <summary>As a restart of SQL Server does: the connections kept ready are broken, and nobody has told the site.</summary>
