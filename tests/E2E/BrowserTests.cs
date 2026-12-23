@@ -86,7 +86,7 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
     private static readonly (string User, string Path)[] Pages =
     [
         ("lettore", "/"), ("lettore", "/preferenze"), ("lettore", "/inesistente"), ("lettore", "/admin"),
-        ("lettore", "/strumenti"), ("lettore", "/strumenti?stato=Expired&ordine=DueDate"), ("lettore", "/strumenti?testo=nessuno"), ("lettore", "/strumenti/7"),
+        ("lettore", "/strumenti"), ("lettore", "/strumenti?stato=Expired&ordine=DueDate"), ("lettore", "/strumenti?testo=nessuno"), ("lettore", "/strumenti/7"), ("lettore", "/strumenti/7?salvato=Taratura"),
         ("gestore", "/"), ("gestore", "/strumenti/7"), ("gestore", "/strumenti/nuovo"), ("gestore", "/strumenti/7/modifica"),
         ("gestore", "/strumenti/7/responsabile?persona=prova"), ("gestore", "/riassegna"), ("gestore", "/riassegna?da=2&persona=prova"),
         ("operatore", "/strumenti/7/taratura"), ("gestore", "/tarature/1/annulla"),
@@ -265,7 +265,7 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
             await page.SetCheckedAsync("#SubjectToCalibration", ticked);
             await page.FillAsync("#IntervalMonths", "12");
             await page.ClickAsync("main button[type=submit]");
-            await page.WaitForURLAsync("**/strumenti/9");
+            await page.WaitForURLAsync("**/strumenti/9?salvato=Dati");
             Assert.Equal(expected, await page.Locator("tr", new() { HasText = "Soggetto a taratura" }).Locator("td").InnerTextAsync());
         }
     }
@@ -292,14 +292,16 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
 
         await page.SetInputFilesAsync("#Document", pdf);
         await page.ClickAsync("main button[type=submit]");
-        await page.WaitForURLAsync("**/strumenti/11");
+        await page.WaitForURLAsync("**/strumenti/11?salvato=Taratura");
+        Assert.Contains("Taratura registrata. Ora lo stato è", await page.InnerTextAsync("main [role=status]"), StringComparison.Ordinal);
         var row = page.Locator("tr", new() { HasText = "Usato solo oltre 10 mm" });
         Assert.Contains("Fuori tolleranza", await row.InnerTextAsync(), StringComparison.Ordinal);
 
         await row.GetByRole(AriaRole.Link, new() { Name = "Annulla la taratura" }).ClickAsync();
         await page.FillAsync("#reason", "Prova");
         await page.ClickAsync("main button[type=submit]");
-        await page.WaitForURLAsync("**/strumenti/11");
+        await page.WaitForURLAsync("**/strumenti/11?salvato=Annullo");
+        Assert.Contains("Taratura annullata.", await page.InnerTextAsync("main [role=status]"), StringComparison.Ordinal);
         Assert.Contains("Annullata", await row.InnerTextAsync(), StringComparison.Ordinal);
         Assert.Empty(await ViolationsAsync(page));
     }
@@ -323,7 +325,7 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await page.SetInputFilesAsync("#Document", new FilePayload { Name = "certificato.pdf", MimeType = "application/pdf", Buffer = "%PDF-1.4\n%%EOF"u8.ToArray() });
         Assert.DoesNotContain("supera il limite", await page.InnerTextAsync("#Document-help"), StringComparison.Ordinal);
         await page.ClickAsync("main button[type=submit]");
-        await page.WaitForURLAsync("**/strumenti/12");
+        await page.WaitForURLAsync("**/strumenti/12?salvato=Taratura");
 
         await page.EvaluateAsync("history.back()");
         await page.WaitForFunctionAsync("used => document.querySelector('input[name=RequestId]') && document.querySelector('input[name=RequestId]').value !== used", used);

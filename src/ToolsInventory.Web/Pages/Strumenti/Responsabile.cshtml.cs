@@ -27,7 +27,7 @@ public sealed class ResponsabileModel(OpenInstrument open, SearchPeople search, 
         try
         {
             await assign.OneAsync(id, sid, cancellationToken);
-            return RedirectToPage("/Strumenti/Scheda", new { id });
+            return RedirectToPage("/Strumenti/Scheda", new { id, salvato = SavedChange.Responsabile });
         }
         catch (BusinessRuleException error)
         {

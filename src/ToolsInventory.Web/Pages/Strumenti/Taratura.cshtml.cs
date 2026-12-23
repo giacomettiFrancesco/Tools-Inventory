@@ -75,7 +75,7 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
             // Large files are already on disk, in a temporary file that ASP.NET Core removes at the end of the request.
             await using var content = document?.OpenReadStream();
             await record.ExecuteAsync(id, input, content is null ? null : new UploadedDocument(document!.FileName, content), cancellationToken);
-            return RedirectToPage("/Strumenti/Scheda", new { id });
+            return RedirectToPage("/Strumenti/Scheda", new { id, salvato = SavedChange.Taratura });
         }
         catch (InvalidFieldsException error)
         {

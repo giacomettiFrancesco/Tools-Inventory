@@ -20,6 +20,12 @@
     }
 </div>
 <p class="fs-5">@item.Description</p>
+@if (Model.Done is { } done)
+{
+    <p class="alert alert-success" role="status">
+        @done Ora lo stato è <strong>@Display.Label(item.Status).ToLowerInvariant()</strong>@(item.DueDate is null ? "." : $", prossima scadenza {Display.Date(item.DueDate)}.")
+    </p>
+}
 <div class="row g-4">
     <section class="col-lg-7" aria-labelledby="dati">
         <h2 class="fs-4" id="dati">Dati</h2>

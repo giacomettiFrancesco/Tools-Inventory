@@ -26,7 +26,7 @@ public sealed class AnnullaModel(ReadCalibrations calibrations, OpenInstrument o
     {
         try
         {
-            return RedirectToPage("/Strumenti/Scheda", new { id = await voiding.ExecuteAsync(id, reason, cancellationToken) });
+            return RedirectToPage("/Strumenti/Scheda", new { id = await voiding.ExecuteAsync(id, reason, cancellationToken), salvato = Strumenti.SavedChange.Annullo });
         }
         catch (BusinessRuleException error)
         {
