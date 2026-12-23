@@ -126,7 +126,7 @@ SELECT ActivationEpoch, ActiveHost, MaintenanceOn, RetiredAt
 FROM ops.Installation WITH (HOLDLOCK);
 ```
 
-- Il blocco condiviso resta fino al commit. Chi attiva un altro server o accende la manutenzione deve attendere le scritture in corso; quelle successive vedono il nuovo valore. Nessuna finestra scoperta.
+- Il blocco condiviso resta fino al commit. Per le operazioni del pannello è di aggiornamento (`UPDLOCK`): le altre scritture proseguono, un secondo amministratore attende. Chi attiva un altro server o accende la manutenzione deve attendere le scritture in corso; quelle successive vedono il nuovo valore. Nessuna finestra scoperta.
 - Host o progressivo diverso → rifiuto, pagina "server non attivo". Manutenzione → rifiuto, salvo le operazioni del pannello.
 - I processi ripetono il controllo prima di **ogni** mail.
 - Un intercettore EF rifiuta un salvataggio fuori da una transazione con guardia: una dimenticanza diventa un errore nei test.

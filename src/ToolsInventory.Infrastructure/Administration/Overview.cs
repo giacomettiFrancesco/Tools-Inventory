@@ -98,9 +98,9 @@ public sealed class Overview(
     {
         await using var db = Open();
         var space = await DatabaseSpace.ReadAsync(db, cancellationToken);
-        var text = string.Create(CultureInfo.GetCultureInfo("it-IT"), $"Risponde, {space.SizeMb:N0} MB.");
+        var text = string.Create(CultureInfo.GetCultureInfo("it-IT"), $"Risponde, {space.UsedMb:N0} MB.");
         return space.IsRunningOut
-            ? (HealthLevel.Warning, text + " L'edizione Express si ferma a 10 GB: prepara lo spostamento.")
+            ? (HealthLevel.Warning, text + $" L'edizione Express si ferma a {space.LimitMb / 1024} GB: prepara lo spostamento.")
             : (HealthLevel.Good, text);
     }
 
