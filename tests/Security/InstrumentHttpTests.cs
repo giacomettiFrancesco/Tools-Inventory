@@ -156,7 +156,7 @@ public partial class InstrumentHttpTests
         foreach (var (text, expected) in ((string, string)[])
         [
             ("100 ohm", "E-10"), ("OHM 100", "E-10"), ("capto posiz", "M-20"), ("c*pto", "M-20"), ("%capto%", "M-20"), ("res camp alfa", "E-10"), ("100", "E-10 M-20"), ("tipo a", "E-10 M-20"),
-            ("100 beta ohm", ""), ("xz_7", "M-20"), ("z_7", "M-20"), ("xzz7", ""), ("x_7", ""), ("77[a]", "M-20"), ("[a-z]", ""), ("*", "E-10 M-20"), ("a b c d e f g h i j", ""),
+            ("100 beta ohm", ""), ("xz_7", "M-20"), ("z_7", "M-20"), ("xzz7", ""), ("x_7", ""), ("77[a]", "M-20"), ("[a-z]", ""), ("*", "E-10 M-20"), ("a b c d e f g h i j", ""), (new string('_', 2_100), ""),
         ])
         {
             var page = await site.GetAsync("lettore", $"/strumenti?testo={Uri.EscapeDataString(text)}");
@@ -178,6 +178,11 @@ public partial class InstrumentHttpTests
 
         Assert.Contains("futura", (await site.PostAsync("gestore", address, ("to", "OnLoan"), ("since", "2999-01-01"), ("reason", "x"))).Body, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", address, ("to", "OnLoan"), ("since", "2026-10-05"), ("reason", "Cantiere Alfa"))).Status);
+        Assert.Contains("La data non è valida", (await site.PostAsync("gestore", address, ("to", "OnLoan"), ("since", "ieri"), ("reason", "x"))).Body, StringComparison.Ordinal);
+        Assert.Contains("già registrata", (await site.PostAsync("gestore", address, ("to", "OnLoan"), ("since", "2026-10-05"), ("reason", "Cantiere Alfa"))).Body, StringComparison.Ordinal);
+        var tooEarly = await site.PostAsync("gestore", address, ("to", "Untraceable"), ("since", "2026-10-04"), ("reason", "x"));
+        Assert.Contains("prima di quella della condizione attuale, 05/10/2026", tooEarly.Body, StringComparison.Ordinal);
+        Assert.Matches("value=\"Untraceable\" selected", tooEarly.RawBody); // What was chosen stays chosen.
         // The same loan passes to somebody else.
         Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", address, ("to", "OnLoan"), ("since", "2026-11-02"), ("reason", "Cantiere Beta, rientra a gennaio"))).Status);
 

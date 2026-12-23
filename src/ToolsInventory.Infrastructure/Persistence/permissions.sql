@@ -39,6 +39,7 @@ GRANT INSERT ON app.InstrumentType TO ti_jobs;
 GRANT INSERT ON app.Department TO ti_jobs;
 GRANT INSERT ON app.Location TO ti_jobs;
 GRANT INSERT ON app.Assignment TO ti_jobs;
+GRANT INSERT ON app.InstrumentConditionChange TO ti_jobs;
 GRANT INSERT ON app.Calibration TO ti_jobs;
 GRANT INSERT ON app.CalibrationVoid TO ti_jobs;
 GRANT INSERT ON app.CalibrationDocument TO ti_jobs;

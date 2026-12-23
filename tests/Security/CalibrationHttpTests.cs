@@ -169,6 +169,9 @@ public class CalibrationHttpTests
         var refused = await RecordAsync(site, "gestore", ("Number", "22032"));
         Assert.Contains("il numero 22032 è stato usato", refused.Body, StringComparison.Ordinal);
         Assert.Contains("data-number>22033<", refused.RawBody, StringComparison.Ordinal);
+        // Said also when the form comes back for another reason: at the second sending nobody would notice the new number.
+        var corrected = await RecordAsync(site, "gestore", ("Number", "22032"), ("Date", ""));
+        Assert.All(["il numero 22032 è stato usato", "Obbligatoria"], text => Assert.Contains(text, corrected.Body, StringComparison.Ordinal));
         Assert.Contains("La pagina non è valida", (await RecordAsync(site, "gestore", ("Number", ""))).Body, StringComparison.Ordinal);
 
         // A voided one keeps its number.
@@ -179,11 +182,13 @@ public class CalibrationHttpTests
         Assert.Equal([22031, 22032, 22033], await db.Calibrations.Where(c => c.Number != null).Select(c => c.Number!.Value).Order().ToListAsync(Token));
     }
 
-    [Fact]
+    [Theory]
     [Trait("Req", "FR-020")]
-    public async Task Two_people_who_save_together_never_get_the_same_number()
+    [InlineData("ON")] // As in the databases made by Setup.
+    [InlineData("OFF")]
+    public async Task Two_people_who_save_together_never_get_the_same_number(string snapshot)
     {
-        await using var site = await StartAsync();
+        await using var site = await StartAsync($"ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT {snapshot} WITH ROLLBACK IMMEDIATE;");
         var together = await Task.WhenAll(((string[])["operatore", "gestore", "operatore", "gestore"]).Select(user => RecordAsync(site, user, ("Number", "1"))));
         Assert.Single(together, r => r.Status == HttpStatusCode.Redirect);
         Assert.All(together.Where(r => r.Status != HttpStatusCode.Redirect), r => Assert.Contains("il numero 1 è stato usato", r.Body, StringComparison.Ordinal));

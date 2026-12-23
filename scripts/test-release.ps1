@@ -3,7 +3,8 @@
 <#
 .SYNOPSIS
   Installs, verifies and removes the real release file on this machine, with local accounts and invented names.
-  Needs scripts/package.ps1 first, IIS, and the SQL Server instance of TI_TEST_SQL (or TIDEV1). Removes what it creates.
+  Needs scripts/package.ps1 first and the SQL Server instance of TI_TEST_SQL (or TIDEV1). Removes what it creates; IIS and the Hosting Bundle,
+  when it is Setup that adds them, stay.
 #>
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot

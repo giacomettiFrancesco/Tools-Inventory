@@ -14,6 +14,9 @@ public sealed class Calibration
 {
     public const int NotesMaximumLength = 2_000;
 
+    /// <summary>Higher is a mistake, such as a date in the wrong column: the sequence would go on from there for ever.</summary>
+    public const int MaximumNumber = 9_999_999;
+
     public int Id { get; init; }
     public int InstrumentId { get; init; }
 

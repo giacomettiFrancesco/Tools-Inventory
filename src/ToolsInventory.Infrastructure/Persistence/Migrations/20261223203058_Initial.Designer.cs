@@ -12,7 +12,7 @@ using ToolsInventory.Infrastructure.Persistence;
 namespace ToolsInventory.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(InventoryDbContext))]
-    [Migration("20261223201333_Initial")]
+    [Migration("20261223203058_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -108,7 +108,7 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Calibration_Notes", "[Origin] = 2 OR [InTolerance] = [Suitable] OR LEN(LTRIM(ISNULL([Notes], N''))) > 0");
 
-                            t.HasCheckConstraint("CK_Calibration_Number", "ISNULL([Number], 0) > 0 OR ([Origin] = 2 AND [Number] IS NULL)");
+                            t.HasCheckConstraint("CK_Calibration_Number", "ISNULL([Number], 0) BETWEEN 1 AND 9999999 OR ([Origin] = 2 AND [Number] IS NULL)");
                         });
                 });
 

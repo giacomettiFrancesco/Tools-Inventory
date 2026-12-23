@@ -433,7 +433,7 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     table.PrimaryKey("PK_Calibration", x => x.Id);
                     table.CheckConstraint("CK_Calibration_Complete", "[Origin] = 2 OR ([InTolerance] IS NOT NULL AND [Suitable] IS NOT NULL AND [OperatorSid] IS NOT NULL)");
                     table.CheckConstraint("CK_Calibration_Notes", "[Origin] = 2 OR [InTolerance] = [Suitable] OR LEN(LTRIM(ISNULL([Notes], N''))) > 0");
-                    table.CheckConstraint("CK_Calibration_Number", "ISNULL([Number], 0) > 0 OR ([Origin] = 2 AND [Number] IS NULL)");
+                    table.CheckConstraint("CK_Calibration_Number", "ISNULL([Number], 0) BETWEEN 1 AND 9999999 OR ([Origin] = 2 AND [Number] IS NULL)");
                     table.ForeignKey(
                         name: "FK_Calibration_Instrument_InstrumentId",
                         column: x => x.InstrumentId,
