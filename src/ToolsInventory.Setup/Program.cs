@@ -149,7 +149,21 @@ public static class Program
                 return SetupOutcome.ChecksFailed;
             }
 
-            var outcome = NewEngine(context, scriptDirectory, log, command == "attach" ? new AttachDatabaseStep(context, scriptDirectory, options.TestCopy) : null, options.Download).Install(options.Plan);
+            using var bundle = new HostingBundleStep(options.Download);
+            if (!options.Plan)
+            {
+                try
+                {
+                    bundle.Prepare(log);
+                }
+                catch (InvalidOperationException error)
+                {
+                    await log.WriteLineAsync($"[controllo] {error.Message}");
+                    return SetupOutcome.ChecksFailed;
+                }
+            }
+
+            var outcome = NewEngine(context, scriptDirectory, log, command == "attach" ? new AttachDatabaseStep(context, scriptDirectory, options.TestCopy) : null, bundle).Install(options.Plan);
             if (outcome == SetupOutcome.Completed && command == "attach" && !options.TestCopy)
             {
                 await log.WriteLineAsync("Questo server è in attesa: si apre solo agli amministratori e non scrive. Quando sei pronto esegui activate.");
@@ -198,15 +212,15 @@ public static class Program
     /// <param name="scriptDirectory">Where to leave scripts for the administrator of SQL Server.</param>
     /// <param name="log">Where to write the progress.</param>
     /// <param name="database">What to do with the database, if it is not a new one.</param>
-    /// <param name="download">What is missing of Microsoft may be downloaded.</param>
-    public static SetupEngine NewEngine(SetupContext context, string scriptDirectory, TextWriter? log = null, ISetupStep? database = null, bool download = false)
+    /// <param name="bundle">The step of the Hosting Bundle, if it has been prepared before.</param>
+    public static SetupEngine NewEngine(SetupContext context, string scriptDirectory, TextWriter? log = null, ISetupStep? database = null, HostingBundleStep? bundle = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         log ??= Console.Out;
         var journal = new SetupJournal(context.JournalPath, context.Answers);
         if (journal.Recorded is not { } recorded)
         {
-            return new SetupEngine(StepsFor(context, scriptDirectory, database, download), journal, log, version: context.Payload.Version);
+            return new SetupEngine(StepsFor(context, scriptDirectory, database, bundle), journal, log, version: context.Payload.Version);
         }
 
         if (!recorded.IsSameAs(context.Answers))
@@ -215,15 +229,15 @@ public static class Program
         }
 
         return new SetupEngine(
-            StepsFor(context, scriptDirectory, database, download), journal, log, StepsFor(new SetupContext(recorded, context.Payload), scriptDirectory), context.Payload.Version);
+            StepsFor(context, scriptDirectory, database, bundle), journal, log, StepsFor(new SetupContext(recorded, context.Payload), scriptDirectory), context.Payload.Version);
     }
 
     /// <summary>The order matters: accounts need the pool, the site needs files, settings and database.</summary>
-    public static IReadOnlyList<ISetupStep> StepsFor(SetupContext context, string scriptDirectory, ISetupStep? database = null, bool download = false) =>
+    public static IReadOnlyList<ISetupStep> StepsFor(SetupContext context, string scriptDirectory, ISetupStep? database = null, HostingBundleStep? bundle = null) =>
     [
         new PrerequisitesStep(context),
         new WindowsFeaturesStep(),
-        new HostingBundleStep(download),
+        bundle ?? new HostingBundleStep(),
         new WebServiceRecoveryStep(),
         new AppPoolStep(context),
         new FilesStep(context),

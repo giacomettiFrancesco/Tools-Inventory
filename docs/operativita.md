@@ -56,7 +56,7 @@ Senza argomenti si apre la procedura guidata, che chiede che cosa vuoi fare. Gli
 - Windows Server 2025, aggiornato e in dominio. Il brief indica 2 processori virtuali, 8 GB di RAM e un disco dati da 40 GB.
 - Un utente amministratore del server per eseguire Setup.
 - ASP.NET Core 10 Hosting Bundle, il componente di Microsoft che fa funzionare il sito su IIS. Se manca lo installa Setup, dopo IIS, in uno di questi modi:
-  - **Il server raggiunge internet:** Setup lo scarica da `builds.dotnet.microsoft.com`, ma solo se glielo permetti. La procedura guidata te lo chiede; da riga di comando aggiungi `--download` a `install` o `attach`. Prende l'ultima versione 10.0 e ne controlla impronta e firma.
+  - **Il server raggiunge internet:** Setup lo scarica da `builds.dotnet.microsoft.com`, ma solo se glielo permetti. La procedura guidata te lo chiede; da riga di comando aggiungi `--download` a `install` o `attach`. Prende l'ultima versione 10.0 e ne controlla impronta e firma. Lo fa prima di ogni altra cosa: se lo scaricamento non riesce, il server resta com'era.
   - **Il server non raggiunge internet:** scarica il file dal sito di Microsoft da un altro computer e mettilo accanto a Setup. Il nome deve essere del tipo `dotnet-hosting-10.*-win.exe`. Se il file c'è, Setup usa quello e non scarica nulla.
 - Le funzionalità di IIS le attiva Setup.
 
