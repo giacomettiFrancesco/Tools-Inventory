@@ -150,6 +150,26 @@ public class AdminTests
     }
 
     [Fact]
+    [Trait("Req", "FR-063")]
+    public async Task The_overview_lists_what_is_still_to_be_set_until_it_is_done()
+    {
+        await using var site = await Site.StartAsync("DELETE FROM app.RoleMapping WHERE Role = 2;");
+        var before = (await site.GetAsync("amministratore", "/admin")).Body;
+        Assert.Contains("Da completare", before, StringComparison.Ordinal);
+        Assert.Contains("Gruppo degli Operatori", before, StringComparison.Ordinal);
+        Assert.DoesNotContain("Gruppo dei Lettori", before, StringComparison.Ordinal);
+        Assert.Contains("Server di posta</a>", before, StringComparison.Ordinal);
+
+        await site.ExecuteAsync(
+            """
+            INSERT INTO app.RoleMapping (Role, GroupSid, GroupName) VALUES (2, 'S-1-5-21-1000000001-1000000002-1000000003-2002', N'TI-Operatori');
+            INSERT INTO app.Setting (Section, Value, ChangedBy, ChangedAt) VALUES (N'mail', N'{"Server":"posta.example.invalid"}', N'x', SYSUTCDATETIME()), (N'rules', N'{"MailOn":true,"ManagerAddresses":["uno@example.invalid"]}', N'x', SYSUTCDATETIME());
+            INSERT INTO app.Appearance (Id, AuthorSid, PublishedBy, PublishedAt, AppName, PrimaryColor, AccentColor, HeaderColor, Font, DefaultTheme) VALUES (1, 'S-1', N'x', SYSUTCDATETIME(), N'Prova', '#005A9C', '#005A9C', '#005A9C', 1, 1);
+            """);
+        Assert.DoesNotContain("Da completare", (await site.GetAsync("amministratore", "/admin")).Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     [Trait("Req", "FR-064")]
     [Trait("Req", "FR-063")]
     [Trait("Req", "SEC-15")]
@@ -257,8 +277,7 @@ internal sealed class Site(InventoryDatabase? database, WebApplication app, List
         var database = await InventoryDatabase.CreateAsync(data, CancellationToken.None);
         if (prepare is not null)
         {
-            await using var db = database.NewContext();
-            await db.Database.ExecuteSqlRawAsync(prepare.Replace("{", "{{", StringComparison.Ordinal).Replace("}", "}}", StringComparison.Ordinal));
+            await ExecuteAsync(database, prepare);
         }
 
         var events = new List<string>();
@@ -271,6 +290,15 @@ internal sealed class Site(InventoryDatabase? database, WebApplication app, List
             });
         await app.StartAsync();
         return new Site(database, app, events);
+    }
+
+    /// <summary>Changes the data behind the site while it runs.</summary>
+    public Task ExecuteAsync(string statement) => ExecuteAsync(database!, statement);
+
+    private static async Task ExecuteAsync(InventoryDatabase database, string statement)
+    {
+        await using var db = database.NewContext();
+        await db.Database.ExecuteSqlRawAsync(statement.Replace("{", "{{", StringComparison.Ordinal).Replace("}", "}}", StringComparison.Ordinal));
     }
 
     public async Task<Reply> GetAsync(string? user, string path)

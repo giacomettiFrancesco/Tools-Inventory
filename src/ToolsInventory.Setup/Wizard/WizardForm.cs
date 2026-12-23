@@ -60,6 +60,7 @@ public sealed partial class WizardForm : Form
     private readonly CheckBox _backupDone = new() { AutoSize = true, Text = "Una copia di oggi del database esiste già", Visible = false };
     private readonly FlowLayoutPanel _choices = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
     private readonly TextBox _folder = new() { Width = FieldWidth, Text = Empty.DataDirectory, AccessibleName = "Cartella delle impostazioni di questo server" };
+    private readonly Button _import;
     private readonly TableLayoutPanel _form;
 
     /// <summary>What has been chosen, or null before.</summary>
@@ -83,6 +84,7 @@ public sealed partial class WizardForm : Form
         MinimumSize = new Size(820, 710);
         StartPosition = FormStartPosition.CenterScreen;
 
+        _import = NewSmallButton("Importa...", ImportCertificate);
         _form = BuildForm();
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Padding = new Padding(0, 12, 0, 0) };
         buttons.Controls.AddRange([_close, _next, _back]);
@@ -217,7 +219,7 @@ public sealed partial class WizardForm : Form
     {
         var table = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, AutoScroll = true };
         AddText("siteHost", "Nome del sito", "", "per esempio strumenti.azienda.local, non il nome del server");
-        AddRow("Certificato del sito", _certificates, NewSmallButton("Importa...", ImportCertificate));
+        AddRow("Certificato del sito", _certificates, _import);
         AddText("webAccount", "Account del sito (gMSA)", "", @"DOMINIO\nome$");
         AddText("jobsAccount", "Account dei processi (gMSA)", "", @"DOMINIO\nome$");
         AddText("administratorsGroup", "Gruppo degli amministratori", "", @"DOMINIO\gruppo");
@@ -318,7 +320,7 @@ public sealed partial class WizardForm : Form
             box.Enabled = IsEditable(name);
         }
 
-        _certificates.Enabled = IsEditable("certificateThumbprint");
+        _certificates.Enabled = _import.Enabled = IsEditable("certificateThumbprint");
         _untrustedSql.Enabled = IsEditable("allowUntrustedSqlCertificate");
         _unencryptedMail.Enabled = IsEditable("allowUnencryptedMail");
 

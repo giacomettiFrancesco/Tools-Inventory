@@ -117,4 +117,16 @@ function Test-Coverage([string]$ReportPath, [string]$Assembly, [double]$Minimum)
   if ($rate -lt $Minimum) { "Coverage of $Assembly is $([math]::Round($rate, 1))%, below $Minimum%." }
 }
 
+# NFR-05: durations more than 25% above the recorded ones. Only on a machine like the one of the recording, and only for
+# differences that a person could notice: a few milliseconds change from one run to the next.
+function Test-Benchmark($Recorded, $Measured) {
+  if ($Recorded.processors -ne $Measured.processors) { return }
+  foreach ($measure in $Measured.measures | Where-Object unit -In 'ms', 's') {
+    $before = ($Recorded.measures | Where-Object name -EQ $measure.name).value
+    $noise = $measure.unit -eq 's' ? 1 : 50
+    if ($null -ne $before -and $measure.value -gt $before * 1.25 -and $measure.value - $before -gt $noise) {
+      "$($measure.name): $before -> $($measure.value) $($measure.unit)"
+    }
+  }
+}
 Export-ModuleMember -Function Test-*, Get-SbomPackages, Get-ShippedIds

@@ -58,11 +58,11 @@
     </header>
     @if (installation.IsTestCopy)
     {
-        <div class="ti-notice">Ambiente di prova: i dati non sono quelli veri</div>
+        <aside class="ti-notice" aria-label="Ambiente di prova">Ambiente di prova: i dati non sono quelli veri</aside>
     }
     @if (!installation.IsActiveServer)
     {
-        <div class="ti-notice">Questo server non è quello attivo: si può solo consultare</div>
+        <aside class="ti-notice" aria-label="Server non attivo">Questo server non è quello attivo: si può solo consultare</aside>
     }
     <main id="contenuto" class="ti-main container-fluid">
         @RenderBody()

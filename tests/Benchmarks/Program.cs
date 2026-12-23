@@ -277,7 +277,7 @@ internal static class DocumentTrial
             var (readTime, readMemory) = await MeasureAsync(id => ReadAsync(database, id));
             return
             [
-                new Measure("write 25 MB, slowest", writeTime, "ms"),
+                new Measure("write 25 MB, slowest", writeTime, "ms", 3_000), // NFR-02 asks it for 10 MB.
                 new Measure("write, peak live memory above the baseline", writeMemory, "MB", 8),
                 new Measure("read 25 MB, slowest", readTime, "ms"),
                 new Measure("read, peak live memory above the baseline", readMemory, "MB", 8),

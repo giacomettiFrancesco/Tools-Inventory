@@ -4,10 +4,12 @@ namespace ToolsInventory.Application.Administration;
 
 public sealed class GetOverview(ICaller caller, IOverview overview)
 {
-    public Task<IReadOnlyList<ComponentHealth>> ExecuteAsync(CancellationToken cancellationToken)
+    public async Task<(IReadOnlyList<ComponentHealth> Components, IReadOnlyList<MissingSetting> Missing)> ExecuteAsync(CancellationToken cancellationToken)
     {
         caller.Demand(Operation.Administer);
-        return overview.ExamineAsync(cancellationToken);
+        // Together: without the database each of them waits for its time limit.
+        var (components, missing) = (overview.ExamineAsync(cancellationToken), overview.ListMissingAsync(cancellationToken));
+        return (await components, await missing);
     }
 }
 

@@ -62,6 +62,13 @@ try {
   Put 'web/bad.css' 'a { color: rgb(1, 2, 3); }'
   Expect 'a direct rgb colour fails' 'bad\.css:1' @(Test-DirectColors "$work/web")
 
+  $before = '{"processors":4,"measures":[{"name":"a","value":200,"unit":"ms"},{"name":"b","value":10,"unit":"ms"},{"name":"size","value":10,"unit":"KB"}]}' | ConvertFrom-Json
+  $after = '{"processors":4,"measures":[{"name":"a","value":260,"unit":"ms"},{"name":"b","value":20,"unit":"ms"},{"name":"size","value":99,"unit":"KB"}]}' | ConvertFrom-Json
+  Expect 'a slowdown of more than 25% fails' '^a: 200 -> 260 ms$' @(Test-Benchmark $before $after)
+  Expect 'the same duration passes' '' @(Test-Benchmark $before $before)
+  $after.processors = 8
+  Expect 'another machine is not compared' '' @(Test-Benchmark $before $after)
+
   Put 'cov.xml' '<coverage><packages><package name="D" line-rate="0.79" /></packages></coverage>'
   Expect 'low coverage fails' 'below 80' @(Test-Coverage "$work/cov.xml" 'D' 80)
   Expect 'enough coverage passes' '' @(Test-Coverage "$work/cov.xml" 'D' 79)
