@@ -23,7 +23,11 @@
 
 Verifica indipendente di §13.3 sulla Fase 1, fatta il 23/12/2026: 8 difetti seri e 8 minori, tutti corretti con un test ciascuno (DEC-032…035).
 
-**Prossimo passo:** merge della pull request n. 2, poi Fase 2 (tarature), già scritta sul branch `feat/2-calibrations`. Prove `hw` appena c'è una macchina in dominio.
+**Fase 2: scritta** sul branch `feat/2-calibrations`. Registrazione con PDF obbligatorio, consultazione, annullo, contatori. Verifica indipendente di §13.3 fatta il 23/12/2026: 4 difetti seri e 7 minori, tutti corretti.
+
+**Fase 1: chiusa** (tag `v0.2.0`), unita in `main` con la pull request n. 2.
+
+**Prossimo passo:** merge della Fase 2 (pull request n. 3), poi Fase 3 (mail e promemoria), che richiede il relay di posta (vedi `DOMANDE.md`). Prove `hw` appena c'è una macchina in dominio.
 
 Verificato il 23/12/2026: `scripts/verify` verde anche su un clone pulito in modalità CI, su Windows. Verifica indipendente di §13.3 fatta lo stesso giorno sulla pull request n. 1: 2 difetti seri e 12 minori. Corretti tutti tranne uno, la disinstallazione che non distingue ciò che Setup ha creato: si chiude con il diario del blocco 1b.
 

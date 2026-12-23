@@ -74,6 +74,8 @@ public class ChangeConnectionTests
         {
         }
 
+        public void CalibrationVoided(int calibrationId, int instrumentId) => throw new NotSupportedException();
+
         public Task<IReadOnlyList<RoleGroup>> ListRolesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task SetRoleAsync(AppRole role, DirectoryGroup? group, CancellationToken cancellationToken) => throw new NotSupportedException();

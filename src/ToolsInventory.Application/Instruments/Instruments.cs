@@ -112,6 +112,8 @@ public interface IInstrumentStore
     Task<PageOf<InstrumentListItem>> SearchAsync(
         InstrumentFilter filter, InstrumentSort sort, bool descending, int page, DateOnly today, CancellationToken cancellationToken);
 
+    Task<IReadOnlyDictionary<InstrumentStatus, int>> CountByStatusAsync(DateOnly today, CancellationToken cancellationToken);
+
     Task<InstrumentDetails?> ReadAsync(int id, DateOnly today, CancellationToken cancellationToken);
 
     /// <summary>Returns the identifier of the new instrument.</summary>
@@ -141,6 +143,22 @@ public sealed class OpenInstrument(ICaller caller, IInstrumentStore store, ICloc
     {
         caller.Demand(Operation.ViewInstruments);
         return store.ReadAsync(id, clock.Today, cancellationToken);
+    }
+}
+
+public sealed record StatusCount(InstrumentStatus Status, int Count);
+
+/// <summary>The statuses that need somebody to act, for the home page (brief §9).</summary>
+public sealed class CountInstrumentsToFix(ICaller caller, IInstrumentStore store, IClock clock)
+{
+    private static readonly InstrumentStatus[] Shown =
+        [InstrumentStatus.Expired, InstrumentStatus.DueSoon, InstrumentStatus.NotSuitable, InstrumentStatus.ToBeCalibrated];
+
+    public async Task<IReadOnlyList<StatusCount>> ExecuteAsync(CancellationToken cancellationToken)
+    {
+        caller.Demand(Operation.ViewInstruments);
+        var counts = await store.CountByStatusAsync(clock.Today, cancellationToken);
+        return [.. Shown.Select(s => new StatusCount(s, counts.GetValueOrDefault(s)))];
     }
 }
 
@@ -285,7 +303,7 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
 
         string? Text(string? value, string field, int maximum, bool required = false)
         {
-            var clean = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            var clean = string.IsNullOrWhiteSpace(value) ? null : value.ReplaceLineEndings("\n").Trim();
             if (clean is null && required)
             {
                 problems[field] = "Obbligatorio.";

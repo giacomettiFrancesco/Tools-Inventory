@@ -29,6 +29,10 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
         return new PageOf<InstrumentListItem>(items, total, number, SearchInstruments.PageSize);
     }
 
+    public async Task<IReadOnlyDictionary<InstrumentStatus, int>> CountByStatusAsync(DateOnly today, CancellationToken cancellationToken) =>
+        await db.WithFacts().GroupBy(ParameterSwap.Compose(Facts, StatusRule.Status(today, DueSoonDays)))
+            .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, cancellationToken);
+
     public async Task<InstrumentDetails?> ReadAsync(int id, DateOnly today, CancellationToken cancellationToken)
     {
         var status = ParameterSwap.Compose(Facts, StatusRule.Status(today, DueSoonDays));

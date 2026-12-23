@@ -6,6 +6,7 @@
     var (item, instrument) = (details.Item, details.Instrument);
     ViewData["Title"] = item.Code;
     var manager = User.HasClaim(AppClaims.Role, nameof(AppRole.Manager));
+    var recorder = manager || User.HasClaim(AppClaims.Role, nameof(AppRole.Operator));
 }
 <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
     <h1 class="mb-0">@item.Code</h1>
@@ -109,3 +110,30 @@
         }
     </section>
 </div>
+<section class="mt-4" aria-labelledby="tarature">
+    <div class="d-flex align-items-center gap-3">
+        <h2 class="fs-4 me-auto" id="tarature">Tarature</h2>
+        @if (recorder && instrument.Condition != InstrumentCondition.Retired)
+        {
+            <a class="btn btn-primary btn-sm" href="/strumenti/@item.Id/taratura">Registra taratura</a>
+        }
+    </div>
+    @if (Model.Calibrations.Count == 0)
+    {
+        <p>Nessuna taratura registrata.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table">
+                <thead><tr><th scope="col">Data</th><th scope="col">Esito</th><th scope="col">Decisione</th><th scope="col">Operatore</th><th scope="col">Note</th><th scope="col">Documento</th><th scope="col"><span class="visually-hidden">Azioni</span></th></tr></thead>
+                <tbody>
+                    @foreach (var calibration in Model.Calibrations)
+                    {
+                        <partial name="_Calibration" model="(calibration, calibration.Id == Model.CurrentCalibration, manager)" />
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

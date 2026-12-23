@@ -1,0 +1,321 @@
+using System.Security.Cryptography;
+using ToolsInventory.Application.Administration;
+using ToolsInventory.Application.Security;
+using ToolsInventory.Domain.Calibrations;
+using ToolsInventory.Domain.Instruments;
+
+namespace ToolsInventory.Application.Calibrations;
+
+public sealed record DocumentInfo(int CalibrationId, string FileName, string ContentType, long Size);
+
+public sealed record VoidInfo(string Reason, string VoidedBy, DateTime VoidedAt);
+
+public sealed record CalibrationItem
+{
+    public required int Id { get; init; }
+    public required int InstrumentId { get; init; }
+    public required DateOnly Date { get; init; }
+    public required bool? InTolerance { get; init; }
+    public required bool? Suitable { get; init; }
+    public required string? Notes { get; init; }
+    public required string? Operator { get; init; }
+    public required CalibrationOrigin Origin { get; init; }
+    public required DateTime CreatedAt { get; init; }
+    public required DocumentInfo? Document { get; init; }
+    public required VoidInfo? Void { get; init; }
+}
+
+/// <summary>The fields of the form, as typed. Result and decision have no preset value: both must be chosen.</summary>
+public sealed record CalibrationInput
+{
+    public DateOnly? Date { get; init; }
+    public bool? InTolerance { get; init; }
+    public bool? Suitable { get; init; }
+    public string? Notes { get; init; }
+
+    /// <summary>The operator has confirmed a result and a decision that contradict each other.</summary>
+    public bool Confirmed { get; init; }
+    public Guid RequestId { get; init; }
+}
+
+/// <summary>Everything that makes two sendings of a form the same one.</summary>
+public sealed record SentContent(int InstrumentId, DateOnly Date, bool? InTolerance, bool? Suitable, string? Notes, string? OperatorSid, string Sha256);
+
+public sealed record SentCalibration(int Id, SentContent Content);
+
+/// <param name="FileName">Name on the PC of the user.</param>
+/// <param name="Content">Must support going back to the beginning: it is read twice.</param>
+public sealed record UploadedDocument(string FileName, Stream Content);
+
+/// <summary>The writing methods are to be called inside a unit of work.</summary>
+public interface ICalibrationStore
+{
+    /// <summary>From the most recent, voided ones included.</summary>
+    Task<IReadOnlyList<CalibrationItem>> ListAsync(int instrumentId, CancellationToken cancellationToken);
+
+    Task<CalibrationItem?> ReadAsync(int id, CancellationToken cancellationToken);
+
+    /// <summary>What a form already received has recorded, or null.</summary>
+    Task<SentCalibration?> FindRequestAsync(Guid requestId, CancellationToken cancellationToken);
+
+    Task<InstrumentCondition?> ConditionOfAsync(int instrumentId, CancellationToken cancellationToken);
+
+    /// <summary>Saves the row at once, because the document refers to it. Returns its identifier.</summary>
+    Task<int> AddAsync(Calibration calibration, CancellationToken cancellationToken);
+
+    void Add(CalibrationVoid voiding);
+}
+
+public sealed class ReadCalibrations(ICaller caller, ICalibrationStore store)
+{
+    public Task<IReadOnlyList<CalibrationItem>> OfInstrumentAsync(int instrumentId, CancellationToken cancellationToken)
+    {
+        caller.Demand(Operation.ViewInstruments);
+        return store.ListAsync(instrumentId, cancellationToken);
+    }
+
+    public Task<CalibrationItem?> OneAsync(int id, CancellationToken cancellationToken)
+    {
+        caller.Demand(Operation.ViewInstruments);
+        return store.ReadAsync(id, cancellationToken);
+    }
+}
+
+/// <summary>Records a calibration with its document: both or neither (FR-020).</summary>
+public sealed class RecordCalibration(
+    ICaller caller, IUnitOfWork unitOfWork, ICalibrationStore store, IDocumentStore documents, IClock clock, TimeProvider time)
+{
+    public const string DocumentField = "Document";
+    private const string Retired = "Lo strumento è dismesso: per registrare una taratura cambia prima la sua condizione.";
+    private static readonly DateOnly Oldest = new(1970, 1, 1);
+    private static readonly byte[] PdfSignature = "%PDF-"u8.ToArray();
+
+    /// <summary>For the page that shows the form.</summary>
+    public void EnsureAllowed() => caller.Demand(Operation.RecordCalibration);
+
+    /// <summary>Returns the identifier of the calibration. The same form sent twice returns the same one.</summary>
+    public async Task<int> ExecuteAsync(int instrumentId, CalibrationInput input, UploadedDocument? document, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        caller.Demand(Operation.RecordCalibration);
+        if (input.RequestId == Guid.Empty)
+        {
+            throw new BusinessRuleException("La pagina non è valida. Ricaricala e riprova.");
+        }
+
+        // A browser counts a line break as one character and sends two.
+        var notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.ReplaceLineEndings("\n").Trim();
+        var problems = Problems(input, notes);
+        if (await ProblemOfAsync(document, cancellationToken) is { } wrongDocument)
+        {
+            problems[DocumentField] = wrongDocument;
+        }
+
+        if (problems.Count > 0)
+        {
+            throw new InvalidFieldsException(problems);
+        }
+
+        // Before the transaction, because a stored document can never be updated.
+        document!.Content.Position = 0;
+        var hash = await SHA256.HashDataAsync(document.Content, cancellationToken);
+        var content = new SentContent(
+            instrumentId, input.Date!.Value, input.InTolerance, input.Suitable, notes, caller.Sid, Convert.ToHexStringLower(hash));
+        if (await AlreadyRecordedAsync(input.RequestId, content, cancellationToken) is { } already)
+        {
+            return already;
+        }
+
+        var id = 0;
+        try
+        {
+            await unitOfWork.RunAsync(
+                Operation.RecordCalibration,
+                async token =>
+                {
+                    var condition = await store.ConditionOfAsync(instrumentId, token) ?? throw new BusinessRuleException("Lo strumento non esiste.");
+                    if (condition == InstrumentCondition.Retired)
+                    {
+                        throw new BusinessRuleException(Retired);
+                    }
+
+                    id = await store.AddAsync(
+                        new Calibration
+                        {
+                            InstrumentId = instrumentId,
+                            Date = content.Date,
+                            InTolerance = input.InTolerance,
+                            Suitable = input.Suitable,
+                            Notes = notes,
+                            OperatorSid = caller.Sid,
+                            OperatorName = caller.Name,
+                            Origin = CalibrationOrigin.Application,
+                            RequestId = input.RequestId,
+                            CreatedAt = time.GetUtcNow().UtcDateTime,
+                        },
+                        token);
+                    document.Content.Position = 0;
+                    await documents.AddAsync(
+                        new CalibrationDocument
+                        {
+                            CalibrationId = id,
+                            FileName = CleanName(document.FileName),
+                            ContentType = CalibrationDocument.Pdf,
+                            Size = document.Content.Length,
+                            Sha256 = hash,
+                        },
+                        document.Content, token);
+                },
+                cancellationToken);
+            return id;
+        }
+        catch (DuplicateValueException)
+        {
+            // The same form arrived twice at the same moment: the other request has done the work.
+            return await AlreadyRecordedAsync(input.RequestId, content, cancellationToken)
+                ?? throw new BusinessRuleException("La taratura non è stata salvata. Riprova.");
+        }
+    }
+
+    /// <summary>
+    /// The identifier of the calibration if this is the same sending as before. With other data it is another
+    /// calibration, sent from an old page: it must never be taken for a repetition and lost.
+    /// </summary>
+    private async Task<int?> AlreadyRecordedAsync(Guid requestId, SentContent content, CancellationToken cancellationToken) =>
+        await store.FindRequestAsync(requestId, cancellationToken) is not { } sent ? null
+        : sent.Content == content ? sent.Id
+        : throw new BusinessRuleException(
+            "Questi dati NON sono stati salvati: da questa pagina era già stata registrata una taratura con altri dati. Controlla la scheda; se devi registrarne un'altra, scegli di nuovo il PDF e premi Registra.");
+
+    private Dictionary<string, string> Problems(CalibrationInput input, string? notes)
+    {
+        var problems = new Dictionary<string, string>();
+        if (input.Date is null)
+        {
+            problems[nameof(input.Date)] = "Obbligatoria.";
+        }
+        else if (input.Date > clock.Today)
+        {
+            problems[nameof(input.Date)] = "La data non può essere futura.";
+        }
+        else if (input.Date < Oldest)
+        {
+            problems[nameof(input.Date)] = "Controlla l'anno.";
+        }
+
+        if (input.InTolerance is null)
+        {
+            problems[nameof(input.InTolerance)] = "Scegli l'esito.";
+        }
+
+        if (input.Suitable is null)
+        {
+            problems[nameof(input.Suitable)] = "Scegli la decisione.";
+        }
+
+        if (notes?.Length > Calibration.NotesMaximumLength)
+        {
+            problems[nameof(input.Notes)] = $"Al massimo {Calibration.NotesMaximumLength} caratteri.";
+        }
+
+        if (input is { InTolerance: { } inTolerance, Suitable: { } suitable } && Calibration.IsContradictory(inTolerance, suitable))
+        {
+            if (notes is null)
+            {
+                problems[nameof(input.Notes)] = "Esito e decisione sono in contrasto: spiega il motivo.";
+            }
+
+            if (!input.Confirmed)
+            {
+                problems[nameof(input.Confirmed)] = "Conferma che esito e decisione sono proprio questi.";
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>Extension, size and first bytes. The content is never opened or interpreted (SEC-07).</summary>
+    private static async Task<string?> ProblemOfAsync(UploadedDocument? document, CancellationToken cancellationToken)
+    {
+        if (document is null)
+        {
+            return "Il PDF è obbligatorio.";
+        }
+
+        if (document.Content.Length == 0)
+        {
+            return "Il file è vuoto.";
+        }
+
+        if (document.Content.Length > CalibrationDocument.MaximumBytes)
+        {
+            return $"Il file supera {CalibrationDocument.MaximumBytes / (1024 * 1024)} MB.";
+        }
+
+        var start = new byte[PdfSignature.Length];
+        document.Content.Position = 0;
+        var read = await document.Content.ReadAtLeastAsync(start, start.Length, throwOnEndOfStream: false, cancellationToken);
+        return CleanName(document.FileName).EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) && read == start.Length && start.AsSpan().SequenceEqual(PdfSignature)
+            ? null
+            : "Il file non è un PDF.";
+    }
+
+    /// <summary>Only the name, without folders and control characters. Long names lose the middle, never the extension.</summary>
+    private static string CleanName(string fileName)
+    {
+        var name = new string([.. fileName[(fileName.LastIndexOfAny(['/', '\\']) + 1)..].Where(c => !char.IsControl(c))]).Trim();
+        const int maximum = CalibrationDocument.FileNameMaximumLength;
+        return name.Length <= maximum ? name : string.Concat(name.AsSpan(0, maximum - 20), name.AsSpan(name.Length - 20));
+    }
+}
+
+/// <summary>A mistake is voided with a reason and stays visible (FR-023).</summary>
+public sealed class VoidCalibration(ICaller caller, IUnitOfWork unitOfWork, ICalibrationStore store, ISecurityEvents events, TimeProvider time)
+{
+    private const string AlreadyVoided = "Questa taratura è già annullata.";
+
+    /// <summary>For the page that shows the form.</summary>
+    public void EnsureAllowed() => caller.Demand(Operation.VoidCalibration);
+
+    /// <summary>Returns the identifier of the instrument.</summary>
+    public async Task<int> ExecuteAsync(int calibrationId, string? reason, CancellationToken cancellationToken)
+    {
+        caller.Demand(Operation.VoidCalibration);
+        var clean = reason?.Trim() ?? "";
+        if (clean.Length is 0 or > CalibrationVoid.ReasonMaximumLength)
+        {
+            throw new BusinessRuleException($"Il motivo è obbligatorio e non può superare {CalibrationVoid.ReasonMaximumLength} caratteri.");
+        }
+
+        var instrumentId = 0;
+        try
+        {
+            await unitOfWork.RunAsync(
+                Operation.VoidCalibration,
+                async token =>
+                {
+                    var calibration = await store.ReadAsync(calibrationId, token) ?? throw new BusinessRuleException("La taratura non esiste.");
+                    if (calibration.Void is not null)
+                    {
+                        throw new BusinessRuleException(AlreadyVoided);
+                    }
+
+                    instrumentId = calibration.InstrumentId;
+                    store.Add(new CalibrationVoid
+                    {
+                        CalibrationId = calibrationId,
+                        Reason = clean,
+                        VoidedBy = caller.Name,
+                        VoidedAt = time.GetUtcNow().UtcDateTime,
+                    });
+                },
+                cancellationToken);
+            events.CalibrationVoided(calibrationId, instrumentId);
+            return instrumentId;
+        }
+        catch (DuplicateValueException)
+        {
+            throw new BusinessRuleException(AlreadyVoided);
+        }
+    }
+}

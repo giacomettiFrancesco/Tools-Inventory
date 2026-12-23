@@ -37,6 +37,10 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseHiLo(b.Property<int>("Id"), "Ids", "app");
 
+                    b.Property<DateTime>("CreatedAt")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)");
+
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date");
 
@@ -46,17 +50,53 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     b.Property<int>("InstrumentId")
                         .HasColumnType("int");
 
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("OperatorName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("OperatorSid")
+                        .HasMaxLength(184)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(184)");
+
+                    b.Property<int>("Origin")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<bool?>("Suitable")
                         .HasColumnType("bit");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("LegacyId")
+                        .IsUnique()
+                        .HasFilter("[LegacyId] IS NOT NULL");
+
+                    b.HasIndex("RequestId")
+                        .IsUnique()
+                        .HasFilter("[RequestId] IS NOT NULL");
 
                     b.HasIndex("InstrumentId", "Date", "Id")
                         .IsDescending(false, true, true);
 
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("InstrumentId", "Date", "Id"), new[] { "Suitable", "InTolerance" });
 
-                    b.ToTable("Calibration", "app");
+                    b.ToTable("Calibration", "app", t =>
+                        {
+                            t.HasCheckConstraint("CK_Calibration_Complete", "[Origin] = 2 OR ([InTolerance] IS NOT NULL AND [Suitable] IS NOT NULL AND [OperatorSid] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Calibration_Notes", "[Origin] = 2 OR [InTolerance] = [Suitable] OR LEN(LTRIM(ISNULL([Notes], N''))) > 0");
+                        });
                 });
 
             modelBuilder.Entity("ToolsInventory.Domain.Calibrations.CalibrationDocument", b =>
@@ -100,9 +140,21 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<DateTime>("VoidedAt")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<string>("VoidedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.HasKey("CalibrationId");
 
-                    b.ToTable("CalibrationVoid", "app");
+                    b.ToTable("CalibrationVoid", "app", t =>
+                        {
+                            t.HasCheckConstraint("CK_CalibrationVoid_Reason", "LEN(LTRIM([Reason])) > 0");
+                        });
                 });
 
             modelBuilder.Entity("ToolsInventory.Domain.Instruments.Department", b =>

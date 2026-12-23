@@ -26,6 +26,9 @@ public interface ISecurityEvents
     /// <param name="setting">What changes.</param>
     /// <param name="detail">New value. Never a secret.</param>
     void SettingChanged(string setting, string detail);
+
+    /// <summary>After it has been voided. The reason stays in the audit log: it is free text.</summary>
+    void CalibrationVoided(int calibrationId, int instrumentId);
 }
 
 public sealed record RoleGroup(AppRole Role, DirectoryGroup? Group);

@@ -199,7 +199,7 @@ A database fermo restano disponibili solo FR-063 e FR-064, con aspetto iniziale 
 
 **Caricamento:** limite di dimensione → file temporaneo gestito da ASP.NET → controllo di estensione, firma `%PDF-` e file non vuoto → SHA-256 → transazione unica con taratura, documento in streaming, audit ed eventuale mail FR-033.
 
-**Scaricamento:** lettura sequenziale da SQL alla risposta, senza caricare il file in memoria. PDF in linea; altri formati storici solo come allegato. Sempre `nosniff`.
+**Scaricamento:** da SQL a un file temporaneo e da lì al browser, senza caricare il file in memoria e senza tenere occupata la connessione (DEC-038). PDF in linea; altri formati storici solo come allegato. Sempre `nosniff`.
 
 EF Core non trasmette i binari in streaming: `IDocumentStore` usa ADO.NET sulla **stessa** connessione e transazione. Il limite del pannello va da 1 a 25 MB; 25 resta il tetto fisso.
 
@@ -286,7 +286,8 @@ interface ISetupStep { Check(); Plan(); Apply(); Undo(); }
 |---|---|---|
 | `/` | Contatori, "I miei strumenti" | 1, contatori in 2 |
 | `/strumenti`, `/strumenti/{id}`, `/strumenti/nuovo`, `/strumenti/{id}/modifica` | Elenco, scheda, moduli | 1 |
-| `/strumenti/{id}/tarature/nuova` | Registrazione in una schermata | 2 |
+| `/strumenti/{id}/taratura` | Registrazione in una schermata | 2 |
+| `/tarature/{id}/annulla` | Annullo con motivo | 2 |
 | `/tarature/{id}/documento` | PDF | 2 |
 | `/riassegna` | Riassegnazione in blocco | 1 |
 | `/elenchi` | Reparti, ubicazioni, tipi | 1 |

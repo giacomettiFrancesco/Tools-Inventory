@@ -353,11 +353,20 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     InstrumentId = table.Column<int>(type: "int", nullable: false),
                     Date = table.Column<DateOnly>(type: "date", nullable: false),
                     InTolerance = table.Column<bool>(type: "bit", nullable: true),
-                    Suitable = table.Column<bool>(type: "bit", nullable: true)
+                    Suitable = table.Column<bool>(type: "bit", nullable: true),
+                    Notes = table.Column<string>(type: "nvarchar(2000)", maxLength: 2000, nullable: true),
+                    OperatorSid = table.Column<string>(type: "varchar(184)", unicode: false, maxLength: 184, nullable: true),
+                    OperatorName = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true),
+                    Origin = table.Column<int>(type: "int", nullable: false),
+                    LegacyId = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true),
+                    RequestId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2(0)", precision: 0, nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_Calibration", x => x.Id);
+                    table.CheckConstraint("CK_Calibration_Complete", "[Origin] = 2 OR ([InTolerance] IS NOT NULL AND [Suitable] IS NOT NULL AND [OperatorSid] IS NOT NULL)");
+                    table.CheckConstraint("CK_Calibration_Notes", "[Origin] = 2 OR [InTolerance] = [Suitable] OR LEN(LTRIM(ISNULL([Notes], N''))) > 0");
                     table.ForeignKey(
                         name: "FK_Calibration_Instrument_InstrumentId",
                         column: x => x.InstrumentId,
@@ -423,11 +432,14 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 columns: table => new
                 {
                     CalibrationId = table.Column<int>(type: "int", nullable: false),
-                    Reason = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: false)
+                    Reason = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: false),
+                    VoidedBy = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
+                    VoidedAt = table.Column<DateTime>(type: "datetime2(0)", precision: 0, nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_CalibrationVoid", x => x.CalibrationId);
+                    table.CheckConstraint("CK_CalibrationVoid_Reason", "LEN(LTRIM([Reason])) > 0");
                     table.ForeignKey(
                         name: "FK_CalibrationVoid_Calibration_CalibrationId",
                         column: x => x.CalibrationId,
@@ -490,6 +502,22 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 columns: new[] { "InstrumentId", "Date", "Id" },
                 descending: new[] { false, true, true })
                 .Annotation("SqlServer:Include", new[] { "Suitable", "InTolerance" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Calibration_LegacyId",
+                schema: "app",
+                table: "Calibration",
+                column: "LegacyId",
+                unique: true,
+                filter: "[LegacyId] IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Calibration_RequestId",
+                schema: "app",
+                table: "Calibration",
+                column: "RequestId",
+                unique: true,
+                filter: "[RequestId] IS NOT NULL");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Department_Name",

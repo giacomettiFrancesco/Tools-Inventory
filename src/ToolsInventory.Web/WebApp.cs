@@ -4,6 +4,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Server.IISIntegration;
@@ -16,6 +17,7 @@ using Serilog.Formatting.Compact;
 using ToolsInventory.Application;
 using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Appearance;
+using ToolsInventory.Application.Calibrations;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.People;
 using ToolsInventory.Application.Security;
@@ -25,6 +27,7 @@ using ToolsInventory.Infrastructure.Appearance;
 using ToolsInventory.Infrastructure.Ldap;
 using ToolsInventory.Infrastructure.Persistence;
 using ToolsInventory.Web.Appearance;
+using ToolsInventory.Web.Calibrations;
 using ToolsInventory.Web.Errors;
 using ToolsInventory.Web.Health;
 using ToolsInventory.Web.Security;
@@ -38,6 +41,12 @@ public static class WebApp
     public const string WindowsMode = "Windows";
     public const string ConnectionName = "Inventory";
     public const string ProbePolicy = "probe";
+    public const string UploadPolicy = "upload";
+    public const string DownloadPolicy = "download";
+    public const string LongRequestPolicy = "long";
+    private const int UploadsPerMinute = 10;
+    private const int DownloadsTogether = 4;
+    private const int DownloadsWaiting = 8;
     private const string AdministratorsPolicy = "administrators";
     private const int ProbesPerMinute = 20;
     private const int SavesPerMinute = 120;
@@ -91,6 +100,11 @@ public static class WebApp
         builder.Services.AddScoped<SaveInstrument>();
         builder.Services.AddScoped<ChangeCondition>();
         builder.Services.AddScoped<ListOwnInstruments>();
+        builder.Services.AddScoped<CountInstrumentsToFix>();
+        builder.Services.AddScoped<ICalibrationStore, CalibrationStore>();
+        builder.Services.AddScoped<ReadCalibrations>();
+        builder.Services.AddScoped<RecordCalibration>();
+        builder.Services.AddScoped<VoidCalibration>();
         builder.Services.AddScoped<IPeopleStore, PeopleStore>();
         builder.Services.AddScoped<SearchPeople>();
         builder.Services.AddScoped<ReadAssignments>();
@@ -164,12 +178,15 @@ public static class WebApp
                 file.Context.Request.Query.ContainsKey("v") ? "private, max-age=31536000, immutable" : "private, max-age=3600",
         });
         app.UseRouting();
+        app.UseRequestTimeouts();
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseRateLimiter();
         app.UseMiddleware<AvailabilityMiddleware>();
+        app.UseMiddleware<RequestBodyMiddleware>();
         app.MapRazorPages();
         app.MapAppearance();
+        app.MapCalibrationDocuments();
         // "live" says that the process answers; "ready" that it can work. Neither says why it cannot.
         app.MapHealthChecks("/health/live", new() { Predicate = _ => false }).AllowAnonymous();
         // The other two are for the final verification of Setup.
@@ -215,6 +232,12 @@ public static class WebApp
             .RequireClaim(AppClaims.Role)
             .Build())
             .AddPolicy(AdministratorsPolicy, policy => policy.RequireAuthenticatedUser().RequireClaim(AppClaims.Role, nameof(AppRole.Administrator)));
+        // A request cannot last for ever (SEC-14). Documents have more time, because the network may be slow.
+        builder.Services.AddRequestTimeouts(options =>
+        {
+            options.DefaultPolicy = new RequestTimeoutPolicy { Timeout = TimeSpan.FromSeconds(60) };
+            options.AddPolicy(LongRequestPolicy, TimeSpan.FromMinutes(10));
+        });
         builder.Services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -233,6 +256,14 @@ public static class WebApp
                     })
                     : RateLimitPartition.GetNoLimiter<(string?, bool)>(default);
             });
+            // Only the sending of a file counts: opening the form costs nothing.
+            options.AddPolicy(UploadPolicy, context => !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method)
+                ? RateLimitPartition.GetFixedWindowLimiter(
+                    context.User.Identity?.Name ?? "", _ => new FixedWindowRateLimiterOptions { PermitLimit = UploadsPerMinute, Window = TimeSpan.FromMinutes(1) })
+                : RateLimitPartition.GetNoLimiter(""));
+            // Somebody may open several certificates together; a few more wait for their turn.
+            options.AddPolicy(DownloadPolicy, context => RateLimitPartition.GetConcurrencyLimiter(
+                context.User.Identity?.Name ?? "", _ => new ConcurrencyLimiterOptions { PermitLimit = DownloadsTogether, QueueLimit = DownloadsWaiting }));
         });
         builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, AuthorizationResultHandler>();
         builder.Services.AddHttpContextAccessor();

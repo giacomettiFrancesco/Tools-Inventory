@@ -1,0 +1,52 @@
+@using ToolsInventory.Application.Calibrations
+@using ToolsInventory.Domain.Calibrations
+@model (CalibrationItem Item, bool IsCurrent, bool CanVoid)
+@{
+    var item = Model.Item;
+    var voided = item.Void is not null;
+}
+<tr class="@(voided ? "ti-voided" : null)">
+    <td>
+        @if (voided)
+        {
+            <s>@Display.Date(item.Date)</s>
+            <strong>Annullata</strong>
+        }
+        else
+        {
+            @Display.Date(item.Date)
+            @if (Model.IsCurrent)
+            {
+                <strong>Ultima valida</strong>
+            }
+        }
+    </td>
+    <td>@if (voided) { <s>@Display.Result(item.InTolerance)</s> } else { @Display.Result(item.InTolerance) }</td>
+    <td>@if (voided) { <s>@Display.Decision(item.Suitable)</s> } else { @Display.Decision(item.Suitable) }</td>
+    <td>@(item.Operator ?? "Non registrato") @if (item.Origin == CalibrationOrigin.Imported) { <small class="text-body-secondary">storico importato</small> }</td>
+    <td>
+        @item.Notes
+        @if (item.Void is { } info)
+        {
+            <div>Annullata: @info.Reason<br /><small class="text-body-secondary">@Display.Time(info.VoidedAt), @info.VoidedBy</small></div>
+        }
+    </td>
+    <td>
+        @if (item.Document is { } document)
+        {
+            <a href="/tarature/@item.Id/documento" target="_blank" rel="noopener">@document.FileName</a>
+            <small class="text-body-secondary">@Display.Size(document.Size)</small>
+            <a href="/tarature/@item.Id/documento?scarica=true" aria-label="Scarica @document.FileName">Scarica</a>
+        }
+        else
+        {
+            @:Non registrato
+        }
+    </td>
+    <td>
+        @if (Model.CanVoid && !voided)
+        {
+            <a class="btn btn-outline-danger btn-sm" href="/tarature/@item.Id/annulla" aria-label="Annulla la taratura del @Display.Date(item.Date)">Annulla</a>
+        }
+    </td>
+</tr>

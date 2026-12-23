@@ -1,17 +1,23 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using ToolsInventory.Application;
+using ToolsInventory.Application.Calibrations;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.People;
 using ToolsInventory.Domain.Instruments;
 
 namespace ToolsInventory.Web.Pages.Strumenti;
 
-public sealed class SchedaModel(OpenInstrument open, ChangeCondition change, ReadAssignments assignments) : PageModel
+public sealed class SchedaModel(OpenInstrument open, ChangeCondition change, ReadAssignments assignments, ReadCalibrations calibrations) : PageModel
 {
     public InstrumentDetails? Details { get; private set; }
 
     public IReadOnlyList<AssignmentPeriod> Assignments { get; private set; } = [];
+
+    public IReadOnlyList<CalibrationItem> Calibrations { get; private set; } = [];
+
+    /// <summary>The one that decides the due date: the first valid one, as the list is ordered by date.</summary>
+    public int? CurrentCalibration => Calibrations.FirstOrDefault(c => c.Void is null)?.Id;
 
     public string? Problem { get; private set; }
 
@@ -42,6 +48,7 @@ public sealed class SchedaModel(OpenInstrument open, ChangeCondition change, Rea
     {
         Details = await open.ExecuteAsync(id, cancellationToken);
         Assignments = await assignments.HistoryAsync(id, cancellationToken);
+        Calibrations = await calibrations.OfInstrumentAsync(id, cancellationToken);
         return Details is null ? NotFound() : Page();
     }
 }

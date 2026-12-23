@@ -34,8 +34,14 @@ public sealed class RunningBrowser : IAsyncLifetime
         await _app.StartAsync();
         Address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
         _playwright = await Playwright.CreateAsync();
-        Browser = await _playwright.Chromium.LaunchAsync(new() { Channel = OperatingSystem.IsWindows() ? "msedge" : "chrome" });
+        Browser = await LaunchAsync();
     }
+
+    internal Task<IBrowser> LaunchAsync(string[]? withoutDefaults = null) => _playwright!.Chromium.LaunchAsync(new()
+    {
+        Channel = OperatingSystem.IsWindows() ? "msedge" : "chrome",
+        IgnoreDefaultArgs = withoutDefaults,
+    });
 
     public async ValueTask DisposeAsync()
     {
@@ -53,7 +59,7 @@ public sealed class RunningBrowser : IAsyncLifetime
         await Database.DisposeAsync();
     }
 
-    internal Task<IBrowserContext> SignInAsync(string user, ColorScheme scheme = ColorScheme.Light) => Browser.NewContextAsync(new()
+    internal Task<IBrowserContext> SignInAsync(string user, ColorScheme scheme = ColorScheme.Light, IBrowser? browser = null) => (browser ?? Browser).NewContextAsync(new()
     {
         BaseURL = Address,
         ColorScheme = scheme,
@@ -83,6 +89,7 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         ("lettore", "/strumenti"), ("lettore", "/strumenti?stato=Expired&ordine=DueDate"), ("lettore", "/strumenti?testo=nessuno"), ("lettore", "/strumenti/7"),
         ("gestore", "/"), ("gestore", "/strumenti/7"), ("gestore", "/strumenti/nuovo"), ("gestore", "/strumenti/7/modifica"),
         ("gestore", "/strumenti/7/responsabile?persona=prova"), ("gestore", "/riassegna"), ("gestore", "/riassegna?da=2&persona=prova"),
+        ("operatore", "/strumenti/7/taratura"), ("gestore", "/tarature/1/annulla"),
         ("gestore", "/elenchi/tipi"), ("gestore", "/elenchi/reparti"), ("gestore", "/elenchi/ubicazioni"),
         ("amministratore", "/admin"), ("amministratore", "/admin/connessione"), ("amministratore", "/admin/ruoli?role=Reader&text=TI-"),
         ("amministratore", "/admin/aspetto"), ("amministratore", "/admin/aspetto/anteprima"),
@@ -144,7 +151,7 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
 
             if (Environment.GetEnvironmentVariable("TI_SCREENSHOTS") is { Length: > 0 } folder && group.Key == "gestore")
             {
-                foreach (var (path, name) in new[] { ("/strumenti", "elenco"), ("/strumenti/7", "scheda"), ("/strumenti/7/modifica", "modifica"), ("/elenchi/tipi", "tipi"), ("/", "miei"), ("/riassegna?da=2&persona=prova", "riassegna") })
+                foreach (var (path, name) in new[] { ("/strumenti", "elenco"), ("/strumenti/7", "scheda"), ("/strumenti/7/modifica", "modifica"), ("/elenchi/tipi", "tipi"), ("/", "miei"), ("/strumenti/7/taratura", "taratura"), ("/riassegna?da=2&persona=prova", "riassegna") })
                 {
                     await page.GotoAsync(path);
                     await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"{name}-{scheme}.png"), FullPage = true });
@@ -172,6 +179,12 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         var other = await second.NewPageAsync();
         await other.GotoAsync("/");
         Assert.Equal("dark", await other.Locator("html").GetAttributeAsync("data-bs-theme"));
+
+        // The site is shared by the tests of this class, which run in any order: the choice does not outlive this one.
+        await other.GotoAsync("/preferenze");
+        await other.CheckAsync("#theme-System");
+        await other.ClickAsync("text=Salva");
+        await other.WaitForSelectorAsync("html[data-bs-theme=light]", new() { State = WaitForSelectorState.Attached });
     }
 
     [Fact]
@@ -190,6 +203,66 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
             await page.WaitForURLAsync("**/strumenti/9");
             Assert.Equal(expected, await page.Locator("tr", new() { HasText = "Soggetto a taratura" }).Locator("td").InnerTextAsync());
         }
+    }
+
+    [Fact]
+    [Trait("Req", "FR-020")]
+    [Trait("Req", "FR-023")]
+    public async Task A_calibration_is_recorded_and_voided_in_the_browser()
+    {
+        var pdf = new FilePayload { Name = "certificato.pdf", MimeType = "application/pdf", Buffer = "%PDF-1.4\n%%EOF"u8.ToArray() };
+        await using var context = await running.SignInAsync("gestore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/strumenti/11/taratura");
+        await page.FillAsync("#Date", "2026-12-01");
+        await page.CheckAsync("#InTolerance-False");
+        Assert.False(await page.IsVisibleAsync("#Confirmed"));
+        await page.CheckAsync("#Suitable-True");
+        await page.CheckAsync("#Confirmed"); // It appears only for a contradiction.
+        await page.FillAsync("#Notes", "Usato solo oltre 10 mm");
+
+        await page.SetInputFilesAsync("#Document", new FilePayload { Name = "grande.pdf", MimeType = "application/pdf", Buffer = new byte[26 * 1024 * 1024] });
+        await page.ClickAsync("main button[type=submit]");
+        Assert.Contains("supera il limite", await page.InnerTextAsync("#Document-help"), StringComparison.Ordinal);
+
+        await page.SetInputFilesAsync("#Document", pdf);
+        await page.ClickAsync("main button[type=submit]");
+        await page.WaitForURLAsync("**/strumenti/11");
+        var row = page.Locator("tr", new() { HasText = "Usato solo oltre 10 mm" });
+        Assert.Contains("Fuori tolleranza", await row.InnerTextAsync(), StringComparison.Ordinal);
+
+        await row.GetByRole(AriaRole.Link, new() { Name = "Annulla la taratura" }).ClickAsync();
+        await page.FillAsync("#reason", "Prova");
+        await page.ClickAsync("main button[type=submit]");
+        await page.WaitForURLAsync("**/strumenti/11");
+        Assert.Contains("Annullata", await row.InnerTextAsync(), StringComparison.Ordinal);
+        Assert.Empty(await ViolationsAsync(page));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-020")]
+    public async Task Going_back_after_a_calibration_gives_a_fresh_form()
+    {
+        // Playwright switches off the back/forward cache that people's browsers have on.
+        await using var browser = await running.LaunchAsync(["--disable-back-forward-cache"]);
+        await using var context = await running.SignInAsync("gestore", browser: browser);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/strumenti/12/taratura");
+        var used = await page.InputValueAsync("input[name=RequestId]");
+        await page.FillAsync("#Date", "2026-12-01");
+        await page.CheckAsync("#InTolerance-True");
+        await page.CheckAsync("#Suitable-True");
+        await page.SetInputFilesAsync("#Document", new FilePayload { Name = "grande.pdf", MimeType = "application/pdf", Buffer = new byte[26 * 1024 * 1024] });
+        await page.ClickAsync("main button[type=submit]");
+        Assert.Contains("supera il limite", await page.InnerTextAsync("#Document-help"), StringComparison.Ordinal);
+        await page.SetInputFilesAsync("#Document", new FilePayload { Name = "certificato.pdf", MimeType = "application/pdf", Buffer = "%PDF-1.4\n%%EOF"u8.ToArray() });
+        Assert.DoesNotContain("supera il limite", await page.InnerTextAsync("#Document-help"), StringComparison.Ordinal);
+        await page.ClickAsync("main button[type=submit]");
+        await page.WaitForURLAsync("**/strumenti/12");
+
+        await page.EvaluateAsync("history.back()");
+        await page.WaitForFunctionAsync("used => document.querySelector('input[name=RequestId]') && document.querySelector('input[name=RequestId]').value !== used", used);
+        Assert.False(await page.IsCheckedAsync("#Suitable-True"));
     }
 
     internal static async Task<List<string>> ViolationsAsync(IPage page)
