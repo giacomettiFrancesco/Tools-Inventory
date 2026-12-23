@@ -15,6 +15,8 @@ Verificati il 23/12/2026 leggendo licenza e versione **dai pacchetti scaricati**
 | MailKit, MimeKit | 4.18.2 | MIT |
 | BouncyCastle.Cryptography | 2.7.0 | MIT |
 | Serilog, Sinks.File, Formatting.Compact, Extensions.Logging | 4.4.2, 8.0.0, 3.1.0, 10.0.0 | Apache-2.0 |
+| Bootstrap (solo CSS) | 5.3.9 | MIT, [testo](src/ToolsInventory.Web/wwwroot/lib/bootstrap/LICENSE) |
+| IBM Plex Sans (carattere) | Release 23/12/2026 | OFL-1.1, [testo](src/ToolsInventory.Infrastructure/Export/Fonts/IBMPlexSans-LICENSE.txt) |
 | Source Sans 3 (carattere) | Release 23/12/2026 | OFL-1.1, [testo](src/ToolsInventory.Infrastructure/Export/Fonts/SourceSans3-LICENSE.md) |
 
 **Escluso dal pacchetto:** `Microsoft.Identity.Client.NativeInterop` (0.x, licenza fuori elenco) e `Microsoft.Identity.Client.Broker`. Li richiede il driver SQL per accessi Entra ID, qui non usati (DEC-013).

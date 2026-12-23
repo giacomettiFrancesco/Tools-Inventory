@@ -70,6 +70,8 @@ public class StatusInSqlTests
         Assert.Equal(expected.Order(), (await query.Select(r => r.Instrument.Id).ToListAsync(token)).Order());
         // One join on the last calibration, not one subquery for each use of the facts.
         Assert.Equal(1, query.ToQueryString().Split("[app].[Calibration]").Length - 1);
+        // The form that reads one row of the index for each instrument: the other one is a hundred times slower (ADR 0001).
+        Assert.Contains("OUTER APPLY", query.ToQueryString(), StringComparison.Ordinal);
     }
 
     private static async Task<Dictionary<int, Expected>> EvaluateInSqlAsync(InventoryDatabase database, CancellationToken token)

@@ -1,0 +1,138 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using ToolsInventory.Infrastructure;
+using ToolsInventory.Infrastructure.Persistence;
+
+namespace ToolsInventory.Setup;
+
+/// <summary>
+/// The answers file. Unknown fields are refused: a typing error is noticed at once, and nobody can believe that a
+/// password written here is used (SEC-18).
+/// </summary>
+public sealed partial record SetupAnswers
+{
+    /// <summary>Only with <see cref="TestEnvironment"/>: the virtual account of the application pool.</summary>
+    public const string PoolIdentity = "ApplicationPoolIdentity";
+
+    /// <summary>Only with <see cref="TestEnvironment"/>: a built-in account with few rights.</summary>
+    public const string LocalService = "LocalService";
+
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+    };
+
+    public required string SiteHost { get; init; }
+    public string SiteName { get; init; } = "ToolsInventory";
+    public string BindAddress { get; init; } = "*";
+    public int HttpsPort { get; init; } = 443;
+    public int HttpPort { get; init; } = 80;
+    public required string CertificateThumbprint { get; init; }
+    public required string WebAccount { get; init; }
+    public required string JobsAccount { get; init; }
+
+    /// <summary>DOMAIN\group or SID.</summary>
+    public required string AdministratorsGroup { get; init; }
+    public required string SqlServer { get; init; }
+    public string Database { get; init; } = "ToolsInventory";
+    public string InstallDirectory { get; init; } = @"C:\Program Files\ToolsInventory";
+    public string DataDirectory { get; init; } = @"C:\ProgramData\ToolsInventory";
+    public bool AllowUntrustedSqlCertificate { get; init; }
+
+    /// <summary>DNS suffixes of the servers that the panel may use. By default, those of the SQL server and of the site.</summary>
+    public IReadOnlyList<string>? AllowedDnsSuffixes { get; init; }
+    public IReadOnlyList<int> AllowedSqlPorts { get; init; } = [1433];
+    public bool TestEnvironment { get; init; }
+
+    [JsonIgnore]
+    public SqlTarget Sql => new(SqlServer, Database);
+
+    [JsonIgnore]
+    public IReadOnlyList<string> DefaultDnsSuffixes =>
+        [.. new[] { SqlServer.Split(',', '\\')[0], SiteHost }.Where(h => h.Contains('.', StringComparison.Ordinal))
+            .Select(h => h[(h.IndexOf('.', StringComparison.Ordinal) + 1)..]).Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    public static SetupAnswers Read(string path) =>
+        JsonSerializer.Deserialize<SetupAnswers>(File.ReadAllText(path), Json)
+        ?? throw new InvalidDataException("The answers file is empty.");
+
+    /// <summary>Records compare lists by reference: here the content counts.</summary>
+    public bool IsSameAs(SetupAnswers other) => JsonSerializer.Serialize(this, Json) == JsonSerializer.Serialize(other, Json);
+
+    public void Write(string path) => File.WriteAllText(path, JsonSerializer.Serialize(this, Json));
+
+    /// <summary>
+    /// These values end up in IIS configuration paths, command lines and SQL: only harmless characters are accepted.
+    /// </summary>
+    public IReadOnlyList<string> Problems()
+    {
+        var problems = new List<string>();
+        Require(SiteNamePattern().IsMatch(SiteName ?? ""), "siteName: solo lettere, cifre e trattini, al massimo 50.");
+        Require(HostPattern().IsMatch(SiteHost ?? "") && !IPAddress.TryParse(SiteHost, out _),
+            "siteHost: serve un nome DNS, perché Kerberos non funziona con un indirizzo IP.");
+        Require(BindAddress == "*" || IPAddress.TryParse(BindAddress, out _), "bindAddress: * oppure un indirizzo IP.");
+        Require(HttpsPort is > 0 and <= 65535 && HttpPort is > 0 and <= 65535 && HttpsPort != HttpPort, "httpsPort e httpPort: due porte valide e diverse.");
+        Require(ThumbprintPattern().IsMatch(CertificateThumbprint ?? ""), "certificateThumbprint: servono 40 cifre esadecimali. Scegli il certificato del sito.");
+        Require(IsServiceAccount(WebAccount, PoolIdentity), "webAccount: serve un gMSA, scritto DOMINIO\\nome$.");
+        Require(IsServiceAccount(JobsAccount, LocalService), "jobsAccount: serve un gMSA, scritto DOMINIO\\nome$.");
+        Require(!string.Equals(WebAccount, JobsAccount, StringComparison.OrdinalIgnoreCase), "webAccount e jobsAccount: servono due account diversi.");
+        Require(GroupPattern().IsMatch(AdministratorsGroup ?? ""), "administratorsGroup: serve DOMINIO\\gruppo oppure un SID.");
+        Require(SqlServerPattern().IsMatch(SqlServer ?? ""), "sqlServer: scrivi server, server,porta oppure server\\istanza.");
+        Require(InstallationScript.IsValidDatabaseName(Database), "database: solo lettere, cifre e trattini bassi, iniziando con una lettera.");
+        Require((AllowedDnsSuffixes ?? []).All(HostPattern().IsMatch) && AllowedSqlPorts.All(p => p is > 0 and <= 65535),
+            "allowedDnsSuffixes e allowedSqlPorts: suffissi DNS senza punto iniziale e porte valide.");
+        Require(IsUsableFolder(InstallDirectory) && IsUsableFolder(DataDirectory), "installDirectory e dataDirectory: percorsi completi di cartelle locali, non di un disco.");
+        if (problems.Count == 0)
+        {
+            Require(!Contains(InstallDirectory, DataDirectory) && !Contains(DataDirectory, InstallDirectory),
+                "installDirectory e dataDirectory: una cartella non può stare dentro l'altra.");
+        }
+
+        return problems;
+
+        void Require(bool condition, string message)
+        {
+            if (!condition)
+            {
+                problems.Add(message);
+            }
+        }
+    }
+
+    private bool IsServiceAccount(string? value, string testValue) =>
+        (TestEnvironment && value == testValue) || GmsaPattern().IsMatch(value ?? "");
+
+    private static bool IsUsableFolder(string? path) =>
+        path is not null && Path.IsPathFullyQualified(path) && !path.StartsWith(@"\\", StringComparison.Ordinal)
+        && FolderPattern().IsMatch(path) && Path.GetFullPath(path).TrimEnd('\\').Length > 3;
+
+    private static bool Contains(string outer, string inner) =>
+        (Path.GetFullPath(inner).TrimEnd('\\') + '\\').StartsWith(Path.GetFullPath(outer).TrimEnd('\\') + '\\', StringComparison.OrdinalIgnoreCase);
+
+    [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9-]{0,49}$", RegexOptions.CultureInvariant)]
+    private static partial Regex SiteNamePattern();
+
+    [GeneratedRegex(@"^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$", RegexOptions.CultureInvariant)]
+    private static partial Regex HostPattern();
+
+    [GeneratedRegex("^[A-Fa-f0-9]{40}$", RegexOptions.CultureInvariant)]
+    private static partial Regex ThumbprintPattern();
+
+    [GeneratedRegex(@"^[A-Za-z0-9.-]{1,255}\\[A-Za-z0-9._-]{1,63}\$$", RegexOptions.CultureInvariant)]
+    private static partial Regex GmsaPattern();
+
+    [GeneratedRegex(@"^(S-1(-\d{1,20}){2,16}|[\w .-]{1,255}\\[\w .&()-]{1,255})$", RegexOptions.CultureInvariant)]
+    private static partial Regex GroupPattern();
+
+    [GeneratedRegex(@"^[A-Za-z0-9._-]{1,255}(\\[A-Za-z0-9_$]{1,16})?(,\d{1,5})?$", RegexOptions.CultureInvariant)]
+    private static partial Regex SqlServerPattern();
+
+    [GeneratedRegex(@"^[A-Za-z]:\\[\w .()\\-]+$", RegexOptions.CultureInvariant)]
+    private static partial Regex FolderPattern();
+}

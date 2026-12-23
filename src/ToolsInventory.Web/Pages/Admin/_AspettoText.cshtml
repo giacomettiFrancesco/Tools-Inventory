@@ -1,0 +1,19 @@
+@model (string Field, string Label, string? Value, int Maximum)
+@{
+    var errors = (ViewContext.ViewData["Errors"] as IReadOnlyDictionary<string, string>)!;
+    var wrong = errors.TryGetValue(Model.Field, out var error);
+}
+<div class="mb-3">
+    <label class="form-label" for="@Model.Field">@Model.Label</label>
+    <input class="form-control @(wrong ? "is-invalid" : null)" id="@Model.Field" name="@Model.Field" value="@Model.Value" maxlength="@Model.Maximum" aria-describedby="@Model.Field-help" />
+    <div id="@Model.Field-help" class="form-text">
+        @if (wrong)
+        {
+            <span class="text-danger">@error</span>
+        }
+        else
+        {
+            <span>Al massimo @Model.Maximum caratteri.</span>
+        }
+    </div>
+</div>

@@ -104,7 +104,7 @@ internal static class AuditTrail
     {
         // Row versions change by themselves. Of other binary values only the size is worth writing down.
         var values = change.Properties
-            .Where(p => !p.Metadata.IsConcurrencyToken && include(p))
+            .Where(p => !(p.Metadata.IsConcurrencyToken && p.Metadata.ClrType == typeof(byte[])) && include(p))
             .ToDictionary(p => p.Metadata.Name, p => value(p) is byte[] bytes ? $"{bytes.Length} bytes" : value(p));
         return values.Count == 0 ? null : ToJson(values);
     }

@@ -1,0 +1,68 @@
+using System.Globalization;
+using System.Text;
+using ToolsInventory.Domain.Appearance;
+
+namespace ToolsInventory.Web.Appearance;
+
+/// <summary>
+/// The variables of the published appearance, as a style sheet. It is written only from validated values: a colour is
+/// three numbers and a font is an item of a list, so there is nothing to escape (SEC-19).
+/// </summary>
+public static class ThemeCss
+{
+    public static string Build(AppearanceValues values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        var css = new StringBuilder();
+        AppendFonts(css, values.Font);
+        css.Append(":root,[data-bs-theme=light]{color-scheme:light;");
+        Append(css, values.Light);
+        css.Append("}\n[data-bs-theme=dark]{color-scheme:dark;");
+        Append(css, values.Dark);
+        css.Append("}\n");
+        return css.ToString();
+    }
+
+    private static void Append(StringBuilder css, ThemePalette palette)
+    {
+        foreach (var (name, color) in ((string, RgbColor)[])
+        [
+            ("background", palette.Background), ("text", palette.Text), ("text-secondary", palette.SecondaryText),
+            ("surface", palette.Surface), ("border", palette.Border), ("field-border", palette.FieldBorder),
+            ("primary", palette.Primary), ("primary-hover", palette.PrimaryHover), ("on-primary", palette.OnPrimary),
+            ("link", palette.Link), ("link-hover", palette.LinkHover),
+            ("primary-subtle", palette.PrimarySubtle), ("on-primary-subtle", palette.OnPrimarySubtle),
+            ("accent", palette.Accent), ("accent-subtle", palette.AccentSubtle), ("on-accent-subtle", palette.OnAccentSubtle),
+            ("header", palette.Header), ("on-header", palette.OnHeader),
+            ("good", palette.Good), ("warning", palette.Warning), ("danger", palette.Danger), ("neutral", palette.Neutral),
+        ])
+        {
+            css.Append(CultureInfo.InvariantCulture, $"--ti-{name}:{color};--ti-{name}-rgb:{color.R},{color.G},{color.B};");
+        }
+    }
+
+    private static void AppendFonts(StringBuilder css, FontChoice font)
+    {
+        const string system = "system-ui,-apple-system,\"Segoe UI\",Roboto,\"Helvetica Neue\",Arial,sans-serif";
+        if (EmbeddedFont(font) is not { } name)
+        {
+            css.Append(CultureInfo.InvariantCulture, $":root{{--ti-font:{system}}}\n");
+            return;
+        }
+
+        foreach (var (weight, file) in ((int, string)[])[(400, "Regular"), (700, "Bold")])
+        {
+            css.Append(CultureInfo.InvariantCulture,
+                $"@font-face{{font-family:\"TI {name}\";font-weight:{weight};font-display:swap;src:url(\"/tema/caratteri/{name}-{file}.ttf\") format(\"truetype\")}}\n");
+        }
+
+        css.Append(CultureInfo.InvariantCulture, $":root{{--ti-font:\"TI {name}\",{system}}}\n");
+    }
+
+    private static string? EmbeddedFont(FontChoice font) => font switch
+    {
+        FontChoice.SourceSans => "SourceSans3",
+        FontChoice.PlexSans => "IBMPlexSans",
+        _ => null,
+    };
+}

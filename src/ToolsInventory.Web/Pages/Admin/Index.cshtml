@@ -1,0 +1,24 @@
+@page "/admin"
+@model ToolsInventory.Web.Pages.Admin.IndexModel
+@using ToolsInventory.Application.Administration
+@{
+    ViewData["Title"] = "Amministrazione";
+}
+<h1>Amministrazione</h1>
+<partial name="_AdminMenu" />
+<table class="table">
+    <caption>Stato dei componenti, controllato all'apertura della pagina</caption>
+    <thead>
+        <tr><th scope="col">Componente</th><th scope="col">Stato</th><th scope="col">Dettaglio</th></tr>
+    </thead>
+    <tbody>
+        @foreach (var item in Model.Components)
+        {
+            <tr>
+                <th scope="row">@item.Name</th>
+                <td><span class="ti-status ti-status-@item.Level.ToString().ToLowerInvariant()">@IndexModel.Label(item.Level)</span></td>
+                <td>@item.Detail</td>
+            </tr>
+        }
+    </tbody>
+</table>

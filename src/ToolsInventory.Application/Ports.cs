@@ -27,6 +27,9 @@ public interface IPeopleDirectory
     Task<IReadOnlyList<DirectoryPerson>> SearchAsync(string text, CancellationToken cancellationToken);
 
     Task<DirectoryPerson?> FindBySidAsync(string sid, CancellationToken cancellationToken);
+
+    /// <summary>Those that still exist, disabled ones included.</summary>
+    Task<IReadOnlyList<DirectoryPerson>> FindAsync(IReadOnlyCollection<Guid> objectGuids, CancellationToken cancellationToken);
 }
 
 public interface IDocumentStore

@@ -2,7 +2,7 @@
 
 ## Adesso
 
-**Fase 0: completa, da unire in `main`.** Il repository è pubblico per decisione del committente (DEC-019). Per la pull request `dev` → `main` serve che `main` esista su GitHub.
+**Fase 0: chiusa** (tag `v0.1.0`). Il repository è pubblico per decisione del committente (DEC-019).
 
 | Task | Stato |
 |---|---|
@@ -17,7 +17,13 @@
 
 **Fase 1, blocco 1a: fatto.** Schema con migrazioni, permessi SQL dei due account, guardia su ogni scrittura, audit, matrice dei ruoli, pagine di errore, intestazioni di sicurezza, controllo dell'origine, health check. Prima pagina vera: `/elenchi/reparti`, senza stile fino al blocco 1d.
 
-**Prossimo passo:** blocco 1b, Setup. `main` su GitHub lo crea il committente: l'agente non vi scrive direttamente.
+**Fase 1, blocco 1b: fatto**, con procedura guidata e modalità silenziosa. Eseguibile unico con comandi `install`, `verify`, `uninstall` e opzione `--plan`; database creato o affidato al DBA con lo stesso script; HTTPS, reindirizzamento, Extended Protection, permessi minimi, Registro eventi, attività pianificata; 13 controlli finali, ognuno provato con un guasto.
+
+**Fase 1, blocchi 1c-1f: fatti.** Pannello di amministrazione, aspetto e temi, strumenti ed elenchi, responsabili.
+
+Verifica indipendente di §13.3 sulla Fase 1, fatta il 23/12/2026: 8 difetti seri e 8 minori, tutti corretti con un test ciascuno (DEC-032…035).
+
+**Prossimo passo:** merge della pull request n. 2, poi Fase 2 (tarature), già scritta sul branch `feat/2-calibrations`. Prove `hw` appena c'è una macchina in dominio.
 
 Verificato il 23/12/2026: `scripts/verify` verde anche su un clone pulito in modalità CI, su Windows. Verifica indipendente di §13.3 fatta lo stesso giorno sulla pull request n. 1: 2 difetti seri e 12 minori. Corretti tutti tranne uno, la disinstallazione che non distingue ciò che Setup ha creato: si chiude con il diario del blocco 1b.
 
@@ -36,3 +42,4 @@ Windows Server 2025, **non in dominio**. IIS (sito predefinito spento), SQL Serv
 |---|---|
 | 23/12/2026 | Fase 0 dall'installazione degli strumenti alle prove tecniche |
 | 23/12/2026 | Repository pubblico (DEC-019), primo push di `dev`, blocco 1a |
+| 23/12/2026 | Merge della Fase 0 (`v0.1.0`). Blocchi 1b-1f su `dev`, pull request n. 2 in bozza |

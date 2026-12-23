@@ -1,0 +1,14 @@
+@page "/strumenti/{id:int}/responsabile"
+@model ToolsInventory.Web.Pages.Strumenti.ResponsabileModel
+@{
+    var item = Model.Item!;
+    ViewData["Title"] = $"Responsabile di {item.Code}";
+}
+<h1>Responsabile di <a href="/strumenti/@item.Id">@item.Code</a></h1>
+<p class="fs-5">@item.Description</p>
+<p>Ora: <strong>@(item.Responsible ?? "nessuno")</strong></p>
+@if (item.Responsible is not null)
+{
+    <form method="post" class="mb-4"><button class="btn btn-outline-danger btn-sm" type="submit">Lascia senza responsabile</button></form>
+}
+<partial name="_PersonSearch" model="Model.Search" />

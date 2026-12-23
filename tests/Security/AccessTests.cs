@@ -1,6 +1,5 @@
 using System.Net;
 using System.Reflection;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using ToolsInventory.DevAuth;
 using ToolsInventory.Web;
@@ -8,7 +7,7 @@ using Xunit;
 
 namespace ToolsInventory.Tests.Security;
 
-public class AccessTests
+public class AccessTests(RunningApp running) : IClassFixture<RunningApp>
 {
     [Theory]
     [Trait("Req", "SEC-01")]
@@ -22,15 +21,14 @@ public class AccessTests
     [InlineData("amministratore", HttpStatusCode.OK)]
     public async Task The_page_opens_only_for_people_with_a_role(string? user, HttpStatusCode expected)
     {
-        await using var app = DevHost.Build(["--environment", "Development"], b => b.WebHost.UseTestServer());
-        await app.StartAsync(TestContext.Current.CancellationToken);
+
         using var request = new HttpRequestMessage(HttpMethod.Get, "/");
         if (user is not null)
         {
             request.Headers.Add(SimulatedAuthenticationHandler.HeaderName, user);
         }
 
-        using var response = await app.GetTestClient().SendAsync(request, TestContext.Current.CancellationToken);
+        using var response = await running.App.GetTestClient().SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(expected, response.StatusCode);
     }

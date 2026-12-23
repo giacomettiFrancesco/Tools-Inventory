@@ -86,6 +86,8 @@ function Test-Traceability([string]$BriefPath, [string]$TestsDirectory, [object]
   $phases = @{}
   foreach ($line in Get-Content $BriefPath) {
     if ($line -match '^\|\s*(FR-\d{3})\s*\|[^|]*\|\s*(\d)\s*\|') { $phases[$Matches[1]] = [int]$Matches[2] }
+    # Non-functional requirements concern every phase: they can be declared, and are never missing from a phase.
+    elseif ($line -match '^\|\s*(NFR-\d{2})\s*\|') { $phases[$Matches[1]] = [int]::MaxValue }
   }
   if ($phases.Count -lt 1) { "No requirement found in $BriefPath." }
   foreach ($phase in $Plan.security.PSObject.Properties) { foreach ($id in $phase.Value) { $phases[$id] = [int]$phase.Name } }
@@ -101,7 +103,7 @@ function Test-Traceability([string]$BriefPath, [string]$TestsDirectory, [object]
 }
 
 function Test-DirectColors([string]$WebDirectory) {
-  $pattern = '(?i)(?<!href=")(?<![\w&])#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b|\b(?:rgb|hsl)a?\('
+  $pattern = '(?i)(?<!href=")(?<![\w&])#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b|\b(?:rgb|hsl)a?\((?!var\()'
   Get-ChildItem $WebDirectory -Recurse -File -Include *.css, *.cshtml, *.js |
     Where-Object { $_.FullName -notmatch '[\\/](obj|bin|lib)[\\/]' -and $_.Name -ne 'variables.css' } |
     Select-String -Pattern $pattern | ForEach-Object { "$($_.Filename):$($_.LineNumber) sets a colour directly: use a variable." }

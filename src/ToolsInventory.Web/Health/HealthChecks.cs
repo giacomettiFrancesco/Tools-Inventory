@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using ToolsInventory.Infrastructure.Persistence;
@@ -19,6 +20,33 @@ public sealed class LocalHealthOnlyMiddleware(RequestDelegate next)
         }
 
         return next(context);
+    }
+}
+
+/// <summary>host.json as it was when the site started. Null in development.</summary>
+public sealed record LoadedSettings(string? File, string? Hash)
+{
+    public static string HashOf(string file) => Convert.ToHexStringLower(SHA256.HashData(System.IO.File.ReadAllBytes(file)));
+}
+
+/// <summary>Healthy when the site works with the host.json that is on disk now, and not with an older one.</summary>
+public sealed class SettingsHealthCheck(LoadedSettings loaded) : IHealthCheck
+{
+    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default) =>
+        Task.FromResult(loaded.File is null || LoadedSettings.HashOf(loaded.File) == loaded.Hash
+            ? HealthCheckResult.Healthy()
+            : HealthCheckResult.Unhealthy("host.json has changed since the site started."));
+}
+
+/// <summary>Healthy with Kerberos, degraded with any other way of signing in to SQL Server (SEC-12).</summary>
+public sealed class SqlSignInHealthCheck(IServiceScopeFactory scopes) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
+        var scheme = await db.Database.SqlQuery<string>($"SELECT CAST(CONNECTIONPROPERTY('auth_scheme') AS nvarchar(40)) AS Value").ToListAsync(cancellationToken);
+        return scheme is ["KERBEROS"] ? HealthCheckResult.Healthy() : HealthCheckResult.Degraded();
     }
 }
 

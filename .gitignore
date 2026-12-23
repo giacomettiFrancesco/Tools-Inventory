@@ -17,6 +17,7 @@ connection.json
 host.json
 answers*.json
 !deploy/answers.example.json
+create-database.sql
 *.pfx
 *.p12
 *.key

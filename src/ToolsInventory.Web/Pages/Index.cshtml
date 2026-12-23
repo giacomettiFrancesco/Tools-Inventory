@@ -1,6 +1,44 @@
 @page
+@model ToolsInventory.Web.Pages.IndexModel
 @{
     ViewData["Title"] = "Pagina iniziale";
 }
-<h1>Tools Inventory</h1>
-<p>Accesso eseguito come @User.Identity?.Name.</p>
+<h1>Pagina iniziale</h1>
+@if (Model.Own is { } own)
+{
+    <h2 class="fs-4">I miei strumenti</h2>
+    if (own.Total == 0)
+    {
+        <p>Nessuno strumento è assegnato a te.</p>
+    }
+    else
+    {
+        <p>@own.Total strumenti, i più urgenti per primi</p>
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr><th scope="col">Codice</th><th scope="col">Descrizione</th><th scope="col">Tipo</th><th scope="col">Reparto</th><th scope="col">Ubicazione</th><th scope="col">Scadenza</th><th scope="col">Stato</th><th scope="col">Responsabile</th></tr>
+                </thead>
+                <tbody>
+                    <partial name="_InstrumentTable" model="own.Items" />
+                </tbody>
+            </table>
+        </div>
+        <nav aria-label="Pagine">
+            <ul class="pagination">
+                @if (own.Number > 1)
+                {
+                    <li class="page-item"><a class="page-link" href="/?pagina=@(own.Number - 1)">Precedente</a></li>
+                }
+                @if (own.Number < own.Count)
+                {
+                    <li class="page-item"><a class="page-link" href="/?pagina=@(own.Number + 1)">Successiva</a></li>
+                }
+            </ul>
+        </nav>
+    }
+}
+else
+{
+    <p>Il tuo ruolo è amministrare l'applicativo: <a href="/admin">apri il pannello</a>.</p>
+}

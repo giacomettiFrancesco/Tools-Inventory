@@ -1,0 +1,111 @@
+@page "/strumenti/{id:int}"
+@using ToolsInventory.Domain.Instruments
+@model ToolsInventory.Web.Pages.Strumenti.SchedaModel
+@{
+    var details = Model.Details!;
+    var (item, instrument) = (details.Item, details.Instrument);
+    ViewData["Title"] = item.Code;
+    var manager = User.HasClaim(AppClaims.Role, nameof(AppRole.Manager));
+}
+<div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+    <h1 class="mb-0">@item.Code</h1>
+    <span class="me-auto fs-5"><partial name="_Status" model="item.Status" /></span>
+    @if (manager)
+    {
+        <a class="btn btn-primary" href="/strumenti/@item.Id/modifica">Modifica</a>
+    }
+</div>
+<p class="fs-5">@item.Description</p>
+<div class="row g-4">
+    <section class="col-lg-7" aria-labelledby="dati">
+        <h2 class="fs-4" id="dati">Dati</h2>
+        <table class="table">
+            <tbody>
+                @foreach (var (label, value) in new (string, string?)[]
+                {
+                    ("Tipo", item.Type), ("Costruttore", instrument.Manufacturer), ("Modello", instrument.Model), ("Matricola", instrument.Serial),
+                    ("Campo di misura", instrument.Range), ("Risoluzione", instrument.Resolution), ("Reparto", item.Department), ("Ubicazione", item.Location),
+                    ("Responsabile", item.Responsible is null ? "Nessuno" : Display.Problem(item.ResponsibleState) is { } state ? $"{item.Responsible} ({state})" : item.Responsible),
+                    ("Condizione", Display.Label(instrument.Condition)),
+                    ("Soggetto a taratura", instrument.SubjectToCalibration ? "Sì" : "No"),
+                    ("Intervallo", instrument.IntervalMonths is { } months ? $"{months} mesi" : null),
+                    ("Prossima scadenza", Display.Date(item.DueDate)), ("Note", instrument.Notes),
+                })
+                {
+                    <tr><th scope="row" class="w-25">@label</th><td>@(string.IsNullOrEmpty(value) ? "-" : value)</td></tr>
+                }
+            </tbody>
+        </table>
+    </section>
+    <section class="col-lg-5" aria-labelledby="condizione">
+        <div class="d-flex align-items-center gap-3">
+            <h2 class="fs-4 me-auto">Responsabile</h2>
+            @if (manager)
+            {
+                <a class="btn btn-outline-primary btn-sm" href="/strumenti/@item.Id/responsabile">Cambia responsabile</a>
+            }
+        </div>
+        @if (Display.Problem(item.ResponsibleState) is { } account)
+        {
+            <p class="alert alert-warning">@item.Responsible: @account. Assegna lo strumento a un'altra persona.</p>
+        }
+        @if (Model.Assignments.Count == 0)
+        {
+            <p>Mai assegnato.</p>
+        }
+        else
+        {
+            <ul class="list-group mb-4">
+                @foreach (var period in Model.Assignments)
+                {
+                    <li class="list-group-item">
+                        <strong>@period.Name</strong><br />
+                        dal @Display.Time(period.StartedAt) @(period.EndedAt is null ? "a oggi" : $"al {Display.Time(period.EndedAt)}")<br />
+                        <small class="text-body-secondary">Assegnato da @period.AssignedBy</small>
+                    </li>
+                }
+            </ul>
+        }
+        <h2 class="fs-4" id="condizione">Condizione</h2>
+        @if (Model.Problem is { } problem)
+        {
+            <p class="alert alert-danger" role="alert">@problem</p>
+        }
+        @if (manager)
+        {
+            <form method="post" asp-page-handler="Condition" class="mb-4">
+                <div class="mb-3">
+                    <label class="form-label" for="to">Cambia in</label>
+                    <select class="form-select" id="to" name="to" required>
+                        @foreach (var condition in Enum.GetValues<InstrumentCondition>().Where(c => c != instrument.Condition))
+                        {
+                            <option value="@condition">@Display.Label(condition)</option>
+                        }
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="reason">Motivo (obbligatorio)</label>
+                    <input class="form-control" id="reason" name="reason" maxlength="500" required value="@Model.Reason" />
+                </div>
+                <button class="btn btn-outline-primary" type="submit">Cambia condizione</button>
+            </form>
+        }
+        @if (details.ConditionChanges.Count == 0)
+        {
+            <p>Nessun cambio di condizione.</p>
+        }
+        else
+        {
+            <ul class="list-group">
+                @foreach (var change in details.ConditionChanges)
+                {
+                    <li class="list-group-item">
+                        <strong>Da @Display.Label(change.From).ToLowerInvariant() a @Display.Label(change.To).ToLowerInvariant()</strong><br />
+                        @change.Reason<br />
+                        <small class="text-body-secondary">@Display.Time(change.ChangedAt), @change.ChangedBy</small>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+</div>

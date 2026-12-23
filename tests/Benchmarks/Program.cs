@@ -4,7 +4,9 @@ using System.Linq.Expressions;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.Security;
+using ToolsInventory.Domain.Appearance;
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Domain.Instruments;
 using ToolsInventory.Infrastructure.Export;
@@ -60,11 +62,11 @@ internal static class Stats
 internal static class ListTrial
 {
     private const int Repetitions = 30;
-    private const int PageSize = 50;
 
     public static async Task<List<Measure>> RunAsync()
     {
         await using var database = await InventoryDatabase.CreateAsync(SyntheticInventory.Create(), default);
+        await database.AddResponsibleAsync(200, default);
         await using (var db = database.NewContext())
         {
             await db.Database.ExecuteSqlRawAsync("EXEC sp_updatestats");
@@ -72,41 +74,35 @@ internal static class ListTrial
 
         var facts = (Expression<Func<InstrumentRow, CalibrationFacts>>)(r => r.Facts);
         var status = ParameterSwap.Compose(facts, StatusRule.Status(SyntheticInventory.ReferenceDate, SyntheticInventory.WindowDays));
-        var due = ParameterSwap.Compose(facts, StatusRule.DueDate);
-        var isExpired = ParameterSwap.Compose(status, s => s == InstrumentStatus.Expired);
-        var isDueSoon = ParameterSwap.Compose(status, s => s == InstrumentStatus.DueSoon);
-
-        var pages = new Dictionary<string, Func<IQueryable<InstrumentRow>, IQueryable<InstrumentRow>>>
-        {
-            ["page 1 by code"] = q => q.OrderBy(r => r.Instrument.Code),
-            ["page 60 by code"] = q => q.OrderBy(r => r.Instrument.Code).Skip(59 * PageSize),
-            ["text search"] = q => q.Where(r => r.Instrument.Description.Contains("metro") || r.Instrument.Code.Contains("metro"))
-                .OrderBy(r => r.Instrument.Code),
-            ["expired"] = q => q.Where(isExpired).OrderBy(r => r.Instrument.Code),
-            ["due soon by due date"] = q => q.Where(isDueSoon).OrderBy(due).ThenBy(r => r.Instrument.Id),
-            ["department and expired"] = q => q.Where(r => r.Instrument.DepartmentId == 3).Where(isExpired).OrderBy(r => r.Instrument.Code),
-            ["all by due date"] = q => q.OrderBy(due).ThenBy(r => r.Instrument.Id),
-        };
+        (string Name, InstrumentFilter Filter, InstrumentSort Sort, int Page)[] pages =
+        [
+            ("page 1 by code", new(), InstrumentSort.Code, 1),
+            ("page 60 by code", new(), InstrumentSort.Code, 60),
+            ("text search", new() { Text = "metro" }, InstrumentSort.Code, 1),
+            ("expired", new() { Statuses = [InstrumentStatus.Expired] }, InstrumentSort.Code, 1),
+            ("due soon by due date", new() { Statuses = [InstrumentStatus.DueSoon] }, InstrumentSort.DueDate, 1),
+            ("department and expired", new() { Departments = [3], Statuses = [InstrumentStatus.Expired] }, InstrumentSort.Code, 1),
+            ("all by due date", new(), InstrumentSort.DueDate, 1),
+            ("all by responsible, page 40", new(), InstrumentSort.Responsible, 40),
+            ("own instruments", new() { ResponsibleSid = "S-1-5-21-7-7-7-7" }, InstrumentSort.Urgency, 1),
+        ];
 
         var results = new List<Measure>();
         var all = new List<double>();
-        foreach (var (name, shape) in pages)
+        foreach (var (name, filter, sort, number) in pages)
         {
             var times = new List<double>();
             for (var i = -2; i < Repetitions; i++)
             {
                 await using var db = database.NewContext();
                 var watch = Stopwatch.StartNew();
-                var query = shape(db.WithFacts());
-                var total = await query.CountAsync();
-                var page = await query.Take(PageSize).ToListAsync();
-                Record(times, i, watch, total > 0 && page.Count > 0);
+                var page = await new InstrumentStore(db).SearchAsync(filter, sort, false, number, SyntheticInventory.ReferenceDate, default);
+                Record(times, i, watch, page.Total > 0 && page.Items.Count > 0);
             }
 
             results.Add(new Measure($"{name}, p95", Stats.Percentile95(times), "ms"));
             all.AddRange(times);
         }
-
         var counters = new List<double>();
         for (var i = -2; i < Repetitions; i++)
         {

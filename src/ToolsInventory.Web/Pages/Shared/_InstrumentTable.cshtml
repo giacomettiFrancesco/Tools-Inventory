@@ -1,0 +1,21 @@
+@using ToolsInventory.Application.Instruments
+@model IReadOnlyList<InstrumentListItem>
+@foreach (var item in Model)
+{
+    <tr>
+        <td><a href="/strumenti/@item.Id">@item.Code</a></td>
+        <td>@item.Description @if (item.Serial is not null) { <small class="text-body-secondary">@item.Serial</small> }</td>
+        <td>@item.Type</td>
+        <td>@item.Department</td>
+        <td>@item.Location</td>
+        <td>@Display.Date(item.DueDate)</td>
+        <td><partial name="_Status" model="item.Status" /></td>
+        <td>
+            @(item.Responsible ?? "Nessuno")
+            @if (Display.Problem(item.ResponsibleState) is { } problem)
+            {
+                <span class="ti-status ti-status-warning small">@problem</span>
+            }
+        </td>
+    </tr>
+}

@@ -1,21 +1,30 @@
+using System.Text.Json;
+
 namespace ToolsInventory.Setup;
 
 public interface ISetupStep
 {
+    /// <summary>Stable identifier, written in the journal.</summary>
+    string Id { get; }
+
     string Name { get; }
 
-    /// <summary>Looks for problems without changing anything. Each message says how to fix it.</summary>
+    /// <summary>Looks for problems without changing the server. Each message says how to fix it.</summary>
     IReadOnlyList<string> Check();
 
     void Apply();
 
-    /// <summary>Removes what <see cref="Apply"/> did. It must also work after a partial <see cref="Apply"/>.</summary>
+    /// <summary>
+    /// Removes what <see cref="Apply"/> did. It must also work after a partial <see cref="Apply"/>. It is only called
+    /// for steps found in the journal, so it never removes something that Setup did not create.
+    /// </summary>
     void Undo();
 }
 
 public enum SetupOutcome
 {
-    Completed,
+    Completed = 1,
+    AlreadyInstalled,
     Planned,
     ChecksFailed,
     RolledBack,
@@ -23,14 +32,38 @@ public enum SetupOutcome
 }
 
 /// <summary>Checks every step before applying any; a failure undoes the applied steps in reverse order.</summary>
-public sealed class SetupEngine(IReadOnlyList<ISetupStep> steps, TextWriter log)
+/// <param name="steps">Steps of this run.</param>
+/// <param name="journal">What has been done on this server.</param>
+/// <param name="log">Where to write the progress.</param>
+/// <param name="recorded">The same steps, made with the answers in the journal: they undo what another run has done.</param>
+public sealed class SetupEngine(IReadOnlyList<ISetupStep> steps, SetupJournal journal, TextWriter log, IReadOnlyList<ISetupStep>? recorded = null)
 {
     public SetupOutcome Install(bool planOnly)
     {
+        if (journal.IsComplete)
+        {
+            log.WriteLine("Già installato su questo server: nulla da fare.");
+            return SetupOutcome.AlreadyInstalled;
+        }
+
+        if (journal.Steps.Count > 0)
+        {
+            log.WriteLine("Un'esecuzione precedente si è interrotta: prima va rimosso ciò che ha lasciato.");
+            if (planOnly)
+            {
+                return SetupOutcome.ChecksFailed;
+            }
+
+            if (!UndoRecorded())
+            {
+                return SetupOutcome.RollbackIncomplete;
+            }
+        }
+
         var problems = steps.SelectMany(step => step.Check().Select(problem => $"{step.Name}: {problem}")).ToList();
         foreach (var problem in problems)
         {
-            log.WriteLine($"[check] {problem}");
+            log.WriteLine($"[controllo] {problem}");
         }
 
         if (problems.Count > 0)
@@ -42,50 +75,62 @@ public sealed class SetupEngine(IReadOnlyList<ISetupStep> steps, TextWriter log)
         {
             foreach (var step in steps)
             {
-                log.WriteLine($"[plan] {step.Name}");
+                log.WriteLine($"[previsto] {step.Name}");
             }
 
             return SetupOutcome.Planned;
         }
 
-        for (var i = 0; i < steps.Count; i++)
+        foreach (var step in steps)
         {
-            log.WriteLine($"[apply] {steps[i].Name}");
+            log.WriteLine($"[eseguo] {step.Name}");
             try
             {
-                steps[i].Apply();
+                journal.Started(step.Id);
+                step.Apply();
             }
 #pragma warning disable CA1031 // Whatever the reason, the server must go back to its initial state.
             catch (Exception error)
 #pragma warning restore CA1031
             {
-                log.WriteLine($"[error] {steps[i].Name}: {error.Message}");
-                return Undo(i) ? SetupOutcome.RolledBack : SetupOutcome.RollbackIncomplete;
+                log.WriteLine($"[errore] {step.Name}: {error.Message}");
+                return Undo(steps) ? SetupOutcome.RolledBack : SetupOutcome.RollbackIncomplete;
             }
         }
 
+        journal.Completed();
         return SetupOutcome.Completed;
     }
 
-    /// <summary>Undoes every step, from the last to the first. Returns false if something could not be removed.</summary>
-    public bool Uninstall() => Undo(steps.Count - 1);
+    /// <summary>Undoes what another run has done. Returns false if something is left.</summary>
+    public bool UndoRecorded() => Undo(recorded ?? steps);
 
-    private bool Undo(int from)
+    private bool Undo(IReadOnlyList<ISetupStep> made)
     {
+        // From the last to the first.
         var complete = true;
-        for (var i = from; i >= 0; i--)
+        foreach (var id in journal.Steps.Reverse().ToList())
         {
-            log.WriteLine($"[undo] {steps[i].Name}");
+            var step = made.FirstOrDefault(s => s.Id == id);
+            if (step is null)
+            {
+                log.WriteLine($"[errore] Il passo {id} non è noto a questa versione di Setup.");
+                complete = false;
+                continue;
+            }
+
+            log.WriteLine($"[annullo] {step.Name}");
             try
             {
-                steps[i].Undo();
+                step.Undo();
+                journal.Undone(id);
             }
 #pragma warning disable CA1031 // One failure must not prevent the other steps from being undone.
             catch (Exception error)
 #pragma warning restore CA1031
             {
                 complete = false;
-                log.WriteLine($"[error] {steps[i].Name}: {error.Message}");
+                log.WriteLine($"[errore] {step.Name}: {error.Message}");
             }
         }
 

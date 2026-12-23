@@ -1,0 +1,98 @@
+@page "/strumenti"
+@using ToolsInventory.Application.Instruments
+@using ToolsInventory.Domain.Instruments
+@model ToolsInventory.Web.Pages.Strumenti.IndexModel
+@{
+    ViewData["Title"] = "Strumenti";
+    var result = Model.Result;
+}
+<div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+    <h1 class="me-auto mb-0">Strumenti</h1>
+    @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Manager)))
+    {
+        <a class="btn btn-outline-primary" href="/riassegna">Riassegna in blocco</a>
+        <a class="btn btn-primary" href="/strumenti/nuovo">Nuovo strumento</a>
+    }
+</div>
+<form method="get" class="row g-3 mb-4" role="search">
+    <div class="col-md-2">
+        <label class="form-label" for="testo">Cerca</label>
+        <input class="form-control" id="testo" name="testo" value="@Model.Filter.Text" maxlength="100" placeholder="Codice, matricola..." title="Codice, descrizione o matricola" />
+    </div>
+    @foreach (var (name, label, options, selected) in Model.Lists)
+    {
+        <div class="col-6 col-md-2">
+            <label class="form-label" for="@name">@label</label>
+            <select class="form-select" id="@name" name="@name">
+                <option value="">Tutti</option>
+                @foreach (var option in options)
+                {
+                    <option value="@option.Id" selected="@selected.Contains(option.Id)">@option.Name@(option.IsActive ? "" : " (non più in uso)")</option>
+                }
+            </select>
+        </div>
+    }
+    <div class="col-6 col-md-2">
+        <label class="form-label" for="responsabile">Responsabile</label>
+        <select class="form-select" id="responsabile" name="responsabile">
+            <option value="">Tutti</option>
+            <option value="0" selected="@Model.Filter.Responsible.Contains(InstrumentFilter.Nobody)">Nessuno</option>
+            @foreach (var person in Model.People)
+            {
+                <option value="@person.PersonId" selected="@Model.Filter.Responsible.Contains(person.PersonId)">@person.Name</option>
+            }
+        </select>
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label" for="stato">Stato</label>
+        <select class="form-select" id="stato" name="stato">
+            <option value="">Tutti</option>
+            @foreach (var status in Enum.GetValues<InstrumentStatus>().Reverse())
+            {
+                <option value="@status" selected="@Model.Filter.Statuses.Contains(status)">@Display.Label(status)</option>
+            }
+        </select>
+    </div>
+    <div class="col-12">
+        <button class="btn btn-primary" type="submit">Filtra</button>
+        <a class="btn btn-outline-secondary" href="/strumenti">Azzera</a>
+    </div>
+</form>
+@if (result.Total == 0)
+{
+    <p>Nessuno strumento trovato.</p>
+}
+else
+{
+    <p role="status">@result.Total strumenti, pagina @result.Number di @result.Count</p>
+    <div class="table-responsive">
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                    @foreach (var sort in Enum.GetValues<InstrumentSort>().Where(s => s != InstrumentSort.Urgency))
+                    {
+                        var active = sort == Model.Sort;
+                        <th scope="col" aria-sort="@(active ? Model.Descending ? "descending" : "ascending" : null)">
+                            <a href="@Model.LinkTo(1, sort, active && !Model.Descending)">@Display.Label(sort)</a>@(active ? Model.Descending ? " ▼" : " ▲" : null)
+                        </th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                <partial name="_InstrumentTable" model="result.Items" />
+            </tbody>
+        </table>
+    </div>
+    <nav aria-label="Pagine">
+        <ul class="pagination">
+            @if (result.Number > 1)
+            {
+                <li class="page-item"><a class="page-link" href="@Model.LinkTo(result.Number - 1, Model.Sort, Model.Descending)">Precedente</a></li>
+            }
+            @if (result.Number < result.Count)
+            {
+                <li class="page-item"><a class="page-link" href="@Model.LinkTo(result.Number + 1, Model.Sort, Model.Descending)">Successiva</a></li>
+            }
+        </ul>
+    </nav>
+}

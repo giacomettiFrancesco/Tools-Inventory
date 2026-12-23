@@ -1,0 +1,231 @@
+using System.Collections.Concurrent;
+using Deque.AxeCore.Playwright;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Playwright;
+using ToolsInventory.DevAuth;
+using ToolsInventory.Tests.Integration;
+using Xunit;
+
+namespace ToolsInventory.Tests.E2E;
+
+/// <summary>The real site in a real browser: Edge on Windows, Chrome elsewhere, as installed on the machine (NFR-09).</summary>
+public sealed class RunningBrowser : IAsyncLifetime
+{
+    private IPlaywright? _playwright;
+    private WebApplication? _app;
+
+    internal InventoryDatabase Database { get; private set; } = null!;
+    internal IBrowser Browser { get; private set; } = null!;
+    internal string Address { get; private set; } = "";
+
+    public async ValueTask InitializeAsync()
+    {
+        Database = await InventoryDatabase.CreateAsync(TestData.SyntheticInventory.Create(instruments: 200, calibrations: 1_000), CancellationToken.None);
+        await Database.AddResponsibleAsync(20, CancellationToken.None);
+        _app = DevHost.Build(
+            ["--environment", "Development", "--urls", "http://127.0.0.1:0", "--contentRoot", Path.Combine(RepositoryRoot(), "src", "ToolsInventory.Web"),
+                "--ConnectionStrings:Inventory", Database.ConnectionString],
+            b => b.Logging.ClearProviders());
+        await _app.StartAsync();
+        Address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+        _playwright = await Playwright.CreateAsync();
+        Browser = await _playwright.Chromium.LaunchAsync(new() { Channel = OperatingSystem.IsWindows() ? "msedge" : "chrome" });
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Browser is not null)
+        {
+            await Browser.DisposeAsync();
+        }
+
+        _playwright?.Dispose();
+        if (_app is not null)
+        {
+            await _app.DisposeAsync();
+        }
+
+        await Database.DisposeAsync();
+    }
+
+    internal Task<IBrowserContext> SignInAsync(string user, ColorScheme scheme = ColorScheme.Light) => Browser.NewContextAsync(new()
+    {
+        BaseURL = Address,
+        ColorScheme = scheme,
+        Locale = "it-IT",
+        ViewportSize = new() { Width = 1366, Height = 768 },
+        ExtraHTTPHeaders = [KeyValuePair.Create(SimulatedAuthenticationHandler.HeaderName, user)],
+    });
+
+    private static string RepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(directory!.FullName, "ToolsInventory.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory.FullName;
+    }
+}
+
+public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser>
+{
+    /// <summary>Every page with the user that can open it. A new page must be added here.</summary>
+    private static readonly (string User, string Path)[] Pages =
+    [
+        ("lettore", "/"), ("lettore", "/preferenze"), ("lettore", "/inesistente"), ("lettore", "/admin"),
+        ("lettore", "/strumenti"), ("lettore", "/strumenti?stato=Expired&ordine=DueDate"), ("lettore", "/strumenti?testo=nessuno"), ("lettore", "/strumenti/7"),
+        ("gestore", "/"), ("gestore", "/strumenti/7"), ("gestore", "/strumenti/nuovo"), ("gestore", "/strumenti/7/modifica"),
+        ("gestore", "/strumenti/7/responsabile?persona=prova"), ("gestore", "/riassegna"), ("gestore", "/riassegna?da=2&persona=prova"),
+        ("gestore", "/elenchi/tipi"), ("gestore", "/elenchi/reparti"), ("gestore", "/elenchi/ubicazioni"),
+        ("amministratore", "/admin"), ("amministratore", "/admin/connessione"), ("amministratore", "/admin/ruoli?role=Reader&text=TI-"),
+        ("amministratore", "/admin/aspetto"), ("amministratore", "/admin/aspetto/anteprima"),
+        ("amministratore", "/admin/manutenzione"), ("amministratore", "/admin/audit"),
+    ];
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [Trait("Req", "NFR-08")]
+    [Trait("Req", "SEC-06")]
+    [InlineData(ColorScheme.Light)]
+    [InlineData(ColorScheme.Dark)]
+    public async Task Every_page_is_accessible_and_respects_the_content_policy(ColorScheme scheme)
+    {
+        await using (var db = running.Database.NewContext())
+        {
+            // Something to show in lists and log.
+            await db.Database.ExecuteSqlRawAsync(
+                """
+                IF NOT EXISTS (SELECT 1 FROM audit.Entry WHERE RequestId = N'r1')
+                BEGIN
+                    -- Person 2 is the simulated manager, with a disabled account: the home page has a table and a warning.
+                    UPDATE app.Person SET Sid = 'S-1-5-21-1000000001-1000000002-1000000003-1003', AccountState = 2 WHERE Id = 2;
+                    INSERT INTO app.InstrumentConditionChange (Id, InstrumentId, [From], [To], Reason, ChangedBy, ChangedAt)
+                    VALUES (1, 7, 1, 2, N'Revisione', N'SIM\gestore', SYSUTCDATETIME());
+                    INSERT INTO audit.Entry (Id, At, ActorSid, ActorName, Operation, Entity, EntityId, After, RequestId)
+                    VALUES (NEXT VALUE FOR audit.EntryIds, SYSUTCDATETIME(), 'S-1', N'SIM\gestore', 'ManageInstruments', 'Department', N'1', N'Collaudo', N'r1');
+                END;
+                """, Token);
+        }
+
+        // One window for each user, all together.
+        var problems = new ConcurrentQueue<string>();
+        await Task.WhenAll(Pages.GroupBy(p => p.User).Select(async group =>
+        {
+            await using var context = await running.SignInAsync(group.Key, scheme);
+            var page = await context.NewPageAsync();
+            page.Console += (_, message) =>
+            {
+                // A refused page is written to the console by the browser itself: only the other errors matter.
+                if (message.Type == "error" && !message.Text.Contains("status of 40", StringComparison.Ordinal))
+                {
+                    problems.Enqueue($"{page.Url}: {message.Text}");
+                }
+            };
+            foreach (var (_, path) in group)
+            {
+                await page.GotoAsync(path);
+                Assert.Equal(scheme == ColorScheme.Dark ? "dark" : "light", await page.Locator("html").GetAttributeAsync("data-bs-theme"));
+                foreach (var violation in await ViolationsAsync(page))
+                {
+                    problems.Enqueue(violation);
+                }
+
+                // No horizontal scrolling at the smallest supported size (brief §7).
+                Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= window.innerWidth"), $"{path} is wider than the window.");
+            }
+
+            if (Environment.GetEnvironmentVariable("TI_SCREENSHOTS") is { Length: > 0 } folder && group.Key == "gestore")
+            {
+                foreach (var (path, name) in new[] { ("/strumenti", "elenco"), ("/strumenti/7", "scheda"), ("/strumenti/7/modifica", "modifica"), ("/elenchi/tipi", "tipi"), ("/", "miei"), ("/riassegna?da=2&persona=prova", "riassegna") })
+                {
+                    await page.GotoAsync(path);
+                    await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"{name}-{scheme}.png"), FullPage = true });
+                }
+            }
+        }));
+
+        Assert.True(problems.IsEmpty, string.Join(Environment.NewLine, problems));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-069")]
+    public async Task The_chosen_theme_follows_the_person_on_another_pc()
+    {
+        await using (var first = await running.SignInAsync("operatore"))
+        {
+            var page = await first.NewPageAsync();
+            await page.GotoAsync("/preferenze");
+            await page.CheckAsync("#theme-Dark");
+            await page.ClickAsync("text=Salva");
+            await page.WaitForSelectorAsync("html[data-bs-theme=dark]", new() { State = WaitForSelectorState.Attached });
+        }
+
+        await using var second = await running.SignInAsync("operatore", ColorScheme.Light);
+        var other = await second.NewPageAsync();
+        await other.GotoAsync("/");
+        Assert.Equal("dark", await other.Locator("html").GetAttributeAsync("data-bs-theme"));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-002")]
+    public async Task A_box_that_is_not_ticked_is_saved_as_no()
+    {
+        await using var context = await running.SignInAsync("gestore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/strumenti/9/modifica");
+        foreach (var (ticked, expected) in new[] { (true, "Sì"), (false, "No"), (true, "Sì") })
+        {
+            await page.GotoAsync("/strumenti/9/modifica");
+            await page.SetCheckedAsync("#SubjectToCalibration", ticked);
+            await page.FillAsync("#IntervalMonths", "12");
+            await page.ClickAsync("main button[type=submit]");
+            await page.WaitForURLAsync("**/strumenti/9");
+            Assert.Equal(expected, await page.Locator("tr", new() { HasText = "Soggetto a taratura" }).Locator("td").InnerTextAsync());
+        }
+    }
+
+    internal static async Task<List<string>> ViolationsAsync(IPage page)
+    {
+        var result = await page.RunAxe();
+        return [.. result.Violations.Select(v => $"{page.Url} {v.Id} ({v.Impact}): {string.Join(" | ", v.Nodes.Take(3).Select(n => n.Html))}")];
+    }
+}
+
+/// <summary>A class of its own, so it runs beside the others on a site of its own.</summary>
+public class PaletteTests(RunningBrowser running) : IClassFixture<RunningBrowser>
+{
+    [Fact]
+    [Trait("Req", "FR-068")]
+    [Trait("Req", "NFR-08")]
+    public async Task Twenty_generated_palettes_have_no_contrast_violation_in_either_theme()
+    {
+        await using var context = await running.SignInAsync("amministratore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/admin/aspetto");
+#pragma warning disable CA5394 // Reproducible on purpose.
+        var random = new Random(2027);
+        string Any() => $"#{random.Next(0x1000000):X6}";
+#pragma warning restore CA5394
+        for (var i = 0; i < 20; i++)
+        {
+            var (primary, accent, header) = (Any(), Any(), Any());
+            await page.GotoAsync("/admin/aspetto");
+            await page.FillAsync("#PrimaryColor", primary);
+            await page.FillAsync("#AccentColor", accent);
+            await page.FillAsync("#HeaderColor", header);
+            await page.ClickAsync("text=Salva la bozza e mostra l'anteprima");
+            await page.WaitForURLAsync("**/anteprima");
+            // The preview shows the two themes side by side.
+            var violations = await BrowserTests.ViolationsAsync(page);
+            Assert.True(violations.Count == 0, $"{primary} {accent} {header}: {string.Join("; ", violations)}");
+        }
+    }
+}

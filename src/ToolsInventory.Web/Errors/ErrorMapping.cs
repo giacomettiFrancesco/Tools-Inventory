@@ -39,7 +39,7 @@ public static class ErrorMapping
         WriteRefusedException { Reason: WriteRefusal.Maintenance } refused =>
             ("Manutenzione in corso", refused.UserMessage ?? "In questo momento non si possono salvare modifiche. Riprova più tardi."),
         WriteRefusedException =>
-            ("Server non attivo", "Questo server non è quello attivo: le modifiche non sono state salvate. Avvisa chi amministra l'applicativo."),
+            ("Server non attivo", "L'applicativo ora lavora su un altro server. Se vedi ancora questa pagina tra qualche minuto, avvisa chi lo amministra."),
         _ when IsDatabaseUnavailable(error) =>
             ("Servizio non disponibile", "L'archivio dei dati non risponde. Riprova tra qualche minuto."),
         _ => statusCode switch

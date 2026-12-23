@@ -1,0 +1,75 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.RateLimiting;
+using ToolsInventory.Application;
+using ToolsInventory.Application.Administration;
+using ToolsInventory.Application.Security;
+using ToolsInventory.Infrastructure.Administration;
+
+namespace ToolsInventory.Web.Pages.Admin;
+
+[EnableRateLimiting(WebApp.ProbePolicy)]
+public sealed class RuoliModel(ListRoleGroups list, SearchGroups search, SetRoleGroup set, MonitorOptions options) : PageModel
+{
+    public IReadOnlyList<RoleGroup> Roles { get; private set; } = [];
+
+    public IReadOnlyList<DirectoryGroup>? Found { get; private set; }
+
+    public AppRole? Role { get; private set; }
+
+    public string? Text { get; private set; }
+
+    public string? Problem { get; private set; }
+
+    public string AdministratorsSid => options.AdministratorsGroupSid;
+
+    public async Task OnGetAsync(AppRole? role, string? text, CancellationToken cancellationToken)
+    {
+        (Role, Text) = (role, text);
+        await TryAsync(async () => Found = text is null ? null : await search.ExecuteAsync(text, cancellationToken));
+        Roles = await list.ExecuteAsync(cancellationToken);
+    }
+
+    public Task<IActionResult> OnPostSetAsync(AppRole role, string sid, CancellationToken cancellationToken) =>
+        SaveAsync(role, sid, cancellationToken);
+
+    public Task<IActionResult> OnPostClearAsync(AppRole role, CancellationToken cancellationToken) => SaveAsync(role, null, cancellationToken);
+
+    public static string Label(AppRole role) => role switch
+    {
+        AppRole.Reader => "Lettore",
+        AppRole.Operator => "Operatore",
+        AppRole.Manager => "Gestore",
+        _ => "Amministratore",
+    };
+
+    private async Task<IActionResult> SaveAsync(AppRole role, string? sid, CancellationToken cancellationToken)
+    {
+        if (await TryAsync(() => set.ExecuteAsync(role, sid, cancellationToken)))
+        {
+            return RedirectToPage();
+        }
+
+        Roles = await list.ExecuteAsync(cancellationToken);
+        return Page();
+    }
+
+    private async Task<bool> TryAsync(Func<Task> action)
+    {
+        try
+        {
+            await action();
+            return true;
+        }
+        catch (BusinessRuleException error)
+        {
+            Problem = error.Message;
+        }
+        catch (DirectoryUnavailableException)
+        {
+            Problem = "Active Directory non risponde. I ruoli già assegnati continuano a valere.";
+        }
+
+        return false;
+    }
+}

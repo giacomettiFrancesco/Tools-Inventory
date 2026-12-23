@@ -1,17 +1,30 @@
 using System.Globalization;
+using System.Reflection;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Localization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Server.IISIntegration;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging.EventLog;
 using Serilog;
 using Serilog.Formatting.Compact;
 using ToolsInventory.Application;
+using ToolsInventory.Application.Administration;
+using ToolsInventory.Application.Appearance;
 using ToolsInventory.Application.Instruments;
+using ToolsInventory.Application.People;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Infrastructure;
+using ToolsInventory.Infrastructure.Administration;
+using ToolsInventory.Infrastructure.Appearance;
+using ToolsInventory.Infrastructure.Ldap;
 using ToolsInventory.Infrastructure.Persistence;
+using ToolsInventory.Web.Appearance;
 using ToolsInventory.Web.Errors;
 using ToolsInventory.Web.Health;
 using ToolsInventory.Web.Security;
@@ -24,6 +37,10 @@ public static class WebApp
     public const string AuthenticationModeKey = "Authentication:Mode";
     public const string WindowsMode = "Windows";
     public const string ConnectionName = "Inventory";
+    public const string ProbePolicy = "probe";
+    private const string AdministratorsPolicy = "administrators";
+    private const int ProbesPerMinute = 20;
+    private const int SavesPerMinute = 120;
     private const int LogRetentionDays = 30;
 
     /// <summary>Protects the disk from a flood of errors: 10 GB at most.</summary>
@@ -42,10 +59,9 @@ public static class WebApp
             ApplicationName = typeof(WebApp).Assembly.GetName().Name,
         });
 
-        var hostFile = builder.Configuration["HostFile"];
-        if (!string.IsNullOrEmpty(hostFile))
+        if (builder.Configuration["DataDirectory"] is { Length: > 0 } dataDirectory)
         {
-            builder.Configuration.AddJsonFile(hostFile, optional: false, reloadOnChange: false);
+            ReadInstallation(builder.Configuration, new InstallationFiles(dataDirectory));
         }
 
         customise?.Invoke(builder);
@@ -67,10 +83,26 @@ public static class WebApp
         AddPersistence(builder);
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<IClock, RomeClock>();
-        builder.Services.AddScoped<ListDepartments>();
-        builder.Services.AddScoped<CreateDepartment>();
-        builder.Services.AddRazorPages();
-        builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", timeout: TimeSpan.FromSeconds(5));
+        builder.Services.AddScoped<ListLookups>();
+        builder.Services.AddScoped<SaveLookup>();
+        builder.Services.AddScoped<SearchInstruments>();
+        builder.Services.AddScoped<OpenInstrument>();
+        builder.Services.AddScoped<ReadInstrumentChoices>();
+        builder.Services.AddScoped<SaveInstrument>();
+        builder.Services.AddScoped<ChangeCondition>();
+        builder.Services.AddScoped<ListOwnInstruments>();
+        builder.Services.AddScoped<IPeopleStore, PeopleStore>();
+        builder.Services.AddScoped<SearchPeople>();
+        builder.Services.AddScoped<ReadAssignments>();
+        builder.Services.AddScoped<AssignResponsible>();
+        AddAdministration(builder);
+        builder.Services.AddRazorPages(options => options.Conventions.AuthorizeFolder("/Admin", AdministratorsPolicy));
+        // Missing texts are reported by the use cases, in Italian, and not by the framework.
+        builder.Services.Configure<MvcOptions>(options => options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true);
+        builder.Services.AddHealthChecks()
+            .AddCheck<DatabaseHealthCheck>("ready", timeout: TimeSpan.FromSeconds(5))
+            .AddCheck<SettingsHealthCheck>("settings")
+            .AddCheck<SqlSignInHealthCheck>("sql-signin", timeout: TimeSpan.FromSeconds(5));
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.AddServerHeader = false);
 
         var app = builder.Build();
@@ -78,10 +110,32 @@ public static class WebApp
         return app;
     }
 
+    /// <summary>Setup only tells the site where its folder is; everything else is in the files inside it.</summary>
+    private static void ReadInstallation(ConfigurationManager configuration, InstallationFiles files)
+    {
+        var hash = LoadedSettings.HashOf(files.HostFile); // Before reading: a change in between is noticed.
+        var host = files.ReadHost();
+        // After a change from the panel the new database has one minute to answer; then the previous one comes back.
+        var connection = ConnectionManager.ConfirmAsync(files, host, TimeSpan.FromSeconds(60), CancellationToken.None).GetAwaiter().GetResult();
+        configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Installation:Id"] = host.InstallationId.ToString("D"),
+            ["Installation:HostFile"] = files.HostFile,
+            ["Installation:HostFileHash"] = hash,
+            ["Installation:Epoch"] = host.ActivationEpoch.ToString(CultureInfo.InvariantCulture),
+            [$"Roles:{AppRole.Administrator}"] = host.AdministratorsGroupSid,
+            [$"ConnectionStrings:{ConnectionName}"] = InstallationFiles.ConnectionString(connection.Current, host),
+            ["Keys:Directory"] = files.KeysDirectory,
+            ["Logs:Directory"] = files.LogsDirectory,
+            ["EventLog:Source"] = host.EventSource,
+        });
+    }
+
     private static void UsePipeline(WebApplication app)
     {
         var italian = CultureInfo.GetCultureInfo("it-IT");
         app.UseMiddleware<SecurityHeadersMiddleware>();
+        app.UseMiddleware<SecurityEventsMiddleware>();
         if (!app.Environment.IsDevelopment())
         {
             app.UseHsts();
@@ -103,13 +157,26 @@ public static class WebApp
         app.UseStatusCodePagesWithReExecute(ErrorMapping.Path);
         app.UseMiddleware<LocalHealthOnlyMiddleware>();
         app.UseMiddleware<SameOriginMiddleware>();
+        // The addresses carry the hash of the content (asp-append-version), so the browser can keep them.
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            OnPrepareResponse = file => file.Context.Response.Headers.CacheControl =
+                file.Context.Request.Query.ContainsKey("v") ? "private, max-age=31536000, immutable" : "private, max-age=3600",
+        });
         app.UseRouting();
         app.UseAuthentication();
         app.UseAuthorization();
+        app.UseRateLimiter();
+        app.UseMiddleware<AvailabilityMiddleware>();
         app.MapRazorPages();
+        app.MapAppearance();
         // "live" says that the process answers; "ready" that it can work. Neither says why it cannot.
         app.MapHealthChecks("/health/live", new() { Predicate = _ => false }).AllowAnonymous();
-        app.MapHealthChecks("/health/ready").AllowAnonymous();
+        // The other two are for the final verification of Setup.
+        foreach (var name in (string[])["ready", "settings", "sql-signin"])
+        {
+            app.MapHealthChecks($"/health/{name}", new() { Predicate = check => check.Name == name }).AllowAnonymous();
+        }
     }
 
     private static void AddLogging(WebApplicationBuilder builder)
@@ -131,17 +198,43 @@ public static class WebApp
                 fileSizeLimitBytes: 100_000_000, rollOnFileSizeLimit: true, retainedFileCountLimit: MaximumLogFiles)
             .CreateLogger();
         builder.Logging.ClearProviders().AddSerilog(logger, dispose: true);
+        if (OperatingSystem.IsWindows() && builder.Configuration["EventLog:Source"] is { Length: > 0 } source)
+        {
+            builder.Logging.AddEventLog(new EventLogSettings { SourceName = source });
+            builder.Logging.AddFilter<EventLogLoggerProvider>(category: null, LogLevel.None);
+            builder.Logging.AddFilter<EventLogLoggerProvider>(SecurityEvents.Category, LogLevel.Information);
+        }
     }
 
     private static void AddSecurity(WebApplicationBuilder builder)
     {
         var development = builder.Environment.IsDevelopment();
-        builder.Services.AddSingleton(ReadRoleMap(builder.Configuration));
         builder.Services.AddSingleton<IClaimsTransformation, RoleClaimsTransformation>();
         builder.Services.AddAuthorizationBuilder().SetFallbackPolicy(new AuthorizationPolicyBuilder()
             .RequireAuthenticatedUser()
             .RequireClaim(AppClaims.Role)
-            .Build());
+            .Build())
+            .AddPolicy(AdministratorsPolicy, policy => policy.RequireAuthenticatedUser().RequireClaim(AppClaims.Role, nameof(AppRole.Administrator)));
+        builder.Services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            // Tests of connections and searches in the directory reach other servers: limited for each user (SEC-14, SEC-16).
+            // Assigning and saving also ask the directory for one person or group: a higher limit, so work is never stopped.
+            options.AddPolicy(ProbePolicy, context =>
+            {
+                var request = context.Request;
+                var post = HttpMethods.IsPost(request.Method);
+                var probe = post ? request.Path.StartsWithSegments("/admin/connessione") : request.Query.ContainsKey("persona") || request.Query.ContainsKey("text");
+                return probe || post
+                    ? RateLimitPartition.GetFixedWindowLimiter((context.User.Identity?.Name, probe), key => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = key.probe ? ProbesPerMinute : SavesPerMinute,
+                        Window = TimeSpan.FromMinutes(1),
+                    })
+                    : RateLimitPartition.GetNoLimiter<(string?, bool)>(default);
+            });
+        });
+        builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, AuthorizationResultHandler>();
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<ICaller, HttpCaller>();
         builder.Services.AddAntiforgery(options =>
@@ -165,7 +258,7 @@ public static class WebApp
             builder.Services.AddDataProtection()
                 .SetApplicationName("ToolsInventory")
                 .PersistKeysToFileSystem(new DirectoryInfo(directory))
-                .ProtectKeysWithDpapi();
+                .ProtectKeysWithDpapi(protectToLocalMachine: true); // A gMSA has no loaded profile; the folder permissions do the rest.
         }
     }
 
@@ -187,21 +280,89 @@ public static class WebApp
         });
         builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
         builder.Services.AddScoped<IDocumentStore, SqlDocumentStore>();
-        builder.Services.AddScoped<IDepartmentStore, DepartmentStore>();
+        builder.Services.AddScoped<ILookupStore, LookupStore>();
+        builder.Services.AddScoped<IInstrumentStore, InstrumentStore>();
     }
 
-    private static RoleMap ReadRoleMap(ConfigurationManager configuration)
+    private static void AddAdministration(WebApplicationBuilder builder)
     {
-        // For now the groups come from the configuration. FR-066 moves all but the administrators to the database.
-        var groups = new Dictionary<AppRole, string>();
-        foreach (var role in Enum.GetValues<AppRole>())
+        var configuration = builder.Configuration;
+        var connection = configuration.GetConnectionString(ConnectionName);
+        var administrators = configuration[$"Roles:{AppRole.Administrator}"] ?? "";
+        // Checked now: without administrators the application must not start (SEC-02).
+        _ = new RoleMap(administrators.Length == 0
+            ? new Dictionary<AppRole, string>()
+            : new Dictionary<AppRole, string> { [AppRole.Administrator] = administrators });
+
+        var services = builder.Services;
+        services.AddSingleton(s => new MonitorOptions(connection, administrators, s.GetRequiredService<ServerIdentity>()));
+        services.AddSingleton<IInstallationMonitor, InstallationMonitor>();
+        services.AddSingleton(new LoadedSettings(configuration["Installation:HostFile"], configuration["Installation:HostFileHash"]));
+        services.AddScoped<ISettingsStore, SettingsStore>();
+        services.AddScoped<IAuditReader, AuditReader>();
+        services.AddScoped<ISecurityEvents, SecurityEventLog>();
+        services.AddScoped<IOverview, Overview>();
+        services.AddScoped<GetOverview>();
+        services.AddScoped<SetMaintenance>();
+        services.AddScoped<ListRoleGroups>();
+        services.AddScoped<SearchGroups>();
+        services.AddScoped<SetRoleGroup>();
+        services.AddScoped<TestConnection>();
+        services.AddScoped<ChangeConnection>();
+        services.AddScoped<SearchAudit>();
+
+        services.AddScoped<IAppearanceStore, AppearanceStore>();
+        services.AddSingleton<IAppearanceProvider, AppearanceProvider>();
+        services.AddSingleton<ThemeCache>();
+        services.AddScoped<IThemePreferences, ThemePreferences>();
+        services.AddScoped<PageAppearance>();
+        services.AddScoped<OpenAppearanceEditor>();
+        services.AddScoped<SaveAppearanceDraft>();
+        services.AddScoped<PublishAppearance>();
+        services.AddScoped<RestoreAppearance>();
+        services.AddScoped<ChooseTheme>();
+
+        var version = typeof(WebApp).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "?";
+        var files = configuration["DataDirectory"] is { Length: > 0 } directory ? new InstallationFiles(directory) : null;
+        var host = files?.ReadHost();
+        services.AddSingleton(new OverviewOptions(version, connection, host));
+        if (files is not null && host is not null)
         {
-            if (configuration[$"Roles:{role}"] is { Length: > 0 } sid)
-            {
-                groups[role] = sid;
-            }
+            services.AddSingleton<IConnectionManager>(s => new ConnectionManager(
+                files, host, s.GetRequiredService<TimeProvider>(), () => RestartSoon(s.GetRequiredService<IHostApplicationLifetime>()), s.GetRequiredService<ILogger<ConnectionManager>>()));
+        }
+        else
+        {
+            services.AddSingleton<IConnectionManager>(new FixedConnection(connection));
         }
 
-        return new RoleMap(groups);
+        if (OperatingSystem.IsWindows())
+        {
+            services.TryAddSingleton<IGroupDirectory, ActiveDirectory>();
+            services.TryAddSingleton<IPeopleDirectory, ActiveDirectory>();
+        }
+    }
+
+    /// <summary>IIS starts the application again at the next request. The delay lets the answer reach the browser.</summary>
+    private static void RestartSoon(IHostApplicationLifetime lifetime) =>
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(500));
+            lifetime.StopApplication();
+        });
+
+    /// <summary>In development there is no installation whose connection could be changed.</summary>
+    private sealed class FixedConnection(string? connection) : IConnectionManager
+    {
+        private readonly SqlConnectionStringBuilder _connection = new(connection);
+
+        public DatabaseTarget Current => new(_connection.DataSource, _connection.InitialCatalog);
+
+        public Task<ConnectionTest> TestAsync(DatabaseTarget target, CancellationToken cancellationToken) =>
+            Task.FromResult(new ConnectionTest(["La connessione si cambia solo su un server installato con Setup."], [], null, null));
+
+        public Task RecordAsync(DatabaseTarget target, ICaller caller, CancellationToken cancellationToken) => throw new InvalidOperationException("There is no installation.");
+
+        public void Switch(DatabaseTarget target) => throw new InvalidOperationException("There is no installation.");
     }
 }

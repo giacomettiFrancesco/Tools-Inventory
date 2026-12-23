@@ -1,0 +1,36 @@
+@model FormField
+@{
+    var wrong = Model.Error is not null;
+    var help = $"{Model.Name}-help";
+}
+<div class="mb-3">
+    <label class="form-label" for="@Model.Name">@Model.Label@(Model.Required ? " (obbligatorio)" : null)</label>
+    @if (Model.Options is { } options)
+    {
+        <select class="form-select @(wrong ? "is-invalid" : null)" id="@Model.Name" name="@Model.Name" aria-describedby="@help">
+            <option value=""></option>
+            @foreach (var (value, text) in options)
+            {
+                <option value="@value" selected="@(value == Model.Value)">@text</option>
+            }
+        </select>
+    }
+    else if (Model.Type == "textarea")
+    {
+        <textarea class="form-control @(wrong ? "is-invalid" : null)" id="@Model.Name" name="@Model.Name" rows="4" maxlength="@Model.MaximumLength" aria-describedby="@help">@Model.Value</textarea>
+    }
+    else
+    {
+        <input class="form-control @(wrong ? "is-invalid" : null)" id="@Model.Name" name="@Model.Name" type="@Model.Type" value="@Model.Value" maxlength="@Model.MaximumLength" min="@Model.Minimum" max="@Model.Maximum" autocomplete="off" aria-describedby="@help" />
+    }
+    <div id="@help" class="form-text">
+        @if (wrong)
+        {
+            <span class="text-danger">@Model.Error</span>
+        }
+        else
+        {
+            @Model.Help
+        }
+    </div>
+</div>

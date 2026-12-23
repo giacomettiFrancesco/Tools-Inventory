@@ -4,6 +4,7 @@ using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 using DocumentFormat.OpenXml.Validation;
 using SkiaSharp;
+using ToolsInventory.Domain.Appearance;
 using ToolsInventory.Infrastructure.Export;
 using Xunit;
 
@@ -153,26 +154,6 @@ public class ExportTests
         var empty = new TableDocument { AppName = "x", Title = "x", Details = [], Columns = [], Rows = [] };
         Assert.Throws<ArgumentException>(() => XlsxTableWriter.Write(empty, new MemoryStream()));
         Assert.Throws<ArgumentException>(() => PdfTableWriter.Write(empty, new MemoryStream()));
-    }
-
-    [Fact]
-    [Trait("Req", "SEC-09")]
-    public void Only_real_png_and_jpeg_logos_are_accepted()
-    {
-        var png = LogoImage.TryRead(Logo);
-        Assert.Equal((LogoFormat.Png, 480, 160), (png!.Format, png.Width, png.Height));
-
-        byte[] jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 0, 0, 0xFF, 0xC0, 0, 17, 8, 0, 50, 0, 100, 3, 0, 0, 0];
-        var read = LogoImage.TryRead(jpeg);
-        Assert.Equal((LogoFormat.Jpeg, 100, 50), (read!.Format, read.Width, read.Height));
-
-        Assert.Null(LogoImage.TryRead("<svg xmlns=\"http://www.w3.org/2000/svg\"/>"u8.ToArray()));
-        Assert.Null(LogoImage.TryRead([]));
-        Assert.Null(LogoImage.TryRead(Logo[..20]));
-        Assert.Null(LogoImage.TryRead(new byte[LogoImage.MaximumBytes + 1]));
-        var huge = (byte[])Logo.Clone();
-        huge[16] = 1;
-        Assert.Null(LogoImage.TryRead(huge));
     }
 
     private static TableDocument Sample(int rows, bool landscape = true) => Sample(

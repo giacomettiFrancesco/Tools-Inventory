@@ -1,9 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using ToolsInventory.Domain.Appearance;
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Domain.Instruments;
 using ToolsInventory.Domain.People;
+using ToolsInventory.Infrastructure.Appearance;
 
 namespace ToolsInventory.Infrastructure.Persistence;
 
@@ -21,11 +23,20 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
 
     public DbSet<Instrument> Instruments => Set<Instrument>();
     public DbSet<Calibration> Calibrations => Set<Calibration>();
+    public DbSet<Person> People => Set<Person>();
+    public DbSet<Assignment> Assignments => Set<Assignment>();
+    public DbSet<InstrumentConditionChange> ConditionChanges => Set<InstrumentConditionChange>();
     public DbSet<InstrumentType> InstrumentTypes => Set<InstrumentType>();
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<Location> Locations => Set<Location>();
     public DbSet<Installation> Installations => Set<Installation>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+    public DbSet<RoleMapping> RoleMappings => Set<RoleMapping>();
+    public DbSet<JobRun> JobRuns => Set<JobRun>();
+    public DbSet<Setting> Settings => Set<Setting>();
+    public DbSet<AppearanceRow> Appearances => Set<AppearanceRow>();
+    public DbSet<AppearanceImage> AppearanceImages => Set<AppearanceImage>();
+    public DbSet<UserPreference> UserPreferences => Set<UserPreference>();
 
     /// <summary>Set by <see cref="UnitOfWork"/> while a guarded transaction is open.</summary>
     internal WriteScope? Scope { get; set; }
@@ -66,6 +77,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         ConfigurePeople(modelBuilder);
         ConfigureCalibrations(modelBuilder);
         ConfigureSystem(modelBuilder);
+        ConfigureAppearance(modelBuilder);
 
         // Identifiers are known before saving, so the audit entry can name the new row in the same transaction.
         // Set on each property: from a model-wide setting EF Core writes a snapshot that never matches the model.
@@ -154,7 +166,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             e.Property(x => x.PersonNameSnapshot).HasMaxLength(NameLength);
             e.Property(x => x.AssignedBy).HasMaxLength(NameLength);
             e.Property(x => x.StartedAt).HasPrecision(0);
-            e.Property(x => x.EndedAt).HasPrecision(0);
+            // Two changes at the same time: the second one finds the period already closed and is refused.
+            e.Property(x => x.EndedAt).HasPrecision(0).IsConcurrencyToken();
             e.HasOne<Instrument>().WithMany().HasForeignKey(x => x.InstrumentId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Person>().WithMany().HasForeignKey(x => x.PersonId).OnDelete(DeleteBehavior.Restrict);
         });
@@ -243,6 +256,41 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             e.Property(x => x.RequestId).HasMaxLength(100);
             e.HasIndex(x => x.At).IsDescending();
             e.HasIndex(x => new { x.Entity, x.EntityId, x.At });
+        });
+    }
+
+    private static void ConfigureAppearance(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<AppearanceRow>(e =>
+        {
+            const string color = "LIKE '#[0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F]'";
+            e.ToTable("Appearance", t => t.HasCheckConstraint(
+                "CK_Appearance_Colors", $"[PrimaryColor] {color} AND [AccentColor] {color} AND [HeaderColor] {color}"));
+            e.Property(x => x.AuthorSid).HasMaxLength(SidLength).IsUnicode(false);
+            e.Property(x => x.PublishedBy).HasMaxLength(NameLength);
+            e.Property(x => x.PublishedAt).HasPrecision(0);
+            e.Property(x => x.AppName).HasMaxLength(AppearanceValues.AppNameMaximumLength);
+            e.Property(x => x.CompanyName).HasMaxLength(AppearanceValues.CompanyNameMaximumLength);
+            e.Property(x => x.FooterText).HasMaxLength(AppearanceValues.FooterMaximumLength);
+            e.Property(x => x.PrimaryColor).HasMaxLength(7).IsUnicode(false);
+            e.Property(x => x.AccentColor).HasMaxLength(7).IsUnicode(false);
+            e.Property(x => x.HeaderColor).HasMaxLength(7).IsUnicode(false);
+            // One draft for each administrator.
+            e.HasIndex(x => x.AuthorSid).IsUnique().HasFilter("[PublishedAt] IS NULL").HasDatabaseName("UX_Appearance_Draft");
+            e.HasOne<AppearanceImage>().WithMany().HasForeignKey(x => x.LogoId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<AppearanceImage>().WithMany().HasForeignKey(x => x.DarkLogoId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<AppearanceImage>().WithMany().HasForeignKey(x => x.IconId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<AppearanceImage>(e =>
+        {
+            e.ToTable("AppearanceImage");
+            e.Property(x => x.Content).HasColumnType("varbinary(max)");
+        });
+        modelBuilder.Entity<UserPreference>(e =>
+        {
+            e.ToTable("UserPreference");
+            e.HasKey(x => x.Sid);
+            e.Property(x => x.Sid).HasMaxLength(SidLength).IsUnicode(false);
         });
     }
 

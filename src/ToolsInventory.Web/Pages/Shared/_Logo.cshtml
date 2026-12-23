@@ -1,0 +1,18 @@
+@model AppearanceSnapshot
+@{
+    var hasLogo = Model.Images.TryGetValue(ImageSlot.Logo, out var logo);
+    var hasDark = Model.Images.TryGetValue(ImageSlot.DarkLogo, out var dark);
+}
+@* The name of the application is beside it, so the image adds nothing for a screen reader. *@
+@if (hasLogo)
+{
+    <img class="ti-logo @(hasDark ? "ti-logo-light" : "ti-logo-framed")" src="/tema/immagini/@logo" alt="" />
+}
+else if (!hasDark)
+{
+    <img class="ti-logo ti-logo-framed" src="~/img/logo.png" asp-append-version="true" alt="" />
+}
+@if (hasDark)
+{
+    <img class="ti-logo @(hasLogo ? "ti-logo-dark" : null)" src="/tema/immagini/@dark" alt="" />
+}

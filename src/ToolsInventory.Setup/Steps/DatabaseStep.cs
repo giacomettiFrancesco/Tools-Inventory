@@ -1,0 +1,223 @@
+using System.Security.Principal;
+using Microsoft.Data.SqlClient;
+using ToolsInventory.Infrastructure;
+using ToolsInventory.Infrastructure.Persistence;
+
+namespace ToolsInventory.Setup.Steps;
+
+/// <summary>
+/// Database, schema, accounts and permissions. It never deletes a database: undoing leaves it, empty, and the next
+/// run uses it again.
+/// </summary>
+/// <param name="context">Answers and accounts.</param>
+/// <param name="scriptDirectory">Where to write the script for the administrator of SQL Server.</param>
+/// <param name="assumeNoRights">For tests: behaves as if the account could not create databases.</param>
+public sealed class DatabaseStep(SetupContext context, string scriptDirectory, bool assumeNoRights = false) : ISetupStep
+{
+    public const string ScriptName = "create-database.sql";
+    private const int SqlServer2019 = 15;
+    private readonly SetupAnswers _answers = context.Answers;
+
+    private enum Found
+    {
+        Nothing,
+        EmptyDatabase,
+
+        /// <summary>Our script stopped before its end: it can be run again.</summary>
+        Unfinished,
+        PreparedForThisServer,
+        AnotherInstallation,
+        OtherTables,
+    }
+
+    public string Id => "database";
+    public string Name => $"Database {_answers.Database} su {_answers.SqlServer}";
+
+    public IReadOnlyList<string> Check()
+    {
+        if (_answers.Problems().Count > 0)
+        {
+            return []; // Already reported; these values must not reach SQL Server.
+        }
+
+        try
+        {
+            using var connection = new SqlConnection(InstallationFiles.ConnectionString(
+                _answers.Sql with { Database = "master" }, _answers.AllowUntrustedSqlCertificate));
+            connection.Open();
+            return Check(connection);
+        }
+        catch (SqlException error)
+        {
+            return [$"{Explain(error)} ({error.Message})"];
+        }
+    }
+
+    public void Apply()
+    {
+        using var connection = new SqlConnection(InstallationFiles.ConnectionString(
+            _answers.Sql with { Database = "master" }, _answers.AllowUntrustedSqlCertificate) + ";Pooling=false");
+        connection.Open();
+        if (Find(connection, out _) == Found.PreparedForThisServer && IsReady(connection))
+        {
+            return; // The administrator of SQL Server has already run the same script.
+        }
+
+        InstallationScript.RunAsync(connection, Script(null), CancellationToken.None).GetAwaiter().GetResult();
+    }
+
+    public void Undo()
+    {
+        // Data is never removed by Setup.
+    }
+
+    private List<string> Check(SqlConnection connection)
+    {
+        if (Scalar<int>(connection, "SELECT CAST(SERVERPROPERTY('ProductMajorVersion') AS int)") < SqlServer2019)
+        {
+            return ["serve SQL Server 2019 o successivo: 2016 e 2017 sono fuori supporto o quasi."];
+        }
+
+        var state = Find(connection, out var installation);
+        if (state == Found.PreparedForThisServer)
+        {
+            context.InstallationId = installation;
+            if (IsReady(connection))
+            {
+                return [];
+            }
+        }
+
+        switch (state)
+        {
+            case Found.AnotherInstallation:
+                return ["il database appartiene già a un'installazione. Il collegamento a un'installazione esistente non è ancora disponibile in questa versione."];
+            case Found.OtherTables:
+                return ["il database contiene altre tabelle. Scegli un altro nome."];
+            case var found when assumeNoRights || !CanCreate(connection, found):
+                var file = Path.Combine(scriptDirectory, ScriptName);
+                File.WriteAllText(file, Script(WindowsIdentity.GetCurrent().Name));
+                return [$"il tuo utente non può creare database e accessi. Chiedi a chi gestisce SQL Server di eseguire {file}, poi riavvia Setup."];
+            default:
+                return [];
+        }
+    }
+
+    private Found Find(SqlConnection connection, out Guid installation)
+    {
+        installation = Guid.Empty;
+        if (Scalar<int>(connection, "SELECT COUNT(*) FROM sys.databases WHERE name = @name") == 0)
+        {
+            return Found.Nothing;
+        }
+
+        connection.ChangeDatabase(_answers.Database);
+        try
+        {
+            if (Scalar<int>(connection, "SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0") == 0)
+            {
+                return Found.EmptyDatabase;
+            }
+
+            if (Scalar<int>(connection, "SELECT COUNT(*) FROM sys.tables WHERE object_id = OBJECT_ID('ops.Installation')") == 0)
+            {
+                // Ours if it has the history of our migrations: the script stopped very early.
+                return Scalar<int>(connection, "SELECT COUNT(*) FROM sys.tables WHERE object_id = OBJECT_ID('ops.MigrationHistory')") == 0
+                    ? Found.OtherTables
+                    : Found.Unfinished;
+            }
+
+            if (Scalar<int>(connection, "SELECT COUNT(*) FROM ops.Installation") == 0)
+            {
+                return Found.Unfinished;
+            }
+
+            // Prepared by the script and never used: registered for this machine and without any history.
+            var id = Scalar<object?>(connection,
+                """
+                SELECT InstallationId FROM ops.Installation
+                WHERE ActiveHost = @host AND RetiredAt IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM audit.Entry) AND NOT EXISTS (SELECT 1 FROM app.Instrument)
+                """);
+            if (id is Guid found)
+            {
+                installation = found;
+                return Found.PreparedForThisServer;
+            }
+
+            return Found.AnotherInstallation;
+        }
+        finally
+        {
+            connection.ChangeDatabase("master");
+        }
+    }
+
+    /// <summary>Schema, accounts and kind of environment are those of the answers: there is nothing left to run.</summary>
+    private bool IsReady(SqlConnection connection)
+    {
+        connection.ChangeDatabase(_answers.Database);
+        try
+        {
+            var applied = Scalar<object?>(connection, "SELECT STRING_AGG(MigrationId, ',') FROM ops.MigrationHistory") as string ?? "";
+            return !InstallationScript.Migrations().Except(applied.Split(',')).Any()
+                && Scalar<int>(connection,
+                    """
+                    SELECT CASE WHEN
+                        (SELECT COUNT(*) FROM ops.Installation WHERE IsTestCopy = @test) = 1
+                        AND (SELECT is_read_committed_snapshot_on FROM sys.databases WHERE database_id = DB_ID()) = 1
+                        AND (SELECT COUNT(*) FROM sys.database_role_members m
+                            JOIN sys.database_principals r ON r.principal_id = m.role_principal_id
+                            JOIN sys.database_principals u ON u.principal_id = m.member_principal_id
+                            WHERE (r.name = 'ti_web' AND u.name = @web) OR (r.name = 'ti_jobs' AND u.name = @jobs)) = 2
+                    THEN 1 ELSE 0 END
+                    """) == 1;
+        }
+        finally
+        {
+            connection.ChangeDatabase("master");
+        }
+    }
+
+    private bool CanCreate(SqlConnection connection, Found found)
+    {
+        var logins = Scalar<int>(connection, "SELECT ISNULL(HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY LOGIN'), 0)") == 1;
+        if (found == Found.Nothing)
+        {
+            return logins && Scalar<int>(connection, "SELECT ISNULL(HAS_PERMS_BY_NAME(NULL, NULL, 'CREATE ANY DATABASE'), 0)") == 1;
+        }
+
+        connection.ChangeDatabase(_answers.Database);
+        try
+        {
+            return logins && Scalar<int>(connection, "SELECT ISNULL(IS_ROLEMEMBER('db_owner'), 0)") == 1;
+        }
+        finally
+        {
+            connection.ChangeDatabase("master");
+        }
+    }
+
+    private string Script(string? setupLogin) => InstallationScript.Build(new InstallationScriptOptions(
+        _answers.Database, context.WebLogin, context.JobsLogin, context.InstallationId, Environment.MachineName, _answers.TestEnvironment, setupLogin));
+
+    private T Scalar<T>(SqlConnection connection, string query)
+    {
+#pragma warning disable CA2100 // Every query is a constant of this file; the values are parameters.
+        using var command = new SqlCommand(query, connection);
+#pragma warning restore CA2100
+        command.Parameters.AddWithValue("@name", _answers.Database);
+        command.Parameters.AddWithValue("@host", Environment.MachineName);
+        command.Parameters.AddWithValue("@test", _answers.TestEnvironment);
+        command.Parameters.AddWithValue("@web", context.WebLogin);
+        command.Parameters.AddWithValue("@jobs", context.JobsLogin);
+        return (T)command.ExecuteScalar()!;
+    }
+
+    private static string Explain(SqlException error) => error.Number switch
+    {
+        -2146893019 => "il certificato di SQL Server non è attendibile. Installane uno della CA aziendale, oppure accetta il rischio con allowUntrustedSqlCertificate.",
+        18456 or 18452 => "SQL Server ha rifiutato il tuo utente.",
+        _ => "SQL Server non è raggiungibile. Controlla nome, porta, firewall e che TCP/IP sia attivo.",
+    };
+}

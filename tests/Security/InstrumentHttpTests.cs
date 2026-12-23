@@ -1,0 +1,254 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using ToolsInventory.Domain.Instruments;
+using ToolsInventory.TestData;
+using Xunit;
+
+namespace ToolsInventory.Tests.Security;
+
+public partial class InstrumentHttpTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    [Trait("Req", "FR-002")]
+    [Trait("Req", "FR-005")]
+    public async Task An_instrument_is_created_shown_and_modified()
+    {
+        await using var site = await StartAsync();
+        var created = await site.PostAsync("gestore", "/strumenti/nuovo", Form(("Code", " CAL-1 "), ("Notes", "<b>nota</b>"), ("IntervalMonths", "24"), ("FirstDueDate", "2030-02-28")));
+        Assert.Equal(HttpStatusCode.Redirect, created.Status);
+
+        await using var db = site.Database.NewContext();
+        var instrument = await db.Instruments.SingleAsync(i => i.Code == "CAL-1", Token);
+        Assert.Equal((24, new DateOnly(2030, 2, 28), InstrumentCondition.InUse), (instrument.IntervalMonths, instrument.FirstDueDate, instrument.Condition));
+
+        var page = await site.GetAsync("lettore", $"/strumenti/{instrument.Id}");
+        Assert.All(["CAL-1", "Calibro di prova", "Tipo A", "Collaudo", "Armadio 1", "24 mesi", "28/02/2030", "Valido", "<b>nota</b>"],
+            text => Assert.Contains(text, page.Body, StringComparison.Ordinal));
+        Assert.DoesNotContain("<b>nota</b>", page.RawBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("/modifica", page.Body, StringComparison.Ordinal);
+
+        var version = Version(await site.GetAsync("gestore", $"/strumenti/{instrument.Id}/modifica"));
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", $"/strumenti/{instrument.Id}/modifica",
+            Form(("Code", "CAL-1"), ("Description", "Calibro nuovo"), ("SubjectToCalibration", "false"), ("IntervalMonths", "24"), ("version", version)))).Status);
+        var changed = await db.Instruments.SingleAsync(i => i.Code == "CAL-1", Token);
+        Assert.Equal(("Calibro nuovo", false, null, null), (changed.Description, changed.SubjectToCalibration, changed.IntervalMonths, changed.FirstDueDate));
+        Assert.Contains("Non soggetto", (await site.GetAsync("lettore", $"/strumenti/{instrument.Id}")).Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-002")]
+    public async Task The_second_of_two_simultaneous_changes_is_warned_and_overwrites_nothing()
+    {
+        await using var site = await StartAsync();
+        await site.PostAsync("gestore", "/strumenti/nuovo", Form(("Code", "CAL-2")));
+        await using var db = site.Database.NewContext();
+        var id = await db.Instruments.Select(i => i.Id).SingleAsync(Token);
+        var address = $"/strumenti/{id}/modifica";
+        var version = Version(await site.GetAsync("gestore", address)); // Both open the form now.
+
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", address, Form(("Code", "CAL-2"), ("Description", "Prima"), ("version", version)))).Status);
+        var second = await site.PostAsync("gestore", address, Form(("Code", "CAL-2"), ("Description", "Seconda"), ("version", version)));
+
+        Assert.Equal(HttpStatusCode.OK, second.Status);
+        Assert.Contains("non sono state salvate", second.Body, StringComparison.Ordinal);
+        Assert.Contains("value=\"Seconda\"", second.Body, StringComparison.Ordinal); // Nothing typed is lost.
+        Assert.Equal("Prima", await db.Instruments.Select(i => i.Description).SingleAsync(Token));
+        // Saving again after the warning is a conscious choice.
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", address, Form(("Code", "CAL-2"), ("Description", "Seconda"), ("version", Version(second))))).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await site.PostAsync("gestore", address, Form(("version", "x")))).Status);
+    }
+
+    [Theory]
+    [Trait("Req", "FR-002")]
+    [InlineData("Code", "", "Obbligatorio.")]
+    [InlineData("Code", "usato", "già usato")]
+    [InlineData("Description", " ", "Obbligatorio.")]
+    [InlineData("TypeId", "", "Scegli una voce")]
+    [InlineData("TypeId", "999", "Scegli una voce")]
+    [InlineData("DepartmentId", "2", "Scegli una voce")]
+    [InlineData("IntervalMonths", "0", "Da 1 a 120")]
+    [InlineData("IntervalMonths", "121", "Da 1 a 120")]
+    [InlineData("IntervalMonths", "dodici", "Valore non valido")]
+    [InlineData("FirstDueDate", "2027-02-30", "Valore non valido")]
+    public async Task A_wrong_field_is_reported_and_nothing_is_saved(string field, string value, string message)
+    {
+        await using var site = await StartAsync();
+        await site.PostAsync("gestore", "/strumenti/nuovo", Form(("Code", "USATO")));
+        var response = await site.PostAsync("gestore", "/strumenti/nuovo", Form((field, value)));
+
+        Assert.Equal(HttpStatusCode.OK, response.Status);
+        Assert.Contains(message, response.Body, StringComparison.Ordinal);
+        Assert.Contains("is-invalid", response.Body, StringComparison.Ordinal);
+        await using var db = site.Database.NewContext();
+        Assert.Equal(1, await db.Instruments.CountAsync(Token));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-004")]
+    public async Task A_new_instrument_takes_the_interval_of_its_type_and_later_changes_do_not_touch_it()
+    {
+        await using var site = await StartAsync();
+        await site.PostAsync("gestore", "/strumenti/nuovo", Form(("Code", "EREDITA"), ("IntervalMonths", "")));
+        await using var db = site.Database.NewContext();
+        Assert.Equal(12, await db.Instruments.Select(i => i.IntervalMonths).SingleAsync(Token));
+
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", "/elenchi/tipi", ("id", "1"), ("name", "Tipo A"), ("interval", "36"), ("active", "true"))).Status);
+        Assert.Equal(12, await db.Instruments.Select(i => i.IntervalMonths).SingleAsync(Token));
+        await site.PostAsync("gestore", "/strumenti/nuovo", Form(("Code", "DOPO"), ("IntervalMonths", "")));
+        Assert.Equal(36, await db.Instruments.Where(i => i.Code == "DOPO").Select(i => i.IntervalMonths).SingleAsync(Token));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-004")]
+    public async Task An_item_switched_off_stays_on_its_instruments_and_cannot_be_chosen_again()
+    {
+        await using var site = await StartAsync();
+        await site.PostAsync("gestore", "/strumenti/nuovo", Form(("Code", "VECCHIO")));
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", "/elenchi/ubicazioni", ("id", "1"), ("name", "Armadio 1"))).Status);
+
+        Assert.Contains("Scegli una voce", (await site.PostAsync("gestore", "/strumenti/nuovo", Form(("Code", "NUOVO")))).Body, StringComparison.Ordinal);
+        await using var db = site.Database.NewContext();
+        var id = await db.Instruments.Select(i => i.Id).SingleAsync(Token);
+        var form = await site.GetAsync("gestore", $"/strumenti/{id}/modifica");
+        Assert.Contains("Armadio 1 (non più in uso)", form.Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", $"/strumenti/{id}/modifica", Form(("Code", "VECCHIO"), ("version", Version(form))))).Status);
+
+        foreach (var (path, fields) in ((string, (string, string)[])[])
+            [("tipi", [("name", "")]), ("tipi", [("name", "tipo a")]), ("tipi", [("name", "X"), ("interval", "121")]), ("reparti", [("name", "X"), ("interval", "12")]), ("reparti", [("id", "99"), ("name", "X")])])
+        {
+            Assert.Contains("alert-danger", (await site.PostAsync("gestore", $"/elenchi/{path}", fields)).Body, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [Trait("Req", "FR-004")]
+    [InlineData("interval", "12.5")]
+    [InlineData("interval", "abc")]
+    [InlineData("id", "abc")]
+    public async Task A_value_that_cannot_be_read_changes_nothing_in_the_lists(string field, string value)
+    {
+        await using var site = await StartAsync();
+        var fields = new Dictionary<string, string> { ["id"] = "1", ["name"] = "Tipo A", ["interval"] = "12", ["active"] = "true" };
+        fields[field] = value;
+        var response = await site.PostAsync("gestore", "/elenchi/tipi", [.. fields.Select(f => (f.Key, f.Value))]);
+        Assert.Contains("alert-danger", response.Body, StringComparison.Ordinal);
+        await using var db = site.Database.NewContext();
+        Assert.Equal(12, await db.InstrumentTypes.Select(t => t.DefaultIntervalMonths).SingleAsync(Token));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-003")]
+    public async Task The_condition_changes_only_with_a_reason_and_an_instrument_is_never_deleted()
+    {
+        await using var site = await StartAsync();
+        await site.PostAsync("gestore", "/strumenti/nuovo", Form(("Code", "COND")));
+        await using var db = site.Database.NewContext();
+        var id = await db.Instruments.Select(i => i.Id).SingleAsync(Token);
+        var address = $"/strumenti/{id}?handler=Condition";
+
+        Assert.Contains("motivo è obbligatorio", (await site.PostAsync("gestore", address, ("to", "Retired"), ("reason", "  "))).Body, StringComparison.Ordinal);
+        Assert.Contains("già in questa condizione", (await site.PostAsync("gestore", address, ("to", "InUse"), ("reason", "x"))).Body, StringComparison.Ordinal);
+        Assert.Contains("Scegli una condizione", (await site.PostAsync("gestore", address, ("to", "Deleted"), ("reason", "x"))).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", address, ("to", "Retired"), ("reason", "Rotto"))).Status);
+        // A mistake can be corrected, with its own reason (DEC-012).
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", address, ("to", "OutOfService"), ("reason", "Dismesso per errore"))).Status);
+
+        var page = await site.GetAsync("lettore", $"/strumenti/{id}");
+        Assert.Contains("Fuori servizio", page.Body, StringComparison.Ordinal);
+        Assert.Contains("Da dismesso a fuori servizio", page.Body, StringComparison.Ordinal);
+        Assert.Contains("Rotto", page.Body, StringComparison.Ordinal);
+        Assert.Equal(2, await db.ConditionChanges.CountAsync(Token));
+        // The code of a retired instrument cannot be used again.
+        Assert.Contains("già usato", (await site.PostAsync("gestore", "/strumenti/nuovo", Form(("Code", "cond")))).Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-060")]
+    [Trait("Req", "SEC-02")]
+    public async Task Readers_and_operators_look_and_only_managers_change()
+    {
+        await using var site = await StartAsync();
+        await site.PostAsync("gestore", "/strumenti/nuovo", Form(("Code", "RUOLI")));
+        await using var db = site.Database.NewContext();
+        var id = await db.Instruments.Select(i => i.Id).SingleAsync(Token);
+
+        foreach (var user in (string[])["lettore", "operatore"])
+        {
+            Assert.Equal(HttpStatusCode.OK, (await site.GetAsync(user, "/strumenti")).Status);
+            Assert.Equal(HttpStatusCode.OK, (await site.GetAsync(user, $"/strumenti/{id}")).Status);
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await site.GetAsync("amministratore", "/strumenti")).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await site.GetAsync("amministratore", $"/strumenti/{id}")).Status);
+        foreach (var user in (string[])["lettore", "operatore", "amministratore"])
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await site.GetAsync(user, "/strumenti/nuovo")).Status);
+            Assert.Equal(HttpStatusCode.Forbidden, (await site.GetAsync(user, $"/strumenti/{id}/modifica")).Status);
+            Assert.Equal(HttpStatusCode.Forbidden, (await site.PostAsync(user, "/strumenti/nuovo", Form(("Code", "NO")))).Status);
+            Assert.Equal(HttpStatusCode.Forbidden, (await site.PostAsync(user, $"/strumenti/{id}/modifica", Form(("Code", "NO"), ("version", "AAAAAAAAB9E=")))).Status);
+            Assert.Equal(HttpStatusCode.Forbidden, (await site.PostAsync(user, $"/strumenti/{id}?handler=Condition", ("to", "Retired"), ("reason", "x"))).Status);
+            foreach (var list in (string[])["tipi", "reparti", "ubicazioni"])
+            {
+                Assert.Equal(HttpStatusCode.Forbidden, (await site.PostAsync(user, $"/elenchi/{list}", ("name", "NO"))).Status);
+            }
+        }
+
+        Assert.Equal("RUOLI", await db.Instruments.Select(i => i.Code).SingleAsync(Token));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-001")]
+    [Trait("Req", "SEC-05")]
+    public async Task The_list_keeps_its_filters_in_the_address_and_refuses_invented_values()
+    {
+        await using var site = await Site.StartAsync(data: SyntheticInventory.Create(instruments: 300, calibrations: 1_000));
+        var page = await site.GetAsync("lettore", "/strumenti?reparto=3&ordine=DueDate&inverso=true&testo=a");
+        Assert.Contains("reparto=3", page.Body, StringComparison.Ordinal);
+        Assert.Contains("testo=a", page.Body, StringComparison.Ordinal);
+        Assert.Contains("aria-sort=\"descending\"", page.Body, StringComparison.Ordinal);
+        Assert.Contains("300 strumenti, pagina 1 di 6", (await site.GetAsync("lettore", "/strumenti")).Body, StringComparison.Ordinal);
+        Assert.Contains("Nessuno strumento trovato", (await site.GetAsync("lettore", "/strumenti?testo=%27%3B%20DROP%20TABLE%20app.Instrument%3B%20--")).Body, StringComparison.Ordinal);
+        foreach (var query in (string[])["ordine=Password", "ordine=99", "stato=x", "tipo=1%20OR%201%3D1"])
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await site.GetAsync("lettore", $"/strumenti?{query}")).Status);
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await site.GetAsync("lettore", "/strumenti/99999")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await site.GetAsync("gestore", "/elenchi/persone")).Status);
+    }
+
+    private static Task<Site> StartAsync() => Site.StartAsync(
+        """
+        INSERT INTO app.InstrumentType (Id, Name, DefaultIntervalMonths, IsActive) VALUES (1, N'Tipo A', 12, 1);
+        INSERT INTO app.Department (Id, Name, IsActive) VALUES (1, N'Collaudo', 1), (2, N'Chiuso', 0);
+        INSERT INTO app.Location (Id, Name, IsActive) VALUES (1, N'Armadio 1', 1);
+        """);
+
+    private static (string, string)[] Form(params (string Name, string Value)[] changes)
+    {
+        var form = new Dictionary<string, string>
+        {
+            ["Code"] = "NUOVO-1",
+            ["Description"] = "Calibro di prova",
+            ["TypeId"] = "1",
+            ["DepartmentId"] = "1",
+            ["LocationId"] = "1",
+            ["SubjectToCalibration"] = "true",
+            ["IntervalMonths"] = "12",
+        };
+        foreach (var (name, value) in changes)
+        {
+            form[name] = value;
+        }
+
+        return [.. form.Select(f => (f.Key, f.Value))];
+    }
+
+    private static string Version(Reply page) => VersionField().Match(page.Body).Groups[1].Value;
+
+    [GeneratedRegex("name=\"version\" value=\"([^\"]+)\"")]
+    private static partial Regex VersionField();
+}

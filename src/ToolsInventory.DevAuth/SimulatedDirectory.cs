@@ -1,4 +1,5 @@
 using ToolsInventory.Application;
+using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Security;
 
 namespace ToolsInventory.DevAuth;
@@ -6,7 +7,7 @@ namespace ToolsInventory.DevAuth;
 public sealed record SimulatedUser(string Login, DirectoryPerson Person, IReadOnlyList<AppRole> Roles);
 
 /// <summary>Invented people, one for each role plus the cases worth testing.</summary>
-public sealed class SimulatedDirectory : IPeopleDirectory
+public sealed class SimulatedDirectory : IPeopleDirectory, IGroupDirectory
 {
     private const string Domain = "S-1-5-21-1000000001-1000000002-1000000003";
 
@@ -25,6 +26,29 @@ public sealed class SimulatedDirectory : IPeopleDirectory
 
     public IReadOnlyList<SimulatedUser> Users { get; }
 
+    private static readonly DirectoryGroup[] Groups =
+    [
+        new(GroupSid(AppRole.Reader), "TI-Lettori"), new(GroupSid(AppRole.Operator), "TI-Operatori"),
+        new(GroupSid(AppRole.Manager), "TI-Gestori"), new(GroupSid(AppRole.Administrator), "TI-Amministratori"),
+        new($"{Domain}-2999", "Magazzino"),
+    ];
+
+    /// <summary>For tests: the directory stops answering.</summary>
+    public bool IsDown { get; set; }
+
+    public static string GroupName(AppRole role) => Groups.Single(g => g.Sid == GroupSid(role)).Name;
+
+    public Task<IReadOnlyList<DirectoryGroup>> SearchGroupsAsync(string text, CancellationToken cancellationToken) =>
+        Answer<IReadOnlyList<DirectoryGroup>>([.. Groups.Where(g => g.Name.Contains(text, StringComparison.CurrentCultureIgnoreCase))]);
+
+    public Task<DirectoryGroup?> FindGroupAsync(string sid, CancellationToken cancellationToken) => Answer(Groups.FirstOrDefault(g => g.Sid == sid));
+
+    public Task PingAsync(CancellationToken cancellationToken) => Answer(true);
+
+    private Task<T> Answer<T>(T value) => IsDown
+        ? Task.FromException<T>(new DirectoryUnavailableException("Simulated failure."))
+        : Task.FromResult(value);
+
     public static string GroupSid(AppRole role) => $"{Domain}-{2000 + (int)role}";
 
     public Task<IReadOnlyList<DirectoryPerson>> SearchAsync(string text, CancellationToken cancellationToken)
@@ -35,11 +59,14 @@ public sealed class SimulatedDirectory : IPeopleDirectory
             : [.. Users.Select(u => u.Person)
                 .Where(p => p.Enabled && p.DisplayName.Contains(text.Trim(), StringComparison.CurrentCultureIgnoreCase))
                 .Take(DirectorySearch.MaximumResults)];
-        return Task.FromResult(found);
+        return Answer(found);
     }
 
     public Task<DirectoryPerson?> FindBySidAsync(string sid, CancellationToken cancellationToken) =>
-        Task.FromResult(Users.FirstOrDefault(u => u.Person.Sid == sid)?.Person);
+        Answer(Users.FirstOrDefault(u => u.Person.Sid == sid)?.Person);
+
+    public Task<IReadOnlyList<DirectoryPerson>> FindAsync(IReadOnlyCollection<Guid> objectGuids, CancellationToken cancellationToken) =>
+        Answer<IReadOnlyList<DirectoryPerson>>([.. Users.Select(u => u.Person).Where(p => objectGuids.Contains(p.ObjectGuid))]);
 
     private static SimulatedUser User(int number, string login, string name, params AppRole[] roles) =>
         User(number, login, name, true, roles);

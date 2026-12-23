@@ -1,3 +1,5 @@
+using ToolsInventory.Domain.Appearance;
+
 namespace ToolsInventory.Infrastructure.Export;
 
 public enum ColumnKind

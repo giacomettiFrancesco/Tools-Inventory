@@ -54,7 +54,7 @@ try {
   Put 'tests/B.cs' '[Trait("Req", "FR-999")]'
   Expect 'an unknown requirement fails' 'FR-999' @(Test-Traceability "$work/brief.md" "$work/tests" $plan)
 
-  Put 'web/ok.css' 'a { color: var(--ti-ink); }'; Put 'web/variables.css' ':root { --ti-ink: #112233; }'
+  Put 'web/ok.css' 'a { color: var(--ti-ink); border-color: rgba(var(--ti-ink-rgb), 0.3); }'; Put 'web/variables.css' ':root { --ti-ink: #112233; }'
   Put 'web/ok.cshtml' '<a href="#dettagli">&#128;</a>'
   Expect 'variables are accepted' '' @(Test-DirectColors "$work/web")
   Put 'web/bad.css' 'a { color: #fff; }'

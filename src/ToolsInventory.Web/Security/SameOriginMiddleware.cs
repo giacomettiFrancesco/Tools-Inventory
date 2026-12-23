@@ -6,10 +6,8 @@ namespace ToolsInventory.Web.Security;
 /// Refuses writes that come from another site (SEC-04). It is a second barrier besides the antiforgery token:
 /// Windows sign-in is automatic, so any page the user visits could otherwise send requests on their behalf.
 /// </summary>
-public sealed class SameOriginMiddleware(RequestDelegate next, ILogger<SameOriginMiddleware> logger)
+public sealed class SameOriginMiddleware(RequestDelegate next)
 {
-    private static readonly Action<ILogger, string, Exception?> LogRefused = LoggerMessage.Define<string>(
-        LogLevel.Warning, new EventId(1001, "CrossSiteWriteRefused"), "Write to {Path} refused: it comes from another site.");
 
     public Task InvokeAsync(HttpContext context)
     {
@@ -21,7 +19,6 @@ public sealed class SameOriginMiddleware(RequestDelegate next, ILogger<SameOrigi
             return next(context);
         }
 
-        LogRefused(logger, request.Path, null);
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         return Task.CompletedTask;
     }

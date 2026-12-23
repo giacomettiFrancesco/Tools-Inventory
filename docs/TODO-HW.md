@@ -6,6 +6,8 @@ Le esegue il committente, oppure l'agente dopo conferma (DEC-014). Non bloccano 
 |---|---|---|---|---|
 | HW-1 | Aprire in Excel il file XLSX di prova: nessun avviso di riparazione, logo non deformato, filtri e stampa | Fase 0 | Appena possibile | Excel non è installato sulla macchina di sviluppo |
 | HW-2 | Accesso Kerberos a IIS con gMSA, provider `Negotiate:Kerberos`, Extended Protection | Fase 0 | Appena chiuso il blocco 1b | La macchina non è in dominio |
+| HW-5 | Attività pianificata eseguita con il gMSA dei processi | Fase 1 | Come HW-2 | Come HW-2 |
+| HW-6 | Active Directory con gli account veri: ricerca di gruppi e persone, assegnazione, allineamento giornaliero | Fase 1 | Come HW-2 | Come HW-2 |
 | HW-3 | Connessione a SQL con gMSA e certificato verificato | Fase 0 | Come HW-2 | Come sopra |
 | HW-4 | DPAPI-NG legato a un gruppo di gMSA (Allegato C.1) | Fase 0 | Fase 3 | Come sopra |
 

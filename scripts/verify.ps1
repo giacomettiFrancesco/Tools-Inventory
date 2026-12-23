@@ -25,7 +25,12 @@ $results = [Collections.Generic.List[object]]::new()
 function Add-Result($name, $status, $seconds, $output) {
   $results.Add([pscustomobject]@{ Check = $name; Result = $status; Seconds = [math]::Round($seconds, 1) })
   "{0,-5} {1} ({2:n1}s)" -f $status, $name, $seconds
-  if ($status -ne 'PASS' -and $output) { ($output | Out-String).Trim() -split "`n" | Select-Object -Last 60 | ForEach-Object { "      $_" } }
+  if ($status -ne 'PASS' -and $output) {
+    $lines = ($output | Out-String -Width 400).Trim() -split "`r?`n"
+    # Failed tests first: their names would drown among the messages of the application.
+    $failed = for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^failed ') { $lines[$i..[math]::Min($i + 8, $lines.Count - 1)] } }
+    ($failed ? @($failed | Select-Object -First 80) : @($lines | Select-Object -Last 60)) | ForEach-Object { "      $_" }
+  }
 }
 function Invoke-Step($name, [scriptblock]$action) {
   $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -45,7 +50,11 @@ Invoke-Step 'publish' {
 
 $canTryIis = $IsWindows -and (Test-Path "$env:windir/system32/inetsrv/appcmd.exe") -and
   ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-$env:TI_PUBLISHED_WEB = $canTryIis ? (Join-Path $root 'artifacts/publish/web') : ''
+$env:TI_PACKAGE = ''
+if ($canTryIis) {
+  Invoke-Step 'package for the Setup tests' { & scripts/package.ps1 -PayloadOnly }
+  $env:TI_PACKAGE = Join-Path $root 'artifacts/payload.zip'
+}
 
 $checks = [ordered]@{
   'format' = { dotnet format ToolsInventory.slnx --verify-no-changes --no-restore }
@@ -58,6 +67,7 @@ $checks = [ordered]@{
   }
   'tests: integration' = { & "tests/Integration/bin/Debug/net10.0/ToolsInventory.Tests.Integration$exe" --progress off --no-ansi }
   'tests: security' = { & "tests/Security/bin/Debug/net10.0/ToolsInventory.Tests.Security$exe" --progress off --no-ansi }
+  'tests: browser' = { & "tests/E2E/bin/Debug/net10.0/ToolsInventory.Tests.E2E$exe" --progress off --no-ansi }
   'secrets: gitleaks on the history' = { gitleaks git --redact --no-banner --log-level warn . }
   'hooks' = { & scripts/test-hooks.ps1 }
   'licences and versions' = {
@@ -93,7 +103,7 @@ $checks.GetEnumerator() | ForEach-Object { [pscustomobject]@{ Name = $_.Key; Tex
     [pscustomobject]@{ Name = $_.Name; Ok = $ok; Seconds = $watch.Elapsed.TotalSeconds; Output = $output }
   } | ForEach-Object { Add-Result $_.Name ($_.Ok ? 'PASS' : 'FAIL') $_.Seconds $_.Output }
 
-if (-not $canTryIis) { Add-Result 'IIS trial' 'SKIP' 0 'Needs Windows with IIS and an elevated shell.' }
+if (-not $canTryIis) { Add-Result 'installation on IIS' 'SKIP' 0 'Needs Windows with IIS and an elevated shell.' }
 
 $failed = @($results | Where-Object Result -EQ 'FAIL')
 ''

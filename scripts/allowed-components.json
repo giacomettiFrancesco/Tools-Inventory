@@ -43,6 +43,7 @@
     { "id": "Serilog.Extensions.Logging", "line": "10.0" },
     { "id": "Serilog.Formatting.Compact", "line": "3" },
     { "id": "Serilog.Sinks.File", "line": "8" },
+    { "id": "System.Security.Principal.Windows", "line": "5.0" },
     { "id": "SkiaSharp", "line": "4" },
     { "id": "SkiaSharp.NativeAssets.*", "line": "4" }
   ],
@@ -52,6 +53,7 @@
     { "id": "Microsoft.CodeAnalysis.Analyzers", "line": "3" },
     { "id": "Microsoft.CodeAnalysis.*", "line": "5" },
     { "id": "Microsoft.EntityFrameworkCore.Design", "line": "10.0" },
+    { "id": "Microsoft.NET.ILLink.Tasks", "line": "10.0" },
     { "id": "Microsoft.VisualStudio.SolutionPersistence", "line": "1" },
     { "id": "Mono.TextTemplating", "line": "3" },
     { "id": "xunit.analyzers", "line": "2" },

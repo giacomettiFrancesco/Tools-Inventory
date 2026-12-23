@@ -2,10 +2,18 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPublishable>false</IsPublishable>
+    <UsesSqlClient>true</UsesSqlClient>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Deque.AxeCore.Playwright" />
     <PackageReference Include="Microsoft.Playwright" />
     <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../Integration/InventoryDatabase.cs" />
+    <Compile Include="../Integration/TestCaller.cs" />
+    <ProjectReference Include="../../src/ToolsInventory.DevAuth/ToolsInventory.DevAuth.csproj" />
+    <ProjectReference Include="../TestData/ToolsInventory.TestData.csproj" />
   </ItemGroup>
 </Project>
