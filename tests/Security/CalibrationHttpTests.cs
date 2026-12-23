@@ -203,8 +203,13 @@ public class CalibrationHttpTests
         Assert.Contains("già tarato, con la n. 2", back.Body, StringComparison.Ordinal);
         Assert.DoesNotContain("Ora tocca a questo", back.Body, StringComparison.Ordinal);
 
+        // "After" means later, although a number that was left over is lower.
+        await site.ExecuteAsync("INSERT INTO app.Calibration (Id, InstrumentId, Number, Date, InTolerance, Suitable, Origin, OperatorSid, CreatedAt) VALUES (50, 1, 9, '2020-01-01', 1, 1, 1, 'S', '2020-01-01');");
+        Assert.Contains("già tarato, con la n. 2", (await site.GetAsync("operatore", "/strumenti/2/taratura?dopo=1&numero=9")).Body, StringComparison.Ordinal);
+
         await site.ExecuteAsync("UPDATE app.Instrument SET Condition = 3 WHERE Id = 2;");
         Assert.Contains("è dismesso", (await site.GetAsync("operatore", "/strumenti/2/taratura")).Body, StringComparison.Ordinal); // Before choosing the PDFs.
+        Assert.Contains("è dismesso", (await SendAsync(site, "operatore", "/strumenti/2/taratura", Fields(("Number", "")), "certificato.pdf", Pdf)).Body, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -253,8 +258,37 @@ public class CalibrationHttpTests
             INSERT INTO app.Calibration (Id, InstrumentId, Number, Date, Origin, CreatedAt) VALUES (1, 1, 500, '2020-01-01', 2, '2020-01-01');
             """);
         Assert.Equal("501", await OpenAsync(site, "operatore", Page));
+
+        // Also for whoever has the form open while the import runs: the files may have that very number.
+        await site.ExecuteAsync("INSERT INTO app.Calibration (Id, InstrumentId, Number, Date, Origin, CreatedAt) VALUES (2, 1, 600, '2020-01-02', 2, '2020-01-02');");
+        var refused = await RecordAsync(site, "operatore", ("Number", "501"));
+        Assert.Contains("il numero 501 è stato assegnato", refused.Body, StringComparison.Ordinal);
+        Assert.Contains("data-number>601<", refused.RawBody, StringComparison.Ordinal);
     }
 
+    [Fact]
+    [Trait("Req", "FR-020")]
+    public async Task A_number_belongs_to_one_person_and_stays_theirs_while_they_save()
+    {
+        await using var site = await StartAsync("ALTER TABLE app.CalibrationDocument ADD CONSTRAINT CK_Provoked CHECK (FileName <> N'certificato.pdf');");
+        Assert.Equal("1", await OpenAsync(site, "operatore", Page));
+        Assert.Contains("il numero 1 è stato assegnato", (await RecordAsync(site, "gestore", ("Number", "1"))).Body, StringComparison.Ordinal); // Not used yet, and already not theirs.
+        Assert.Contains("il numero 5000 è stato assegnato", (await RecordAsync(site, "gestore", ("Number", "5000"))).Body, StringComparison.Ordinal); // Invented.
+
+        // Kept again when the form is opened again, and when the saving begins: from then on nobody else can be shown it.
+        const string late = "UPDATE app.CalibrationNumber SET ReservedUntil = DATEADD(minute, -1, SYSUTCDATETIME()) WHERE Number = 1;";
+        await using var db = site.Database.NewContext();
+        foreach (var act in (Func<Task>[])[() => OpenAsync(site, "operatore", Page), () => RecordAsync(site, "operatore", ("Number", "1"))])
+        {
+            await site.ExecuteAsync(late);
+            await act();
+            Assert.InRange(await db.CalibrationNumbers.Where(n => n.Number == 1).Select(n => n.ReservedUntil).SingleAsync(Token), DateTime.UtcNow.AddHours(11), DateTime.UtcNow.AddHours(13));
+        }
+
+        // A page from before the update, or left open for days: nobody has the number, so it is still good.
+        await site.ExecuteAsync("ALTER TABLE app.CalibrationDocument DROP CONSTRAINT CK_Provoked; DELETE FROM app.CalibrationNumber;");
+        Assert.Equal(HttpStatusCode.Redirect, (await RecordAsync(site, "operatore", ("Number", "1"))).Status);
+    }
     [Fact]
     [Trait("Req", "FR-020")]
     public async Task No_number_is_kept_for_what_cannot_be_recorded()

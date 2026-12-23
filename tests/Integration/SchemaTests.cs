@@ -95,6 +95,14 @@ public class SchemaTests(DatabaseWithRoles fixture) : IClassFixture<DatabaseWith
                 (await db.Instruments.AsTracking().FirstAsync(token)).Notes = "Modificato dal sito";
             }, Token);
             await db.Database.ExecuteSqlRawAsync("UPDATE ops.Installation SET MaintenanceOn = 0, MaintenanceMessage = NULL;", Token);
+            var instrument = await db.Instruments.Select(i => i.Id).FirstAsync(Token);
+            // Twice: the second time the first number is given back, and what is no longer needed is deleted.
+            await TestCaller.UnitOfWork(db, AppRole.Operator).RunAsync(Operation.RecordCalibration, async token =>
+            {
+                var store = new CalibrationStore(db);
+                var number = await store.ReserveNumberAsync(instrument, null, "S-1", DateTime.UtcNow, DateTime.UtcNow.AddHours(1), token);
+                Assert.Equal(number, await store.ReserveNumberAsync(instrument, null, "S-1", DateTime.UtcNow, DateTime.UtcNow.AddHours(1), token));
+            }, Token);
             Assert.Equal(30, await db.WithFacts().CountAsync(Token));
             Assert.Equal(2, await db.AuditEntries.CountAsync(e => e.RequestId == "richiesta-1", Token));
         }
