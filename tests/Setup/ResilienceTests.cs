@@ -66,6 +66,48 @@ public sealed class ResilienceTests(Installation installation) : IClassFixture<I
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"It took {watch.Elapsed.TotalSeconds:0} seconds.");
     }
 
+    [Fact]
+    [Trait("Req", "FR-070")]
+    public async Task A_process_that_no_longer_answers_is_replaced_and_a_site_stopped_on_purpose_is_left_alone()
+    {
+        RequireInstallation();
+        await AnswersAsync("/health/live", HttpStatusCode.OK, "at the beginning");
+        using var frozen = Worker() ?? throw new InvalidOperationException("The pool has no process.");
+        Assert.Equal(0, NtSuspendProcess(frozen.Handle));
+        var before = DateTime.Now.AddSeconds(-1);
+        try
+        {
+            Run("schtasks.exe", "/Run", "/TN", _context.TaskNameOf(SetupContext.WatchCommand));
+            await UntilAsync(() => Task.FromResult(Worker() is { } other && other.Id != frozen.Id), "The process has not been replaced.", seconds: 90);
+            await AnswersAsync("/health/live", HttpStatusCode.OK, "with the new process");
+        }
+        finally
+        {
+            frozen.Kill();
+        }
+
+        using var log = new EventLog("Application");
+        Assert.Contains(log.Entries.Cast<EventLogEntry>().Reverse().TakeWhile(e => e.TimeGenerated >= before), e => e.Source == Pool && e.InstanceId == 4011);
+
+        Run("inetsrv\\appcmd.exe", "stop", "apppool", $"/apppool.name:{Pool}");
+        try
+        {
+            Run("schtasks.exe", "/Run", "/TN", _context.TaskNameOf(SetupContext.WatchCommand));
+            await Task.Delay(TimeSpan.FromSeconds(5), Token);
+            Assert.Null(Worker());
+        }
+        finally
+        {
+            Run("inetsrv\\appcmd.exe", "start", "apppool", $"/apppool.name:{Pool}");
+        }
+
+        await AnswersAsync("/health/live", HttpStatusCode.OK, "at the end");
+    }
+
+    [System.Runtime.InteropServices.DllImport("ntdll.dll")]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    private static extern int NtSuspendProcess(IntPtr process);
+
     /// <summary>What Windows does at start-up with the two services, without restarting the machine.</summary>
     private static async Task RestartWebServerAsync()
     {
@@ -122,14 +164,14 @@ public sealed class ResilienceTests(Installation installation) : IClassFixture<I
             () => $"{path} {when}: expected {(int)expected}, last answer {last}.");
     }
 
-    private static Task UntilAsync(Func<Task<bool>> isTrue, string problem) => UntilAsync(isTrue, () => problem);
+    private static Task UntilAsync(Func<Task<bool>> isTrue, string problem, int seconds = 40) => UntilAsync(isTrue, () => problem, seconds);
 
-    private static async Task UntilAsync(Func<Task<bool>> isTrue, Func<string> problem)
+    private static async Task UntilAsync(Func<Task<bool>> isTrue, Func<string> problem, int seconds = 40)
     {
         var watch = Stopwatch.StartNew();
         while (!await isTrue())
         {
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(40), problem());
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(seconds), problem());
             await Task.Delay(300, Token);
         }
     }

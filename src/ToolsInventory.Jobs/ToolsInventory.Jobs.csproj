@@ -4,6 +4,9 @@
     <UsesSqlClient>true</UsesSqlClient>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="System.Diagnostics.EventLog" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../ToolsInventory.Infrastructure/ToolsInventory.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

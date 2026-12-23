@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using ToolsInventory.Application;
 using ToolsInventory.Application.People;
@@ -13,7 +14,14 @@ using ToolsInventory.Jobs;
 // Usage: ToolsInventory.Jobs run --data <folder>             what is due, every 15 minutes: see ScheduledWork
 //        ToolsInventory.Jobs import-trial --data <folder>    checks the history to import and writes only the report
 //        ToolsInventory.Jobs import --data <folder>          imports it
+//        ToolsInventory.Jobs watch --site <name> --url <address> --server <IP>    replaces the process of a site that does not answer
 // Exit codes: 0 done or nothing to do, 1 failed, 2 wrong usage, 3 the history cannot be imported as it is.
+if (args is ["watch", "--site", { Length: > 0 } site, "--url", { } url, "--server", { } server] && OperatingSystem.IsWindows()
+    && Uri.TryCreate(url, UriKind.Absolute, out var address) && IPAddress.TryParse(server, out var ip))
+{
+    return await new Watchdog(site, address, ip).RunAsync(CancellationToken.None) ? 0 : 1;
+}
+
 if (args is not [("run" or "import-trial" or "import") and var command, "--data", { Length: > 0 } dataDirectory])
 {
     await Console.Error.WriteLineAsync("Usage: ToolsInventory.Jobs run|import-trial|import --data <folder>");

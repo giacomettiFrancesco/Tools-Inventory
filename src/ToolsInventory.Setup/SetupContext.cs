@@ -37,9 +37,10 @@ public sealed class SetupContext(SetupAnswers answers, Payload payload)
     public string RedirectSiteName => $"{Answers.SiteName}-http";
     /// <summary>The only command with a timetable.</summary>
     public const string ScheduledCommand = "run";
+    public const string WatchCommand = "watch";
 
     /// <summary>Commands of the jobs, one task each.</summary>
-    public static IReadOnlyList<string> JobCommands { get; } = [ScheduledCommand, "import-trial", "import"];
+    public static IReadOnlyList<string> JobCommands { get; } = [ScheduledCommand, "import-trial", "import", WatchCommand];
 
     public string TaskName => TaskNameOf(ScheduledCommand);
 

@@ -21,7 +21,7 @@ DevAuth ──▶ Web                (host di sviluppo, mai nel pacchetto: DEC-0
 | `Application` | Casi d'uso, permessi, porte (`IDirectory`, `IMailSender`, `IDocumentStore`, `IClock`…) | SQL, HTTP |
 | `Infrastructure` | EF Core, documenti in streaming, LDAP, MailKit, XLSX, PDF, tema | Regole di business |
 | `Web` | Razor Pages, endpoint htmx, middleware | Query dirette al `DbContext` |
-| `Jobs` | `run`, `import-trial`, `import` | Regole proprie: chiama `Application` |
+| `Jobs` | `run`, `import-trial`, `import`, `watch` | Regole proprie: chiama `Application` |
 | `Setup` | Motore a passi, finestre, modalità silenziosa | Regole di dominio |
 
 Un test di architettura verifica le frecce. Un caso d'uso è una classe con un metodo, chiamata direttamente: nessun mediatore.
