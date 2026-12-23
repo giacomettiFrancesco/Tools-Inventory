@@ -3,7 +3,7 @@
 @foreach (var item in Model)
 {
     <tr>
-        <td><a href="/strumenti/@item.Id">@item.Code</a></td>
+        <td class="ti-code"><a href="/strumenti/@item.Id">@item.Code</a></td>
         <td>@item.Description @if (item.Serial is not null) { <small class="text-body-secondary">@item.Serial</small> }</td>
         <td>@item.Type</td>
         <td>@item.Department</td>

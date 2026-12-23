@@ -231,6 +231,13 @@ body {
   white-space: nowrap;
 }
 
+/* A code cut in two makes every row twice as high. In a narrow window the status matters more. */
+@media (min-width: 992px) {
+  .ti-code {
+    white-space: nowrap;
+  }
+}
+
 .table > caption {
   caption-side: top;
 }
