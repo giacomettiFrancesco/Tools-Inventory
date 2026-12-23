@@ -1,0 +1,124 @@
+@page "/admin/aspetto"
+@model AspettoModel
+@{
+    ViewData["Title"] = "Aspetto";
+    var editor = Model.Editor;
+}
+<h1>Aspetto</h1>
+<partial name="_AdminMenu" />
+@if (Model.Problem is { } problem)
+{
+    <p class="alert alert-danger" role="alert">@problem</p>
+}
+@if (editor.HasDraft)
+{
+    <div class="alert alert-warning d-flex flex-wrap align-items-center gap-3">
+        <span class="me-auto">Hai una bozza non pubblicata: la vedi solo tu.</span>
+        <a class="btn btn-outline-primary" href="/admin/aspetto/anteprima">Anteprima</a>
+        <form method="post" asp-page-handler="Publish"><button class="btn btn-primary" type="submit">Pubblica</button></form>
+    </div>
+}
+<form method="post" enctype="multipart/form-data" class="row g-4" novalidate>
+    <div class="col-lg-6">
+        <h2 class="fs-4">Testi</h2>
+        <partial name="_AspettoText" model="@((nameof(AppearanceValues.AppName), "Nome dell'applicativo", Model.Values.AppName, AppearanceValues.AppNameMaximumLength))" />
+        <partial name="_AspettoText" model="@((nameof(AppearanceValues.CompanyName), "Ragione sociale", Model.Values.CompanyName, AppearanceValues.CompanyNameMaximumLength))" />
+        <partial name="_AspettoText" model="@((nameof(AppearanceValues.FooterText), "Testo a piè di pagina", Model.Values.FooterText, AppearanceValues.FooterMaximumLength))" />
+        <h2 class="fs-4 mt-4">Carattere e tema</h2>
+        <div class="mb-3">
+            <label class="form-label" for="Font">Carattere</label>
+            <select class="form-select" id="Font" name="Font">
+                <option value="System" selected="@(Model.Values.Font == FontChoice.System)">Quello del sistema</option>
+                <option value="SourceSans" selected="@(Model.Values.Font == FontChoice.SourceSans)">Source Sans 3</option>
+                <option value="PlexSans" selected="@(Model.Values.Font == FontChoice.PlexSans)">IBM Plex Sans</option>
+            </select>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="DefaultTheme">Tema per chi non ne ha scelto uno</label>
+            <select class="form-select" id="DefaultTheme" name="DefaultTheme">
+                <option value="System" selected="@(Model.Values.DefaultTheme == ThemeMode.System)">Come il sistema</option>
+                <option value="Light" selected="@(Model.Values.DefaultTheme == ThemeMode.Light)">Chiaro</option>
+                <option value="Dark" selected="@(Model.Values.DefaultTheme == ThemeMode.Dark)">Scuro</option>
+            </select>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <h2 class="fs-4">Colori</h2>
+        <p>Se un colore non si legge bene, il sistema ne usa una tonalità più scura o più chiara. Qui sotto vedi quella applicata nei due temi.</p>
+        @foreach (var color in Model.Colors)
+        {
+            <div class="mb-3">
+                <label class="form-label" for="@color.Field">@color.Label</label>
+                <input class="form-control @(Model.Errors.ContainsKey(color.Field) ? "is-invalid" : null)" id="@color.Field" name="@color.Field" value="@color.Chosen" maxlength="7" autocomplete="off" aria-describedby="@color.Field-help" />
+                <div id="@color.Field-help" class="form-text">
+                    @if (Model.Errors.TryGetValue(color.Field, out var error))
+                    {
+                        <span class="text-danger">@error</span>
+                    }
+                    else
+                    {
+                        <span>Applicato: chiaro @color.Light@(color.Light == color.Chosen ? "" : " (corretto)"), scuro @color.Dark@(color.Dark == color.Chosen ? "" : " (corretto)")</span>
+                    }
+                </div>
+            </div>
+        }
+        <h2 class="fs-4 mt-4">Immagini</h2>
+        @foreach (var (slot, label, help) in AspettoModel.Slots)
+        {
+            <div class="mb-3">
+                <label class="form-label" for="@slot">@label</label>
+                <input class="form-control @(Model.Errors.ContainsKey(slot.ToString()) ? "is-invalid" : null)" type="file" id="@slot" name="@slot" accept="@(slot == ImageSlot.Icon ? "image/png" : "image/png,image/jpeg")" aria-describedby="@slot-help" />
+                <div id="@slot-help" class="form-text">
+                    @if (Model.Errors.TryGetValue(slot.ToString(), out var error))
+                    {
+                        <span class="text-danger">@error</span>
+                    }
+                    else
+                    {
+                        @help
+                    }
+                </div>
+                @if (editor.Draft.Images.TryGetValue(slot, out var image))
+                {
+                    <div class="form-check mt-1">
+                        <input class="form-check-input" type="checkbox" id="remove-@slot" name="remove" value="@slot" />
+                        <label class="form-check-label" for="remove-@slot">Togli quella attuale <img class="ti-logo ti-logo-framed d-inline-block" src="/tema/immagini/@image" alt="@label attuale" /></label>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+    <div class="col-12">
+        <button class="btn btn-primary" type="submit" formaction="/admin/aspetto?handler=Save">Salva la bozza e mostra l'anteprima</button>
+    </div>
+</form>
+
+<h2 class="fs-4 mt-5">Versioni pubblicate</h2>
+<table class="table">
+    <thead><tr><th scope="col">Pubblicata</th><th scope="col">Da</th><th scope="col">Nome</th><th scope="col"><span class="visually-hidden">Azioni</span></th></tr></thead>
+    <tbody>
+        @for (var i = 0; i < editor.Published.Count; i++)
+        {
+            var version = editor.Published[i];
+            <tr>
+                <td>@ConnessioneModel.Local(version.PublishedAt)</td>
+                <td>@version.PublishedBy</td>
+                <td>@version.AppName</td>
+                <td>
+                    @if (i == 0)
+                    {
+                        <strong>In uso</strong>
+                    }
+                    else
+                    {
+                        <form method="post" asp-page-handler="Restore"><input type="hidden" name="version" value="@version.Version" /><button class="btn btn-outline-primary btn-sm" type="submit">Ripristina</button></form>
+                    }
+                </td>
+            </tr>
+        }
+        <tr>
+            <td colspan="3">Aspetto originale</td>
+            <td><form method="post" asp-page-handler="Restore"><input type="hidden" name="version" value="0" /><button class="btn btn-outline-primary btn-sm" type="submit">Ripristina</button></form></td>
+        </tr>
+    </tbody>
+</table>

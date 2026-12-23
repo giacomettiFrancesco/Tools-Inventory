@@ -1,29 +1,64 @@
-@using ToolsInventory.Application.Security
-@using ToolsInventory.Web.Security
+@inject PageAppearance Appearance
+@{
+    var look = await Appearance.GetAsync(Context.RequestAborted);
+    var theme = await Appearance.ThemeAsync(Context.RequestAborted);
+    var stylesheet = ViewData["ThemeCss"] as string ?? $"/tema/{look.Version}.css";
+    var path = Context.Request.Path.Value ?? "/";
+}
 <!DOCTYPE html>
-<html lang="it">
+<html lang="it" data-theme="@theme" data-bs-theme="@(theme == "dark" ? "dark" : "light")">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>@ViewData["Title"] - Tools Inventory</title>
+    <title>@ViewData["Title"] - @look.Values.AppName</title>
+    @if (look.Images.TryGetValue(ImageSlot.Icon, out var icon))
+    {
+        <link rel="icon" type="image/png" href="/tema/immagini/@icon" />
+    }
+    else
+    {
+        <link rel="icon" type="image/svg+xml" href="~/img/icon.svg" asp-append-version="true" />
+    }
+    <script src="~/js/theme.js" asp-append-version="true"></script>
+    <link rel="stylesheet" href="~/lib/bootstrap/bootstrap.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="@stylesheet" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body>
     <a class="visually-hidden-focusable" href="#contenuto">Vai al contenuto</a>
-    <header>
-        <nav aria-label="Menu principale">
-            <a href="/">Tools Inventory</a>
-            @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Manager)))
+    <header class="ti-header">
+        <div class="container-fluid d-flex flex-wrap align-items-center gap-3 py-2">
+            <a class="ti-brand" href="/">
+                <partial name="_Logo" model="look" />
+                <span>@look.Values.AppName</span>
+            </a>
+            <nav class="nav me-auto" aria-label="Menu principale">
+                @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Manager)))
+                {
+                    <a class="nav-link" href="/elenchi/reparti" aria-current="@(path.StartsWith("/elenchi", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Elenchi</a>
+                }
+                @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Administrator)))
+                {
+                    <a class="nav-link" href="/admin" aria-current="@(path.StartsWith("/admin", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Amministrazione</a>
+                }
+            </nav>
+            @if (User.HasClaim(c => c.Type == AppClaims.Role))
             {
-                <a href="/elenchi/reparti">Reparti</a>
+                <a class="nav-link" href="/preferenze">@User.Identity?.Name</a>
             }
-            @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Administrator)))
-            {
-                <a href="/admin">Amministrazione</a>
-            }
-        </nav>
+        </div>
     </header>
-    <main id="contenuto">
+    <main id="contenuto" class="ti-main container-fluid">
         @RenderBody()
     </main>
+    @if (look.Values.CompanyName is not null || look.Values.FooterText is not null)
+    {
+        <footer class="ti-footer">
+            <div class="container-fluid d-flex flex-wrap gap-3 small">
+                <span>@look.Values.CompanyName</span>
+                <span>@look.Values.FooterText</span>
+            </div>
+        </footer>
+    }
 </body>
 </html>

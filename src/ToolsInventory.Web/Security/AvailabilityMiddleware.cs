@@ -10,7 +10,7 @@ namespace ToolsInventory.Web.Security;
 /// </summary>
 public sealed class AvailabilityMiddleware(RequestDelegate next, IInstallationMonitor monitor)
 {
-    private static readonly PathString[] AlwaysOpen = ["/admin", "/errore", "/health"];
+    private static readonly PathString[] AlwaysOpen = ["/admin", "/errore", "/health", "/tema"];
 
     public async Task InvokeAsync(HttpContext context)
     {

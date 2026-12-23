@@ -10,6 +10,10 @@
     <UsesSqlClient>true</UsesSqlClient>
     <!-- Published as a single self-contained file: the runtime packages must be in the lock file. -->
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <PublishSelfContained>true</PublishSelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../ToolsInventory.Infrastructure/ToolsInventory.Infrastructure.csproj" />

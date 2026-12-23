@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using ToolsInventory.Application.Security;
+using ToolsInventory.Domain.Appearance;
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Domain.Instruments;
 using ToolsInventory.Infrastructure.Export;

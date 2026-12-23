@@ -16,7 +16,7 @@ namespace ToolsInventory.Tests.Security;
 /// <summary>The administration panel. Each test has its own database: roles and maintenance concern everybody.</summary>
 public class AdminTests
 {
-    private static readonly string[] Pages = ["/admin", "/admin/connessione", "/admin/ruoli", "/admin/manutenzione", "/admin/audit"];
+    private static readonly string[] Pages = ["/admin", "/admin/connessione", "/admin/ruoli", "/admin/aspetto", "/admin/aspetto/anteprima", "/admin/manutenzione", "/admin/audit"];
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -267,13 +267,23 @@ internal sealed class Site(InventoryDatabase? database, WebApplication app, List
         return await SendAsync(request, user);
     }
 
-    public async Task<Reply> PostAsync(string user, string path, params (string Name, string Value)[] fields)
+    public Task<Reply> PostAsync(string user, string path, params (string Name, string Value)[] fields)
+    {
+        var form = new MultipartFormDataContent();
+        foreach (var (name, value) in fields)
+        {
+            form.Add(new StringContent(value), name);
+        }
+
+        return SendFormAsync(user, path, form);
+    }
+
+    /// <summary>Adds the antiforgery token and sends the form, which is disposed here.</summary>
+    public async Task<Reply> SendFormAsync(string user, string path, MultipartFormDataContent form)
     {
         var (cookie, token) = await Forgery.IssueAsync(app.Services, user);
-        using var request = new HttpRequestMessage(HttpMethod.Post, path)
-        {
-            Content = new FormUrlEncodedContent([.. fields.Select(f => KeyValuePair.Create(f.Name, f.Value)), KeyValuePair.Create("__RequestVerificationToken", token)]),
-        };
+        form.Add(new StringContent(token), "__RequestVerificationToken");
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = form };
         request.Headers.Add("Cookie", cookie);
         return await SendAsync(request, user);
     }

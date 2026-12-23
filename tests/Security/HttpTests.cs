@@ -99,9 +99,10 @@ public partial class HttpTests(RunningApp running) : IClassFixture<RunningApp>
 
         using var page = await SendAsync(HttpMethod.Get, "gestore");
         var html = await page.Content.ReadAsStringAsync(Token);
-        Assert.Contains($"<li>{text}</li>", WebUtility.HtmlDecode(html), StringComparison.Ordinal);
-        Assert.DoesNotContain("<script", html, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("<img", html, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains($"<li class=\"list-group-item\">{text}</li>", WebUtility.HtmlDecode(html), StringComparison.Ordinal);
+        // The page has its own script and images, never with this content.
+        Assert.DoesNotContain("<script>", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<img src=x", html, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Reflection;
 using SkiaSharp;
 
 namespace ToolsInventory.Infrastructure.Export;
@@ -248,8 +247,7 @@ public static class PdfTableWriter
 
     private static SKTypeface LoadTypeface(string fileName)
     {
-        var name = $"ToolsInventory.Infrastructure.Export.Fonts.{fileName}";
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)
+        using var stream = EmbeddedFonts.Open(fileName)
             ?? throw new InvalidOperationException($"Embedded font {fileName} is missing.");
         return SKTypeface.FromStream(stream)
             ?? throw new InvalidOperationException($"Embedded font {fileName} is not readable.");

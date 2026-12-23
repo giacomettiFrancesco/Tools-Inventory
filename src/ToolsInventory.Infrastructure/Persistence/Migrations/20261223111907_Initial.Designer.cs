@@ -12,7 +12,7 @@ using ToolsInventory.Infrastructure.Persistence;
 namespace ToolsInventory.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(InventoryDbContext))]
-    [Migration("20261223102734_Initial")]
+    [Migration("20261223111907_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -417,9 +417,6 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                         .HasPrecision(0)
                         .HasColumnType("datetime2(0)");
 
-                    b.Property<int?>("ThemePreference")
-                        .HasColumnType("int");
-
                     b.HasKey("Id");
 
                     b.HasIndex("ObjectGuid")
@@ -429,6 +426,134 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("Person", "app");
+                });
+
+            modelBuilder.Entity("ToolsInventory.Infrastructure.Appearance.AppearanceImage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseHiLo(b.Property<int>("Id"), "Ids", "app");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<int>("Format")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Height")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Width")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("AppearanceImage", "app");
+                });
+
+            modelBuilder.Entity("ToolsInventory.Infrastructure.Appearance.AppearanceRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseHiLo(b.Property<int>("Id"), "Ids", "app");
+
+                    b.Property<string>("AccentColor")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(7)");
+
+                    b.Property<string>("AppName")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("AuthorSid")
+                        .IsRequired()
+                        .HasMaxLength(184)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(184)");
+
+                    b.Property<string>("CompanyName")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<int?>("DarkLogoId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DefaultTheme")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Font")
+                        .HasColumnType("int");
+
+                    b.Property<string>("FooterText")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("HeaderColor")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(7)");
+
+                    b.Property<int?>("IconId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("LogoId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PrimaryColor")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(7)");
+
+                    b.Property<DateTime?>("PublishedAt")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<string>("PublishedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorSid")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Appearance_Draft")
+                        .HasFilter("[PublishedAt] IS NULL");
+
+                    b.HasIndex("DarkLogoId");
+
+                    b.HasIndex("IconId");
+
+                    b.HasIndex("LogoId");
+
+                    b.ToTable("Appearance", "app", t =>
+                        {
+                            t.HasCheckConstraint("CK_Appearance_Colors", "[PrimaryColor] LIKE '#[0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F]' AND [AccentColor] LIKE '#[0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F]' AND [HeaderColor] LIKE '#[0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F]'");
+                        });
+                });
+
+            modelBuilder.Entity("ToolsInventory.Infrastructure.Appearance.UserPreference", b =>
+                {
+                    b.Property<string>("Sid")
+                        .HasMaxLength(184)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(184)");
+
+                    b.Property<int>("Theme")
+                        .HasColumnType("int");
+
+                    b.HasKey("Sid");
+
+                    b.ToTable("UserPreference", "app");
                 });
 
             modelBuilder.Entity("ToolsInventory.Infrastructure.Persistence.AuditEntry", b =>
@@ -693,6 +818,24 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                         .HasForeignKey("PersonId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ToolsInventory.Infrastructure.Appearance.AppearanceRow", b =>
+                {
+                    b.HasOne("ToolsInventory.Infrastructure.Appearance.AppearanceImage", null)
+                        .WithMany()
+                        .HasForeignKey("DarkLogoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ToolsInventory.Infrastructure.Appearance.AppearanceImage", null)
+                        .WithMany()
+                        .HasForeignKey("IconId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ToolsInventory.Infrastructure.Appearance.AppearanceImage", null)
+                        .WithMany()
+                        .HasForeignKey("LogoId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ToolsInventory.Domain.Calibrations.Calibration", b =>

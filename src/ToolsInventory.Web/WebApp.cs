@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Localization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Server.IISIntegration;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -14,12 +15,15 @@ using Serilog;
 using Serilog.Formatting.Compact;
 using ToolsInventory.Application;
 using ToolsInventory.Application.Administration;
+using ToolsInventory.Application.Appearance;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Infrastructure;
 using ToolsInventory.Infrastructure.Administration;
+using ToolsInventory.Infrastructure.Appearance;
 using ToolsInventory.Infrastructure.Ldap;
 using ToolsInventory.Infrastructure.Persistence;
+using ToolsInventory.Web.Appearance;
 using ToolsInventory.Web.Errors;
 using ToolsInventory.Web.Health;
 using ToolsInventory.Web.Security;
@@ -81,6 +85,8 @@ public static class WebApp
         builder.Services.AddScoped<CreateDepartment>();
         AddAdministration(builder);
         builder.Services.AddRazorPages(options => options.Conventions.AuthorizeFolder("/Admin", AdministratorsPolicy));
+        // Missing texts are reported by the use cases, in Italian, and not by the framework.
+        builder.Services.Configure<MvcOptions>(options => options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true);
         builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", timeout: TimeSpan.FromSeconds(5));
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.AddServerHeader = false);
 
@@ -133,12 +139,19 @@ public static class WebApp
         app.UseStatusCodePagesWithReExecute(ErrorMapping.Path);
         app.UseMiddleware<LocalHealthOnlyMiddleware>();
         app.UseMiddleware<SameOriginMiddleware>();
+        // The addresses carry the hash of the content (asp-append-version), so the browser can keep them.
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            OnPrepareResponse = file => file.Context.Response.Headers.CacheControl =
+                file.Context.Request.Query.ContainsKey("v") ? "private, max-age=31536000, immutable" : "private, max-age=3600",
+        });
         app.UseRouting();
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseRateLimiter();
         app.UseMiddleware<AvailabilityMiddleware>();
         app.MapRazorPages();
+        app.MapAppearance();
         // "live" says that the process answers; "ready" that it can work. Neither says why it cannot.
         app.MapHealthChecks("/health/live", new() { Predicate = _ => false }).AllowAnonymous();
         app.MapHealthChecks("/health/ready").AllowAnonymous();
@@ -261,6 +274,17 @@ public static class WebApp
         services.AddScoped<TestConnection>();
         services.AddScoped<ChangeConnection>();
         services.AddScoped<SearchAudit>();
+
+        services.AddScoped<IAppearanceStore, AppearanceStore>();
+        services.AddSingleton<IAppearanceProvider, AppearanceProvider>();
+        services.AddSingleton<ThemeCache>();
+        services.AddScoped<IThemePreferences, ThemePreferences>();
+        services.AddScoped<PageAppearance>();
+        services.AddScoped<OpenAppearanceEditor>();
+        services.AddScoped<SaveAppearanceDraft>();
+        services.AddScoped<PublishAppearance>();
+        services.AddScoped<RestoreAppearance>();
+        services.AddScoped<ChooseTheme>();
 
         var version = typeof(WebApp).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "?";
         var files = configuration["DataDirectory"] is { Length: > 0 } directory ? new InstallationFiles(directory) : null;

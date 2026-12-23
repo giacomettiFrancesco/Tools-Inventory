@@ -9,13 +9,6 @@ public enum AccountState
     Missing = 3,
 }
 
-public enum ThemePreference
-{
-    System = 1,
-    Light = 2,
-    Dark = 3,
-}
-
 /// <summary>A person copied from the directory: only these attributes are read and stored (brief §5.5, DEC-003).</summary>
 public sealed class Person
 {
@@ -26,7 +19,6 @@ public sealed class Person
     public string? Mail { get; set; }
     public string? Department { get; set; }
     public AccountState AccountState { get; set; }
-    public ThemePreference? ThemePreference { get; set; }
     public DateTime SyncedAt { get; set; }
 }
 

@@ -32,6 +32,8 @@ Stato: **proposta** = valida per procedere, il committente può cambiarla.
 | DEC-024 | 23/12/2026 | §10: account locali al posto dei gMSA nei test | Ambiente di prova dichiarato con `testEnvironment`: accetta l'identità dell'app pool, un account di sistema e NTLM. La verifica finale lo segnala sempre e il database è marcato come copia di prova | Senza, l'installazione reale non si potrebbe provare fuori dal dominio | Togliere il campo dalle risposte |
 | DEC-025 | 23/12/2026 | Allegato C.1: `connection.json` nella cartella dei dati | Sta nella sottocartella `connection`, l'unica in cui il sito può scrivere | Per sostituire un file senza rischiare di lasciarlo a metà serve il diritto di crearne uno accanto: darlo sull'intera cartella avrebbe esposto `host.json` | Spostare il file e i permessi in Setup |
 | DEC-026 | 23/12/2026 | Ruoli e manutenzione a ogni richiesta | Il sito li rilegge al massimo ogni 10 secondi; una modifica fatta dal pannello vale subito. Senza database restano validi gli ultimi letti | Una lettura per richiesta peserebbe sul database e, a database fermo, bloccherebbe anche gli amministratori. Il controllo su ogni scrittura resta immediato | Ridurre la durata |
+| DEC-027 | 23/12/2026 | FR-069 e PROGETTAZIONE §2.1: tema personale in `Person` | Tabella `UserPreference` con il solo SID | Il tema deve valere anche per chi non è mai stato responsabile di uno strumento e con Active Directory fermo | Spostare il campo in `Person` |
+| DEC-028 | 23/12/2026 | §9.1: due caratteri inclusi | Source Sans 3 e IBM Plex Sans, OFL-1.1, serviti dai file già usati per i PDF | Un solo file per carattere, stesso aspetto su pagine e documenti | Aggiungere una voce all'elenco chiuso |
 
 ## Quando l'agente si ferma e chiede (DEC-014)
 

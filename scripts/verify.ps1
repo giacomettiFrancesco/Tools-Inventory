@@ -62,6 +62,7 @@ $checks = [ordered]@{
   }
   'tests: integration' = { & "tests/Integration/bin/Debug/net10.0/ToolsInventory.Tests.Integration$exe" --progress off --no-ansi }
   'tests: security' = { & "tests/Security/bin/Debug/net10.0/ToolsInventory.Tests.Security$exe" --progress off --no-ansi }
+  'tests: browser' = { & "tests/E2E/bin/Debug/net10.0/ToolsInventory.Tests.E2E$exe" --progress off --no-ansi }
   'secrets: gitleaks on the history' = { gitleaks git --redact --no-banner --log-level warn . }
   'hooks' = { & scripts/test-hooks.ps1 }
   'licences and versions' = {

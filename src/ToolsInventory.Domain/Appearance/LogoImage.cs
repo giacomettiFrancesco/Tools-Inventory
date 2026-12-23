@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-namespace ToolsInventory.Infrastructure.Export;
+namespace ToolsInventory.Domain.Appearance;
 
 public enum LogoFormat
 {

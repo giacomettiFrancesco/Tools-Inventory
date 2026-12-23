@@ -31,6 +31,22 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 incrementBy: 10);
 
             migrationBuilder.CreateTable(
+                name: "AppearanceImage",
+                schema: "app",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "int", nullable: false),
+                    Format = table.Column<int>(type: "int", nullable: false),
+                    Width = table.Column<int>(type: "int", nullable: false),
+                    Height = table.Column<int>(type: "int", nullable: false),
+                    Content = table.Column<byte[]>(type: "varbinary(max)", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_AppearanceImage", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "Department",
                 schema: "app",
                 columns: table => new
@@ -144,7 +160,6 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     Mail = table.Column<string>(type: "nvarchar(320)", maxLength: 320, nullable: true),
                     Department = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true),
                     AccountState = table.Column<int>(type: "int", nullable: false),
-                    ThemePreference = table.Column<int>(type: "int", nullable: true),
                     SyncedAt = table.Column<DateTime>(type: "datetime2(0)", precision: 0, nullable: false)
                 },
                 constraints: table =>
@@ -182,6 +197,67 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 {
                     table.PrimaryKey("PK_Setting", x => x.Section);
                     table.CheckConstraint("CK_Setting_Json", "ISJSON([Value]) = 1");
+                });
+
+            migrationBuilder.CreateTable(
+                name: "UserPreference",
+                schema: "app",
+                columns: table => new
+                {
+                    Sid = table.Column<string>(type: "varchar(184)", unicode: false, maxLength: 184, nullable: false),
+                    Theme = table.Column<int>(type: "int", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_UserPreference", x => x.Sid);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "Appearance",
+                schema: "app",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "int", nullable: false),
+                    AuthorSid = table.Column<string>(type: "varchar(184)", unicode: false, maxLength: 184, nullable: false),
+                    PublishedBy = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true),
+                    PublishedAt = table.Column<DateTime>(type: "datetime2(0)", precision: 0, nullable: true),
+                    AppName = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false),
+                    CompanyName = table.Column<string>(type: "nvarchar(80)", maxLength: 80, nullable: true),
+                    PrimaryColor = table.Column<string>(type: "varchar(7)", unicode: false, maxLength: 7, nullable: false),
+                    AccentColor = table.Column<string>(type: "varchar(7)", unicode: false, maxLength: 7, nullable: false),
+                    HeaderColor = table.Column<string>(type: "varchar(7)", unicode: false, maxLength: 7, nullable: false),
+                    Font = table.Column<int>(type: "int", nullable: false),
+                    DefaultTheme = table.Column<int>(type: "int", nullable: false),
+                    FooterText = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true),
+                    LogoId = table.Column<int>(type: "int", nullable: true),
+                    DarkLogoId = table.Column<int>(type: "int", nullable: true),
+                    IconId = table.Column<int>(type: "int", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_Appearance", x => x.Id);
+                    table.CheckConstraint("CK_Appearance_Colors", "[PrimaryColor] LIKE '#[0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F]' AND [AccentColor] LIKE '#[0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F]' AND [HeaderColor] LIKE '#[0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F]'");
+                    table.ForeignKey(
+                        name: "FK_Appearance_AppearanceImage_DarkLogoId",
+                        column: x => x.DarkLogoId,
+                        principalSchema: "app",
+                        principalTable: "AppearanceImage",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_Appearance_AppearanceImage_IconId",
+                        column: x => x.IconId,
+                        principalSchema: "app",
+                        principalTable: "AppearanceImage",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_Appearance_AppearanceImage_LogoId",
+                        column: x => x.LogoId,
+                        principalSchema: "app",
+                        principalTable: "AppearanceImage",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateTable(
@@ -362,6 +438,32 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateIndex(
+                name: "IX_Appearance_DarkLogoId",
+                schema: "app",
+                table: "Appearance",
+                column: "DarkLogoId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Appearance_IconId",
+                schema: "app",
+                table: "Appearance",
+                column: "IconId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Appearance_LogoId",
+                schema: "app",
+                table: "Appearance",
+                column: "LogoId");
+
+            migrationBuilder.CreateIndex(
+                name: "UX_Appearance_Draft",
+                schema: "app",
+                table: "Appearance",
+                column: "AuthorSid",
+                unique: true,
+                filter: "[PublishedAt] IS NULL");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_Assignment_InstrumentId_StartedAt",
                 schema: "app",
                 table: "Assignment",
@@ -488,6 +590,10 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(
+                name: "Appearance",
+                schema: "app");
+
+            migrationBuilder.DropTable(
                 name: "Assignment",
                 schema: "app");
 
@@ -521,6 +627,14 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
 
             migrationBuilder.DropTable(
                 name: "Setting",
+                schema: "app");
+
+            migrationBuilder.DropTable(
+                name: "UserPreference",
+                schema: "app");
+
+            migrationBuilder.DropTable(
+                name: "AppearanceImage",
                 schema: "app");
 
             migrationBuilder.DropTable(
