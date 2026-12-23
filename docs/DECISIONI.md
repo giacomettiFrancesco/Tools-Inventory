@@ -75,6 +75,10 @@ Stato: **proposta** = valida per procedere, il committente può cambiarla.
 | DEC-067 | 23/12/2026 | Allegato C.3: ambiente di prova da una copia | Setup accetta solo un database che risulta ripristinato e mai usato dopo, con un altro nome di sito | Convertire per errore il database vero fermerebbe la produzione | Nessuno previsto |
 | DEC-068 | 23/12/2026 | FR-072: server in attesa con un pacchetto più recente del database | Il collegamento è ammesso; lo schema si aggiorna con l'attivazione, con copia e manutenzione | Se il vecchio pacchetto è perso con il server, non si resta bloccati | Rifiutarlo in `AttachDatabaseStep` |
 | DEC-069 | 23/12/2026 | Diritti di chi esegue Setup senza essere amministratore di SQL Server | Il ruolo `ti_setup` può anche attivare un server e mettere in manutenzione. Non legge né cambia i dati | Sostituire un server perso non deve aspettare chi gestisce SQL Server | `permissions.sql` |
+| DEC-070 | 23/12/2026 | FR-073: quando si ritira il vecchio database | **Prima** della copia, non dopo il confronto. Se qualcosa va male torna in uso | La manutenzione si può terminare dal pannello: ciò che si scrive durante la copia andrebbe perso senza che nessuno se ne accorga | Nessuno previsto |
+| DEC-071 | 23/12/2026 | FR-073: confronto dei dati quando chi esegue Setup non può leggerli | Lo fanno gli script di chi gestisce SQL Server, che lasciano l'impronta nel database; Setup controlla che sia della copia giusta | `ti_setup` non deve leggere i dati (DEC-069) | Dare `db_owner` a chi esegue Setup |
+| DEC-072 | 23/12/2026 | FR-071: ripristino della copia dopo un aggiornamento fallito | Solo se la manutenzione è ancora attiva e il registro modifiche non ha voci nuove dopo la copia | È la prova che nessuno ha scritto dati che la copia non ha | Nessuno previsto |
+| DEC-073 | 23/12/2026 | FR-072: valori proposti dal database per un nuovo server | Tutti tranne le cartelle, che sono sempre quelle iniziali o quelle del file | Dal database non deve arrivare dove scrivere o cancellare su un server | `SetupRequest.OfDatabaseAsync` |
 
 ## Quando l'agente si ferma e chiede (DEC-014)
 

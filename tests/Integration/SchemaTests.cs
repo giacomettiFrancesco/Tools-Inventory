@@ -166,4 +166,36 @@ public class SchemaTests(DatabaseWithRoles fixture) : IClassFixture<DatabaseWith
         // 229/230: no permission on object or column. The others are the refusals of schema and role changes.
         Assert.Contains(error.Number, new[] { PermissionDenied, ColumnPermissionDenied, 262, 1088, 2760, 3701, 4701, 15151 });
     }
+
+    [Fact]
+    [Trait("Req", "SEC-11")]
+    [Trait("Req", "FR-074")]
+    public async Task Who_runs_setup_without_rights_can_activate_a_server_and_not_touch_the_data()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var database = await InventoryDatabase.CreateAsync(null, token);
+        await using var db = database.NewContext();
+        await db.Database.OpenConnectionAsync(token);
+        await db.Database.ExecuteSqlRawAsync("CREATE USER test_setup WITHOUT LOGIN; ALTER ROLE ti_setup ADD MEMBER test_setup; EXECUTE AS USER = 'test_setup';", token);
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                """
+                UPDATE ops.Installation SET MaintenanceOn = 1, MaintenanceMessage = N'x';
+                UPDATE ops.Installation SET RetiredAt = SYSUTCDATETIME();
+                UPDATE ops.Installation SET RetiredAt = NULL, ActiveHost = N'y', ActivationEpoch = ActivationEpoch + 1, ServerSettings = N'{{}}', MaintenanceOn = 0;
+                SELECT COUNT(*) FROM audit.Entry; SELECT COUNT(*) FROM ops.MigrationHistory;
+                """, token);
+            foreach (var statement in (string[])
+                ["SELECT 1 FROM app.CalibrationDocument", "SELECT 1 FROM app.Setting", "SELECT 1 FROM ops.OutboxMail", "UPDATE ops.Installation SET InstallationId = NEWID()", "UPDATE app.Instrument SET Code = N'x'"])
+            {
+                var refused = await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => db.Database.ExecuteSqlRawAsync(statement, token));
+                Assert.True(refused.Number is 229 or 230, $"{statement}: {refused.Message}");
+            }
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlRawAsync("REVERT;", CancellationToken.None);
+        }
+    }
 }

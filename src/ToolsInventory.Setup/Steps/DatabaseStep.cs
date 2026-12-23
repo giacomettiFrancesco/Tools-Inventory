@@ -217,7 +217,8 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
     internal static string Explain(SqlException error) => error.Number switch
     {
         -2146893019 => "il certificato di SQL Server non è attendibile. Installane uno della CA aziendale, oppure accetta il rischio con allowUntrustedSqlCertificate.",
-        18456 or 18452 => "SQL Server ha rifiutato il tuo utente.",
+        18456 or 18452 => "SQL Server ha rifiutato il tuo utente. Chiedi a chi lo gestisce un accesso, e nel database il ruolo ti_setup.",
+        4060 or 916 => "il database non esiste, oppure il tuo utente non può aprirlo. Nel secondo caso chiedi a chi gestisce SQL Server di aggiungerlo al ruolo ti_setup del database.",
         _ => "SQL Server non è raggiungibile. Controlla nome, porta, firewall e che TCP/IP sia attivo.",
     };
 }

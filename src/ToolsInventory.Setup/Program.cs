@@ -81,7 +81,7 @@ public static class Program
         }
         catch (Exception error) when (error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException or SqlException or InvalidOperationException or ArgumentException)
         {
-            await Console.Error.WriteLineAsync(error.Message);
+            await Console.Error.WriteLineAsync(error is SqlException refused ? $"{DatabaseStep.Explain(refused)} ({refused.Message})" : error.Message);
             return 2;
         }
 
@@ -137,6 +137,17 @@ public static class Program
         ArgumentNullException.ThrowIfNull(options);
         if (command is "install" or "attach")
         {
+            // These values name folders to remove, sites and tasks: with one that is not valid nothing may even be looked at.
+            if (context.Answers.Problems() is { Count: > 0 } problems)
+            {
+                foreach (var problem in problems)
+                {
+                    await log.WriteLineAsync($"[controllo] {problem}");
+                }
+
+                return SetupOutcome.ChecksFailed;
+            }
+
             var outcome = NewEngine(context, scriptDirectory, log, command == "attach" ? new AttachDatabaseStep(context, scriptDirectory, options.TestCopy) : null).Install(options.Plan);
             if (outcome == SetupOutcome.Completed && command == "attach" && !options.TestCopy)
             {

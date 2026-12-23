@@ -37,6 +37,8 @@ Verifica indipendente di §13.3 sulla Fase 1, fatta il 23/12/2026: 8 difetti ser
 
 **Fase 6: scritta** sul branch `feat/6-release`, versione 0.7.0. Setup: `update`, `rollback`, `attach`, `activate`, `configure`, `move-database`, anche dalla procedura guidata (DEC-062…069), provati su IIS con interruzioni forzate. Panoramica con le impostazioni da completare, misure confrontate con le precedenti, verifica ASVS (`asvs.md`), manuale operativo completo.
 
+Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori, tutti corretti.
+
 **La 1.0** aspetta le prove `hw` del committente, prima di tutto HW-9 (passaggio su una seconda VM).
 
 **Prossimo passo:** revisione e merge della Fase 6. Poi i requisiti emersi dall'analisi del vecchio applicativo, da decidere con il committente.

@@ -68,7 +68,7 @@ internal static class Permissions
         file.SetAccessControl(security);
     }
 
-    /// <summary>Gives everything in the folder to the administrators. The rights, which are inherited, do not change.</summary>
+    /// <summary>Everything in the folder belongs to the administrators and has only the rights of the folder: those added to a single file go away.</summary>
     public static void TakeOwnership(DirectoryInfo directory)
     {
         foreach (var item in directory.EnumerateFileSystemInfos("*", SearchOption.AllDirectories))
@@ -76,16 +76,26 @@ internal static class Permissions
             if (item is DirectoryInfo folder)
             {
                 var security = folder.GetAccessControl();
-                security.SetOwner(Administrators);
+                OnlyInherited(security);
                 folder.SetAccessControl(security);
             }
             else
             {
                 var file = (FileInfo)item;
                 var security = file.GetAccessControl();
-                security.SetOwner(Administrators);
+                OnlyInherited(security);
                 file.SetAccessControl(security);
             }
+        }
+    }
+
+    private static void OnlyInherited(FileSystemSecurity security)
+    {
+        security.SetOwner(Administrators);
+        security.SetAccessRuleProtection(isProtected: false, preserveInheritance: false);
+        foreach (FileSystemAccessRule rule in security.GetAccessRules(includeExplicit: true, includeInherited: false, typeof(SecurityIdentifier)))
+        {
+            security.RemoveAccessRuleSpecific(rule);
         }
     }
 

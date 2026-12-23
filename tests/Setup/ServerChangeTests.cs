@@ -71,6 +71,88 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
 
     [Fact]
     [Trait("Req", "FR-071")]
+    public async Task An_undo_that_stops_while_the_copy_is_put_back_goes_on_from_there()
+    {
+        RequireInstallation();
+        var data = await DataAsync();
+        var update = NewVersion(true);
+        using var log = new StringWriter();
+        await Assert.ThrowsAsync<PowerFailureException>(() => Commands(update, log, crashAt: "schema").UpdateAsync(Token));
+        await Assert.ThrowsAsync<PowerFailureException>(() => Commands(update, log, crashAt: "offline").RollbackAsync(Token));
+
+        // Nobody can open the database now, not even to look at it.
+        Assert.True(Journal.Change!.Restoring);
+        await Assert.ThrowsAsync<SqlException>(MaintenanceAsync);
+        Assert.False(Program.Uninstall(_context, log));
+        Assert.True(await Commands(update, log).RollbackAsync(Token) == SetupOutcome.Completed, log.ToString());
+        Assert.Equal(data, await DataAsync());
+        await RequireWorkingAsync();
+    }
+
+    [Fact]
+    [Trait("Req", "FR-071")]
+    public async Task Who_has_no_rights_in_sql_server_updates_with_the_script()
+    {
+        RequireInstallation();
+        var script = Path.Combine(installation.Work, SetupCommands.UpdateScript);
+        var sql = new InstallationDatabase(_context.Files.ReadConnection().Current, true);
+        var confirmed = new SetupOptions(BackupDone: true);
+        var data = await DataAsync();
+        var update = NewVersion(false);
+        using var log = new StringWriter();
+        Assert.Equal(SetupOutcome.ChecksFailed, await Commands(update, log, noRights: true).UpdateAsync(Token));
+        Assert.Contains(script, log.ToString(), StringComparison.Ordinal);
+        Assert.False(await MaintenanceAsync());
+
+        await sql.RunAsync(await File.ReadAllTextAsync(script, Token), Token);
+        await sql.RunAsync(await File.ReadAllTextAsync(script, Token), Token); // It can be repeated.
+        Assert.True(await MaintenanceAsync());
+        Assert.True(await Commands(update, log, options: confirmed, noRights: true).UpdateAsync(Token) == SetupOutcome.Completed, log.ToString());
+        Assert.False(await MaintenanceAsync());
+        await RequireWorkingAsync();
+        Assert.True(await Commands(update, log).RollbackAsync(Token) == SetupOutcome.Completed, log.ToString());
+
+        // The script has made a change that the old version cannot use, and then the new version does not work.
+        var broken = NewVersion(true, archive => archive.GetEntry("web/ToolsInventory.Web.dll")!.Delete());
+        using var plan = new StringWriter();
+        Assert.Equal(SetupOutcome.ChecksFailed, await Commands(broken, plan, noRights: true).UpdateAsync(Token));
+        Assert.Contains("Attenzione", plan.ToString(), StringComparison.Ordinal);
+        var before = Directory.GetFiles(await FolderOfCopiesAsync(), $"{Database}-aggiornamento-*.bak");
+        await sql.RunAsync(await File.ReadAllTextAsync(script, Token), Token);
+        Assert.Equal(SetupOutcome.Planned, await Commands(broken, plan, options: confirmed with { Plan = true }, noRights: true).UpdateAsync(Token));
+        Assert.Contains("ATTENZIONE", plan.ToString(), StringComparison.Ordinal);
+        using var failed = new StringWriter();
+        Assert.Equal(SetupOutcome.RollbackIncomplete, await Commands(broken, failed, options: confirmed, noRights: true).UpdateAsync(Token));
+        Assert.Contains("deve ripristinare la copia", failed.ToString(), StringComparison.Ordinal);
+        Assert.True(await MaintenanceAsync()); // The old version is never started on that schema.
+
+        // What the administrator of SQL Server does then.
+        var copy = Assert.Single(Directory.GetFiles(await FolderOfCopiesAsync(), $"{Database}-aggiornamento-*.bak").Except(before));
+        await sql.RestoreAsync(copy, null, Token);
+        Assert.True(await Commands(_context, log).RollbackAsync(Token) == SetupOutcome.Completed, log.ToString());
+        Assert.Equal(data, await DataAsync());
+        await RequireWorkingAsync();
+    }
+
+    [Fact]
+    [Trait("Req", "FR-071")]
+    [Trait("Req", "FR-067")]
+    public async Task The_maintenance_of_an_administrator_stays_and_does_not_prevent_the_undo()
+    {
+        RequireInstallation();
+        await Installation.ExecuteAsync(Database, "UPDATE ops.Installation SET MaintenanceOn = 1, MaintenanceMessage = N'Inventario';");
+        var data = await DataAsync();
+        var broken = NewVersion(true, archive => archive.GetEntry("web/ToolsInventory.Web.dll")!.Delete());
+        using var log = new StringWriter();
+        Assert.True(await Commands(broken, log).UpdateAsync(Token) == SetupOutcome.RolledBack, log.ToString());
+        Assert.Equal(data, await DataAsync());
+        Assert.Equal("Inventario", await Installation.SqlAsync<string>(Database, "SELECT MaintenanceMessage FROM ops.Installation WHERE MaintenanceOn = 1"));
+        await Installation.ExecuteAsync(Database, "UPDATE ops.Installation SET MaintenanceOn = 0, MaintenanceMessage = NULL;");
+        await RequireWorkingAsync();
+    }
+
+    [Fact]
+    [Trait("Req", "FR-071")]
     public async Task An_update_that_does_not_work_is_undone_by_itself()
     {
         RequireInstallation();
@@ -96,11 +178,20 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
 
         Assert.Equal(SetupOutcome.Planned, await Commands(update, options: new SetupOptions(Plan: true)).UpdateAsync(Token));
         Assert.Equal(version, Journal.Version);
-        Assert.True(await Commands(update, log).UpdateAsync(Token) == SetupOutcome.Completed, log.ToString());
+        await Assert.ThrowsAsync<PowerFailureException>(() => Commands(update, log, crashAt: "finished").UpdateAsync(Token));
+        // It had succeeded: only the maintenance is left, and going back ends that and nothing else.
+        Assert.True(await MaintenanceAsync());
+        Assert.True(await Commands(update, log).RollbackAsync(Token) == SetupOutcome.Completed, log.ToString());
         Assert.Equal(("99.0.0", version), (Journal.Version, Assert.Single(Journal.Previous)));
         Assert.False(await MaintenanceAsync());
         await RequireWorkingAsync();
         Assert.Equal(SetupOutcome.AlreadyInstalled, await Commands(update).UpdateAsync(Token));
+        // A database restored from a copy made before the update: the same command brings it up to date.
+        await Installation.ExecuteAsync(Database, $"DELETE FROM ops.MigrationHistory WHERE MigrationId = N'{Extra}';");
+        Assert.Contains(await new Verification(Program.InstalledContext(update)).RunAsync(Token, "jobs", "sqlsignin"), c => c is { Id: "schema", Status: CheckStatus.Failed });
+        Assert.Equal(SetupOutcome.ChecksFailed, await Commands(update).ActivateAsync(Token));
+        Assert.True(await Commands(update, log).UpdateAsync(Token) == SetupOutcome.Completed, log.ToString());
+        await RequireWorkingAsync();
         // An older package never replaces a newer version.
         Assert.Equal(SetupOutcome.ChecksFailed, await Commands(_context).UpdateAsync(Token));
 
@@ -113,13 +204,13 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
         await RequireWorkingAsync();
 
         // With a schema that the previous version cannot use, going back would lose data: refused.
-        await Installation.ExecuteAsync(Database, $"INSERT INTO ops.MigrationHistory (MigrationId, ProductVersion) VALUES (N'{Extra}_Breaking', N'1');");
+        var breaking = NewVersion(true);
         using var refused = new StringWriter();
-        Assert.True(await Commands(update, log).UpdateAsync(Token) == SetupOutcome.Completed, log.ToString());
-        Assert.Equal(SetupOutcome.ChecksFailed, await Commands(update, refused).RollbackAsync(Token));
+        Assert.True(await Commands(breaking, log).UpdateAsync(Token) == SetupOutcome.Completed, log.ToString());
+        Assert.Equal(SetupOutcome.ChecksFailed, await Commands(breaking, refused).RollbackAsync(Token));
         Assert.Contains("andrebbero persi", refused.ToString(), StringComparison.Ordinal);
         await Installation.ExecuteAsync(Database, $"DELETE FROM ops.MigrationHistory WHERE MigrationId LIKE N'{Extra}%'; ALTER TABLE app.Instrument DROP COLUMN Prova; DELETE FROM app.Department;");
-        Assert.True(await Commands(update, log).RollbackAsync(Token) == SetupOutcome.Completed, log.ToString());
+        Assert.True(await Commands(breaking, log).RollbackAsync(Token) == SetupOutcome.Completed, log.ToString());
         await RequireWorkingAsync();
     }
 
@@ -143,8 +234,23 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
             await File.AppendAllTextAsync(victim, " ", Token);
             Run("schtasks.exe", "/Delete", "/TN", _context.TaskName, "/F");
             Run("icacls.exe", _context.Answers.InstallDirectory, "/grant", "*S-1-5-32-545:(OI)(CI)M");
+            Run("icacls.exe", Path.Combine(_context.WebDirectory, "web.config"), "/grant", "*S-1-5-32-545:M");
             Assert.True(await Commands(changed, log).ConfigureAsync(Token) == SetupOutcome.Completed, log.ToString());
             await RequireWorkingAsync(changed);
+
+            // An address that already has a certificate is of somebody else.
+            var taken = installation.NewContext("TI-Test-occupata").Answers.HttpsPort;
+            Run("netsh.exe", "http", "add", "sslcert", $"hostnameport=localhost:{taken}", $"certhash={renewed.Thumbprint}", $"appid={{{Guid.NewGuid()}}}", "certstorename=MY");
+            try
+            {
+                using var occupied = new StringWriter();
+                Assert.Equal(SetupOutcome.ChecksFailed, await Commands(new SetupContext(changed.Answers with { HttpsPort = taken }, _context.Payload), occupied).ConfigureAsync(Token));
+                Assert.Contains("ha già un certificato", occupied.ToString(), StringComparison.Ordinal);
+            }
+            finally
+            {
+                Run("netsh.exe", "http", "delete", "sslcert", $"hostnameport=localhost:{taken}"); // It is still there: Setup has not touched it.
+            }
 
             using var refused = new StringWriter();
             var other = new SetupContext(changed.Answers with { SiteName = "Altro", Database = "Altro" }, _context.Payload);
@@ -251,8 +357,90 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
         using var log = new StringWriter();
         Assert.Equal(SetupOutcome.ChecksFailed, await Commands(_context, log).ActivateAsync(Token));
         Assert.Contains("--confirm", log.ToString(), StringComparison.Ordinal);
+        // The lost server had a newer version, with a schema that this one cannot use.
+        await Installation.ExecuteAsync(Database, $"INSERT INTO ops.MigrationHistory (MigrationId, ProductVersion) VALUES (N'{Extra}_Breaking', N'1');");
+        using var newer = new StringWriter();
+        Assert.Equal(SetupOutcome.ChecksFailed, await Commands(_context, newer, options: new SetupOptions(Confirm: true)).ActivateAsync(Token));
+        Assert.Contains("non può usare lo schema", newer.ToString(), StringComparison.Ordinal);
+        await Installation.ExecuteAsync(Database, $"DELETE FROM ops.MigrationHistory WHERE MigrationId LIKE N'{Extra}%';");
         Assert.True(await Commands(_context, log, options: new SetupOptions(Confirm: true)).ActivateAsync(Token) == SetupOutcome.Completed, log.ToString());
         Assert.Equal(SetupOutcome.AlreadyInstalled, await Commands(_context).ActivateAsync(Token));
+        await RequireWorkingAsync();
+    }
+
+    [Fact]
+    [Trait("Req", "FR-072")]
+    [Trait("Req", "FR-074")]
+    public async Task An_activation_that_fails_or_stops_leaves_one_server_at_work()
+    {
+        RequireInstallation();
+        var newer = NewVersion(false);
+        var answers = installation.NewContext($"TI-Test-{Guid.NewGuid():N}"[..20]).Answers with { Database = Database };
+        var second = new SetupContext(answers, newer.Payload) { SchemaScript = newer.SchemaScript };
+        using var log = new StringWriter();
+        try
+        {
+            // The package is newer than the database: the server waits, and the schema changes with the activation (DEC-068).
+            Assert.True(await Program.RunAsync("attach", second, "", log, new SetupOptions()) == SetupOutcome.Completed, log.ToString());
+            var unreachable = new SetupContext(answers with { BackupDirectory = @"Z:\non-esiste" }, newer.Payload) { SchemaScript = newer.SchemaScript };
+            Assert.True(await Commands(unreachable, log).ActivateAsync(Token) == SetupOutcome.RolledBack, log.ToString());
+            Assert.False(await MaintenanceAsync());
+            await RequireWorkingAsync();
+
+            await Assert.ThrowsAsync<PowerFailureException>(() => Commands(second, log, crashAt: "ready").ActivateAsync(Token));
+            Assert.True(await MaintenanceAsync());
+            Assert.True(await Commands(second, log).RollbackAsync(Token) == SetupOutcome.Completed, log.ToString());
+            Assert.Equal(0, second.Files.ReadHost().ActivationEpoch);
+            await RequireWorkingAsync(); // The new schema only adds: the old server goes on.
+
+            // Another server is activated at the last moment: this one must not believe that it is the active one.
+            var raced = Commands(second, log, at: stage =>
+            {
+                if (stage == "ready")
+                {
+                    Installation.ExecuteAsync(Database, "UPDATE ops.Installation SET ActivationEpoch = ActivationEpoch + 5;").GetAwaiter().GetResult();
+                }
+            });
+            Assert.True(await raced.ActivateAsync(Token) == SetupOutcome.RolledBack, log.ToString());
+            await Installation.ExecuteAsync(Database, "UPDATE ops.Installation SET ActivationEpoch = ActivationEpoch - 5;");
+            await RequireWorkingAsync();
+
+            // Once the database has changed server, an interrupted activation can only be completed.
+            await Assert.ThrowsAsync<PowerFailureException>(() => Commands(second, log, crashAt: "activated").ActivateAsync(Token));
+            Assert.True(await Commands(second, log).RollbackAsync(Token) == SetupOutcome.Completed, log.ToString());
+            await RequireWorkingAsync(second);
+            Assert.True(await Program.RunAsync("activate", _context, "", log, new SetupOptions()) == SetupOutcome.Completed, log.ToString());
+            await RequireWorkingAsync();
+        }
+        finally
+        {
+            Program.Uninstall(second, log);
+            await Installation.ExecuteAsync("master", $"IF SUSER_ID(N'{second.WebLogin}') IS NOT NULL DROP LOGIN [{second.WebLogin}];");
+            await Installation.ExecuteAsync(Database, $"IF USER_ID(N'{second.WebLogin}') IS NOT NULL DROP USER [{second.WebLogin}]; DELETE FROM ops.MigrationHistory WHERE MigrationId LIKE N'{Extra}%'; IF COL_LENGTH('app.Instrument', 'Prova') IS NOT NULL ALTER TABLE app.Instrument DROP COLUMN Prova;");
+        }
+
+        await RequireWorkingAsync();
+    }
+
+    [Fact]
+    [Trait("Req", "FR-073")]
+    public async Task A_move_is_given_up_if_somebody_reopens_the_database_before_the_copy()
+    {
+        RequireInstallation();
+        var to = new SetupContext(_context.Answers with { Database = TestData.TestDatabase.NewName() }, _context.Payload);
+        using var log = new StringWriter();
+        var move = Commands(to, log, at: stage =>
+        {
+            if (stage == "maintenance")
+            {
+                Installation.ExecuteAsync(Database, "UPDATE ops.Installation SET MaintenanceOn = 0, MaintenanceMessage = NULL;").GetAwaiter().GetResult();
+            }
+            else if (stage == "compared")
+            {
+                Assert.Fail("The move went on.");
+            }
+        });
+        Assert.True(await move.MoveDatabaseAsync(Token) == SetupOutcome.RolledBack, log.ToString());
         await RequireWorkingAsync();
     }
 
@@ -299,7 +487,7 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
         var original = _context.Files.ReadConnection().Current;
         var first = new SetupContext(_context.Answers with { Database = TestData.TestDatabase.NewName() }, _context.Payload);
         var second = new SetupContext(_context.Answers with { Database = TestData.TestDatabase.NewName() }, _context.Payload);
-        var folder = await Installation.SqlAsync<string>("master", "SELECT CAST(SERVERPROPERTY('InstanceDefaultBackupPath') AS nvarchar(400))");
+        var folder = await FolderOfCopiesAsync();
         using var log = new StringWriter();
         try
         {
@@ -318,26 +506,34 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
             Assert.Contains("esiste già", refused.ToString(), StringComparison.Ordinal);
 
             // Without rights the administrator of SQL Server runs the two scripts, and Setup goes on from there.
-            var file = Path.Combine(folder, $"{second.Answers.Database}.bak");
-            var accounts = InstallationScript.Build(new InstallationScriptOptions(
-                second.Answers.Database, _context.WebLogin, _context.JobsLogin, _context.Files.ReadHost().InstallationId, Environment.MachineName, true, Existing: true));
             var sql = new InstallationDatabase(_context.Files.ReadConnection().Current, true);
-            await sql.RunAsync(DatabaseScripts.MoveSource(first.Answers.Database, file), Token);
+            using var asked = new StringWriter();
+            Assert.Equal(SetupOutcome.ChecksFailed, await Commands(second, asked, noRights: true).MoveDatabaseAsync(Token));
+            Assert.Contains(SetupCommands.MoveTargetScript, asked.ToString(), StringComparison.Ordinal);
+            string[] scripts =
+            [
+                (await File.ReadAllTextAsync(Path.Combine(installation.Work, SetupCommands.MoveSourceScript), Token)).Replace(@"C:\DA-COMPLETARE", folder.TrimEnd('\\'), StringComparison.Ordinal),
+                (await File.ReadAllTextAsync(Path.Combine(installation.Work, SetupCommands.MoveTargetScript), Token)).Replace(@"C:\DA-COMPLETARE", folder.TrimEnd('\\'), StringComparison.Ordinal),
+            ];
+            await sql.RunAsync(scripts[0], Token);
+            using var half = new StringWriter();
+            Assert.Equal(SetupOutcome.ChecksFailed, await Commands(second, half, noRights: true).MoveDatabaseAsync(Token)); // The second one is missing.
+            await sql.RunAsync(scripts[0], Token); // It can be repeated.
+            await sql.RunAsync(scripts[1], Token);
 
-            // Somebody changes the copy before it is compared.
-            await sql.RunAsync(DatabaseScripts.MoveTarget(second.Answers.Database, file, accounts), Token);
+            // Somebody changes the copy, and the script that compares is run again.
             await Installation.ExecuteAsync(second.Answers.Database, "UPDATE app.Instrument SET Description = N'Alterato';");
+            Assert.Equal(50001, (await Assert.ThrowsAsync<SqlException>(() => sql.RunAsync(scripts[1], Token))).Number);
+            // Who can read the data sees where they differ.
             using var different = new StringWriter();
             Assert.Equal(SetupOutcome.RolledBack, await Commands(second, different).MoveDatabaseAsync(Token));
-            Assert.Contains("non sono uguali", different.ToString(), StringComparison.Ordinal);
             Assert.Contains("[app].[Instrument]", different.ToString(), StringComparison.Ordinal);
             await RequireWorkingAsync();
 
             await DropAsync(second.Answers.Database);
-            await sql.RunAsync(DatabaseScripts.StartMaintenance(first.Answers.Database), Token);
-            await sql.RunAsync(DatabaseScripts.MoveSource(first.Answers.Database, file + "2"), Token);
-            await sql.RunAsync(DatabaseScripts.MoveTarget(second.Answers.Database, file + "2", accounts), Token);
-            Assert.True(await Commands(second, log).MoveDatabaseAsync(Token) == SetupOutcome.Completed, log.ToString());
+            await sql.RunAsync(scripts[0], Token);
+            await sql.RunAsync(scripts[1], Token);
+            Assert.True(await Commands(second, log, noRights: true).MoveDatabaseAsync(Token) == SetupOutcome.Completed, log.ToString());
             Assert.Equal(data, await DataAsync());
             await RequireWorkingAsync();
         }
@@ -415,16 +611,19 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
         Assert.Contains("attach", Assert.Single(new DatabaseStep(other, "").Check()), StringComparison.Ordinal);
         Assert.Contains("non esiste", Assert.Single(new AttachDatabaseStep(new SetupContext(other.Answers with { Database = "TI_Test_mancante" }, _context.Payload), "", false).Check()), StringComparison.Ordinal);
 
-        await Installation.ExecuteAsync(Database, $"INSERT INTO ops.MigrationHistory (MigrationId, ProductVersion) VALUES (N'{Extra}', N'1'); UPDATE ops.Installation SET RetiredAt = SYSUTCDATETIME();");
         try
         {
+            // The first one only adds something, as after an update that has been undone: it is not a reason.
+            await Installation.ExecuteAsync(Database, $"INSERT INTO ops.MigrationHistory (MigrationId, ProductVersion) VALUES (N'{Extra}_Altra', N'1');");
+            Assert.DoesNotContain(new AttachDatabaseStep(other, "", false).Check(), p => p.Contains("più recente", StringComparison.Ordinal));
+            await Installation.ExecuteAsync(Database, $"INSERT INTO ops.MigrationHistory (MigrationId, ProductVersion) VALUES (N'{Extra}_Altra_Breaking', N'1'); UPDATE ops.Installation SET RetiredAt = SYSUTCDATETIME();");
             var problems = new AttachDatabaseStep(other, "", false).Check();
             Assert.Contains(problems, p => p.Contains("più recente", StringComparison.Ordinal));
             Assert.Contains(problems, p => p.Contains("ritirato", StringComparison.Ordinal));
         }
         finally
         {
-            await Installation.ExecuteAsync(Database, $"DELETE FROM ops.MigrationHistory WHERE MigrationId = N'{Extra}'; UPDATE ops.Installation SET RetiredAt = NULL; DELETE FROM app.Department;");
+            await Installation.ExecuteAsync(Database, $"DELETE FROM ops.MigrationHistory WHERE MigrationId LIKE N'{Extra}_Altra%'; UPDATE ops.Installation SET RetiredAt = NULL; DELETE FROM app.Department;");
         }
     }
 
@@ -472,16 +671,19 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
         };
     }
 
-    private SetupCommands Commands(SetupContext context, TextWriter? log = null, string? crashAt = null, SetupOptions? options = null)
+    private SetupCommands Commands(
+        SetupContext context, TextWriter? log = null, string? crashAt = null, SetupOptions? options = null, bool noRights = false, Action<string>? at = null)
     {
         log ??= TextWriter.Null;
-        return new SetupCommands(context, Journal, installation.Work, log, options ?? new SetupOptions())
+        return new SetupCommands(context, new SetupJournal(context.JournalPath), installation.Work, log, options ?? new SetupOptions())
         {
+            AssumeNoRights = noRights,
             UndoOnFailure = crashAt is null,
             Mover = new ServerMover(log)
             {
                 Stage = stage =>
                 {
+                    at?.Invoke(stage);
                     if (stage == crashAt)
                     {
                         throw new PowerFailureException();
@@ -494,6 +696,8 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
     /// <summary>Every row of the data, without what the installation says of itself.</summary>
     private async Task<IReadOnlyList<string>> DataAsync() =>
         [.. (await new InstallationDatabase(_context.Files.ReadConnection().Current, true).FingerprintAsync(Token)).Where(l => l.StartsWith("[app]", StringComparison.Ordinal) || l.StartsWith("[audit]", StringComparison.Ordinal))];
+
+    private static Task<string> FolderOfCopiesAsync() => Installation.SqlAsync<string>("master", "SELECT CAST(SERVERPROPERTY('InstanceDefaultBackupPath') AS nvarchar(400))");
 
     private Task<bool> MaintenanceAsync() => Installation.SqlAsync<bool>(Database, "SELECT MaintenanceOn FROM ops.Installation");
 

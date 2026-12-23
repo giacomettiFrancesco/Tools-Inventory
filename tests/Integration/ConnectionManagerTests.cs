@@ -83,6 +83,10 @@ public sealed class ConnectionManagerTests : IAsyncLifetime
         Assert.NotNull(test.Target);
         Assert.NotNull(test.Current);
         Assert.Contains(test.Warnings, w => w.Contains("certificato", StringComparison.Ordinal));
+
+        // Left by a newer version that has been undone: it only added something, and this version works with it (DEC-063).
+        await ExecuteAsync(_other, "INSERT INTO ops.MigrationHistory VALUES (N'29990101000000_Future', N'99')");
+        Assert.Empty((await TestAsync(_other)).Problems);
     }
 
     [Theory]
@@ -91,7 +95,7 @@ public sealed class ConnectionManagerTests : IAsyncLifetime
     [InlineData("DELETE FROM ops.Installation", "non appartiene")]
     [InlineData("UPDATE ops.Installation SET RetiredAt = SYSUTCDATETIME()", "ritirato")]
     [InlineData("DELETE FROM ops.MigrationHistory", "Lo schema")]
-    [InlineData("INSERT INTO ops.MigrationHistory VALUES (N'29990101000000_Future', N'99')", "Lo schema")]
+    [InlineData("INSERT INTO ops.MigrationHistory VALUES (N'29990101000000_Future_Breaking', N'99')", "Lo schema")]
     public async Task A_database_that_is_not_ours_or_not_compatible_is_refused(string change, string expected)
     {
         SkipWithoutWindowsSignIn();

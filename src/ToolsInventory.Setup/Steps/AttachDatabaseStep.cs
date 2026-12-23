@@ -37,7 +37,7 @@ public sealed class AttachDatabaseStep(SetupContext context, string scriptDirect
         {
             if (!await _database.ExistsAsync(CancellationToken.None))
             {
-                return ["il database non esiste, o il tuo utente non può vederlo."];
+                return ["il database non esiste, oppure il tuo utente non può vederlo: in questo caso chiedi a chi gestisce SQL Server di aggiungerlo al ruolo ti_setup del database."];
             }
 
             if (await _database.ReadAsync(CancellationToken.None) is not { } facts)
@@ -46,7 +46,8 @@ public sealed class AttachDatabaseStep(SetupContext context, string scriptDirect
             }
 
             var problems = new List<string>();
-            if (facts.Applied.Except(context.Payload.Migrations).Any())
+            // Changes that only add something stay after a return to the previous version, which works with them.
+            if (facts.Applied.Except(context.Payload.Migrations).Any(InstallationScript.IsBreaking))
             {
                 problems.Add($"il database è di una versione più recente di questo pacchetto ({context.Payload.Version}). Usa il pacchetto della versione in uso, o uno successivo.");
             }
@@ -86,6 +87,13 @@ public sealed class AttachDatabaseStep(SetupContext context, string scriptDirect
         if (await _database.UntouchedCopySinceAsync(CancellationToken.None) is null)
         {
             problems.Add("il database non risulta una copia ripristinata e mai usata, quindi Setup non lo tocca. Ripristina una copia con un altro nome e indica quella.");
+        }
+
+        // Restored in its own place it is the real one, even if nobody has used it yet.
+        if (string.Equals(facts.Settings?.Database, context.Answers.Database, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(facts.Settings?.SqlServer, context.Answers.SqlServer, StringComparison.OrdinalIgnoreCase))
+        {
+            problems.Add("il database ha il nome di quello vero, sulla stessa istanza. Ripristina la copia con un altro nome.");
         }
 
         if (string.Equals(facts.Settings?.SiteHost, context.Answers.SiteHost, StringComparison.OrdinalIgnoreCase))

@@ -360,14 +360,15 @@ Il server applicativo non va copiato: si ricostruisce con Setup dal database (§
 
 `[DA VERIFICARE]` con una prova prima dell'uso vero, poi ogni anno.
 
-1. Disattiva l'attività `\ToolsInventory\run` e ferma il pool `ToolsInventory`.
+1. Disattiva l'attività `\ToolsInventory\run` e ferma il pool `ToolsInventory`. Se la copia è più vecchia dell'ultimo cambio di server (§16), fermali **anche sul server precedente**: per quella copia è ancora lui quello attivo.
 2. Chi gestisce SQL ripristina la copia con lo stesso nome e sulla stessa istanza.
-3. Avvia il pool. Entra nel pannello e, in **Regole**, togli **Invia le mail**.
-4. Controlla **Panoramica**, alcuni strumenti e l'ultima voce del **Registro modifiche**.
-5. Riattiva l'attività e aspetta un'esecuzione. Le mail rimaste in coda nella copia diventano **Trattenute**.
-6. Riaccendi le mail.
+3. Avvia il pool. Se `verify` dice che lo schema è più vecchio del programma, esegui `update`; se dice che il server non è quello attivo, esegui `activate`.
+4. Entra nel pannello e, in **Regole**, togli **Invia le mail**.
+5. Controlla **Panoramica**, alcuni strumenti e l'ultima voce del **Registro modifiche**.
+6. Riattiva l'attività e aspetta un'esecuzione. Le mail rimaste in coda nella copia diventano **Trattenute**.
+7. Riaccendi le mail.
 
-I passi 3 e 5 evitano di spedire di nuovo le mail rimaste in coda nella copia. Un promemoria inviato dopo la copia può comunque arrivare una seconda volta. Le modifiche fatte dopo la copia sono perse: avvisa gli utenti.
+I passi 4 e 6 evitano di spedire di nuovo le mail rimaste in coda nella copia. Un promemoria inviato dopo la copia può comunque arrivare una seconda volta. Le modifiche fatte dopo la copia sono perse: avvisa gli utenti.
 
 ### Provare il ripristino, ogni anno
 
@@ -386,7 +387,7 @@ Si fa con un ambiente di prova separato, senza toccare quello vero:
    .\ToolsInventory.Setup.exe attach --answers C:\Install\prova.json --test-copy
    ```
 
-La copia prende un'identità sua, le mail restano spente e ogni pagina avvisa che è un ambiente di prova. Setup accetta solo un database ripristinato e mai usato: su quello vero si rifiuta.
+La copia prende un'identità sua, le mail restano spente e ogni pagina avvisa che è un ambiente di prova. Setup accetta solo un database ripristinato con un altro nome e mai usato: su quello vero si rifiuta. Indica sempre la copia, e controlla due volte il nome.
 
 ## 10. Rinnovo del certificato, altre modifiche e riparazione
 
@@ -419,7 +420,7 @@ Non modificare `host.json` a mano: il prossimo `configure` lo riscriverebbe.
 
 ### Riparare
 
-`configure` senza file rimette a posto programma, permessi, sito, attività pianificate e origine degli eventi. Per riparare i file del programma serve il pacchetto della stessa versione. Il database non è necessario.
+`configure` senza file rimette a posto programma, permessi (anche quelli aggiunti a un singolo file), sito, attività pianificate e origine degli eventi. Per riparare i file del programma serve il pacchetto della stessa versione. Il database non è necessario.
 
 ## 11. Spostamento del database
 
@@ -443,7 +444,11 @@ Non modificare `host.json` a mano: il prossimo `configure` lo riscriverebbe.
 
 Setup confronta tutte le tabelle e l'impronta di ogni documento. Se qualcosa non coincide resta in uso il database di prima. Se coincide, il vecchio viene marcato come ritirato: è intatto, ma l'applicativo si rifiuta di usarlo.
 
-Se il tuo utente non ha i diritti, Setup lascia due script, `move-1-origine.sql` e `move-2-destinazione.sql`. Chi gestisce SQL li esegue nell'ordine, poi rilanci lo stesso comando. Dal primo script gli utenti vedono la manutenzione.
+Se il tuo utente non ha i diritti, Setup lascia due script, `move-1-origine.sql` e `move-2-destinazione.sql`. Chi gestisce SQL li esegue nell'ordine, poi rilanci lo stesso comando.
+
+- Il primo chiude il database a ogni scrittura e fa la copia: da lì gli utenti vedono la manutenzione. In testa spiega come riaprirlo se si rinuncia.
+- Il secondo crea il database, gli accessi e confronta i dati. Se si ferma sul confronto, elimina quel database e ripeti i due script.
+- Il tuo utente deve avere il ruolo `ti_setup` nel database, che i due script gli danno anche nella destinazione.
 
 Alla fine elimina la copia nella cartella e, quando non serve più, il vecchio database. Per tornare indietro ripeti lo spostamento in senso inverso con un nome nuovo.
 
@@ -507,10 +512,12 @@ Salva i log, se ti servono, poi:
 
 Setup mette in manutenzione, copia il database, affianca la nuova versione a quella in uso, aggiorna lo schema, cambia e verifica. Se la verifica trova un errore che prima non c'era, torna da solo alla versione di prima.
 
-- Se il tuo utente non può copiare il database, fatti confermare che esiste una copia del giorno e aggiungi `--backup-done`.
-- Se non può modificare lo schema, Setup lascia `update-database.sql` per chi gestisce SQL Server. Da quando lo esegue gli utenti vedono la manutenzione: poi rilancia con `--backup-done`.
+- Se il tuo utente non può copiare e ripristinare il database, fatti confermare che esiste una copia del giorno e aggiungi `--backup-done`.
+- Se non può modificare lo schema, Setup lascia `update-database.sql` per chi gestisce SQL Server: mette in manutenzione, fa la copia e cambia lo schema. Poi rilancia con `--backup-done`.
+- Se una modifica dello schema non è compatibile con la versione in uso, lo dicono sia `--plan` sia lo script. In quel caso, senza i diritti per ripristinare la copia, Setup non può tornare indietro da solo: lo fa chi gestisce SQL Server.
 - La copia resta nella cartella delle copie di SQL Server: eliminala quando sei sicuro della nuova versione.
 - Restano sul server le ultime tre versioni.
+- Se il server si spegne proprio alla fine, gli utenti possono restare in manutenzione: qualunque comando di Setup la termina.
 
 ## 15. Ritorno alla versione precedente
 
@@ -555,7 +562,9 @@ Un solo server alla volta può scrivere e inviare mail: quello attivo. Il databa
 6. Cambia il DNS. Finché i PC ricordano il vecchio indirizzo vedono la pagina del server non attivo: abbassa la durata del record il giorno prima.
 7. Prova un accesso per ruolo. Dopo qualche giorno rimuovi il vecchio con `uninstall` e togli il suo computer da quelli autorizzati ai gMSA.
 
-**Tornare indietro:** `activate` sul vecchio server e DNS di prima. I dati restano, perché il database è lo stesso.
+**Tornare indietro:** `activate` sul vecchio server e DNS di prima. I dati restano, perché il database è lo stesso. Se nel frattempo lo schema è cambiato in modo non compatibile con la sua versione, il vecchio server si rifiuta: va prima aggiornato.
+
+Se l'attivazione si interrompe, esegui `rollback` sul nuovo server: la annulla se non era ancora avvenuta, altrimenti la completa.
 
 ### Server perso
 

@@ -40,7 +40,7 @@ public static class SetupRequest
         var trust = fields["allowUntrustedSqlCertificate"]?.GetValue<bool>() ?? false;
         var facts = await new InstallationDatabase(probe.Sql, trust).ReadAsync(cancellationToken);
         var answers = facts?.Settings is { } settings
-            ? (settings with { SqlServer = probe.SqlServer, Database = probe.Database, AllowUntrustedSqlCertificate = trust }).With(fields)
+            ? (settings with { SqlServer = probe.SqlServer, Database = probe.Database, AllowUntrustedSqlCertificate = trust, InstallDirectory = Defaults().InstallDirectory, DataDirectory = Defaults().DataDirectory }).With(fields)
             : SetupAnswers.Parse(fields.ToJsonString());
         return fields.ContainsKey("certificateThumbprint") ? answers : answers with { CertificateThumbprint = CertificateFor(answers) };
     }

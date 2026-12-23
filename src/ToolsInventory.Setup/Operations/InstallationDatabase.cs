@@ -22,6 +22,9 @@ public sealed record InstallationFacts(
     Guid InstallationId, bool IsTestCopy, string ActiveHost, int Epoch, bool MaintenanceOn, string? MaintenanceMessage, DateTime? RetiredAt, SetupAnswers? Settings,
     IReadOnlyList<string> Applied);
 
+/// <param name="Owner">May change the schema and read everything.</param>
+/// <param name="Backup">May make a copy, check it and put it back.</param>
+/// <param name="Maintain">May stop the writes and activate a server.</param>
 public sealed record DatabaseRights(bool Owner, bool Backup, bool Maintain);
 
 /// <summary>
@@ -92,7 +95,7 @@ public sealed class InstallationDatabase(SqlTarget target, bool trustCertificate
         var owner = await ScalarAsync<int>(connection, "SELECT ISNULL(IS_ROLEMEMBER('db_owner'), 0)", cancellationToken) == 1;
         return new DatabaseRights(
             owner,
-            await ScalarAsync<int>(connection, "SELECT ISNULL(HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'BACKUP DATABASE'), 0)", cancellationToken) == 1,
+            await ScalarAsync<int>(connection, "SELECT ISNULL(HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'BACKUP DATABASE'), 0) * ISNULL(HAS_PERMS_BY_NAME(NULL, NULL, 'CREATE ANY DATABASE'), 0)", cancellationToken) == 1,
             owner || await ScalarAsync<int>(connection, "SELECT ISNULL(HAS_PERMS_BY_NAME('ops.Installation', 'OBJECT', 'UPDATE', 'ActivationEpoch', 'COLUMN'), 0)", cancellationToken) == 1);
     }
 
@@ -110,8 +113,22 @@ public sealed class InstallationDatabase(SqlTarget target, bool trustCertificate
         WHERE InstallationId = @p2 AND ActivationEpoch = @p1 AND RetiredAt IS NULL
         """, cancellationToken, Environment.MachineName, expectedEpoch, installation) == 1;
 
-    public Task RetireAsync(bool retired, CancellationToken cancellationToken) => ExecuteAsync(
-        "UPDATE ops.Installation SET RetiredAt = CASE WHEN @p0 = 1 THEN SYSUTCDATETIME() END", cancellationToken, retired);
+    /// <summary>
+    /// Closes the database to every write, also to those of an administrator who ends the maintenance: whatever is copied
+    /// afterwards is complete. False if meanwhile somebody has reopened it or activated another server.
+    /// </summary>
+    public async Task<bool> RetireAsync(int epoch, CancellationToken cancellationToken) => await ExecuteAsync(
+        "UPDATE ops.Installation SET RetiredAt = SYSUTCDATETIME() WHERE MaintenanceOn = 1 AND RetiredAt IS NULL AND ActiveHost = @p0 AND ActivationEpoch = @p1",
+        cancellationToken, Environment.MachineName, epoch) == 1;
+
+    public Task ReinstateAsync(CancellationToken cancellationToken) => ExecuteAsync("UPDATE ops.Installation SET RetiredAt = NULL WHERE RetiredAt IS NOT NULL", cancellationToken);
+
+    /// <summary>Every change of the data leaves an entry: the same number means that nobody has written since.</summary>
+    public async Task<long> CountAuditAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(master: false, cancellationToken);
+        return await ScalarAsync<long>(connection, "SELECT COUNT_BIG(*) FROM audit.Entry", cancellationToken);
+    }
 
     public Task SaveSettingsAsync(SetupAnswers answers, CancellationToken cancellationToken)
     {
@@ -140,23 +157,32 @@ public sealed class InstallationDatabase(SqlTarget target, bool trustCertificate
 
     public static string BackupScript(string database) =>
         $"""
-        BACKUP DATABASE [{Checked(database)}] TO DISK = @p0 WITH COPY_ONLY, CHECKSUM, NOINIT;
+        BACKUP DATABASE [{Checked(database)}] TO DISK = @p0 WITH COPY_ONLY, CHECKSUM, FORMAT, INIT;
         RESTORE VERIFYONLY FROM DISK = @p0 WITH CHECKSUM;
         """;
 
-    /// <summary>Puts back the copy made before an update that must be undone.</summary>
-    public async Task RestoreAsync(string file, CancellationToken cancellationToken)
+    /// <summary>
+    /// Puts back the copy made before a change that must be undone. The database is taken off line first, so nobody can get in
+    /// between. It can be repeated: a restore that stopped half way leaves a database that only another restore can open.
+    /// </summary>
+    /// <param name="file">The copy, as SQL Server sees it.</param>
+    /// <param name="closed">Called when nobody can use the database any more.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    public async Task RestoreAsync(string file, Action? closed, CancellationToken cancellationToken)
     {
         await using var connection = await OpenAsync(master: true, cancellationToken);
         var name = Checked(Target.Database);
-        await ExecuteAsync(connection, $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;", cancellationToken);
+        await ExecuteAsync(connection, "RESTORE VERIFYONLY FROM DISK = @p0 WITH CHECKSUM;", cancellationToken, file);
+        await ExecuteAsync(connection, $"IF DATABASEPROPERTYEX(N'{name}', 'Status') = 'ONLINE' ALTER DATABASE [{name}] SET OFFLINE WITH ROLLBACK IMMEDIATE;", cancellationToken);
+        closed?.Invoke();
         try
         {
             await ExecuteAsync(connection, $"RESTORE DATABASE [{name}] FROM DISK = @p0 WITH REPLACE, CHECKSUM, RECOVERY;", cancellationToken, file);
         }
-        finally
+        catch (SqlException)
         {
-            await ExecuteAsync(connection, $"IF DATABASEPROPERTYEX(N'{name}', 'Status') = 'ONLINE' ALTER DATABASE [{name}] SET MULTI_USER;", CancellationToken.None);
+            await ExecuteAsync(connection, $"IF DATABASEPROPERTYEX(N'{name}', 'Status') = 'OFFLINE' ALTER DATABASE [{name}] SET ONLINE;", CancellationToken.None);
+            throw;
         }
     }
 
@@ -186,37 +212,42 @@ public sealed class InstallationDatabase(SqlTarget target, bool trustCertificate
         """;
 
     /// <summary>
-    /// Rows and content of every table, as one line each: two databases with the same lines have the same data. Large values
-    /// count with their hash. Documents are also compared with the hash stored beside them.
+    /// Leaves in @print the rows and the content of every table, one line each: two databases with the same lines have the
+    /// same data. Large values count with their hash; documents are also compared with the hash stored beside them. The row of
+    /// the installation is left out, because the move itself changes it.
     /// </summary>
+    public const string FingerprintScript =
+        """
+        SET NOCOUNT ON;
+        DECLARE @tables nvarchar(max), @print nvarchar(max);
+        SELECT @tables = STRING_AGG(CAST(CONCAT(N'SELECT N''', name, N''' AS T, CONCAT(COUNT_BIG(*), N'' righe, '', ISNULL(CHECKSUM_AGG(BINARY_CHECKSUM(', columns, N')), 0)) AS V FROM ', name) AS nvarchar(max)), N' UNION ALL ')
+        FROM (SELECT CONCAT(QUOTENAME(s.name), N'.', QUOTENAME(t.name)) AS name,
+                STRING_AGG(CAST(CASE WHEN c.max_length = -1 THEN CONCAT(N'HASHBYTES(''SHA2_256'', ', QUOTENAME(c.name), N')') ELSE QUOTENAME(c.name) END AS nvarchar(max)), N', ')
+                    WITHIN GROUP (ORDER BY c.column_id) AS columns
+            FROM sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id JOIN sys.columns c ON c.object_id = t.object_id
+            WHERE t.is_ms_shipped = 0 AND NOT (s.name = N'ops' AND t.name = N'Installation') GROUP BY s.name, t.name) list;
+        SET @tables = CONCAT(N'SELECT @out = STRING_AGG(CAST(CONCAT(T, N'': '', V) AS nvarchar(max)), NCHAR(10)) WITHIN GROUP (ORDER BY T) FROM (', @tables,
+            N' UNION ALL SELECT N''documenti alterati'', CONCAT(COUNT(*), N'''') FROM app.CalibrationDocument WHERE HASHBYTES(''SHA2_256'', Content) <> Sha256) x');
+        EXEC sp_executesql @tables, N'@out nvarchar(max) OUTPUT', @print OUTPUT;
+        """;
+
+    /// <summary>Property of the database with the fingerprint taken when it was closed for the move.</summary>
+    public const string FingerprintProperty = "ToolsInventory.Impronta";
+
+    /// <summary>Property left in the copy by the script that has compared it.</summary>
+    public const string ComparedProperty = "ToolsInventory.Confrontato";
+
     public async Task<IReadOnlyList<string>> FingerprintAsync(CancellationToken cancellationToken)
     {
         await using var connection = await OpenAsync(master: false, cancellationToken);
-        var tables = new List<(string Name, string Columns)>();
-        await using (var command = new SqlCommand(
-            """
-            SELECT CONCAT(QUOTENAME(s.name), '.', QUOTENAME(t.name)),
-                STRING_AGG(CAST(CASE WHEN c.max_length = -1 THEN CONCAT('HASHBYTES(''SHA2_256'', ', QUOTENAME(c.name), ')') ELSE QUOTENAME(c.name) END AS nvarchar(max)), ', ')
-                    WITHIN GROUP (ORDER BY c.column_id)
-            FROM sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id JOIN sys.columns c ON c.object_id = t.object_id
-            WHERE t.is_ms_shipped = 0 GROUP BY s.name, t.name ORDER BY 1
-            """, connection))
-        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
-        {
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                tables.Add((reader.GetString(0), reader.GetString(1)));
-            }
-        }
+        return (await ScalarAsync<string>(connection, FingerprintScript + Environment.NewLine + "SELECT @print;", cancellationToken)).Split('\n');
+    }
 
-        var lines = new List<string>();
-        foreach (var (name, columns) in tables)
-        {
-            lines.Add($"{name}: {await ScalarAsync<string>(connection, $"SELECT CONCAT(COUNT_BIG(*), ' righe, ', ISNULL(CHECKSUM_AGG(BINARY_CHECKSUM({columns})), 0)) FROM {name}", cancellationToken)}");
-        }
-
-        lines.Add($"documenti alterati: {await ScalarAsync<int>(connection, "SELECT COUNT(*) FROM app.CalibrationDocument WHERE HASHBYTES('SHA2_256', Content) <> Sha256", cancellationToken)}");
-        return lines;
+    /// <summary>Null when the property is not there.</summary>
+    public async Task<string?> ReadPropertyAsync(string name, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(master: false, cancellationToken);
+        return await ScalarAsync<object?>(connection, "SELECT CAST(value AS nvarchar(max)) FROM sys.extended_properties WHERE class = 0 AND name = @p0", cancellationToken, name) as string;
     }
 
     /// <summary>When the database was restored, if nobody has worked in it since. Null otherwise, and when it cannot be known.</summary>
@@ -341,22 +372,63 @@ public sealed class InstallationDatabase(SqlTarget target, bool trustCertificate
     }
 }
 
-/// <summary>The scripts for the administrator of SQL Server, when whoever runs Setup has no rights there.</summary>
+/// <summary>
+/// The scripts for the administrator of SQL Server, when whoever runs Setup has no rights there. Each one can be repeated,
+/// and does by itself everything that needs those rights: afterwards Setup only checks.
+/// </summary>
 public static class DatabaseScripts
 {
-    public static string StartMaintenance(string database) => With(database,
+    public static string StartMaintenance(string database) => On(database,
         $"UPDATE ops.Installation SET MaintenanceOn = 1, MaintenanceMessage = N'{InstallationDatabase.MaintenanceMessage}' WHERE MaintenanceOn = 0;");
 
-    public static string MoveSource(string database, string file) => new StringBuilder()
-        .AppendLine("-- 1 di 2. Sull'istanza di ORIGINE: ferma le scritture e crea la copia. Non modifica i dati.")
+    /// <param name="database">Name of the database.</param>
+    /// <param name="directory">Where to put the copy. Null for the default folder of the instance.</param>
+    /// <param name="schema">Changes of the schema, accounts and permissions.</param>
+    /// <param name="isBreaking">The version in use will not be able to work with the new schema.</param>
+    public static string Update(string database, string? directory, string schema, bool isBreaking) => new StringBuilder()
+        .AppendLine("-- Tools Inventory: aggiornamento del database. Ferma le scritture, fa una copia, poi cambia lo schema.")
+        .AppendLine("-- Gli utenti vedono la manutenzione finché l'operatore non ha rieseguito Setup.")
+        .AppendLine(isBreaking
+            ? "-- ATTENZIONE: dopo, la versione in uso non può più lavorare con questo database. Per rinunciare va ripristinata la copia fatta qui."
+            : "-- La versione in uso può lavorare anche con il nuovo schema.")
         .Append(StartMaintenance(database))
-        .AppendLine(CultureInfo.InvariantCulture, $"DECLARE @p0 nvarchar(400) = N'{file.Replace("'", "''", StringComparison.Ordinal)}';")
+        .AppendLine(CultureInfo.InvariantCulture, $"DECLARE @p0 nvarchar(400) = {(directory is null ? "CAST(SERVERPROPERTY('InstanceDefaultBackupPath') AS nvarchar(400))" : Quoted(directory.TrimEnd('\\')))};")
+        .AppendLine("SET @p0 += CASE WHEN RIGHT(@p0, 1) = N'\\' THEN N'' ELSE N'\\' END + "
+            + $"N'{database}-aggiornamento-' + REPLACE(REPLACE(REPLACE(CONVERT(nvarchar(19), GETDATE(), 120), N'-', N''), N':', N''), N' ', N'-') + N'.bak';")
+        .AppendLine(InstallationDatabase.BackupScript(database)).AppendLine("PRINT N'Copia in ' + @p0;").AppendLine("GO").Append(schema).ToString();
+
+    public static string MoveSource(string database, string file) => new StringBuilder()
+        .AppendLine("-- 1 di 2. Sull'istanza di ORIGINE: chiude il database a ogni scrittura e ne fa una copia. Non modifica i dati.")
+        .AppendLine("-- Per rinunciare allo spostamento e riaprire il database:")
+        .AppendLine(CultureInfo.InvariantCulture, $"--   UPDATE [{database}].ops.Installation SET RetiredAt = NULL, MaintenanceOn = 0, MaintenanceMessage = NULL;")
+        .Append(StartMaintenance(database))
+        .AppendLine("UPDATE ops.Installation SET RetiredAt = SYSUTCDATETIME() WHERE RetiredAt IS NULL;").AppendLine("GO")
+        .AppendLine(InstallationDatabase.FingerprintScript)
+        .Append(Forget(InstallationDatabase.ComparedProperty)).Append(Forget(InstallationDatabase.FingerprintProperty))
+        .AppendLine("DECLARE @value nvarchar(3750) = @print;")
+        .AppendLine(CultureInfo.InvariantCulture, $"EXEC sys.sp_addextendedproperty N'{InstallationDatabase.FingerprintProperty}', @value;").AppendLine("GO")
+        .AppendLine(CultureInfo.InvariantCulture, $"DECLARE @p0 nvarchar(400) = {Quoted(file)};")
         .AppendLine(InstallationDatabase.BackupScript(database)).AppendLine("GO").ToString();
 
     public static string MoveTarget(string database, string file, string accounts) => new StringBuilder()
-        .AppendLine("-- 2 di 2. Sull'istanza di DESTINAZIONE: crea il database dalla copia e gli accessi. Non sostituisce un database esistente.")
-        .AppendLine(CultureInfo.InvariantCulture, $"DECLARE @p0 nvarchar(400) = N'{file.Replace("'", "''", StringComparison.Ordinal)}';")
-        .AppendLine(InstallationDatabase.CreateFromScript(database)).AppendLine("GO").Append(accounts).ToString();
+        .AppendLine("-- 2 di 2. Sull'istanza di DESTINAZIONE: crea il database dalla copia e gli accessi, poi confronta i dati.")
+        .AppendLine("-- Non sostituisce un database esistente. Se si ferma sul confronto, elimina questo database e ripeti i due script.")
+        .AppendLine(CultureInfo.InvariantCulture, $"IF DB_ID({Quoted(database)}) IS NULL").AppendLine("BEGIN")
+        .AppendLine(CultureInfo.InvariantCulture, $"DECLARE @p0 nvarchar(400) = {Quoted(file)};")
+        .AppendLine(InstallationDatabase.CreateFromScript(database)).AppendLine("END;").AppendLine("GO").Append(accounts)
+        .Append(On(database,
+            $"""
+            {InstallationDatabase.FingerprintScript}
+            IF @print <> (SELECT CAST(value AS nvarchar(max)) FROM sys.extended_properties WHERE class = 0 AND name = N'{InstallationDatabase.FingerprintProperty}')
+                THROW 50001, N'I dati della copia non sono uguali a quelli di origine.', 1;
+            {Forget(InstallationDatabase.ComparedProperty)}
+            EXEC sys.sp_addextendedproperty N'{InstallationDatabase.ComparedProperty}', N'sì';
+            """)).ToString();
 
-    private static string With(string database, string statement) => $"USE [{database}];{Environment.NewLine}GO{Environment.NewLine}{statement}{Environment.NewLine}GO{Environment.NewLine}";
+    private static string Forget(string property) =>
+        $"IF EXISTS (SELECT 1 FROM sys.extended_properties WHERE class = 0 AND name = N'{property}') EXEC sys.sp_dropextendedproperty N'{property}';{Environment.NewLine}";
+
+    private static string Quoted(string value) => $"N'{value.Replace("'", "''", StringComparison.Ordinal)}'";
+
+    private static string On(string database, string statement) => $"USE [{database}];{Environment.NewLine}GO{Environment.NewLine}{statement}{Environment.NewLine}GO{Environment.NewLine}";
 }

@@ -316,7 +316,7 @@ public sealed class Verification(SetupContext context)
         var isOlder = context.Payload.Migrations.Except(applied).Any();
         if (isOlder && !isWaiting)
         {
-            problems.Add("lo schema è più vecchio del programma");
+            problems.Add("lo schema è più vecchio del programma: esegui update");
         }
 
         if (inactive is not null && !isWaiting)
@@ -357,7 +357,7 @@ public sealed class Verification(SetupContext context)
 
         return problems.Count == 0
             ? (CheckStatus.Passed, $"{context.Files.ReadConnection().Current.Database} su {context.Files.ReadConnection().Current.Server}.")
-            : (CheckStatus.Failed, string.Join("; ", problems) + $". Esegui di nuovo {DatabaseStep.ScriptName}.");
+            : (CheckStatus.Failed, string.Join("; ", problems) + ". I rimedi sono nel manuale operativo, §5.");
     }
 
     private async Task<(CheckStatus, string)> SqlEncryptionAsync(CancellationToken cancellationToken)

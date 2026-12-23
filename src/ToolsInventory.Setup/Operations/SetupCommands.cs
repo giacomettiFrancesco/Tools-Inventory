@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Security.Principal;
 using Microsoft.Data.SqlClient;
 using ToolsInventory.Infrastructure;
+using ToolsInventory.Infrastructure.Administration;
 using ToolsInventory.Infrastructure.Persistence;
 using ToolsInventory.Setup.Steps;
 
@@ -35,6 +36,9 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
 
     public ServerMover Mover { get; init; } = new(log);
 
+    /// <summary>For the tests: whoever runs Setup may stop the writes and activate a server, and nothing else in SQL Server.</summary>
+    public bool AssumeNoRights { get; init; }
+
     /// <summary>False only in the tests: leaves the server as a power failure would.</summary>
     public bool UndoOnFailure { get; init; } = true;
 
@@ -47,10 +51,10 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         }
 
         var used = InUse();
+        await ReopenAsync(used, cancellationToken);
         var comparison = Payload.Number(requested.Payload.Version).CompareTo(Payload.Number(journal.Version!));
-        if (comparison == 0)
+        if (comparison == 0 && !await IsSchemaOlderAsync(DatabaseOf(used), used, cancellationToken))
         {
-            await EndForgottenMaintenanceAsync(used, cancellationToken);
             log.WriteLine($"La versione {journal.Version} è già in uso. Per riparare o modificare l'installazione usa configure.");
             return SetupOutcome.AlreadyInstalled;
         }
@@ -81,8 +85,9 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
             return Refuse(problems);
         }
 
-        List<string> plan = [$"Versione da {journal.Version} a {to.Payload.Version}", .. PlanOf(state!)];
-        if (Planned(plan))
+        // The same version with an older schema: the database has been restored from a copy made before the last update.
+        var what = comparison == 0 ? $"Schema del database allineato alla versione {to.Payload.Version}" : $"Versione da {journal.Version} a {to.Payload.Version}";
+        if (Planned([what, .. PlanOf(state!, used)]))
         {
             return SetupOutcome.Planned;
         }
@@ -100,13 +105,13 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         {
             if (state.IsActive)
             {
-                change = change with { Backup = await PrepareDatabaseAsync(database, to, state, copy => journal.Begin(change with { Backup = copy }), cancellationToken) };
+                await PrepareDatabaseAsync(database, to, state, cancellationToken);
             }
 
             Mover.Prepare(to);
             Mover.Move(used, to, database.Target, used.ActivationEpoch);
             await RequireNoNewFaultAsync(to, before, cancellationToken);
-            await FinishAsync(to, database, $"aggiornato dalla versione {used.Payload.Version} alla {to.Payload.Version}", cancellationToken);
+            await FinishAsync(to, database, comparison == 0 ? $"schema del database allineato alla versione {to.Payload.Version}" : $"aggiornato dalla versione {used.Payload.Version} alla {to.Payload.Version}", cancellationToken);
         }, cancellationToken);
     }
 
@@ -124,6 +129,11 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
             return Refuse([reason]);
         }
 
+        if (await ReopenAsync(InUse(), cancellationToken))
+        {
+            return SetupOutcome.Completed; // The change had succeeded: only its maintenance was left to undo, not the change.
+        }
+
         if (journal.Previous is not [.., var version])
         {
             return Refuse(["su questo server non c'è una versione precedente."]);
@@ -139,12 +149,6 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
 
         var database = DatabaseOf(used);
         var state = await ExamineAsync(database, to, problems, cancellationToken, needsSchema: false);
-        if (state?.Facts.Applied.Except(to.Payload.Migrations).Where(InstallationScript.IsBreaking).ToList() is { Count: > 0 } breaking)
-        {
-            problems.Add($"la versione {version} non può usare lo schema attuale del database ({string.Join(", ", breaking)}). Serve ripristinare la copia fatta prima dell'aggiornamento: "
-                + "i dati inseriti dopo andrebbero persi, quindi Setup non lo fa. Rivolgiti a chi gestisce SQL Server.");
-        }
-
         if (problems.Count > 0)
         {
             return Refuse(problems);
@@ -159,7 +163,7 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         {
             if (state.IsActive)
             {
-                await database.StartMaintenanceAsync(cancellationToken);
+                await StartMaintenanceAsync(database, state.Facts, cancellationToken);
             }
 
             Mover.Move(used, to, database.Target, used.ActivationEpoch);
@@ -190,6 +194,12 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         }
 
         problems.AddRange(new PrerequisitesStep(to, used.Answers).Check());
+        if (different.Any(d => d is "siteHost" or "httpsPort"))
+        {
+            // The new address may already be of another site: its certificate must not be taken away.
+            problems.AddRange(new CertificateBindingStep(to).Check());
+        }
+
         if (!used.Payload.CanExtract && Directory.Exists(used.ReleaseDirectory) && used.Payload.Differences(used.ReleaseDirectory) is { Count: > 0 } altered)
         {
             problems.Add($"il programma è stato modificato, per esempio {altered[0]}. Per ripararlo serve il pacchetto della versione {used.Payload.Version}.");
@@ -205,12 +215,13 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
             return SetupOutcome.Planned;
         }
 
-        var target = used.Files.ReadConnection().Current;
+        await ReopenAsync(used, cancellationToken);
+        var target = DatabaseOf(used).Target;
         return await ChangeAsync(used, new ServerChange { Kind = ChangeKind.Configure, Answers = to.Answers, Version = to.Payload.Version, Database = target }, async before =>
         {
             Mover.Move(used, to, target, used.ActivationEpoch);
             await RequireNoNewFaultAsync(to, before, cancellationToken);
-            await FinishAsync(to, DatabaseOf(to), different.Count == 0 ? "installazione riparata" : $"modificato: {string.Join(", ", different)}", cancellationToken, needsDatabase: false);
+            await FinishAsync(to, DatabaseOf(to), different.Count == 0 ? "installazione riparata" : $"modificato: {string.Join(", ", different)}", cancellationToken);
         }, cancellationToken);
     }
 
@@ -226,12 +237,17 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         }
 
         var used = InUse();
+        await ReopenAsync(used, cancellationToken);
         var database = DatabaseOf(used);
         var problems = new List<string>();
         var state = await ExamineAsync(database, used, problems, cancellationToken);
         if (state is { IsActive: true })
         {
-            await database.EndMaintenanceAsync(cancellationToken);
+            if (state.Pending.Count > 0)
+            {
+                return Refuse(["questo server è già quello attivo, ma lo schema del database è più vecchio del programma. Esegui update."]);
+            }
+
             log.WriteLine("Questo server è già quello attivo.");
             return SetupOutcome.AlreadyInstalled;
         }
@@ -246,31 +262,50 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
             return Refuse(problems);
         }
 
-        if (Planned([$"Attivazione di {Environment.MachineName}: {state!.Facts.ActiveHost} smette subito di scrivere e di inviare mail", .. PlanOf(state, onlySchema: true)]))
+        if (Planned([$"Attivazione di {Environment.MachineName}: {state!.Facts.ActiveHost} smette subito di scrivere e di inviare mail", .. PlanOf(state, null)]))
         {
             return SetupOutcome.Planned;
         }
 
-        if (state.Pending.Count > 0)
-        {
-            await PrepareDatabaseAsync(database, used, state, _ => { }, cancellationToken);
-        }
+        return await ChangeAsync(
+            used,
+            new ServerChange
+            {
+                Kind = ChangeKind.Activate,
+                Answers = used.Answers,
+                Version = used.Payload.Version,
+                Schema = state.Facts.Applied,
+                Database = database.Target,
+                Epochs = new ActivationEpochs(state.Facts.Epoch, used.ActivationEpoch),
+            },
+            async before =>
+            {
+                if (state.Pending.Count > 0)
+                {
+                    await PrepareDatabaseAsync(database, used, state, cancellationToken);
+                }
+                else if (IsOurMaintenance(state.Facts))
+                {
+                    await StartMaintenanceAsync(database, state.Facts, cancellationToken); // Left by the script for the administrator of SQL Server.
+                }
 
-        log.WriteLine("[eseguo] Impostazioni di questo server");
-        new DataFolderStep(used).Ensure(database.Target, state.Facts.Epoch + 1);
-        ServerMover.Restart(used);
-        await new Verification(used).WaitForSiteAsync(cancellationToken);
-        log.WriteLine("[eseguo] Attivazione");
-        if (!await database.ActivateAsync(used.InstallationId, state.Facts.Epoch, cancellationToken))
-        {
-            return Refuse(["nel frattempo è stato attivato un altro server, oppure il database è stato ritirato. Controlla e ripeti."]);
-        }
+                log.WriteLine("[eseguo] Impostazioni di questo server");
+                new DataFolderStep(used).Ensure(database.Target, state.Facts.Epoch + 1);
+                ServerMover.Restart(used);
+                // A site that does not start must not take the place of one that works. For the database it is not active yet.
+                await RequireNoNewFaultAsync(used, [.. before, "schema"], cancellationToken);
+                Mover.Stage?.Invoke("ready");
+                log.WriteLine("[eseguo] Attivazione");
+                if (!await database.ActivateAsync(used.InstallationId, state.Facts.Epoch, cancellationToken))
+                {
+                    throw new InvalidOperationException("nel frattempo è stato attivato un altro server, oppure il database è stato ritirato. Controlla e ripeti.");
+                }
 
-        await database.SaveSettingsAsync(used.Answers, cancellationToken);
-        await database.EndMaintenanceAsync(cancellationToken);
-        Record(used, $"server attivato al posto di {state.Facts.ActiveHost}");
-        log.WriteLine($"Ora punta il nome {used.Answers.SiteHost} su questo server nel DNS.");
-        return SetupOutcome.Completed;
+                Mover.Stage?.Invoke("activated");
+                await FinishAsync(used, database, $"server attivato al posto di {state.Facts.ActiveHost}", cancellationToken);
+                log.WriteLine($"Ora punta il nome {used.Answers.SiteHost} su questo server nel DNS.");
+            },
+            cancellationToken);
     }
 
     /// <summary>FR-073: copy, restore, comparison, and only then the switch. The old database stays, retired.</summary>
@@ -282,6 +317,7 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         }
 
         var used = InUse();
+        await ReopenAsync(used, cancellationToken);
         var to = Same(used, requested.Answers, used.Payload);
         var source = DatabaseOf(used);
         var target = new InstallationDatabase(to.Answers.Sql, to.Answers.AllowUntrustedSqlCertificate);
@@ -297,13 +333,18 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
             problems.Add($"con lo spostamento non si può cambiare altro: {string.Join(", ", different)}.");
         }
 
-        var state = problems.Count > 0 ? null : await ExamineAsync(source, used, problems, cancellationToken, needsSchema: false);
+        var state = problems.Count > 0 ? null : await ExamineAsync(source, used, problems, cancellationToken, needsSchema: false, mayBeClosed: true);
         if (state is { IsActive: false })
         {
             problems.Add("questo server non è quello attivo: lo spostamento si fa dal server attivo.");
         }
 
         var exists = problems.Count == 0 && await CheckTargetAsync(source, target, to, state!, problems, cancellationToken);
+        if (problems.Count == 0 && !exists && state!.Facts.RetiredAt is not null)
+        {
+            problems.Add($"{Text(source)} è già chiuso, ma la copia non c'è: esegui anche {MoveTargetScript}, oppure riaprilo come spiegato all'inizio di {MoveSourceScript}.");
+        }
+
         if (problems.Count > 0)
         {
             return Refuse(problems);
@@ -321,30 +362,40 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
 
         return await ChangeAsync(used, new ServerChange { Kind = ChangeKind.MoveDatabase, Answers = to.Answers, Version = to.Payload.Version, Database = source.Target }, async before =>
         {
-            await source.StartMaintenanceAsync(cancellationToken);
+            // Closed before it is copied: what is written afterwards, by anybody, would be lost.
+            await StartMaintenanceAsync(source, state!.Facts, cancellationToken);
             Mover.Stage?.Invoke("maintenance");
+            if (state.Facts.RetiredAt is null && !await source.RetireAsync(used.ActivationEpoch, cancellationToken))
+            {
+                throw new InvalidOperationException("la manutenzione è stata terminata, oppure è stato attivato un altro server. Controlla e ripeti.");
+            }
+
+            Mover.Stage?.Invoke("retired");
             if (!exists)
             {
                 log.WriteLine($"[eseguo] Copia di {Text(source)}");
                 var file = await source.BackupAsync(Empty(to.Answers.BackupDirectory), cancellationToken);
                 log.WriteLine($"[eseguo] Ripristino in {Text(target)}");
                 await target.CreateFromAsync(file, cancellationToken);
-                await target.RunAsync(AccountsScript(to), cancellationToken);
+                await target.RunAsync(AccountsScript(to, null), cancellationToken);
                 log.WriteLine($"La copia resta in {file}: contiene tutti i dati, eliminala quando non serve più.");
             }
 
-            log.WriteLine("[eseguo] Confronto dei dati e dei documenti");
-            var fingerprints = await Task.WhenAll(source.FingerprintAsync(cancellationToken), target.FingerprintAsync(cancellationToken));
-            if (fingerprints[0].Except(fingerprints[1]).Concat(fingerprints[1].Except(fingerprints[0])).ToList() is { Count: > 0 } wrong)
+            if (state.IsOwner)
             {
-                throw new InvalidOperationException($"i due database non sono uguali: {string.Join("; ", wrong)}. Resta in uso quello di prima; elimina la copia in {Text(target)} prima di riprovare.");
+                log.WriteLine("[eseguo] Confronto dei dati e dei documenti");
+                var fingerprints = await Task.WhenAll(source.FingerprintAsync(cancellationToken), target.FingerprintAsync(cancellationToken));
+                if (fingerprints[0].Except(fingerprints[1]).Concat(fingerprints[1].Except(fingerprints[0])).ToList() is { Count: > 0 } wrong)
+                {
+                    throw new InvalidOperationException($"i due database non sono uguali: {string.Join("; ", wrong)}. Resta in uso quello di prima; elimina la copia in {Text(target)} prima di riprovare.");
+                }
             }
 
             Mover.Stage?.Invoke("compared");
-            await source.RetireAsync(true, cancellationToken);
-            Mover.Stage?.Invoke("retired");
+            await target.ReinstateAsync(cancellationToken);
             Mover.Move(used, to, target.Target, used.ActivationEpoch);
-            await RequireNoNewFaultAsync(to, before, cancellationToken);
+            // With the scripts the old database was already closed: its faults are not those of the new one.
+            await RequireNoNewFaultAsync(to, [.. before.Except(["database", "schema"])], cancellationToken);
             await FinishAsync(to, target, $"database spostato da {Text(source)} a {Text(target)}", cancellationToken);
         }, cancellationToken);
     }
@@ -352,14 +403,19 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
     /// <summary>Before a removal: an interrupted change may have left parts that the answers in use do not name.</summary>
     public SetupOutcome ForgetInterrupted()
     {
-        if (journal.Change is { Kind: ChangeKind.MoveDatabase })
+        if (journal.Change is { Kind: ChangeKind.MoveDatabase } or { Restoring: true })
         {
-            return Refuse(["lo spostamento del database si è interrotto: esegui prima rollback, altrimenti il database di prima può restare ritirato."]);
+            return Refuse(["un intervento sul database si è interrotto: esegui prima rollback, altrimenti il database può restare chiuso."]);
         }
 
         if (journal.Change is { } change)
         {
             ServerMover.Remove(TargetOf(change));
+            if (change.StartedMaintenance)
+            {
+                log.WriteLine("[attenzione] Nel database resta la manutenzione dell'intervento interrotto. La termina l'attivazione di un altro server, oppure chi gestisce SQL Server.");
+            }
+
             journal.Abandon();
         }
 
@@ -377,6 +433,7 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         ChangeKind.Update => "un aggiornamento",
         ChangeKind.Rollback => "un ritorno alla versione precedente",
         ChangeKind.Configure => "una modifica",
+        ChangeKind.Activate => "un'attivazione",
         _ => "uno spostamento del database",
     };
 
@@ -406,8 +463,13 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
     /// <summary>What a change wanted to create. Only its names are needed, to remove it.</summary>
     private static SetupContext TargetOf(ServerChange change) => new(change.Answers, Payload.Named(change.Version));
 
-    private static InstallationDatabase DatabaseOf(SetupContext context) =>
-        new(context.Files.ReadConnection().Current, context.Files.ReadHost().TrustSqlCertificate);
+    /// <summary>The site can write its connection file: Setup, with more rights, does not follow it where the site itself may not go.</summary>
+    private static InstallationDatabase DatabaseOf(SetupContext context)
+    {
+        var (connection, host) = (context.Files.ReadConnection(), context.Files.ReadHost());
+        ConnectionManager.EnsureAllowed(connection, host);
+        return new InstallationDatabase(connection.Current, host.TrustSqlCertificate);
+    }
 
     private IReadOnlyList<string> Different(params string[] except) => [.. requested.Answers.DifferencesFrom(journal.Recorded!).Except(except)];
 
@@ -436,30 +498,54 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         return options.Plan;
     }
 
-    private static IEnumerable<string> PlanOf(DatabaseState state, bool onlySchema = false)
+    /// <param name="state">The database now.</param>
+    /// <param name="used">The version to go back to, if it is on this server.</param>
+    private static IEnumerable<string> PlanOf(DatabaseState state, SetupContext? used)
     {
         if (state.Pending.Count > 0)
         {
             yield return "Modifica dello schema del database";
-            if (state.Pending.Any(InstallationScript.IsBreaking))
-            {
-                yield return "ATTENZIONE: dopo, la versione di prima non potrà più usare questo database. Per tornare indietro servirà la copia";
-            }
+        }
+
+        // Also when the administrator of SQL Server has already changed the schema with the script.
+        if (state.Pending.Concat(used is null ? [] : state.Facts.Applied.Except(used.Payload.Migrations)).Any(InstallationScript.IsBreaking))
+        {
+            yield return "ATTENZIONE: dopo, la versione di prima non può più usare questo database. Per tornare indietro serve la copia";
         }
 
         if (state.IsActive || state.Pending.Count > 0)
         {
-            yield return state.CanBackup ? "Manutenzione e copia del database" : "Manutenzione. La copia del database esiste già, come hai confermato";
+            yield return state.MakesBackup ? "Manutenzione e copia del database" : "Manutenzione. La copia del database esiste già, come hai confermato";
         }
-        else if (!onlySchema)
+        else if (used is not null)
         {
             yield return "Questo server non è quello attivo: gli utenti non se ne accorgono";
         }
     }
 
+    private static bool IsOurMaintenance(InstallationFacts facts) => facts is { MaintenanceOn: true, MaintenanceMessage: InstallationDatabase.MaintenanceMessage };
+
+    private static async Task<bool> IsSchemaOlderAsync(InstallationDatabase database, SetupContext used, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await database.ReadAsync(cancellationToken) is { } facts && used.Payload.Migrations.Except(facts.Applied).Any();
+        }
+        catch (SqlException)
+        {
+            return false; // The verification that follows says what is wrong with the database.
+        }
+    }
+
     /// <summary>Reads the database and says everything that would prevent the change. Without rights it leaves a script for who has them.</summary>
+    /// <param name="database">The database in use.</param>
+    /// <param name="to">The version that will work with it.</param>
+    /// <param name="problems">Where to add what is found.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <param name="needsSchema">The change also brings the schema up to date, after a copy.</param>
+    /// <param name="mayBeClosed">Already closed for a move, by the script.</param>
     private async Task<DatabaseState?> ExamineAsync(
-        InstallationDatabase database, SetupContext to, List<string> problems, CancellationToken cancellationToken, bool needsSchema = true)
+        InstallationDatabase database, SetupContext to, List<string> problems, CancellationToken cancellationToken, bool needsSchema = true, bool mayBeClosed = false)
     {
         InstallationFacts? facts;
         DatabaseRights rights;
@@ -474,26 +560,40 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
             return null;
         }
 
+        if (AssumeNoRights)
+        {
+            rights = new DatabaseRights(false, false, rights.Maintain);
+        }
+
         if (facts is null || facts.InstallationId != to.InstallationId)
         {
             problems.Add($"{Text(database)} non appartiene a questa installazione.");
             return null;
         }
 
-        if (facts.RetiredAt is not null)
+        if (facts.RetiredAt is not null && !(mayBeClosed && facts.MaintenanceOn))
         {
             problems.Add($"{Text(database)} è stato ritirato: i dati sono stati spostati altrove.");
             return null;
         }
 
+        if (facts.Applied.Except(to.Payload.Migrations).Where(InstallationScript.IsBreaking).ToList() is { Count: > 0 } breaking)
+        {
+            problems.Add($"la versione {to.Payload.Version} non può usare lo schema attuale del database ({string.Join(", ", breaking)}): serve una versione più recente. Per tornare allo schema di prima "
+                + "andrebbe ripristinata una copia, e i dati inseriti dopo andrebbero persi: Setup non lo fa. Rivolgiti a chi gestisce SQL Server.");
+        }
+
         var pending = needsSchema ? to.Payload.Migrations.Except(facts.Applied).ToList() : [];
-        var state = new DatabaseState(facts, IsThisServer(facts.ActiveHost) && facts.Epoch == to.ActivationEpoch, pending, rights.Backup);
+        var state = new DatabaseState(facts, IsThisServer(facts.ActiveHost) && facts.Epoch == to.ActivationEpoch, pending, rights.Owner, rights.Backup, rights.Backup && !options.BackupDone);
         if (pending.Count > 0 && !rights.Owner)
         {
+            var isBreaking = pending.Any(InstallationScript.IsBreaking);
             var file = Path.Combine(scriptDirectory, UpdateScript);
-            await File.WriteAllTextAsync(file, DatabaseScripts.StartMaintenance(database.Target.Database) + SchemaScript(to, WindowsIdentity.GetCurrent().Name), cancellationToken);
-            problems.Add($"il tuo utente non può modificare lo schema. Chiedi a chi gestisce SQL Server di fare una copia del database e poi di eseguire {file}: da quel momento gli utenti "
-                + "vedono la manutenzione. Poi riavvia Setup con --backup-done.");
+            await File.WriteAllTextAsync(
+                file,
+                DatabaseScripts.Update(database.Target.Database, Empty(requested.Answers.BackupDirectory), SchemaScript(to, WindowsIdentity.GetCurrent().Name), isBreaking), cancellationToken);
+            problems.Add($"il tuo utente non può modificare lo schema. Chiedi a chi gestisce SQL Server di eseguire {file}: ferma gli utenti, fa una copia e cambia lo schema. Poi riavvia Setup con --backup-done."
+                + (isBreaking ? " Attenzione: dopo quello script la versione in uso non può più lavorare con il database." : ""));
         }
         else if (!rights.Maintain)
         {
@@ -501,7 +601,7 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         }
         else if (needsSchema && (state.IsActive || pending.Count > 0) && !rights.Backup && !options.BackupDone)
         {
-            problems.Add("il tuo utente non può creare la copia del database. Fatti confermare che ne esiste una di oggi, poi ripeti con --backup-done.");
+            problems.Add("il tuo utente non può creare e ripristinare copie del database. Fatti confermare che ne esiste una di oggi, poi ripeti con --backup-done.");
         }
 
         return state;
@@ -522,13 +622,22 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
             if (await target.ExistsAsync(cancellationToken))
             {
                 var found = await target.ReadAsync(cancellationToken);
-                if (found?.InstallationId != state.Facts.InstallationId || found.RetiredAt is not null || !found.MaintenanceOn || found.MaintenanceMessage != InstallationDatabase.MaintenanceMessage)
+                // A copy made by the scripts was closed in the same moment as the database in use. Another one, such as the database of
+                // an earlier move, may be of any time.
+                if (found?.InstallationId != state.Facts.InstallationId || state.Facts.RetiredAt is null || found.RetiredAt != state.Facts.RetiredAt)
                 {
                     problems.Add($"{Text(target)} esiste già e non è una copia preparata per lo spostamento. Scegli un altro nome: Setup non sostituisce mai un database.");
                 }
                 else if (!await target.KnowsAccountsAsync(to.WebLogin, to.JobsLogin, cancellationToken))
                 {
                     problems.Add($"in {Text(target)} mancano gli accessi: esegui tutto lo script {MoveTargetScript}.");
+                }
+                else if (!state.IsOwner && (await target.ReadPropertyAsync(InstallationDatabase.ComparedProperty, cancellationToken) is null
+                    || await target.ReadPropertyAsync(InstallationDatabase.FingerprintProperty, cancellationToken) is not { } copied
+                    || await source.ReadPropertyAsync(InstallationDatabase.FingerprintProperty, cancellationToken) != copied || state.Facts.RetiredAt is null))
+                {
+                    // Who cannot read the data trusts the comparison of the scripts, which must be about this copy.
+                    problems.Add($"{Text(target)} non risulta confrontato con il database in uso: esegui di nuovo {MoveSourceScript} e poi, dopo aver eliminato quella copia, {MoveTargetScript}.");
                 }
 
                 return true;
@@ -539,11 +648,11 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
             {
                 problems.Add("backupDirectory: indica una cartella che tutte e due le istanze possono usare, per esempio una condivisione di rete.");
             }
-            else if (!state.CanBackup || !await target.CanCreateAsync(cancellationToken))
+            else if (!state.IsOwner || !state.CanBackup || !await target.CanCreateAsync(cancellationToken))
             {
                 var file = $"{(Empty(to.Answers.BackupDirectory) ?? @"C:\DA-COMPLETARE").TrimEnd('\\')}\\{source.Target.Database}-spostamento.bak";
                 await File.WriteAllTextAsync(Path.Combine(scriptDirectory, MoveSourceScript), DatabaseScripts.MoveSource(source.Target.Database, file), cancellationToken);
-                await File.WriteAllTextAsync(Path.Combine(scriptDirectory, MoveTargetScript), DatabaseScripts.MoveTarget(target.Target.Database, file, AccountsScript(to)), cancellationToken);
+                await File.WriteAllTextAsync(Path.Combine(scriptDirectory, MoveTargetScript), DatabaseScripts.MoveTarget(target.Target.Database, file, AccountsScript(to, WindowsIdentity.GetCurrent().Name)), cancellationToken);
                 problems.Add($"il tuo utente non ha i diritti per copiare o creare il database. Chiedi a chi gestisce SQL Server di eseguire {MoveSourceScript} e poi {MoveTargetScript}, "
                     + $"in {scriptDirectory}, poi riavvia Setup. Dal primo script gli utenti vedono la manutenzione.");
             }
@@ -560,19 +669,25 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         return false;
     }
 
-    /// <summary>Maintenance, copy and schema. Returns the file of the copy, which <paramref name="copied"/> records before the schema changes.</summary>
-    private async Task<string?> PrepareDatabaseAsync(
-        InstallationDatabase database, SetupContext to, DatabaseState state, Action<string> copied, CancellationToken cancellationToken)
+    /// <summary>Stops the writes. The change remembers whether the maintenance is its own, before starting it.</summary>
+    private async Task StartMaintenanceAsync(InstallationDatabase database, InstallationFacts facts, CancellationToken cancellationToken)
     {
         log.WriteLine("[eseguo] Manutenzione");
+        Note(c => c with { StartedMaintenance = !facts.MaintenanceOn || IsOurMaintenance(facts) });
         await database.StartMaintenanceAsync(cancellationToken);
+    }
+
+    /// <summary>Maintenance, copy and schema.</summary>
+    private async Task PrepareDatabaseAsync(InstallationDatabase database, SetupContext to, DatabaseState state, CancellationToken cancellationToken)
+    {
+        await StartMaintenanceAsync(database, state.Facts, cancellationToken);
         Mover.Stage?.Invoke("maintenance");
-        string? file = null;
-        if (state.CanBackup)
+        if (state.MakesBackup)
         {
             log.WriteLine($"[eseguo] Copia di {Text(database)}");
-            file = await database.BackupAsync(Empty(requested.Answers.BackupDirectory), cancellationToken);
-            copied(file);
+            var entries = await database.CountAuditAsync(cancellationToken);
+            var file = await database.BackupAsync(Empty(requested.Answers.BackupDirectory), cancellationToken);
+            Note(c => c with { Backup = file, AuditEntries = entries });
             log.WriteLine($"Copia in {file}");
         }
 
@@ -584,18 +699,19 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         }
 
         Mover.Stage?.Invoke("schema");
-        return file;
     }
+
+    private void Note(Func<ServerChange, ServerChange> more) => journal.Begin(more(journal.Change!));
 
     private static string SchemaScript(SetupContext to, string? setupLogin)
     {
         var database = to.Files.ReadConnection().Current.Database;
         return InstallationScript.Build(new InstallationScriptOptions(
-            database, to.WebLogin, to.JobsLogin, to.InstallationId, Environment.MachineName, to.Answers.TestEnvironment, setupLogin)) + to.SchemaScript;
+            database, to.WebLogin, to.JobsLogin, to.InstallationId, Environment.MachineName, to.Answers.TestEnvironment, setupLogin, KeepsAccounts: true)) + to.SchemaScript;
     }
 
-    private static string AccountsScript(SetupContext to) => InstallationScript.Build(new InstallationScriptOptions(
-        to.Answers.Database, to.WebLogin, to.JobsLogin, to.InstallationId, Environment.MachineName, to.Answers.TestEnvironment, Existing: true));
+    private static string AccountsScript(SetupContext to, string? setupLogin) => InstallationScript.Build(new InstallationScriptOptions(
+        to.Answers.Database, to.WebLogin, to.JobsLogin, to.InstallationId, Environment.MachineName, to.Answers.TestEnvironment, setupLogin, Existing: true));
 
     /// <summary>Records the change, makes it, and undoes it if anything fails.</summary>
     private async Task<SetupOutcome> ChangeAsync(SetupContext used, ServerChange change, Func<IReadOnlyList<string>, Task> work, CancellationToken cancellationToken)
@@ -614,7 +730,7 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
             log.WriteLine($"[errore] {error.Message}");
             if (journal.Change is null)
             {
-                log.WriteLine("L'intervento era già concluso: resta da terminare la manutenzione, dal pannello o ripetendo il comando.");
+                log.WriteLine("L'intervento era già concluso. Se gli utenti vedono ancora la manutenzione, ripeti il comando: la termina.");
                 return SetupOutcome.RollbackIncomplete;
             }
 
@@ -631,27 +747,36 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         {
             var used = InUse();
             var database = new InstallationDatabase(change.Database ?? used.Files.ReadConnection().Current, used.Answers.AllowUntrustedSqlCertificate);
-            if (change.Kind == ChangeKind.MoveDatabase)
+            if (change is { Kind: ChangeKind.Activate, Epochs: { } epochs, Restoring: false }
+                && await database.ReadAsync(cancellationToken) is { } now && IsThisServer(now.ActiveHost) && now.Epoch == epochs.Active + 1)
             {
-                await database.RetireAsync(false, cancellationToken);
-            }
-            else if (change.Kind == ChangeKind.Update)
-            {
-                await RestoreAsync(database, change, cancellationToken);
+                // The other server has already stopped, and people may have worked here: it can only be completed.
+                log.WriteLine("L'attivazione era già avvenuta: la completo. Per tornare al server di prima esegui activate su quello.");
+                await FinishAsync(used, database, "attivazione completata", cancellationToken);
+                return true;
             }
 
-            Mover.Move(TargetOf(change), used, database.Target, used.ActivationEpoch);
-            if (change.Kind != ChangeKind.Configure)
+            if (change.Kind == ChangeKind.MoveDatabase)
+            {
+                await database.ReinstateAsync(cancellationToken);
+            }
+            else if (change.Kind is ChangeKind.Update or ChangeKind.Activate)
+            {
+                await RestoreAsync(database, change, used, cancellationToken);
+            }
+
+            Mover.Move(TargetOf(change), used, database.Target, change.Epochs?.Own ?? used.ActivationEpoch);
+            if (change.StartedMaintenance)
             {
                 await database.EndMaintenanceAsync(cancellationToken);
             }
 
+            journal.Abandon();
             if (change.IsNewVersion)
             {
-                Folder.Delete(used.ReleaseDirectoryOf(change.Version));
+                Discard(used.ReleaseDirectoryOf(change.Version));
             }
 
-            journal.Abandon();
             Record(used, $"annullato: {Describe(change.Kind)}");
             return true;
         }
@@ -665,67 +790,88 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         }
     }
 
-    private async Task RestoreAsync(InstallationDatabase database, ServerChange change, CancellationToken cancellationToken)
+    private async Task RestoreAsync(InstallationDatabase database, ServerChange change, SetupContext used, CancellationToken cancellationToken)
     {
-        var facts = await database.ReadAsync(cancellationToken) ?? throw new InvalidOperationException($"{Text(database)} non è leggibile.");
-        if (!facts.Applied.Except(change.Schema).Any(InstallationScript.IsBreaking))
+        if (!change.Restoring)
         {
-            return; // Whatever has been added does not disturb the old version.
+            var facts = await database.ReadAsync(cancellationToken) ?? throw new InvalidOperationException($"{Text(database)} non è leggibile.");
+            // After an activation the version to go back to is on another server: what counts is the schema that was there.
+            var known = change.Kind == ChangeKind.Activate ? change.Schema : used.Payload.Migrations;
+            if (!facts.Applied.Except(known).Any(InstallationScript.IsBreaking))
+            {
+                return; // Whatever has been added does not disturb the old version.
+            }
+
+            if (change.Backup is null)
+            {
+                throw new InvalidOperationException("La versione di prima non può usare il nuovo schema: chi gestisce SQL Server deve ripristinare la copia fatta prima dell'aggiornamento. Poi esegui rollback.");
+            }
+
+            if (!facts.MaintenanceOn || await database.CountAuditAsync(cancellationToken) != change.AuditEntries)
+            {
+                throw new InvalidOperationException($"Dopo la copia {change.Backup} qualcuno ha riaperto il sito: nel database ci possono essere dati che la copia non ha. Setup non la ripristina.");
+            }
+
+            Note(c => c with { Restoring = true });
         }
 
-        if (change.Backup is not { } file)
-        {
-            throw new InvalidOperationException("La versione di prima non può usare il nuovo schema: chi gestisce SQL Server deve ripristinare la copia fatta prima dell'aggiornamento. Poi esegui rollback.");
-        }
-
-        if (!facts.MaintenanceOn || facts.MaintenanceMessage != InstallationDatabase.MaintenanceMessage)
-        {
-            // Somebody has reopened the site: there may be new data, and the copy does not have it.
-            throw new InvalidOperationException($"La manutenzione è stata terminata a mano: nel database ci possono essere dati nuovi, che la copia {file} non ha. Setup non la ripristina.");
-        }
-
-        log.WriteLine($"[annullo] Database dalla copia {file}");
+        log.WriteLine($"[annullo] Database dalla copia {change.Backup}");
         ServerMover.Stop(TargetOf(change));
         SqlConnection.ClearAllPools();
-        await database.RestoreAsync(file, cancellationToken);
+        await database.RestoreAsync(change.Backup!, () => Mover.Stage?.Invoke("offline"), cancellationToken);
+        Note(c => c with { Restoring = false });
     }
 
-    /// <summary>The change has succeeded: it is recorded, the versions too old go away and the users can work again.</summary>
-    private async Task FinishAsync(SetupContext to, InstallationDatabase database, string what, CancellationToken cancellationToken, bool needsDatabase = true)
+    /// <summary>
+    /// The change has succeeded. From here it cannot be undone as an interrupted one, because people start to work again: if
+    /// Setup stops before ending the maintenance, the journal says so and the next command ends it.
+    /// </summary>
+    private async Task FinishAsync(SetupContext to, InstallationDatabase database, string what, CancellationToken cancellationToken)
     {
         try
         {
             await database.SaveSettingsAsync(to.Answers, cancellationToken);
         }
-        catch (SqlException error) when (!needsDatabase)
+        catch (SqlException error)
         {
             log.WriteLine($"[attenzione] La copia delle impostazioni nel database non è aggiornata: {error.Message}");
         }
 
-        foreach (var version in journal.Finish())
-        {
-            Folder.Delete(to.ReleaseDirectoryOf(version));
-        }
-
+        var unused = journal.Finish();
         Mover.Stage?.Invoke("finished");
-        if (needsDatabase)
+        await ReopenAsync(to, cancellationToken);
+        foreach (var version in unused)
         {
-            await database.EndMaintenanceAsync(cancellationToken);
+            Discard(to.ReleaseDirectoryOf(version));
         }
 
         Record(to, what);
     }
 
-    /// <summary>Setup stopped after the end of a change and before reopening the site.</summary>
-    private static async Task EndForgottenMaintenanceAsync(SetupContext used, CancellationToken cancellationToken)
+    /// <summary>Ends the maintenance of a change that has succeeded. True if there was one to end.</summary>
+    private async Task<bool> ReopenAsync(SetupContext used, CancellationToken cancellationToken)
+    {
+        if (!journal.MustReopen || options.Plan)
+        {
+            return false;
+        }
+
+        await DatabaseOf(used).EndMaintenanceAsync(cancellationToken);
+        journal.Reopened();
+        log.WriteLine("Manutenzione terminata: gli utenti possono lavorare.");
+        return true;
+    }
+
+    /// <summary>A file still open must not turn a finished change into a failed one.</summary>
+    private void Discard(string folder)
     {
         try
         {
-            await DatabaseOf(used).EndMaintenanceAsync(cancellationToken);
+            Folder.Delete(folder);
         }
-        catch (SqlException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            // The verification that follows says what is wrong with the database.
+            log.WriteLine($"[attenzione] {folder} non serve più ma non si elimina: {error.Message}");
         }
     }
 
@@ -772,5 +918,11 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         }
     }
 
-    private sealed record DatabaseState(InstallationFacts Facts, bool IsActive, IReadOnlyList<string> Pending, bool CanBackup);
+    /// <param name="Facts">What the database says.</param>
+    /// <param name="IsActive">This server is the one that may write.</param>
+    /// <param name="Pending">Changes of the schema still to be made.</param>
+    /// <param name="IsOwner">Whoever runs Setup may read and change everything.</param>
+    /// <param name="CanBackup">They may make a copy and put it back.</param>
+    /// <param name="MakesBackup">Setup makes the copy: they have not said that there is already one.</param>
+    private sealed record DatabaseState(InstallationFacts Facts, bool IsActive, IReadOnlyList<string> Pending, bool IsOwner, bool CanBackup, bool MakesBackup);
 }

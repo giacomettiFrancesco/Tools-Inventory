@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text.Json;
 using ToolsInventory.Setup;
+using ToolsInventory.Setup.Operations;
 using Xunit;
 
 namespace ToolsInventory.Tests.Setup;
@@ -194,6 +195,30 @@ public class SetupAnswersTests
         {
             File.Delete(file);
         }
+    }
+
+    [Fact]
+    [Trait("Req", "FR-071")]
+    public void The_same_value_written_in_another_way_is_not_a_difference()
+    {
+        var typed = Valid with { SecretsGroup = "", BackupDirectory = "", CertificateThumbprint = new string('a', 40) };
+        Assert.Empty(typed.DifferencesFrom(Valid));
+        Assert.Equal(["httpsPort"], (typed with { HttpsPort = 8443 }).DifferencesFrom(Valid));
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-18")]
+    public async Task With_answers_that_are_not_valid_nothing_is_even_looked_at()
+    {
+        // A folder of somebody else, with a journal that would make Setup remove what it names.
+        var context = new SetupContext(Valid with { DataDirectory = @"\\127.0.0.1\altri\dati" }, new Payload(new PayloadManifest("1.0.0", new Dictionary<string, string>()), () => Stream.Null));
+        using var log = new StringWriter();
+        foreach (var command in new[] { "install", "attach" })
+        {
+            Assert.Equal(SetupOutcome.ChecksFailed, await Program.RunAsync(command, context, "", log, new SetupOptions(Plan: true)));
+        }
+
+        Assert.All(log.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries), line => Assert.Contains("dataDirectory", line, StringComparison.Ordinal));
     }
 
     [Fact]

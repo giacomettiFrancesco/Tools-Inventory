@@ -9,7 +9,12 @@ public enum ChangeKind
     Rollback,
     Configure,
     MoveDatabase,
+    Activate,
 }
+
+/// <param name="Active">Of the server that was active.</param>
+/// <param name="Own">The one that this server believed to be its own.</param>
+public sealed record ActivationEpochs(int Active, int Own);
 
 /// <summary>
 /// A change that has begun on a complete installation. It is written before touching anything and removed at the end: found
@@ -29,6 +34,18 @@ public sealed record ServerChange
 
     /// <summary>The database in use before.</summary>
     public SqlTarget? Database { get; init; }
+
+    /// <summary>The maintenance is of this change, which must also end it. Otherwise an administrator had started it.</summary>
+    public bool StartedMaintenance { get; init; }
+
+    /// <summary>Entries of the audit log when the copy was made: with more, the copy no longer has all the data.</summary>
+    public long? AuditEntries { get; init; }
+
+    /// <summary>The copy is being put back: until it is finished the database cannot be read.</summary>
+    public bool Restoring { get; init; }
+
+    /// <summary>For an activation: where it started from.</summary>
+    public ActivationEpochs? Epochs { get; init; }
 
     /// <summary>The folder of the version was not there before.</summary>
     public bool IsNewVersion { get; init; }
@@ -69,6 +86,9 @@ public sealed class SetupJournal
     /// <summary>The versions used before, still on the server, from the oldest.</summary>
     public IReadOnlyList<string> Previous => _content.Previous ?? [];
 
+    /// <summary>The last change has ended, and its maintenance perhaps has not: the next run ends it.</summary>
+    public bool MustReopen => _content.MustReopen;
+
     /// <summary>A change that has begun and has not ended.</summary>
     public ServerChange? Change => _content.Change;
 
@@ -96,9 +116,12 @@ public sealed class SetupJournal
             all.Add(left); // The version that did not work: it comes back with its package.
         }
 
-        Save(_content with { Answers = change.Answers, Version = change.Version, Previous = kept, Change = null });
+        Save(_content with { Answers = change.Answers, Version = change.Version, Previous = kept, Change = null, MustReopen = change.StartedMaintenance });
         return [.. all.Except(kept)];
     }
+
+    /// <summary>The users can work again.</summary>
+    public void Reopened() => Save(_content with { MustReopen = false });
 
     private static JournalContent Read(string path)
     {
@@ -163,5 +186,6 @@ public sealed class SetupJournal
     }
 
     private sealed record JournalContent(
-        IReadOnlyList<string> Steps, bool Complete, SetupAnswers? Answers, string? Version = null, IReadOnlyList<string>? Previous = null, ServerChange? Change = null);
+        IReadOnlyList<string> Steps, bool Complete, SetupAnswers? Answers, string? Version = null, IReadOnlyList<string>? Previous = null, ServerChange? Change = null,
+        bool MustReopen = false);
 }

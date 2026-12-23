@@ -20,9 +20,10 @@ namespace ToolsInventory.Infrastructure.Persistence;
 /// The database already belongs to an installation: only accounts and roles, nothing about schema and data. The accounts
 /// already there stay, because their server goes on working until the new one is activated.
 /// </param>
+/// <param name="KeepsAccounts">A change of schema for an installation in use, where another server may have other accounts.</param>
 public sealed record InstallationScriptOptions(
     string Database, string WebLogin, string JobsLogin, Guid InstallationId, string ActiveHost, bool IsTestCopy, string? SetupLogin = null, string? ServerSettings = null,
-    bool Existing = false);
+    bool Existing = false, bool KeepsAccounts = false);
 
 /// <summary>
 /// The one script that creates database, schema, accounts and permissions. Setup runs it when it has the rights,
@@ -101,17 +102,20 @@ public static partial class InstallationScript
             return script.ToString().ReplaceLineEndings("\r\n");
         }
 
-        // After a correction of the answers the accounts of the first attempt must not keep their rights.
-        script.AppendLine(CultureInfo.InvariantCulture,
-            $"""
-            DECLARE @remove nvarchar(max) = N'';
-            SELECT @remove += N'ALTER ROLE ' + QUOTENAME(r.name) + N' DROP MEMBER ' + QUOTENAME(u.name) + N';'
-            FROM sys.database_role_members m
-                JOIN sys.database_principals r ON r.principal_id = m.role_principal_id
-                JOIN sys.database_principals u ON u.principal_id = m.member_principal_id
-            WHERE (r.name = N'ti_web' AND u.name <> {Text(options.WebLogin)}) OR (r.name = N'ti_jobs' AND u.name <> {Text(options.JobsLogin)});
-            EXEC (@remove);
-            """).AppendLine("GO");
+        if (!options.KeepsAccounts)
+        {
+            // After a correction of the answers the accounts of the first attempt must not keep their rights.
+            script.AppendLine(CultureInfo.InvariantCulture,
+                $"""
+                DECLARE @remove nvarchar(max) = N'';
+                SELECT @remove += N'ALTER ROLE ' + QUOTENAME(r.name) + N' DROP MEMBER ' + QUOTENAME(u.name) + N';'
+                FROM sys.database_role_members m
+                    JOIN sys.database_principals r ON r.principal_id = m.role_principal_id
+                    JOIN sys.database_principals u ON u.principal_id = m.member_principal_id
+                WHERE (r.name = N'ti_web' AND u.name <> {Text(options.WebLogin)}) OR (r.name = N'ti_jobs' AND u.name <> {Text(options.JobsLogin)});
+                EXEC (@remove);
+                """).AppendLine("GO");
+        }
 
         script.AppendLine(CultureInfo.InvariantCulture,
             $"""

@@ -102,9 +102,17 @@ public sealed partial record SetupAnswers
     public IReadOnlyList<string> DifferencesFrom(SetupAnswers other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        var (mine, theirs) = (JsonNode.Parse(ToJson())!.AsObject(), JsonNode.Parse(other.ToJson())!.AsObject());
+        var (mine, theirs) = (JsonNode.Parse(Plain(this).ToJson())!.AsObject(), JsonNode.Parse(Plain(other).ToJson())!.AsObject());
         return [.. mine.Where(f => !JsonNode.DeepEquals(f.Value, theirs[f.Key])).Select(f => f.Key)];
     }
+
+    /// <summary>An empty text is a missing one, and the digits of a thumbprint have no case.</summary>
+    private static SetupAnswers Plain(SetupAnswers answers) => answers with
+    {
+        CertificateThumbprint = answers.CertificateThumbprint?.ToUpperInvariant() ?? "",
+        SecretsGroup = string.IsNullOrEmpty(answers.SecretsGroup) ? null : answers.SecretsGroup,
+        BackupDirectory = string.IsNullOrEmpty(answers.BackupDirectory) ? null : answers.BackupDirectory,
+    };
 
     public bool IsSameAs(SetupAnswers other) => DifferencesFrom(other).Count == 0;
 
