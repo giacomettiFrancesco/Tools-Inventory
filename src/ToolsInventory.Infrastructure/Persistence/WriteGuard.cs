@@ -21,8 +21,10 @@ public static class WriteGuard
             throw new InvalidOperationException("The guard needs an open transaction: its lock would be released at once.");
         }
 
-        var installation = (await db.Installations
-            .FromSql($"SELECT * FROM ops.Installation WITH (HOLDLOCK)")
+        // Who administers may change this very row. With a shared lock two of them would wait for each other for ever.
+        var installation = (await (allowedDuringMaintenance
+                ? db.Installations.FromSql($"SELECT * FROM ops.Installation WITH (UPDLOCK, HOLDLOCK)")
+                : db.Installations.FromSql($"SELECT * FROM ops.Installation WITH (HOLDLOCK)"))
             .ToListAsync(cancellationToken)).SingleOrDefault();
 
         if (installation is null || installation.RetiredAt is not null || installation.InstallationId != server.InstallationId)

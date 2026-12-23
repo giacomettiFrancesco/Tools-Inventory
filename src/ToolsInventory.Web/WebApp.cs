@@ -146,7 +146,8 @@ public static class WebApp
             .AddCheck<SettingsHealthCheck>("settings")
             .AddCheck<SqlSignInHealthCheck>("sql-signin", timeout: TimeSpan.FromSeconds(5))
             .AddCheck<MailHealthCheck>("mail", timeout: TimeSpan.FromSeconds(30))
-            .AddCheck<JobsHealthCheck>("jobs", timeout: TimeSpan.FromSeconds(5));
+            .AddCheck<JobsHealthCheck>("jobs", timeout: TimeSpan.FromSeconds(5))
+            .AddCheck<SpaceHealthCheck>("space", timeout: TimeSpan.FromSeconds(5));
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.AddServerHeader = false);
 
         var app = builder.Build();
@@ -219,8 +220,8 @@ public static class WebApp
         app.MapCalibrationDocuments();
         // "live" says that the process answers; "ready" that it can work. Neither says why it cannot.
         app.MapHealthChecks("/health/live", new() { Predicate = _ => false }).AllowAnonymous();
-        // The others are for the final verification of Setup; "mail" and "jobs" for the monitoring.
-        foreach (var name in (string[])["ready", "settings", "sql-signin", "mail", "jobs"])
+        // The others are for the final verification of Setup; "mail", "jobs" and "space" for the monitoring.
+        foreach (var name in (string[])["ready", "settings", "sql-signin", "mail", "jobs", "space"])
         {
             app.MapHealthChecks($"/health/{name}", new() { Predicate = check => check.Name == name }).AllowAnonymous();
         }

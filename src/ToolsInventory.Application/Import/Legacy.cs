@@ -186,6 +186,9 @@ public interface IImportStore
     /// <param name="cancellationToken">Cancellation.</param>
     Task<ImportFacts> ReadFactsAsync(IEnumerable<string> texts, CancellationToken cancellationToken);
 
+    /// <summary>Bytes that the database can still take, or null when its edition has no limit.</summary>
+    Task<long?> ReadFreeSpaceAsync(CancellationToken cancellationToken);
+
     /// <summary>Adds the instruments, with the items of the lists that are missing and their responsible person. Returns their identifiers, in the same order.</summary>
     Task<IReadOnlyList<int>> AddInstrumentsAsync(
         IReadOnlyList<LegacyInstrument> instruments, IReadOnlyDictionary<string, DirectoryPerson> people, IEqualityComparer<string> sameText, string author, DateTime now,

@@ -143,6 +143,19 @@ public sealed class SafetyTests : IDisposable
         Assert.False(HostingBundleStep.IsSignedByMicrosoft(altered));
     }
 
+    [Fact]
+    [Trait("Req", "FR-075")]
+    public async Task A_site_that_accepts_and_never_answers_does_not_stop_setup()
+    {
+        using var frozen = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        frozen.Start(); // Windows accepts the connections, and nobody reads them.
+        var context = Context("programma");
+        var answers = context.Answers with { HttpsPort = ((System.Net.IPEndPoint)frozen.LocalEndpoint).Port };
+        var clock = Stopwatch.StartNew();
+        await new Verification(new SetupContext(answers, context.Payload)) { StartTimeout = TimeSpan.FromSeconds(6) }.WaitForSiteAsync(TestContext.Current.CancellationToken);
+        Assert.InRange(clock.Elapsed.TotalSeconds, 5, 20);
+    }
+
     private SetupContext Context(string install) => new(
         new SetupAnswers
         {

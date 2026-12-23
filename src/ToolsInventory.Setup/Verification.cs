@@ -33,9 +33,12 @@ public sealed class Verification(SetupContext context)
 {
     private const int CertificateWarningDays = 30;
     private static readonly TimeSpan SiteTimeout = TimeSpan.FromSeconds(60);
-    private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan JobTimeout = TimeSpan.FromSeconds(60);
     private readonly SetupAnswers _answers = context.Answers;
+
+    /// <summary>How long a site may take to start.</summary>
+    public TimeSpan StartTimeout { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <param name="cancellationToken">Cancellation.</param>
     /// <param name="except">Checks left out. For the tests: a run of the jobs takes seconds and most faults have nothing to do with it.</param>
@@ -93,9 +96,11 @@ public sealed class Verification(SetupContext context)
         var limit = Stopwatch.StartNew();
         while (limit.Elapsed < StartTimeout)
         {
+            using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            patience.CancelAfter(AnswerTimeout);
             try
             {
-                using var response = await client.GetAsync(new Uri(context.SiteUrl + "/health/live"), cancellationToken);
+                using var response = await client.GetAsync(new Uri(context.SiteUrl + "/health/live"), patience.Token);
                 if (response.IsSuccessStatusCode)
                 {
                     return;
@@ -108,6 +113,10 @@ public sealed class Verification(SetupContext context)
             catch (HttpRequestException)
             {
                 // Not listening yet.
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // It accepts and does not answer: a frozen site must not stop Setup, which is there to repair it.
             }
 
             await Task.Delay(250, cancellationToken);

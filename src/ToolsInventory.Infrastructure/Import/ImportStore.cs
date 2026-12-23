@@ -15,6 +15,8 @@ public sealed class ImportStore(InventoryDbContext db, IPeopleStore peopleStore)
     /// <summary>The longest compared column: a longer text is refused by the analysis.</summary>
     private const int ComparedLength = 100;
 
+    public async Task<long?> ReadFreeSpaceAsync(CancellationToken cancellationToken) => (await DatabaseSpace.ReadAsync(db, cancellationToken)).FreeBytes;
+
     public async Task<ImportFacts> ReadFactsAsync(IEnumerable<string> texts, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(texts);
