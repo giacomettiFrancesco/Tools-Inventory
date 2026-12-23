@@ -19,7 +19,7 @@ namespace ToolsInventory.Tests.Setup;
 /// (Allegato C.2 and C.3). Every test starts from a working installation and leaves it working.
 /// </summary>
 [Collection("IIS")]
-public sealed class ServerChangeTests(Installation installation) : IClassFixture<Installation>
+public sealed class ServerChangeTests(Installation installation) : IClassFixture<Installation>, IAsyncLifetime
 {
     private const string Extra = "99990101000000_Prova";
     private readonly SetupContext _context = installation.Context;
@@ -29,6 +29,20 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
     private string Database => _context.Files.ReadConnection().Current.Database;
 
     private SetupJournal Journal => new(_context.JournalPath);
+
+    /// <summary>
+    /// An update that has been undone may leave its additive change in the database, on purpose. The tests run in any order: each one
+    /// must find its own update still to be made.
+    /// </summary>
+    public async ValueTask InitializeAsync()
+    {
+        if (Installation.Package is not null && installation.Outcome == SetupOutcome.Completed)
+        {
+            await Installation.ExecuteAsync(Database, $"DELETE FROM ops.MigrationHistory WHERE MigrationId LIKE N'{Extra}%'; IF COL_LENGTH('app.Instrument', 'Prova') IS NOT NULL ALTER TABLE app.Instrument DROP COLUMN Prova;");
+        }
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Theory]
     [Trait("Req", "FR-071")]
