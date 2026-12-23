@@ -50,6 +50,9 @@ public static partial class InstallationScript
         // Without row versions every reader would wait for every writer. Setup verifies it afterwards.
         script.AppendLine(CultureInfo.InvariantCulture,
             $"IF EXISTS (SELECT 1 FROM sys.databases WHERE name = {Text(options.Database)} AND is_read_committed_snapshot_on = 0) ALTER DATABASE {Name(options.Database)} SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;").AppendLine("GO");
+        // SQL Server Express closes a database as soon as nobody uses it: the first request after a pause would wait for it.
+        script.AppendLine(CultureInfo.InvariantCulture,
+            $"IF EXISTS (SELECT 1 FROM sys.databases WHERE name = {Text(options.Database)} AND is_auto_close_on = 1) ALTER DATABASE {Name(options.Database)} SET AUTO_CLOSE OFF;").AppendLine("GO");
         string[] logins = options.SetupLogin is null ? [options.WebLogin, options.JobsLogin] : [options.WebLogin, options.JobsLogin, options.SetupLogin];
         foreach (var login in logins)
         {

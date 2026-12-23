@@ -25,7 +25,12 @@ $results = [Collections.Generic.List[object]]::new()
 function Add-Result($name, $status, $seconds, $output) {
   $results.Add([pscustomobject]@{ Check = $name; Result = $status; Seconds = [math]::Round($seconds, 1) })
   "{0,-5} {1} ({2:n1}s)" -f $status, $name, $seconds
-  if ($status -ne 'PASS' -and $output) { ($output | Out-String).Trim() -split "`n" | Select-Object -Last 60 | ForEach-Object { "      $_" } }
+  if ($status -ne 'PASS' -and $output) {
+    $lines = ($output | Out-String -Width 400).Trim() -split "`r?`n"
+    # Failed tests first: their names would drown among the messages of the application.
+    $failed = for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^failed ') { $lines[$i..[math]::Min($i + 8, $lines.Count - 1)] } }
+    ($failed ? @($failed | Select-Object -First 80) : @($lines | Select-Object -Last 60)) | ForEach-Object { "      $_" }
+  }
 }
 function Invoke-Step($name, [scriptblock]$action) {
   $watch = [Diagnostics.Stopwatch]::StartNew()

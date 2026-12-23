@@ -326,6 +326,9 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
             () => Sql(database, $"ALTER ROLE db_owner ADD MEMBER [{_context.WebLogin}];"),
             () => Sql(database, $"ALTER ROLE db_owner DROP MEMBER [{_context.WebLogin}];"));
         await FaultAsync("schema",
+            () => Sql("master", $"ALTER DATABASE [{database}] SET AUTO_CLOSE ON;"),
+            () => Sql("master", $"ALTER DATABASE [{database}] SET AUTO_CLOSE OFF;"));
+        await FaultAsync("schema",
             () => Sql("master", $"ALTER DATABASE [{database}] SET READ_COMMITTED_SNAPSHOT OFF WITH ROLLBACK IMMEDIATE;"),
             () => Sql("master", $"ALTER DATABASE [{database}] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;"));
         await FaultAsync("jobs",

@@ -272,7 +272,8 @@ public sealed class Verification(SetupContext context)
                 + (SELECT COUNT(*) FROM sys.server_role_members m
                     JOIN sys.server_principals u ON u.principal_id = m.member_principal_id
                     WHERE u.sid IN (SUSER_SID(@web), SUSER_SID(@jobs))),
-                (SELECT is_read_committed_snapshot_on FROM sys.databases WHERE database_id = DB_ID());
+                (SELECT is_read_committed_snapshot_on FROM sys.databases WHERE database_id = DB_ID()),
+                (SELECT is_auto_close_on FROM sys.databases WHERE database_id = DB_ID());
             """, connection);
         command.Parameters.AddWithValue("@id", host.InstallationId);
         command.Parameters.AddWithValue("@host", Environment.MachineName);
@@ -301,6 +302,11 @@ public sealed class Verification(SetupContext context)
         if (!reader.GetBoolean(6))
         {
             problems.Add("READ_COMMITTED_SNAPSHOT non è attivo: chi legge aspetterebbe chi scrive");
+        }
+
+        if (reader.GetBoolean(7))
+        {
+            problems.Add("AUTO_CLOSE è attivo: dopo ogni pausa il database va riaperto");
         }
 
         if (reader.GetInt32(5) > 0)
