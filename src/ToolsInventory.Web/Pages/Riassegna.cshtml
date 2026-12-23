@@ -6,14 +6,29 @@
 <h1>Riassegna in blocco</h1>
 @if (Model.Done is { } done)
 {
-    <p class="alert alert-success" role="status">@(done == 1 ? "1 strumento riassegnato." : $"{Display.Number(done)} strumenti riassegnati.")</p>
+    <p class="alert alert-success" role="status">@Display.Count(done.Count, "strumento riassegnato", "strumenti riassegnati")@(done.Name is null ? "." : $" a {done.Name}.")</p>
 }
 @if (Model.From is null && Model.Search.Problem is { } refused)
 {
     <p class="alert alert-danger" role="alert">@refused</p>
 }
 <p>Passa tutti gli strumenti di una persona a un'altra, in un colpo solo: o tutti o nessuno.</p>
-@if (Model.From is { } from)
+@if (Model is { From: { } giver, To: { } receiver })
+{
+    <div class="alert alert-warning">
+        <p class="fs-5"><strong>@Display.Count(giver.Instruments, "strumento", "strumenti")</strong> da <strong>@giver.Name</strong> a <strong>@receiver.DisplayName</strong></p>
+        <p>@receiver.Department @receiver.Mail</p>
+        <p class="mb-0">Passano tutti, anche quelli dismessi. Dopo non si distinguono più da quelli che @receiver.DisplayName aveva già: per tornare indietro andrebbero riassegnati uno a uno.</p>
+    </div>
+    <form method="post" class="d-flex gap-2">
+        <input type="hidden" name="da" value="@giver.PersonId" />
+        <input type="hidden" name="sid" value="@receiver.Sid" />
+        <input type="hidden" name="attesi" value="@giver.Instruments" />
+        <button class="btn btn-primary" type="submit">Passa @Display.Count(giver.Instruments, "strumento", "strumenti")</button>
+        <a class="btn btn-outline-secondary" href="/riassegna?da=@giver.PersonId">Scegli un'altra persona</a>
+    </form>
+}
+else if (Model.From is { } from)
 {
     <p class="fs-5">Da <strong>@from.Name</strong>, @Display.Count(from.Instruments, "strumento", "strumenti"). <a href="/riassegna">Cambia persona</a></p>
     <partial name="_PersonSearch" model="Model.Search" />

@@ -140,6 +140,17 @@ public partial class InstrumentHttpTests
     }
 
     [Fact]
+    [Trait("Req", "FR-004")]
+    public async Task The_interval_of_each_type_is_read_before_choosing_it()
+    {
+        await using var site = await StartAsync();
+        await site.PostAsync("gestore", "/elenchi/tipi", ("name", "Livella"));
+        await site.PostAsync("gestore", "/elenchi/tipi", ("name", "Peso"), ("interval", "1"));
+        var form = await site.GetAsync("gestore", "/strumenti/nuovo");
+        Assert.All(["Tipo A, ogni 12 mesi", "Livella, senza intervallo previsto", "Peso, ogni 1 mese<"], text => Assert.Contains(text, form.RawBody, StringComparison.Ordinal));
+    }
+
+    [Fact]
     [Trait("Req", "FR-001")]
     public async Task The_search_finds_parts_of_words_in_any_order_and_in_every_field_that_describes()
     {

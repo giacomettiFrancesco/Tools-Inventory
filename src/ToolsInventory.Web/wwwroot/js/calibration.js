@@ -108,6 +108,22 @@
     }
   });
 
+  // From a list, the instrument that follows this one: whoever has a pile of certificates does not go back every time.
+  const next = form.elements.prossimo;
+  const nextButton = form.querySelector("[data-next]");
+  const buttons = form.querySelectorAll("button[type=submit]");
+  try {
+    const rows = JSON.parse(sessionStorage.getItem("ti-list-rows")) ?? [];
+    const following = rows[rows.findIndex(([id]) => id === Number(form.dataset.calibrationForm)) + 1];
+    if (following && rows.some(([id]) => id === Number(form.dataset.calibrationForm))) {
+      nextButton.textContent = `Registra e passa a ${following[1]}`;
+      nextButton.hidden = false;
+      buttons.forEach((button) => button.addEventListener("click", () => (next.value = button === nextButton ? following[0] : "")));
+    }
+  } catch {
+    // Nothing usable: only the ordinary button.
+  }
+
   form.addEventListener("submit", (event) => {
     if (problem()) {
       event.preventDefault();
@@ -116,7 +132,7 @@
       return;
     }
 
-    form.querySelector("button[type=submit]").disabled = true;
+    buttons.forEach((button) => (button.disabled = true));
   });
   // Coming back with the browser button must not send again a form already used: the page starts afresh.
   window.addEventListener("pageshow", (event) => {
@@ -126,7 +142,7 @@
       return;
     }
 
-    form.querySelector("button[type=submit]").disabled = false;
+    buttons.forEach((button) => (button.disabled = false));
     update();
     // Coming back, some browsers put the chosen files back too, and only now: the list must show them.
     if (input.files.length > 0) {

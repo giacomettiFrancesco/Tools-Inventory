@@ -15,7 +15,7 @@ namespace ToolsInventory.Web.Pages.Strumenti;
 [RequestTimeout(WebApp.LongRequestPolicy)]
 [RequestSizeLimit(MaximumRequest)]
 [RequestFormLimits(MultipartBodyLengthLimit = MaximumRequest)]
-public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record, ReadUploadLimit limit, IClock clock) : PageModel
+public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record, ReadCalibrations calibrations, ReadUploadLimit limit, IClock clock) : PageModel
 {
     // A little more than the limit of the documents together: slightly larger ones get a message beside the field. IIS stops at 28.6 MB.
     private const int MaximumRequest = 28 * 1024 * 1024;
@@ -29,6 +29,9 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
     public IReadOnlyDictionary<string, string> Errors { get; private set; } = new Dictionary<string, string>();
 
     public string? Problem { get; private set; }
+
+    /// <summary>The calibration just recorded on the instrument before this one, when they are recorded one after the other.</summary>
+    public (int Number, string Code)? Before { get; private set; }
 
     public FormField DateField => new(nameof(Input.Date), "Data della taratura", Input.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
     {
@@ -53,15 +56,27 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
         (nameof(Input.Suitable), "Decisione", [(true, "Idoneo"), (false, "Non idoneo")], Input.Suitable),
     ];
 
-    public Task<IActionResult> OnGetAsync(int id, CancellationToken cancellationToken)
+    /// <param name="id">Instrument.</param>
+    /// <param name="dopo">Instrument of the calibration just recorded.</param>
+    /// <param name="numero">Its number.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    public async Task<IActionResult> OnGetAsync(int id, int? dopo, int? numero, CancellationToken cancellationToken)
     {
-        Input = new CalibrationInput { RequestId = Guid.NewGuid() };
-        return ShowAsync(id, cancellationToken);
+        // Almost always it is recorded on the same day.
+        Input = new CalibrationInput { RequestId = Guid.NewGuid(), Date = clock.Today };
+        // Said only if it is true: the address can be written by anybody.
+        if (dopo is { } before && numero is { } number && (await calibrations.OfInstrumentAsync(before, cancellationToken)).Any(c => c.Number == number)
+            && await open.ExecuteAsync(before, cancellationToken) is { } previous)
+        {
+            Before = (number, previous.Item.Code);
+        }
+
+        return await ShowAsync(id, cancellationToken);
     }
 
     public async Task<IActionResult> OnPostAsync(
         int id, [FromForm(Name = "")] CalibrationInput input, [FromForm(Name = RecordCalibration.DocumentField)] IReadOnlyList<IFormFile>? files,
-        CancellationToken cancellationToken)
+        int? prossimo, CancellationToken cancellationToken)
     {
         Input = input;
         var unreadable = ModelState.Where(s => s.Value?.Errors.Count > 0).ToDictionary(s => s.Key, _ => "Valore non valido.");
@@ -74,7 +89,9 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
 
             // Large files are already on disk, in temporary files that ASP.NET Core closes and removes at the end of the request.
             await record.ExecuteAsync(id, input, [.. (files ?? []).Select(f => new UploadedDocument(f.FileName, f.OpenReadStream()))], cancellationToken);
-            return RedirectToPage("/Strumenti/Scheda", new { id, salvato = SavedChange.Taratura });
+            return prossimo is { } next
+                ? RedirectToPage(new { id = next, dopo = id, numero = input.Number })
+                : RedirectToPage("/Strumenti/Scheda", new { id, salvato = SavedChange.Taratura });
         }
         catch (InvalidFieldsException error)
         {

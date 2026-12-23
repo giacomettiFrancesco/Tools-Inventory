@@ -3,7 +3,7 @@ using ToolsInventory.Domain.People;
 
 namespace ToolsInventory.Application.People;
 
-public sealed record ResponsibleSummary(int PersonId, string Name, AccountState State, int Instruments);
+public sealed record ResponsibleSummary(int PersonId, string Sid, string Name, AccountState State, int Instruments);
 
 /// <summary>A period of responsibility. <see cref="Name"/> is the name of that time.</summary>
 public sealed record AssignmentPeriod(string Name, DateTime StartedAt, DateTime? EndedAt, string AssignedBy);
@@ -45,6 +45,13 @@ public sealed class SearchPeople(ICaller caller, IPeopleDirectory directory)
             ? throw new BusinessRuleException($"Scrivi almeno {DirectorySearch.MinimumLength} caratteri.")
             : directory.SearchAsync(clean, cancellationToken);
     }
+
+    /// <summary>The person chosen in a search, asked again to the directory. Null if the account no longer works.</summary>
+    public async Task<DirectoryPerson?> OneAsync(string sid, CancellationToken cancellationToken)
+    {
+        caller.Demand(Operation.ManageInstruments);
+        return await directory.FindBySidAsync(sid, cancellationToken) is { Enabled: true } person ? person : null;
+    }
 }
 
 public sealed class ReadAssignments(ICaller caller, IPeopleStore store)
@@ -85,15 +92,20 @@ public sealed class AssignResponsible(ICaller caller, IUnitOfWork unitOfWork, IP
         }, cancellationToken);
     }
 
-    /// <summary>Moves every instrument of a person to another one: all or none (FR-012). Returns how many.</summary>
-    public async Task<int> AllAsync(int fromPersonId, string sid, CancellationToken cancellationToken)
+    /// <summary>Moves every instrument of a person to another one: all or none (FR-012).</summary>
+    /// <param name="fromPersonId">Who has them now.</param>
+    /// <param name="sid">Who will have them.</param>
+    /// <param name="expected">How many the user has seen and confirmed. Null does not check.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>How many, and who has them now.</returns>
+    public async Task<(int Count, int PersonId)> AllAsync(int fromPersonId, string sid, int? expected, CancellationToken cancellationToken)
     {
         caller.Demand(Operation.ManageInstruments);
         var person = await FindAsync(sid, cancellationToken);
-        var count = 0;
+        var (count, personId) = (0, 0);
         await RunAsync(async (now, token) =>
         {
-            var personId = await store.KeepAsync(person, token);
+            personId = await store.KeepAsync(person, token);
             if (personId == fromPersonId)
             {
                 throw new BusinessRuleException("La persona di partenza e quella di arrivo sono la stessa.");
@@ -105,10 +117,16 @@ public sealed class AssignResponsible(ICaller caller, IUnitOfWork unitOfWork, IP
                 throw new BusinessRuleException("Questa persona non ha strumenti assegnati.");
             }
 
+            if (expected is not null && instruments.Count != expected)
+            {
+                // What moves can no longer be told from what the other person already had: the number must be the confirmed one.
+                throw new BusinessRuleException($"Nel frattempo gli strumenti sono diventati {instruments.Count}: controlla e conferma di nuovo.");
+            }
+
             await store.AssignAsync(instruments, personId, person.DisplayName, caller.Name, now, token);
             count = instruments.Count;
         }, cancellationToken);
-        return count;
+        return (count, personId);
     }
 
     private async Task<DirectoryPerson> FindAsync(string sid, CancellationToken cancellationToken)

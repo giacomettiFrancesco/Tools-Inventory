@@ -31,7 +31,10 @@ public abstract class InstrumentForm(ReadInstrumentChoices choices) : PageModel
     [
         Text(nameof(Input.Code), "Codice", Input.Code, Instrument.CodeMaximumLength, "Non si può riutilizzare, nemmeno dopo la dismissione.") with { Required = true },
         Text(nameof(Input.Description), "Descrizione", Input.Description, Instrument.DescriptionMaximumLength) with { Required = true },
-        Choice(nameof(Input.TypeId), "Tipo", Input.TypeId, _lists.Types),
+        Choice(nameof(Input.TypeId), "Tipo", Input.TypeId, IsNew
+            // Written in the list, it is known before choosing and also without scripts.
+            ? [.. _lists.Types.Select(t => t with { Name = t.DefaultIntervalMonths is { } months ? $"{t.Name}, ogni {Display.Count(months, "mese", "mesi")}" : $"{t.Name}, senza intervallo previsto" })]
+            : _lists.Types),
         Text(nameof(Input.Manufacturer), "Costruttore", Input.Manufacturer, Instrument.NameMaximumLength),
         Text(nameof(Input.Model), "Modello", Input.Model, Instrument.NameMaximumLength),
         Text(nameof(Input.Serial), "Matricola", Input.Serial, Instrument.NameMaximumLength),
@@ -42,7 +45,7 @@ public abstract class InstrumentForm(ReadInstrumentChoices choices) : PageModel
     public IEnumerable<FormField> RightFields =>
     [
         Text(nameof(Input.IntervalMonths), "Intervallo di taratura, in mesi", Input.IntervalMonths?.ToString(CultureInfo.InvariantCulture), null,
-            IsNew ? "Se lo lasci vuoto vale quello del tipo." : "Obbligatorio se lo strumento è soggetto a taratura.")
+            IsNew ? "Se lo lasci vuoto vale quello scritto accanto al tipo. Se il tipo non ne ha uno, è obbligatorio." : "Obbligatorio se lo strumento è soggetto a taratura.")
             with { Type = "number", Minimum = Instrument.MinimumInterval, Maximum = Instrument.MaximumInterval },
         Text(nameof(Input.FirstDueDate), "Prima scadenza", Input.FirstDueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), null,
             "Vale solo finché non c'è una taratura.") with { Type = "date" },

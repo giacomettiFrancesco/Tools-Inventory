@@ -416,6 +416,41 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
 
     [Fact]
     [Trait("Req", "FR-020")]
+    [Trait("Req", "FR-001")]
+    public async Task From_a_list_the_calibrations_are_recorded_one_after_the_other()
+    {
+        await using var context = await running.SignInAsync("operatore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/strumenti");
+        // First, last and near pages, above and below the table.
+        var pages = page.GetByRole(AriaRole.Navigation, new() { Name = "Pagine", Exact = true });
+        await pages.GetByRole(AriaRole.Link, new() { Name = "Pagina 2", Exact = true }).ClickAsync();
+        await Assertions.Expect(page.Locator("nav[aria-label=Pagine] [aria-current=page]")).ToHaveTextAsync("Pagina 2");
+        Assert.Equal(2, await page.Locator("ul.pagination").CountAsync());
+        Assert.Empty(await ViolationsAsync(page));
+
+        var rows = page.Locator("tr[data-instrument]");
+        var (first, second) = (await rows.Nth(0).GetAttributeAsync("data-code"), await rows.Nth(1).GetAttributeAsync("data-code"));
+        await rows.Nth(0).GetByRole(AriaRole.Link).First.ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Registra taratura" }).ClickAsync();
+        await page.CheckAsync("#InTolerance-True");
+        await page.CheckAsync("#Suitable-True");
+        await page.SetInputFilesAsync("#Document", new FilePayload { Name = "certificato.pdf", MimeType = "application/pdf", Buffer = "%PDF-1.4\n%%EOF"u8.ToArray() });
+        Assert.Empty(await ViolationsAsync(page));
+        await page.GetByRole(AriaRole.Button, new() { Name = $"Registra e passa a {second}" }).ClickAsync();
+        await Assertions.Expect(page.Locator("h1")).ToHaveTextAsync($"Taratura di {second}");
+        await Assertions.Expect(page.Locator("main [role=status]")).ToContainTextAsync($"di {first} registrata");
+
+        // The ordinary button leads to the card, as always.
+        await page.CheckAsync("#InTolerance-True");
+        await page.CheckAsync("#Suitable-True");
+        await page.SetInputFilesAsync("#Document", new FilePayload { Name = "certificato.pdf", MimeType = "application/pdf", Buffer = "%PDF-1.4\n%2\n%%EOF"u8.ToArray() });
+        await page.GetByRole(AriaRole.Button, new() { Name = "Registra", Exact = true }).ClickAsync();
+        await page.WaitForURLAsync("**?salvato=Taratura");
+    }
+
+    [Fact]
+    [Trait("Req", "FR-020")]
     public async Task Chosen_files_are_never_lost_without_notice()
     {
         await using var context = await running.SignInAsync("gestore"); // Without the back/forward cache, which would start the page afresh.

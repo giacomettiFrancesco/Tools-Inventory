@@ -212,6 +212,7 @@ else if (Model.Saved)
     else
     {
         <p>@result.Total strumenti, pagina @result.Number di @result.Count. <span data-selection-help hidden>Spunta le righe per esportare solo quelle: la scelta resta anche cambiando pagina.</span></p>
+        <partial name="_Pager" model="new Pager(result.Number, result.Count, n => ExportQuery.Link(definition, n))" />
         <div class="table-responsive">
             <table class="table table-sm table-hover" data-selection="@Model.SelectionKey">
                 <thead>
@@ -247,18 +248,7 @@ else if (Model.Saved)
                 </tbody>
             </table>
         </div>
-        <nav aria-label="Pagine">
-            <ul class="pagination">
-                @if (result.Number > 1)
-                {
-                    <li class="page-item"><a class="page-link" href="@ExportQuery.Link(definition, result.Number - 1)">Precedente</a></li>
-                }
-                @if (result.Number < result.Count)
-                {
-                    <li class="page-item"><a class="page-link" href="@ExportQuery.Link(definition, result.Number + 1)">Successiva</a></li>
-                }
-            </ul>
-        </nav>
+        <partial name="_Pager" model="new Pager(result.Number, result.Count, n => ExportQuery.Link(definition, n), IsRepeated: true)" />
     }
 }
 @section Scripts {

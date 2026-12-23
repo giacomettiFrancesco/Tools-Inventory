@@ -1,6 +1,7 @@
 @page
 @model ToolsInventory.Web.Pages.IndexModel
 @{
+    Func<int, string?> PageOfOwn = n => n == 1 ? "/" : "/?pagina=" + n;
     ViewData["Title"] = "Pagina iniziale";
 }
 <h1>Pagina iniziale</h1>
@@ -25,6 +26,7 @@
     else
     {
         <p>@Display.Count(own.Total, "strumento", "strumenti"), i più urgenti per primi</p>
+        <partial name="_Pager" model="new Pager(own.Number, own.Count, PageOfOwn)" />
         <div class="table-responsive">
             <table class="table table-hover">
                 <thead>
@@ -35,18 +37,7 @@
                 </tbody>
             </table>
         </div>
-        <nav aria-label="Pagine">
-            <ul class="pagination">
-                @if (own.Number > 1)
-                {
-                    <li class="page-item"><a class="page-link" href="/?pagina=@(own.Number - 1)">Precedente</a></li>
-                }
-                @if (own.Number < own.Count)
-                {
-                    <li class="page-item"><a class="page-link" href="/?pagina=@(own.Number + 1)">Successiva</a></li>
-                }
-            </ul>
-        </nav>
+        <partial name="_Pager" model="new Pager(own.Number, own.Count, PageOfOwn, IsRepeated: true)" />
     }
 }
 else

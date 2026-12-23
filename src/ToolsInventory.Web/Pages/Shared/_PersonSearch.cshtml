@@ -17,18 +17,18 @@
 }
 @if (Model.Found is { } found)
 {
-    <p role="status">@(found.Count == 0 ? "Nessuna persona trovata." : $"{found.Count} persone trovate.")</p>
+    <p role="status">@(found.Count == 0 ? "Nessuna persona trovata." : Display.Count(found.Count, "persona trovata.", "persone trovate."))</p>
     <ul class="list-group">
         @foreach (var person in found)
         {
             <li class="list-group-item d-flex flex-wrap align-items-center gap-3">
                 <span class="me-auto">@person.DisplayName <small class="text-body-secondary">@person.Department @person.Mail</small></span>
-                <form method="post">
+                <form method="@(Model.IsOnlyChoice ? "get" : "post")">
                     @foreach (var (name, value) in Model.Hidden)
                     {
                         <input type="hidden" name="@name" value="@value" />
                     }
-                    <input type="hidden" name="sid" value="@person.Sid" />
+                    <input type="hidden" name="@(Model.IsOnlyChoice ? "a" : "sid")" value="@person.Sid" />
                     <button class="btn btn-primary btn-sm" type="submit" aria-label="@Model.Action a @person.DisplayName">@Model.Action</button>
                 </form>
             </li>
