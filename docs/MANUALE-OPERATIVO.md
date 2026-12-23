@@ -1,0 +1,486 @@
+# Tools Inventory, manuale operativo
+
+Per il reparto ICT. Prima bozza, versione 0.4 del programma, fasi 1, 2 e 3. Tutti i nomi sono inventati: sostituiscili con i tuoi, ma non scriverli nel repository, che è pubblico.
+
+`[DA VERIFICARE]` indica ciò che è stato letto nel codice ma si può confermare solo sull'ambiente reale: dominio, gMSA, relay di posta, istanza SQL.
+
+## 1. Che cosa si installa
+
+| Parte | Dove | Note |
+|---|---|---|
+| Sito | IIS, sito e pool di applicazioni `ToolsInventory` | Solo HTTPS, accesso Windows |
+| Reindirizzamento | IIS, sito `ToolsInventory-http` | Manda dalla porta 80 a HTTPS |
+| Processi | Utilità di pianificazione, `\ToolsInventory\run` | Ogni 15 minuti |
+| Programma | `C:\Program Files\ToolsInventory\releases\<versione>` | Sola lettura per gli account di servizio |
+| Impostazioni e log | `C:\ProgramData\ToolsInventory` | Vedi sotto |
+| Dati | Database su un'istanza SQL Server esistente | Strumenti, tarature, PDF, ruoli, impostazioni, registro modifiche, coda delle mail |
+
+In `C:\ProgramData\ToolsInventory`:
+
+| File o cartella | Contenuto |
+|---|---|
+| `host.json` | Scelte fatte con Setup. Non modificabile dagli account di servizio |
+| `connection\connection.json` | Server e database in uso. Nessuna password |
+| `keys` | Chiavi per proteggere i moduli del sito. Legate a questo computer, si ricreano da sole |
+| `logs` | Log del sito |
+| `setup\journal.json` | Diario di Setup: serve alla rimozione. Non modificarlo |
+| `setup\verify.txt` | Ultimo rapporto di verifica |
+
+## 2. Limiti di questa versione
+
+Leggili prima di mettere dati veri.
+
+- **Non c'è il collegamento a un'installazione esistente.** Dopo il primo uso, un database non si può più agganciare con Setup. Se rimuovi il programma o perdi il server, i dati restano nel database ma Setup rifiuta di riusarlo. Fino alla fase 6 conserva anche una copia della VM (§9).
+- **Setup non ripara e non modifica un'installazione completa.** Rieseguito, risponde "Già installato su questo server: nulla da fare."
+- Per questo certificato, gruppo degli amministratori, suffissi DNS, porte e gruppo per la password di posta vanno scelti bene la prima volta. Cambiarli dopo richiede una modifica a mano (§10).
+- **I processi non scrivono un log.** Si controllano dalla **Panoramica** e dal database (§8).
+
+## 3. Prerequisiti
+
+### Server
+
+- Windows Server 2025, aggiornato e in dominio. Il brief indica 2 processori virtuali, 8 GB di RAM e un disco dati da 40 GB.
+- Un utente amministratore del server per eseguire Setup.
+- ASP.NET Core 10 Hosting Bundle. Se manca, scarica il file dal sito di Microsoft e mettilo accanto a Setup: il nome deve essere del tipo `dotnet-hosting-10.*-win.exe`. Setup controlla la firma e lo installa dopo IIS.
+- Le funzionalità di IIS le attiva Setup.
+
+### Active Directory
+
+- Due gMSA diversi: uno per il sito, uno per i processi. Il server deve essere autorizzato a usarli. Setup controlla solo che esistano. Prova prima con `Test-ADServiceAccount` `[DA VERIFICARE]`.
+- Per il gMSA dei processi, il diritto di accedere come processo batch `[DA VERIFICARE]`.
+- Lo SPN `HTTP/strumenti.example.invalid` registrato sul gMSA del sito `[DA VERIFICARE]`.
+- Un gruppo per gli amministratori dell'applicativo, con almeno un membro.
+- Tre gruppi di sicurezza per Lettore, Operatore e Gestore. Si associano dal pannello, dopo l'installazione. Le liste di distribuzione non funzionano.
+- Solo se il server di posta chiede una password: un gruppo che contiene i due gMSA. Dopo averlo creato può servire il riavvio del server `[DA VERIFICARE]`.
+
+### Nome, certificato e rete
+
+- Un nome DNS per il sito, non quello del server. Un indirizzo IP non va bene, perché Kerberos usa il nome.
+- Un certificato per quel nome, con chiave privata, nell'archivio **Personale** del computer. In alternativa un file PFX da importare con la procedura guidata. **Conserva il PFX**: importata così, la chiave non si può più esportare dal server.
+- Sui PC, il sito nella zona Intranet locale, con un criterio di gruppo `[DA VERIFICARE]`.
+
+| Direzione | Porte | Scopo |
+|---|---|---|
+| Dai PC al server | 443 e 80 | Sito e reindirizzamento |
+| Dal server ai domain controller | Porte standard di dominio | Accesso e ricerche |
+| Dal server a SQL Server | 1433, o la porta fissa dell'istanza | Database |
+| Dal server al server di posta | 25, 465 o 587 | Mail |
+
+### SQL Server
+
+- Versione 2019 o successiva, TCP/IP attivo. Per un'istanza con nome usa la porta fissa: `sql01.example.invalid,14330`.
+- Certificato TLS attendibile per il server applicativo.
+- SPN `MSSQLSvc` corretto: l'accesso deve avvenire con Kerberos `[DA VERIFICARE]`.
+- Per creare il database dall'installazione, chi esegue Setup deve poter creare database e accessi. Altrimenti Setup prepara uno script per chi gestisce SQL Server (§4).
+
+## 4. Installazione
+
+### Controllare il pacchetto
+
+Il pacchetto contiene `ToolsInventory.Setup.exe`, `answers.example.json`, `sbom.json` e `SHA256SUMS`. Confronta l'impronta con quella nel file `SHA256SUMS`:
+
+```powershell
+Get-FileHash .\ToolsInventory.Setup.exe -Algorithm SHA256
+```
+
+### Procedura guidata
+
+1. Avvia `ToolsInventory.Setup.exe` come amministratore.
+2. In **Dati dell'installazione** compila i campi. **Importa...** carica un certificato da file PFX: la password serve solo in quel momento.
+3. Premi **Avanti**. **Controlli e piano** elenca i problemi, ciascuno con il rimedio. Finora non è stato modificato nulla. Se ci sono problemi, risolvili, premi **Indietro** e riprova.
+4. Leggi che cosa farà Setup e premi **Installa**.
+5. In **Esito** leggi la verifica finale (§5).
+
+**Salva risposte...** conserva i valori in un file: tienilo, serve per la verifica e la rimozione.
+
+La procedura guidata tratta solo i campi che mostra. Se carichi un file con porte, suffissi DNS o nome del sito in IIS, questi valori **si perdono senza avviso**. In quel caso usa l'installazione silenziosa.
+
+### Installazione silenziosa
+
+Prepara il file di risposte, per esempio `C:\Install\answers.json`:
+
+```json
+{
+  "siteHost": "strumenti.example.invalid",
+  "certificateThumbprint": "0000000000000000000000000000000000000000",
+  "webAccount": "EXAMPLE\\gmsa-ti-web$",
+  "jobsAccount": "EXAMPLE\\gmsa-ti-jobs$",
+  "administratorsGroup": "EXAMPLE\\TI-Amministratori",
+  "sqlServer": "sql01.example.invalid,1433",
+  "database": "ToolsInventory",
+  "installDirectory": "C:\\Program Files\\ToolsInventory",
+  "dataDirectory": "C:\\ProgramData\\ToolsInventory",
+  "secretsGroup": "EXAMPLE\\TI-Servizi",
+  "allowedDnsSuffixes": ["example.invalid", "posta.example.invalid"]
+}
+```
+
+Nel file non va mai una password. Un campo sconosciuto viene rifiutato. I primi sei campi sono obbligatori. Gli altri:
+
+| Campo | Se manca | A cosa serve |
+|---|---|---|
+| `database` | `ToolsInventory` | Lettere, cifre e trattini bassi, iniziando con una lettera |
+| `installDirectory`, `dataDirectory` | Come nell'esempio | Cartelle nuove o vuote, una fuori dall'altra |
+| `siteName` | `ToolsInventory` | Nome di sito, pool, attività e origine degli eventi |
+| `httpsPort`, `httpPort` | 443 e 80 | Porte del sito |
+| `bindAddress` | `*` | Lascia `*`. Con un indirizzo preciso i controlli di salute non rispondono (§8) |
+| `secretsGroup` | Nessuno | Gruppo dei due gMSA. Senza, nessuna password di posta si può salvare |
+| `allowedDnsSuffixes` | Quelli di `siteHost` e `sqlServer` | Domini ammessi per SQL Server e posta. Se lo scrivi **sostituisce** i valori iniziali: riportali tutti |
+| `allowedSqlPorts` | 1433 | Porte ammesse quando si cambia database dal pannello |
+| `allowedMailPorts` | 25, 465, 587 | Porte ammesse per la posta |
+| `allowUntrustedSqlCertificate` | `false` | Accetta un certificato SQL non verificato. Sconsigliato, resta segnalato |
+| `allowUnencryptedMail` | `false` | Ammette un server di posta senza cifratura. Sconsigliato, resta segnalato |
+| `testEnvironment` | `false` | Solo per prove con account locali. Mai in produzione |
+
+Da una finestra aperta come amministratore:
+
+```powershell
+.\ToolsInventory.Setup.exe install --answers C:\Install\answers.json --plan
+.\ToolsInventory.Setup.exe install --answers C:\Install\answers.json
+```
+
+Il primo comando controlla e mostra il piano, senza modificare il server. Il secondo installa e verifica.
+
+| Codice di uscita | Significato |
+|---|---|
+| 0 | Fatto |
+| 1 | Non fatto: controlli non superati, errore o verifica fallita (`verify`) |
+| 2 | Comando o file di risposte sbagliato |
+| 3 | Installato, ma la verifica finale segnala errori |
+
+Se un passo fallisce, Setup rimuove quelli già fatti. Restano le funzionalità di Windows, Hosting Bundle e il database.
+
+### Se non hai i diritti su SQL Server
+
+1. Setup si ferma nei controlli e scrive `create-database.sql`: accanto al file di risposte, oppure sul desktop se usi la procedura guidata.
+2. Chi gestisce SQL Server lo legge e lo esegue. Crea database, tabelle, accessi e permessi. Si può ripetere e non cancella dati.
+3. Riavvia Setup **dallo stesso server**, con lo stesso utente e le stesse risposte. Riconosce il database e prosegue.
+
+## 5. Verifica finale
+
+Parte da sola dopo l'installazione. Per ripeterla, come amministratore e con un utente che può leggere il database:
+
+```powershell
+.\ToolsInventory.Setup.exe verify --answers C:\Install\answers.json
+```
+
+Il rapporto resta in `C:\ProgramData\ToolsInventory\setup\verify.txt`. Prima di eseguirla:
+
+- usa la stessa versione di Setup installata;
+- aggiorna nel file di risposte ciò che è cambiato dopo l'installazione: certificato, server SQL, database;
+- termina la manutenzione, altrimenti il controllo dei processi fallisce;
+- ricorda che avvia davvero l'attività pianificata: se le mail sono accese, quelle in coda possono partire.
+
+| Controllo | Se è in errore |
+|---|---|
+| File del programma integri | Scopri chi ha modificato i file. Ripristinali dalla copia della VM |
+| Programma e impostazioni non modificabili dagli account di servizio | Togli i diritti di scrittura agli account indicati. Il proprietario deve essere il gruppo Administrators |
+| Certificato del sito | Importalo con la chiave privata, oppure rinnovalo (§10). L'attenzione parte 30 giorni prima |
+| Sito in HTTPS, accesso anonimo rifiutato | In IIS: sito e pool avviati, accesso anonimo spento, accesso Windows acceso. Poi leggi i log |
+| HTTP reindirizzato a HTTPS | Controlla il sito `ToolsInventory-http` in IIS |
+| Accesso Windows solo con Kerberos | Nei provider lascia solo `Negotiate:Kerberos`. Protezione estesa su **Obbligatoria** |
+| Gruppo degli amministratori | Confronta `host.json` con le risposte. Se il testo parla di versione precedente, riavvia il pool |
+| Il sito raggiunge il database | Leggi il log. Cause frequenti: accesso del gMSA, SPN o certificato di SQL Server, firewall |
+| Database, schema e ruoli degli account | Il dettaglio dice che cosa manca. Se hai `create-database.sql`, chi gestisce SQL può rieseguirlo. Non risolve il caso "il server attivo è un altro" |
+| Connessione cifrata a SQL Server | L'attenzione segnala l'eccezione scelta con Setup. Installa su SQL un certificato attendibile |
+| Accesso a SQL Server con Kerberos | Registra lo SPN `MSSQLSvc` dell'istanza |
+| L'attività pianificata lavora sul database | Controlla che sia attiva, l'ultimo risultato e il diritto di accesso come processo batch del gMSA |
+| Eventi di sicurezza nel Registro eventi | Manca l'origine `ToolsInventory`. Ricreala con `New-EventLog -LogName Application -Source ToolsInventory` `[DA VERIFICARE]` |
+| Il sito raggiunge il server di posta | Passa anche se la posta non è configurata. Altrimenti guarda **Panoramica** e **Invii** |
+
+La verifica lavora dal server stesso. Prova sempre anche dal PC di un utente: solo da lì si controllano DNS, SPN del sito e fiducia nel certificato `[DA VERIFICARE]`.
+
+## 6. Prima configurazione
+
+Accedi da un PC con un utente del gruppo degli amministratori e apri **Amministrazione**. Segui questo ordine:
+
+1. **Panoramica**: tutto deve essere **OK**, tranne posta e mail, che sono ancora da configurare.
+2. **Ruoli**: associa i tre gruppi.
+3. **Aspetto**: nome, logo e colori. Facoltativo.
+4. **Posta**: server e mail di prova.
+5. **Regole**: indirizzi dei gestori e soglie. Lascia spento **Invia le mail**.
+6. Un Gestore compila **Elenchi**, poi inserisce strumenti e responsabili.
+7. Quando i dati sono completi, in **Regole** spunta **Invia le mail** e premi **Salva**.
+
+Accendere le mail all'ultimo evita promemoria su dati parziali. I promemoria non partono subito: arrivano dalle 7:00 successive, con la situazione del giorno. Il primo riepilogo arriva il lunedì dopo.
+
+### Ruoli
+
+1. Accanto al ruolo premi **Cambia**.
+2. Scrivi almeno 3 caratteri del nome del gruppo e premi **Cerca**. Compaiono al massimo 20 gruppi.
+3. Premi **Assegna**.
+
+- Ogni ruolo ha un solo gruppo. I gruppi annidati funzionano `[DA VERIFICARE]`.
+- I ruoli si sommano. L'Amministratore non può consultare gli strumenti senza un altro ruolo.
+- **Togli** lascia il ruolo a nessuno, subito e senza chiedere conferma.
+- Chi cambia gruppo deve uscire da Windows e rientrare.
+- Gli amministratori si riconoscono dal gruppo scritto in `host.json`. Entrano anche con il database fermo.
+
+### Server di posta
+
+La scelta consigliata è un relay interno senza password.
+
+1. In **Posta** compila **Server**, **Porta**, **Cifratura** e **Indirizzo del mittente**, poi premi **Salva**.
+2. In **Mail di prova** scrivi il tuo indirizzo e premi **Invia la prova**. Parte anche a mail spente, ma non in manutenzione.
+3. Controlla che il messaggio arrivi `[DA VERIFICARE]`.
+
+- **STARTTLS (porte 25 e 587)** oppure **TLS dall'inizio (porta 465)**. Il certificato del server di posta deve essere attendibile per il server applicativo.
+- Il nome del server deve finire con un suffisso ammesso con Setup.
+- Con un nome utente servono la password, una connessione cifrata e `secretsGroup` `[DA VERIFICARE]`. La password salvata non si può rileggere. Se cambi server, porta o utente devi riscriverla.
+
+### Regole
+
+| Campo | Valore iniziale | Limiti |
+|---|---|---|
+| **Invia le mail** | Spento | Richiede il server di posta e almeno un indirizzo |
+| **Indirizzi dei gestori** | Nessuno | Uno per riga, al massimo 20. Sono indipendenti dal gruppo Gestore |
+| **Giorni di "In scadenza"** | 30 | Da 1 a 365 |
+| **Promemoria prima della scadenza, in giorni** | 30, 7, 0 | Da 1 a 10 valori, nessuno oltre i giorni di "In scadenza" |
+| **Dopo la scadenza, un promemoria ogni quanti giorni** | 7 | Da 1 a 90 |
+| **Dimensione massima di un certificato, in MB** | 25 | Da 1 a 25 |
+
+## 7. Lavoro dei processi
+
+L'attività `\ToolsInventory\run` parte ogni 15 minuti e fa, nell'ordine:
+
+1. una volta al giorno, allinea con Active Directory nome, mail, reparto e stato dei responsabili;
+2. una volta al giorno, dalle 7:00, prepara i promemoria;
+3. una volta alla settimana, dal lunedì alle 7:00, prepara il riepilogo per i gestori;
+4. invia le mail in coda, al massimo 500 per volta.
+
+Se una parte fallisce, le altre proseguono. Se il server era fermo, il lavoro riprende alla prima esecuzione.
+
+Una mail non accettata si ritenta dopo 1, 5, 15 e 60 minuti, poi ogni 4 ore. Dopo 24 ore, o subito se il rifiuto è definitivo, diventa **Non inviata**. Poiché i processi girano ogni 15 minuti, le attese brevi si allungano fino all'esecuzione successiva. In rari casi, dopo un'interruzione, una mail può arrivare due volte.
+
+## 8. Controllo quotidiano
+
+### Panoramica
+
+Controlla i componenti ogni volta che la apri.
+
+| Componente | Attenzione | Errore |
+|---|---|---|
+| **Database** | Edizione Express oltre 7 GB circa | Non risponde |
+| **Server attivo** | Manutenzione attiva | Questo server non può scrivere |
+| **Processi pianificati** | Nessuna esecuzione riuscita da 35 minuti | Da 2 ore |
+| **Active Directory** | | Non risponde |
+| **Server di posta** | Non configurato | Non risponde o rifiuta |
+| **Coda delle mail** | Mail non inviate, oppure mail spente | Mail in attesa da più di 2 ore |
+| **Certificato del sito** | Scade entro 30 giorni | Scaduto o assente |
+| **Eccezioni di sicurezza** | Una o più attive | |
+
+### Indirizzi per il monitoraggio
+
+Rispondono solo a richieste che partono dal server stesso verso `127.0.0.1`. Dagli altri computer, e anche dal server attraverso il suo indirizzo di rete, la risposta è 404. L'agente di monitoraggio va quindi eseguito sul server:
+
+```powershell
+curl.exe --resolve strumenti.example.invalid:443:127.0.0.1 https://strumenti.example.invalid/health/ready
+```
+
+| Indirizzo | Che cosa controlla |
+|---|---|
+| `/health/live` | Il sito risponde |
+| `/health/ready` | Il database risponde e appartiene a questa installazione |
+| `/health/mail` | Il server di posta risponde e nessuna mail aspetta da più di 2 ore. Va bene anche se la posta non è configurata |
+| `/health/settings` | Il sito usa l'`host.json` attuale |
+| `/health/sql-signin` | `Healthy` con Kerberos, `Degraded` con un altro accesso |
+
+La risposta è `Healthy` (200), `Degraded` (200) o `Unhealthy` (503). Per `/health/sql-signin` guarda il testo, non solo il codice.
+
+**Nessun indirizzo segnala i processi fermi.** Controlla anche il risultato dell'attività pianificata:
+
+```powershell
+Get-ScheduledTaskInfo -TaskPath '\ToolsInventory\' -TaskName run
+```
+
+`LastTaskResult` vale 0 se è andata bene o non c'era nulla da fare, 1 se una parte è fallita, 2 se il comando è sbagliato. Se non risponde Active Directory o il server di posta resta 0: per questi guarda la **Panoramica**. Per sapere quale parte, chi gestisce SQL può leggere:
+
+```sql
+SELECT TOP (20) Command, StartedAt, EndedAt, Succeeded FROM ops.JobRun ORDER BY Id DESC;
+```
+
+Gli orari sono in UTC. `run` è l'esecuzione intera, `sync-people` l'allineamento, `reminders` i promemoria. Il motivo di un errore non viene registrato.
+
+### Registro eventi
+
+Registro **Applicazione**, origine `ToolsInventory`. I testi sono in inglese.
+
+| Evento | Significato |
+|---|---|
+| 4001 | Accesso negato: utente, operazione e pagina |
+| 4002 | Impostazione cambiata dal pannello: manutenzione, ruoli, database, aspetto, regole, posta. Anche le mail di prova |
+| 4003 | Taratura annullata |
+
+```powershell
+Get-WinEvent -FilterHashtable @{ LogName='Application'; ProviderName='ToolsInventory'; Id=4001,4002,4003 } -MaxEvents 50
+```
+
+- Il 4002 si scrive **prima** del salvataggio: prova un tentativo, non sempre un cambio riuscito. L'esito è in **Registro modifiche**.
+- Inoltra questi eventi al SIEM. Molti 4001 dello stesso utente meritano un controllo.
+- Dopo l'installazione controlla che il testo degli eventi si legga `[DA VERIFICARE]`.
+
+### Log
+
+In `C:\ProgramData\ToolsInventory\logs`, un file al giorno, `web-AAAAMMGG.log`, una riga JSON per evento. Restano 30 giorni, al massimo 100 file da 100 MB. Riguardano solo il sito.
+
+L'utente che vede un errore può darti un **Codice di riferimento**. Cercalo nei log:
+
+```powershell
+Select-String -Path C:\ProgramData\ToolsInventory\logs\web-*.log -SimpleMatch '<codice>'
+```
+
+Lo stesso codice compare negli eventi (`Reference`) e in **Registro modifiche** (**Riferimento**).
+
+## 9. Copia e ripristino
+
+### Che cosa copiare
+
+| Che cosa | Quando | Perché |
+|---|---|---|
+| Database | Almeno ogni giorno | Contiene tutti i dati, PDF compresi |
+| VM del server applicativo | Dopo l'installazione e dopo ogni modifica al server | In questa versione non si può reinstallare su un database già usato |
+| Certificato in formato PFX | A ogni rinnovo, in un luogo protetto | Non sempre si può esportare dal server |
+| File di risposte e pacchetto di Setup | A ogni installazione | Servono per verifica e rimozione |
+
+Setup e il sito non fanno copie del database: le fa chi gestisce SQL Server.
+
+### Ripristinare il database
+
+`[DA VERIFICARE]` con una prova prima dell'uso vero, poi ogni anno.
+
+1. Disattiva l'attività `\ToolsInventory\run` e ferma il pool `ToolsInventory`.
+2. Chi gestisce SQL ripristina la copia con lo stesso nome e sulla stessa istanza.
+3. Avvia il pool. Entra nel pannello e, in **Regole**, togli **Invia le mail**.
+4. Controlla **Panoramica**, alcuni strumenti e l'ultima voce del **Registro modifiche**.
+5. Riattiva l'attività e aspetta un'esecuzione. Le mail rimaste in coda nella copia diventano **Trattenute**.
+6. Riaccendi le mail.
+
+I passi 3 e 5 evitano di spedire di nuovo le mail rimaste in coda nella copia. Un promemoria inviato dopo la copia può comunque arrivare una seconda volta. Le modifiche fatte dopo la copia sono perse: avvisa gli utenti.
+
+### Ripristinare il server applicativo
+
+Ripristina la VM con **lo stesso nome computer**: il database accetta scritture solo da quel nome. Poi esegui `verify`. Se nel frattempo il database era stato cambiato dal pannello, controlla `connection\connection.json` prima di avviare il sito `[DA VERIFICARE]`.
+
+## 10. Rinnovo del certificato e modifiche a `host.json`
+
+Setup non ha ancora un comando per queste modifiche. Finché non arriva, si fanno a mano. Tutta la sezione è `[DA VERIFICARE]`: provala su un server di prova e fai prima una copia della VM.
+
+### Rinnovare il certificato
+
+1. Importa il nuovo certificato, con la chiave privata, nell'archivio **Personale** del computer. Annota l'impronta digitale.
+2. Da PowerShell come amministratore assegnalo al sito:
+
+   ```powershell
+   netsh http show sslcert hostnameport=strumenti.example.invalid:443
+   netsh http update sslcert hostnameport=strumenti.example.invalid:443 certhash=<impronta> 'appid={6f0f2f0e-5b7c-4c0b-9d53-0f6f3a1f7a10}' certstorename=MY
+   ```
+
+3. In `host.json` scrivi la nuova impronta in `certificateThumbprint`. Senza questo passo la **Panoramica** continua a guardare il certificato vecchio.
+4. Riavvia il pool `ToolsInventory`.
+5. Aggiorna `certificateThumbprint` nel file di risposte ed esegui `verify`.
+6. Quando tutto è a posto, elimina il certificato vecchio.
+
+### Altri valori
+
+Allo stesso modo si cambiano `allowedDnsSuffixes`, `allowedSqlPorts`, `allowedMailPorts`, `allowUnencryptedMail`, `trustSqlCertificate`, `administratorsGroupSid` e `secretsGroupSid`. Gli ultimi due vogliono il SID, non il nome.
+
+- Modifica il file sul posto, con un editor aperto come amministratore: così permessi e proprietario non cambiano.
+- Non aggiungere campi: uno sconosciuto impedisce l'avvio del sito.
+- Non toccare `installationId`, `activationEpoch` e `eventSource`.
+- Dopo ogni modifica riavvia il pool, allinea il file di risposte ed esegui `verify`.
+
+## 11. Cambio di database dal pannello
+
+Serve quando chi gestisce SQL ha **già** portato il database altrove. Il pannello non sposta dati e, a dispetto del testo nella pagina, nemmeno Setup sa ancora farlo.
+
+Prepara lo spostamento `[DA VERIFICARE]`:
+
+1. Attiva la manutenzione, così nessuno scrive durante la copia.
+2. Chi gestisce SQL copia il database sulla nuova istanza, con versione uguale o successiva, e crea gli accessi dei due gMSA. Servono anche lo SPN e un certificato attendibile.
+3. Il nuovo server deve avere un suffisso DNS e una porta ammessi. All'inizio la sola porta ammessa è la 1433.
+
+Poi, in **Amministrazione**, pagina **Database**:
+
+1. Scrivi server e database e premi **Prova**.
+2. Confronta le due colonne: ultima modifica, strumenti e tarature devono coincidere.
+3. Premi **Usa il nuovo database e riavvia**.
+4. Dopo qualche secondo apri la **Panoramica**.
+5. Se avevi attivato la manutenzione, terminala ora: la copia l'ha conservata.
+6. Aggiorna `sqlServer` e `database` nel file di risposte ed esegui `verify`.
+
+Il sito rifiuta un database di un'altra installazione, con schema diverso, senza Kerberos, senza permessi o con dati più vecchi. Se il nuovo non risponde entro un minuto, torna da solo al precedente. Il vecchio database resta intatto e in manutenzione.
+
+La pagina funziona anche con il database fermo. In quel caso non può confrontare i dati: controlla tu che la copia sia la più recente.
+
+## 12. Manutenzione
+
+1. In **Manutenzione** scrivi, se vuoi, un messaggio per gli utenti.
+2. Premi **Attiva la manutenzione**.
+3. Alla fine premi **Termina la manutenzione**.
+
+Mentre è attiva gli utenti vedono solo il messaggio, entro 10 secondi. Resta aperto il pannello, all'indirizzo `/admin`. Nessuna mail parte e i processi non lavorano: dopo 35 minuti la **Panoramica** segnala i processi, dopo 2 ore li mette in errore. È normale. Le mail in coda partono dopo la fine.
+
+La manutenzione si scrive nel database. Se il database è fermo non si può attivare.
+
+## 13. Rimozione
+
+> **Attenzione.** Dopo la rimozione, un database già usato non si può ricollegare con questa versione (§2). Rimuovi solo una prova o un'installazione da abbandonare.
+>
+> **Non aggiungere `--plan` a `uninstall`.** Oggi l'opzione viene accettata e ignorata: la rimozione parte davvero.
+
+Salva i log, se ti servono, poi:
+
+```powershell
+.\ToolsInventory.Setup.exe uninstall --answers C:\Install\answers.json
+```
+
+- Non chiede conferma.
+- Rimuove sito, pool, assegnazione del certificato, attività pianificata, origine degli eventi, programma, impostazioni e log.
+- Usa i valori registrati durante l'installazione, anche se il file di risposte è cambiato. Conta però `dataDirectory`, che dice dove cercarli.
+- Restano database, accessi SQL, certificato, funzionalità di Windows, Hosting Bundle, gMSA, gruppi, DNS e SPN.
+- La voce tra i programmi installati non offre la rimozione: si usa solo questo comando.
+
+## 14. Aggiornamento della versione
+
+Non ancora disponibile: arriva con la fase 6.
+
+## 15. Ritorno alla versione precedente
+
+Non ancora disponibile: arriva con la fase 6.
+
+## 16. Passaggio a un altro server
+
+Non ancora disponibile: arriva con la fase 6.
+
+## 17. Importazione dello storico
+
+Non ancora disponibile: arriva con la fase 5.
+
+## 18. Quando qualcosa non funziona
+
+Parti da **Panoramica**. Se il sito non si apre, esegui `verify` sul server.
+
+| Sintomo | Causa probabile | Che cosa fare |
+|---|---|---|
+| Il sito non risponde o dà 503 senza la pagina dell'applicativo | Pool fermo, gMSA non utilizzabile, `host.json` non valido | Controlla il pool in IIS e gli errori nel registro **Applicazione** e in **Sistema**. Avvia il pool |
+| Il browser chiede le credenziali, o "Accesso non riuscito" | SPN del sito mancante o doppio, sito fuori dalla zona Intranet, uso dell'indirizzo IP | Controlla lo SPN con `setspn -Q HTTP/strumenti.example.invalid` e il criterio di gruppo `[DA VERIFICARE]` |
+| "Permesso mancante" per un utente che dovrebbe entrare | Non è nel gruppo, il ruolo non ha un gruppo, non è rientrato in Windows | Controlla gruppo e pagina **Ruoli**. Fallo uscire e rientrare. L'evento 4001 dice quale pagina |
+| "Permesso mancante" per tutti | Nessun gruppo associato | Associa i gruppi in **Ruoli** |
+| "Servizio non disponibile" | Il database non risponde | Controlla SQL Server, rete e certificato. Il pannello resta aperto agli amministratori |
+| "Manutenzione in corso" inattesa | Manutenzione dimenticata, o cambio di database appena fatto | Apri `/admin/manutenzione` e terminala |
+| "Server non attivo" | Il computer ha cambiato nome, oppure il database appartiene a un altro server | Ripristina il nome del computer. Se non basta, controlla **Panoramica** e `connection\connection.json` |
+| **Processi pianificati** in errore | Attività disattivata, gMSA senza diritti, database non raggiungibile, una parte che fallisce sempre | Controlla la manutenzione, poi `Get-ScheduledTaskInfo` e la tabella `ops.JobRun` (§8) |
+| **Active Directory** non risponde | Rete, DNS o server fuori dal dominio | Il resto del sito funziona. Mancano ricerche e allineamento |
+| Non parte nessuna mail | Mail spente, manutenzione, processi fermi, server di posta | Guarda **Regole**, **Panoramica** e **Invii** |
+| Mail **Non inviata** | Indirizzo sbagliato, relay che rifiuta mittente o server | Leggi il dettaglio, risolvi, premi **Rimetti in coda** |
+| "Questo server o questa porta non sono ammessi" | Suffisso DNS o porta non previsti all'installazione | §10 |
+| La password di posta non si salva | Manca `secretsGroup`, o i gMSA non sono nel gruppo | §10, oppure un relay senza password |
+| "La password salvata non è leggibile su questo server" | Il gMSA non fa parte del gruppo, o i dati vengono da un altro ambiente | Controlla il gruppo, poi riscrivi la password in **Posta** |
+| "Troppe richieste" | Superato un limite al minuto: 10 certificati caricati, 20 ricerche o prove | Aspetta un minuto |
+| Utente bloccato dopo il cambio di certificato | Il PC non riconosce chi lo ha emesso | Distribuisci il certificato della CA. Il browser non permette di ignorare l'avviso |
+| La procedura guidata dice che un'esecuzione precedente si è interrotta e **Installa** è spento | La procedura guidata non sa ripulire | Esegui `install` in modalità silenziosa: prima ripulisce, poi installa |
+| La procedura guidata mostra "Già installato" e "Risolvi i punti elencati" | Non c'è nulla da risolvere | Usa il comando `verify` |
+| Setup dice che il diario è danneggiato o modificato | `setup\journal.json` alterato | Non eliminarlo subito. Scopri chi l'ha cambiato, poi segui il testo del messaggio |
+| Setup: "il database appartiene già a un'installazione" | Il database è già stato usato | Per una prova usa un altro nome. Per i dati veri ripristina la VM (§9) |
+
+Se chiedi aiuto, allega `verify.txt`, versione, ora e codice di riferimento. Contengono nomi di server e account: non pubblicarli nel repository.
