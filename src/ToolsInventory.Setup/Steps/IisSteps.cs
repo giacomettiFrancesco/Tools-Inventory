@@ -229,9 +229,15 @@ public sealed class StartSiteStep(SetupContext context) : ISetupStep
         SystemTool.Run(SystemTool.AppCmd, "start", "apppool", $"/apppool.name:{context.Answers.SiteName}");
     }
 
-    /// <summary>Removing the pool stops it.</summary>
+    /// <summary>
+    /// First of all the site stops, and has ended: it starts by itself, so it may be reading its settings right when they are removed.
+    /// </summary>
     public void Undo()
     {
+        if (Iis.PoolExists(context.Answers.SiteName))
+        {
+            Iis.StopPool(context.Answers.SiteName);
+        }
     }
 }
 
