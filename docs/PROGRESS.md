@@ -51,7 +51,9 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 
 **Seconda verifica su tutto l'applicativo:** scritta sul branch `fix/audit-0.11`, versione 0.12.0 (DEC-084…086). Tre analisi indipendenti: attacco al sito, sicurezza di installazione e processi, qualità ed efficienza del codice. Nessun difetto grave, nessun risultato sbagliato e nessun dato perso. Corretti i difetti confermati; ogni comportamento importante che non aveva un test ora ce l'ha. Documentati i permessi su SQL Server.
 
-**Prossimo passo:** le risposte del committente a D16, D19, D20 e D21 in [DOMANDE.md](DOMANDE.md), prima dell'import definitivo.
+**Numero riservato:** scritta sul branch `feat/number-reservation`, versione 0.13.0 (DEC-087). Più persone registrano tarature insieme senza rifiutarsi a vicenda.
+
+**Prossimo passo:** le risposte del committente a D16, D19 e D20 in [DOMANDE.md](DOMANDE.md), prima dell'import definitivo.
 
 Verificato il 23/12/2026: `scripts/verify` verde anche su un clone pulito in modalità CI, su Windows. Verifica indipendente di §13.3 fatta lo stesso giorno sulla pull request n. 1: 2 difetti seri e 12 minori. Corretti tutti tranne uno, la disinstallazione che non distingue ciò che Setup ha creato: si chiude con il diario del blocco 1b.
 

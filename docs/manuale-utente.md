@@ -1,6 +1,6 @@
 # Tools Inventory, manuale utente
 
-Versione 0.12 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail, export e pannello di amministrazione.
+Versione 0.13 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail, export e pannello di amministrazione.
 
 `[DA VERIFICARE]` indica ciò che si può confermare solo sull'ambiente reale.
 
@@ -98,7 +98,7 @@ La scelta vale solo per te, su ogni PC.
 
 Prepara i certificati in PDF: almeno uno, al massimo dieci. La dimensione massima è scritta sotto il campo: 25 MB in tutto, salvo un limite più basso deciso dall'Amministratore.
 
-1. Apri la scheda dello strumento e premi **Registra taratura**. In alto c'è il **Numero della taratura**, lo stesso per tutti gli strumenti: sale di uno ogni volta e non si riusa mai. Se lo riporti nei PDF, copialo da qui.
+1. Apri la scheda dello strumento e premi **Registra taratura**. In alto c'è il **Numero della taratura**, unico per tutti gli strumenti. È riservato a te per 12 ore: puoi scriverlo nei PDF con calma, anche se intanto altri registrano. Se chiudi e riapri il modulo dello stesso strumento lo ritrovi. Se non lo usi, dopo 12 ore passa a un'altra taratura: per questo i numeri non sono sempre in ordine di registrazione.
 2. Controlla la **Data della taratura**: è proposta quella di oggi. Può essere passata, non futura.
 3. Scegli l'**Esito**: **In tolleranza** o **Fuori tolleranza**.
 4. Scegli la **Decisione**: **Idoneo** o **Non idoneo**. È la decisione, non l'esito, a stabilire se lo strumento si può usare.
@@ -114,7 +114,7 @@ Prepara i certificati in PDF: almeno uno, al massimo dieci. La dimensione massim
 
 **Tarature con data vecchia.** Lo stato segue la taratura valida con la data più recente. A parità di data vale l'ultima registrata. Una taratura più vecchia entra nello storico e non cambia lo stato.
 
-**Se il numero è stato usato.** Capita quando un collega salva mentre tu stai compilando. Non viene salvato nulla e la pagina mostra il numero nuovo: se quello vecchio è scritto nei PDF, correggili prima di riprovare.
+**Se il numero è stato assegnato a un'altra taratura.** Capita se salvi dopo più di 12 ore, o da una pagina già usata. Non viene salvato nulla e la pagina mostra il numero nuovo: se quello vecchio è scritto nei PDF, correggili prima di riprovare.
 
 **Se compare un errore.** Non è stato salvato nulla. Correggi i campi segnalati e scegli di nuovo i PDF: il browser non può conservarli.
 
