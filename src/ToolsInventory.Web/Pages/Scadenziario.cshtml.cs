@@ -70,7 +70,10 @@ public sealed class ScadenziarioModel(ReadSchedule schedule, SearchInstruments s
         {
             Columns = [FieldCatalog.DueDate, FieldCatalog.Status, .. FieldCatalog.DefaultColumns.Where(c => c is not (FieldCatalog.DueDate or FieldCatalog.Status))],
         };
-        Form = await filters.FormAsync(filter, withStatus: false, "/scadenziario", cancellationToken);
+        Form = (await filters.FormAsync(filter, withStatus: false, "/scadenziario", cancellationToken)) with
+        {
+            Kept = [("vista", View == ScheduleView.Tutti ? null : View.ToString()), ("mese", Month?.ToString("yyyy-MM", CultureInfo.InvariantCulture))],
+        };
         return Page();
     }
 

@@ -27,7 +27,10 @@ public sealed class IndexModel(SearchInstruments search, InstrumentFilters filte
         var filter = query.ToFilter();
         (Sort, Descending) = (ordine ?? InstrumentSort.Code, inverso);
         Result = await search.ExecuteAsync(filter, Sort, Descending, pagina, cancellationToken);
-        Form = await filters.FormAsync(filter, withStatus: true, "/strumenti", cancellationToken);
+        Form = (await filters.FormAsync(filter, withStatus: true, "/strumenti", cancellationToken)) with
+        {
+            Kept = [("ordine", Sort == InstrumentSort.Code ? null : Sort.ToString()), ("inverso", Descending ? "true" : null)],
+        };
         return Page();
     }
 
