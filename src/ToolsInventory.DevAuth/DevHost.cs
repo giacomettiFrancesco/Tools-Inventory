@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,6 +26,8 @@ public static class DevHost
                 }
 
                 builder.Configuration[WebApp.AuthenticationModeKey] = Mode;
+                builder.Configuration["Installation:Id"] = DevDatabase.InstallationId.ToString();
+                builder.Configuration["Installation:Epoch"] = DevDatabase.Epoch.ToString(CultureInfo.InvariantCulture);
                 foreach (var role in Enum.GetValues<AppRole>())
                 {
                     builder.Configuration[$"Roles:{role}"] = SimulatedDirectory.GroupSid(role);

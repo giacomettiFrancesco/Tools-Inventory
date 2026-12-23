@@ -15,13 +15,15 @@
 | 0.7 Dati sintetici | Fatto |
 | 0.8–0.11 Prove tecniche | Fatte, ADR 0001–0004 |
 
-**Prossimo passo:** push di `dev`, CI, blocco 1a. `main` su GitHub lo crea il committente: l'agente non vi scrive direttamente.
+**Fase 1, blocco 1a: fatto.** Schema con migrazioni, permessi SQL dei due account, guardia su ogni scrittura, audit, matrice dei ruoli, pagine di errore, intestazioni di sicurezza, controllo dell'origine, health check. Prima pagina vera: `/elenchi/reparti`, senza stile fino al blocco 1d.
+
+**Prossimo passo:** blocco 1b, Setup. `main` su GitHub lo crea il committente: l'agente non vi scrive direttamente.
 
 Verificato il 23/12/2026: `scripts/verify` verde anche su un clone pulito in modalità CI, su Windows. **Il job Linux non è mai stato eseguito.** La verifica indipendente di §13.3 è da fare prima del merge in `main`.
 
 ## Macchina di sviluppo
 
-Windows Server 2025, **non in dominio**. IIS (sito predefinito spento), SQL Server 2019 Express `TIDEV1` e `TIDEV2` senza aggiornamenti cumulativi e senza ascolto in rete, .NET SDK 10.0.405, PowerShell 7.6.11, Git, GitHub CLI senza accesso, gitleaks in `C:\Tools\gitleaks`.
+Windows Server 2025, **non in dominio**. IIS (sito predefinito spento), SQL Server 2019 Express `TIDEV1` e `TIDEV2` senza aggiornamenti cumulativi e senza ascolto in rete, .NET SDK 10.0.405, PowerShell 7.6.11, Git, GitHub CLI con accesso del committente, gitleaks in `C:\Tools\gitleaks`.
 
 ## Da rivedere (sicurezza)
 
@@ -32,4 +34,5 @@ Windows Server 2025, **non in dominio**. IIS (sito predefinito spento), SQL Serv
 
 | Data | Fatto |
 |---|---|
-| 23/12/2026 | Fase 0 dall'installazione degli strumenti alle prove tecniche. Solo commit locali |
+| 23/12/2026 | Fase 0 dall'installazione degli strumenti alle prove tecniche |
+| 23/12/2026 | Repository pubblico (DEC-019), primo push di `dev`, blocco 1a |

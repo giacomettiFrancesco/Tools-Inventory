@@ -19,8 +19,9 @@ public sealed class SqlDocumentStore(InventoryDbContext db) : IDocumentStore
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(content);
-        var transaction = db.Database.CurrentTransaction?.GetDbTransaction() as SqlTransaction
-            ?? throw new InvalidOperationException("A document can only be stored inside a transaction.");
+        // Inside a unit of work there is always a transaction, already checked by the guard.
+        var transaction = (db.Scope is null ? null : db.Database.CurrentTransaction?.GetDbTransaction() as SqlTransaction)
+            ?? throw new InvalidOperationException("A document can only be stored through IUnitOfWork.");
 
         await using var command = new SqlCommand(
             """

@@ -18,6 +18,9 @@
   <Folder Name="/tests/Integration/">
     <Project Path="tests/Integration/ToolsInventory.Tests.Integration.csproj" />
   </Folder>
+  <Folder Name="/tests/SchemaTool/">
+    <Project Path="tests/SchemaTool/ToolsInventory.SchemaTool.csproj" />
+  </Folder>
   <Folder Name="/tests/Security/">
     <Project Path="tests/Security/ToolsInventory.Tests.Security.csproj" />
   </Folder>

@@ -28,9 +28,17 @@
     <PackageVersion Include="Microsoft.Identity.Client.NativeInterop" Version="0.20.6" />
   </ItemGroup>
   <ItemGroup Label="Test only">
+    <PackageVersion Include="System.CodeDom" Version="10.0.16" />
+    <PackageVersion Include="System.Composition" Version="10.0.16" />
+    <PackageVersion Include="System.Composition.AttributedModel" Version="10.0.16" />
+    <PackageVersion Include="System.Composition.Convention" Version="10.0.16" />
+    <PackageVersion Include="System.Composition.Hosting" Version="10.0.16" />
+    <PackageVersion Include="System.Composition.Runtime" Version="10.0.16" />
+    <PackageVersion Include="System.Composition.TypedParts" Version="10.0.16" />
     <PackageVersion Include="coverlet.MTP" Version="10.1.1" />
     <PackageVersion Include="Deque.AxeCore.Playwright" Version="4.14.0" />
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Playwright" Version="1.66.1" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
   </ItemGroup>

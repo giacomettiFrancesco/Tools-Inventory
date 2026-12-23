@@ -17,7 +17,11 @@
     { "id": "Microsoft.Identity.Client.NativeInterop", "reason": "0.x version and licence outside the list (DEC-013)." }
   ],
   "product": [
-    { "id": "Microsoft.EntityFrameworkCore*", "line": "10.0" },
+    { "id": "Microsoft.EntityFrameworkCore", "line": "10.0" },
+    { "id": "Microsoft.EntityFrameworkCore.Abstractions", "line": "10.0" },
+    { "id": "Microsoft.EntityFrameworkCore.Analyzers", "line": "10.0" },
+    { "id": "Microsoft.EntityFrameworkCore.Relational", "line": "10.0" },
+    { "id": "Microsoft.EntityFrameworkCore.SqlServer", "line": "10.0" },
     { "id": "Microsoft.Extensions.*", "line": "10.0" },
     { "id": "Microsoft.Bcl.AsyncInterfaces", "line": "10.0" },
     { "id": "Microsoft.Data.SqlClient", "line": "6.1" },
@@ -43,6 +47,13 @@
     { "id": "SkiaSharp.NativeAssets.*", "line": "4" }
   ],
   "testOnly": [
+    { "id": "Humanizer.Core", "line": "2" },
+    { "id": "Microsoft.Build.Framework", "line": "18" },
+    { "id": "Microsoft.CodeAnalysis.Analyzers", "line": "3" },
+    { "id": "Microsoft.CodeAnalysis.*", "line": "5" },
+    { "id": "Microsoft.EntityFrameworkCore.Design", "line": "10.0" },
+    { "id": "Microsoft.VisualStudio.SolutionPersistence", "line": "1" },
+    { "id": "Mono.TextTemplating", "line": "3" },
     { "id": "xunit.analyzers", "line": "2" },
     { "id": "xunit.v3*", "line": "4" },
     { "id": "coverlet.MTP", "line": "10" },

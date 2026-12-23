@@ -11,6 +11,8 @@ public sealed class InventoryDatabase : IAsyncDisposable
 {
     private InventoryDatabase(string connectionString) => ConnectionString = connectionString;
 
+    public static ServerIdentity Server { get; } = new(new Guid("d0000000-0000-0000-0000-000000000001"), Environment.MachineName, 1);
+
     public string ConnectionString { get; }
 
     public static async Task<InventoryDatabase> CreateAsync(SyntheticInventory? data, CancellationToken cancellationToken)
@@ -21,7 +23,14 @@ public sealed class InventoryDatabase : IAsyncDisposable
         }.ConnectionString;
         var database = new InventoryDatabase(connectionString);
         await using var db = database.NewContext();
-        await db.Database.EnsureCreatedAsync(cancellationToken);
+        await SchemaInstaller.ApplyAsync(db, cancellationToken);
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO ops.Installation (Id, InstallationId, IsTestCopy, ActiveHost, ActivationEpoch, MaintenanceOn)
+            VALUES (1, {Server.InstallationId}, 1, {Server.HostName}, {Server.ActivationEpoch}, 0);
+            """,
+            cancellationToken);
+        await db.Database.ExecuteSqlAsync($"ALTER SEQUENCE app.Ids RESTART WITH 1000001;", cancellationToken);
         if (data is not null)
         {
             await database.LoadAsync(data, cancellationToken);
@@ -77,12 +86,21 @@ public sealed class InventoryDatabase : IAsyncDisposable
                 buffer.Rows.Add(row);
             }
 
+            if (values.Count > 0 && columns.Contains("Name"))
+            {
+                buffer.Columns.Add(new DataColumn("IsActive", typeof(bool)) { DefaultValue = true });
+                foreach (DataRow row in buffer.Rows)
+                {
+                    row["IsActive"] = true;
+                }
+            }
+
             using var copy = new SqlBulkCopy(connection, SqlBulkCopyOptions.CheckConstraints, null)
             {
                 DestinationTableName = $"app.{table}",
                 BatchSize = 10_000,
             };
-            foreach (var column in columns)
+            foreach (var column in buffer.Columns.Cast<DataColumn>().Select(c => c.ColumnName))
             {
                 copy.ColumnMappings.Add(column, column);
             }

@@ -123,7 +123,7 @@ All'inizio di ogni transazione di scrittura:
 
 ```sql
 SELECT ActivationEpoch, ActiveHost, MaintenanceOn, RetiredAt
-FROM ops.Installation WITH (READCOMMITTEDLOCK, HOLDLOCK);
+FROM ops.Installation WITH (HOLDLOCK);
 ```
 
 - Il blocco condiviso resta fino al commit. Chi attiva un altro server o accende la manutenzione deve attendere le scritture in corso; quelle successive vedono il nuovo valore. Nessuna finestra scoperta.

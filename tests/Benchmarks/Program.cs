@@ -4,6 +4,7 @@ using System.Linq.Expressions;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Domain.Instruments;
 using ToolsInventory.Infrastructure.Export;
@@ -268,7 +269,7 @@ internal static class DocumentTrial
     private static async Task WriteAsync(InventoryDatabase database, string source, byte[] hash, int id)
     {
         await using var db = database.NewContext();
-        await using var transaction = await db.Database.BeginTransactionAsync();
+
         await using var content = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 81_920, useAsync: true);
         var document = new CalibrationDocument
         {
@@ -278,8 +279,8 @@ internal static class DocumentTrial
             Size = Size,
             Sha256 = hash,
         };
-        await new SqlDocumentStore(db).AddAsync(document, content, default);
-        await transaction.CommitAsync();
+        await TestCaller.UnitOfWork(db, AppRole.Operator).RunAsync(
+            Operation.RecordCalibration, token => new SqlDocumentStore(db).AddAsync(document, content, token), default);
     }
 
     private static async Task ReadAsync(InventoryDatabase database, int id)

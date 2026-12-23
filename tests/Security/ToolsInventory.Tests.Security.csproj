@@ -15,5 +15,8 @@
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../Integration/InventoryDatabase.cs" />
+    <Compile Include="../Integration/TestCaller.cs" />
+    <ProjectReference Include="../TestData/ToolsInventory.TestData.csproj" />
   </ItemGroup>
 </Project>

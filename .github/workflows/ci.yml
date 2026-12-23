@@ -49,7 +49,7 @@ jobs:
           echo "::add-mask::$password"
           docker run --detach --name sql --publish 127.0.0.1:1433:1433 \
             --env ACCEPT_EULA=Y --env MSSQL_PID=Express --env MSSQL_SA_PASSWORD="$password" \
-            mcr.microsoft.com/mssql/server@sha256:e0f2a0e264b874eff88de0af51d0e28e385696584949cdd1ddc23da56ad0eb3a # 2019-CU32-GDR14-ubuntu-20.04
+            mcr.microsoft.com/mssql/server@sha256:e3c2c8911e8f28802fc739927755be889bb28576442a639275f2cf6c4a3dce5e # 2019-CU32-GDR14-ubuntu-20.04
           echo "TI_TEST_SQL=Server=127.0.0.1,1433;User ID=sa;Password=$password;Encrypt=Mandatory;TrustServerCertificate=true" >> "$GITHUB_ENV"
           for _ in $(seq 1 60); do
             if docker logs sql 2>&1 | grep -q "Recovery is complete"; then exit 0; fi

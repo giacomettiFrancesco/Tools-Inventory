@@ -14,6 +14,7 @@ Leggere nell'ordine: `docs/PROGRESS.md`, `docs/BACKLOG.md`, `docs/DECISIONI.md`,
 | Prova che ogni controllo sa fallire | `pwsh scripts/verify.ps1 -SelfTest` |
 | Sito in locale con accesso simulato | `pwsh scripts/dev.ps1 -User gestore` |
 | Misure | `pwsh scripts/bench.ps1` |
+| Nuova migrazione dopo una modifica al modello | `pwsh scripts/migration.ps1 -Name Nome` |
 
 La prova su IIS richiede una shell elevata. SQL: variabile `TI_TEST_SQL`, altrimenti `.\TIDEV1`.
 
@@ -31,6 +32,8 @@ La prova su IIS richiede una shell elevata. SQL: variabile `TI_TEST_SQL`, altrim
 - In inglese: codice, commenti, commit (Conventional Commits), branch, PR. In italiano: `docs/`, interfaccia, mail.
 - Dipendenze tra livelli: `Web`, `Jobs`, `Setup` → `Infrastructure` → `Application` → `Domain`. `DevAuth` → `Web`, mai il contrario.
 - Stato e scadenza: solo `StatusRule`, composta con `ParameterSwap`. Mai riscrivere la regola in SQL.
-- Documenti: solo tramite `IDocumentStore`, dentro una transazione.
+- Scritture: solo tramite `IUnitOfWork` (permesso, server attivo, audit). Ogni caso d'uso inizia con `caller.Demand(...)`.
+- Documenti: solo tramite `IDocumentStore`, dentro `IUnitOfWork`.
+- Una tabella nuova richiede i suoi permessi in `permissions.sql`.
 - Ruoli: claim `AppClaims.Role`, mai `User.IsInRole`, che confronta anche i nomi dei gruppi Windows.
 - Ogni test dichiara i requisiti che copre: `[Trait("Req", "FR-020")]`.

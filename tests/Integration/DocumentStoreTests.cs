@@ -1,5 +1,5 @@
 using System.Security.Cryptography;
-using Microsoft.EntityFrameworkCore;
+using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Infrastructure.Persistence;
 using ToolsInventory.TestData;
@@ -22,11 +22,8 @@ public class DocumentStoreTests
         await using var db = database.NewContext();
         var store = new SqlDocumentStore(db);
 
-        await using (var transaction = await db.Database.BeginTransactionAsync(token))
-        {
-            await store.AddAsync(Document(1, hash), new MemoryStream(content), token);
-            await transaction.CommitAsync(token);
-        }
+        await TestCaller.UnitOfWork(db, AppRole.Operator).RunAsync(
+            Operation.RecordCalibration, t => store.AddAsync(Document(1, hash), new MemoryStream(content), t), token);
 
         using var hashing = SHA256.Create();
         await using (var sink = new CryptoStream(Stream.Null, hashing, CryptoStreamMode.Write))
@@ -39,24 +36,27 @@ public class DocumentStoreTests
     }
 
     [Fact]
-    public async Task A_rolled_back_transaction_leaves_no_document()
+    public async Task A_failed_write_leaves_no_document()
     {
         var token = TestContext.Current.CancellationToken;
         await using var database = await InventoryDatabase.CreateAsync(SyntheticInventory.Create(instruments: 20, calibrations: 20), token);
         await using var db = database.NewContext();
         var store = new SqlDocumentStore(db);
 
-        await using (var transaction = await db.Database.BeginTransactionAsync(token))
-        {
-            await store.AddAsync(Document(1, new byte[32]), new MemoryStream(new byte[1000]), token);
-            await transaction.RollbackAsync(token);
-        }
+        await Assert.ThrowsAsync<TimeoutException>(() => TestCaller.UnitOfWork(db, AppRole.Operator).RunAsync(
+            Operation.RecordCalibration,
+            async t =>
+            {
+                await store.AddAsync(Document(1, new byte[32]), new MemoryStream(new byte[1000]), t);
+                throw new TimeoutException();
+            },
+            token));
 
         Assert.False(await store.CopyToAsync(1, Stream.Null, token));
     }
 
     [Fact]
-    public async Task Without_a_transaction_nothing_is_stored()
+    public async Task Outside_a_unit_of_work_nothing_is_stored()
     {
         var token = TestContext.Current.CancellationToken;
         await using var db = new InventoryDbContext(InventoryDbContext.OptionsFor(TestDatabase.ServerConnectionString));

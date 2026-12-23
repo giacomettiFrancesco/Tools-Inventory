@@ -1,89 +1,183 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Domain.Instruments;
+using ToolsInventory.Domain.People;
 
 namespace ToolsInventory.Infrastructure.Persistence;
 
 /// <summary>
-/// Phase 0 model: only what the technical trials need. The full schema and its migrations belong to block 1a.
+/// The schema of phase 1 plus the calibration tables used by the trials, which phase 2 completes. Writes go through
+/// <see cref="UnitOfWork"/>: saving outside of it is an error, so neither guard nor audit can be forgotten.
 /// </summary>
 public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : DbContext(options)
 {
+    public const string MigrationsTable = "MigrationHistory";
     private const string CaseInsensitive = "Latin1_General_100_CI_AS";
+    private const int NameLength = 200;
+    private const int SidLength = 184;
 
     public DbSet<Instrument> Instruments => Set<Instrument>();
     public DbSet<Calibration> Calibrations => Set<Calibration>();
     public DbSet<InstrumentType> InstrumentTypes => Set<InstrumentType>();
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<Location> Locations => Set<Location>();
+    public DbSet<Installation> Installations => Set<Installation>();
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
-    public static DbContextOptions<InventoryDbContext> OptionsFor(string connectionString) =>
-        new DbContextOptionsBuilder<InventoryDbContext>()
-            .UseSqlServer(connectionString, sql => sql.UseCompatibilityLevel(150))
-            .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking)
-            .Options;
+    /// <summary>Set by <see cref="UnitOfWork"/> while a guarded transaction is open.</summary>
+    internal WriteScope? Scope { get; set; }
+
+    public static DbContextOptions<InventoryDbContext> OptionsFor(string connectionString)
+    {
+        var builder = new DbContextOptionsBuilder<InventoryDbContext>();
+        Configure(builder, connectionString);
+        return builder.Options;
+    }
+
+    public static void Configure(DbContextOptionsBuilder builder, string connectionString)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder
+            .UseSqlServer(connectionString, sql => sql.UseCompatibilityLevel(150).MigrationsHistoryTable(MigrationsTable, "ops"))
+            .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking);
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        PrepareToSave();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        PrepareToSave();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
         modelBuilder.HasDefaultSchema("app");
+        ConfigureLookups(modelBuilder);
+        ConfigureInstruments(modelBuilder);
+        ConfigurePeople(modelBuilder);
+        ConfigureCalibrations(modelBuilder);
+        ConfigureSystem(modelBuilder);
 
+        // Identifiers are known before saving, so the audit entry can name the new row in the same transaction.
+        // Set on each property: from a model-wide setting EF Core writes a snapshot that never matches the model.
+        foreach (var type in modelBuilder.Model.GetEntityTypes().Select(t => t.ClrType).ToList())
+        {
+            if (modelBuilder.Entity(type).Metadata.FindProperty("Id") is { ClrType: var id, ValueGenerated: ValueGenerated.OnAdd } && id == typeof(int))
+            {
+                modelBuilder.Entity(type).Property<int>("Id").UseHiLo("Ids", "app");
+            }
+        }
+    }
+
+    private static void ConfigureLookups(ModelBuilder modelBuilder)
+    {
         modelBuilder.Entity<InstrumentType>(e =>
         {
-            e.ToTable("InstrumentType");
-            e.Property(x => x.Id).ValueGeneratedNever();
-            e.Property(x => x.Name).HasMaxLength(100).UseCollation(CaseInsensitive);
-            e.HasIndex(x => x.Name).IsUnique();
+            e.ToTable("InstrumentType", t => t.HasCheckConstraint(
+                "CK_InstrumentType_Interval", "[DefaultIntervalMonths] IS NULL OR [DefaultIntervalMonths] BETWEEN 1 AND 120"));
+            UniqueText(e, x => x.Name, Department.NameMaximumLength);
         });
         modelBuilder.Entity<Department>(e =>
         {
             e.ToTable("Department");
-            e.Property(x => x.Id).ValueGeneratedNever();
-            e.Property(x => x.Name).HasMaxLength(100).UseCollation(CaseInsensitive);
-            e.HasIndex(x => x.Name).IsUnique();
+            UniqueText(e, x => x.Name, Department.NameMaximumLength);
         });
         modelBuilder.Entity<Location>(e =>
         {
             e.ToTable("Location");
-            e.Property(x => x.Id).ValueGeneratedNever();
-            e.Property(x => x.Name).HasMaxLength(100).UseCollation(CaseInsensitive);
-            e.HasIndex(x => x.Name).IsUnique();
+            UniqueText(e, x => x.Name, Department.NameMaximumLength);
         });
+    }
 
+    private static void ConfigureInstruments(ModelBuilder modelBuilder)
+    {
         modelBuilder.Entity<Instrument>(e =>
         {
             e.ToTable("Instrument", t => t.HasCheckConstraint(
                 "CK_Instrument_Interval",
                 "([SubjectToCalibration] = 0 OR [IntervalMonths] IS NOT NULL) AND ([IntervalMonths] IS NULL OR [IntervalMonths] BETWEEN 1 AND 120)"));
-            e.Property(x => x.Id).ValueGeneratedNever();
-            e.Property(x => x.Code).HasMaxLength(50).UseCollation(CaseInsensitive);
+            UniqueText(e, x => x.Code, 50);
             e.Property(x => x.Description).HasMaxLength(200).UseCollation(CaseInsensitive);
+            e.Property(x => x.Manufacturer).HasMaxLength(100).UseCollation(CaseInsensitive);
+            e.Property(x => x.Model).HasMaxLength(100).UseCollation(CaseInsensitive);
             e.Property(x => x.Serial).HasMaxLength(100).UseCollation(CaseInsensitive);
-            e.HasIndex(x => x.Code).IsUnique();
+            e.Property(x => x.Range).HasMaxLength(200);
+            e.Property(x => x.Resolution).HasMaxLength(100);
+            e.Property(x => x.Notes).HasMaxLength(4_000).UseCollation(CaseInsensitive);
+            e.Property(x => x.LegacyId).HasMaxLength(100);
+            e.HasIndex(x => x.LegacyId).IsUnique();
+            e.Property(x => x.RowVersion).IsRowVersion();
             e.HasOne<InstrumentType>().WithMany().HasForeignKey(x => x.TypeId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Department>().WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Location>().WithMany().HasForeignKey(x => x.LocationId).OnDelete(DeleteBehavior.Restrict);
         });
+        modelBuilder.Entity<InstrumentConditionChange>(e =>
+        {
+            e.ToTable("InstrumentConditionChange", t => t.HasCheckConstraint(
+                "CK_InstrumentConditionChange_Reason", "LEN(LTRIM([Reason])) > 0"));
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.Property(x => x.ChangedBy).HasMaxLength(NameLength);
+            e.Property(x => x.ChangedAt).HasPrecision(0);
+            e.HasOne<Instrument>().WithMany().HasForeignKey(x => x.InstrumentId).OnDelete(DeleteBehavior.Restrict);
+        });
+    }
 
+    private static void ConfigurePeople(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Person>(e =>
+        {
+            e.ToTable("Person");
+            e.HasIndex(x => x.ObjectGuid).IsUnique();
+            e.Property(x => x.Sid).HasMaxLength(SidLength).IsUnicode(false);
+            e.HasIndex(x => x.Sid).IsUnique();
+            e.Property(x => x.DisplayName).HasMaxLength(NameLength).UseCollation(CaseInsensitive);
+            e.Property(x => x.Mail).HasMaxLength(320);
+            e.Property(x => x.Department).HasMaxLength(NameLength);
+            e.Property(x => x.SyncedAt).HasPrecision(0);
+        });
+        modelBuilder.Entity<Assignment>(e =>
+        {
+            e.ToTable("Assignment", t => t.HasCheckConstraint(
+                "CK_Assignment_Period", "[EndedAt] IS NULL OR [EndedAt] >= [StartedAt]"));
+            // The database itself guarantees one active responsible person for each instrument.
+            e.HasIndex(x => x.InstrumentId).IsUnique().HasFilter("[EndedAt] IS NULL").HasDatabaseName("UX_Assignment_Active");
+            e.HasIndex(x => new { x.InstrumentId, x.StartedAt });
+            e.Property(x => x.PersonNameSnapshot).HasMaxLength(NameLength);
+            e.Property(x => x.AssignedBy).HasMaxLength(NameLength);
+            e.Property(x => x.StartedAt).HasPrecision(0);
+            e.Property(x => x.EndedAt).HasPrecision(0);
+            e.HasOne<Instrument>().WithMany().HasForeignKey(x => x.InstrumentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Person>().WithMany().HasForeignKey(x => x.PersonId).OnDelete(DeleteBehavior.Restrict);
+        });
+    }
+
+    private static void ConfigureCalibrations(ModelBuilder modelBuilder)
+    {
         modelBuilder.Entity<Calibration>(e =>
         {
             e.ToTable("Calibration");
-            e.Property(x => x.Id).ValueGeneratedNever();
             e.HasOne<Instrument>().WithMany().HasForeignKey(x => x.InstrumentId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.InstrumentId, x.Date, x.Id })
                 .IsDescending(false, true, true)
                 .IncludeProperties(x => new { x.Suitable, x.InTolerance });
         });
-
         modelBuilder.Entity<CalibrationVoid>(e =>
         {
             e.ToTable("CalibrationVoid");
             e.HasKey(x => x.CalibrationId);
+            e.Property(x => x.CalibrationId).ValueGeneratedNever();
             e.Property(x => x.Reason).HasMaxLength(500);
             e.HasOne<Calibration>().WithOne(x => x.Void).HasForeignKey<CalibrationVoid>(x => x.CalibrationId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
-
         modelBuilder.Entity<CalibrationDocument>(e =>
         {
             e.ToTable("CalibrationDocument");
@@ -97,5 +191,76 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             e.HasOne<Calibration>().WithOne().HasForeignKey<CalibrationDocument>(x => x.CalibrationId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
+    }
+
+    private static void ConfigureSystem(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Setting>(e =>
+        {
+            e.ToTable("Setting", t => t.HasCheckConstraint("CK_Setting_Json", "ISJSON([Value]) = 1"));
+            e.HasKey(x => x.Section);
+            e.Property(x => x.Section).HasMaxLength(50);
+            e.Property(x => x.ChangedBy).HasMaxLength(NameLength);
+            e.Property(x => x.ChangedAt).HasPrecision(0);
+            e.Property(x => x.RowVersion).IsRowVersion();
+        });
+        modelBuilder.Entity<RoleMapping>(e =>
+        {
+            // 4 is Administrator: that group lives in host.json and must not be grantable from the database.
+            e.ToTable("RoleMapping", t => t.HasCheckConstraint("CK_RoleMapping_Role", "[Role] BETWEEN 1 AND 3"));
+            e.HasKey(x => x.Role);
+            e.Property(x => x.Role).ValueGeneratedNever();
+            e.Property(x => x.GroupSid).HasMaxLength(SidLength).IsUnicode(false);
+            e.Property(x => x.GroupName).HasMaxLength(NameLength);
+        });
+        modelBuilder.Entity<Installation>(e =>
+        {
+            e.ToTable("Installation", "ops", t => t.HasCheckConstraint("CK_Installation_Single", "[Id] = 1"));
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.ActiveHost).HasMaxLength(255).UseCollation(CaseInsensitive);
+            e.Property(x => x.MaintenanceMessage).HasMaxLength(500);
+            e.Property(x => x.RetiredAt).HasPrecision(0);
+        });
+        modelBuilder.Entity<JobRun>(e =>
+        {
+            e.ToTable("JobRun", "ops");
+            e.Property(x => x.Command).HasMaxLength(50);
+            e.Property(x => x.StartedAt).HasPrecision(0);
+            e.Property(x => x.EndedAt).HasPrecision(0);
+            e.HasIndex(x => new { x.Command, x.StartedAt }).IsDescending(false, true);
+        });
+        modelBuilder.Entity<AuditEntry>(e =>
+        {
+            e.ToTable("Entry", "audit");
+            e.Property(x => x.Id).UseHiLo("EntryIds", "audit");
+            e.Property(x => x.At).HasPrecision(3);
+            e.Property(x => x.ActorSid).HasMaxLength(SidLength).IsUnicode(false);
+            e.Property(x => x.ActorName).HasMaxLength(NameLength);
+            e.Property(x => x.Operation).HasMaxLength(50).IsUnicode(false);
+            e.Property(x => x.Entity).HasMaxLength(50).IsUnicode(false);
+            e.Property(x => x.EntityId).HasMaxLength(100);
+            e.Property(x => x.RequestId).HasMaxLength(100);
+            e.HasIndex(x => x.At).IsDescending();
+            e.HasIndex(x => new { x.Entity, x.EntityId, x.At });
+        });
+    }
+
+    private static void UniqueText<T>(
+        EntityTypeBuilder<T> entity, System.Linq.Expressions.Expression<Func<T, string>> property, int length)
+        where T : class
+    {
+        entity.Property(property).HasMaxLength(length).UseCollation(CaseInsensitive);
+        entity.HasIndex(System.Linq.Expressions.Expression.Lambda<Func<T, object?>>(property.Body, property.Parameters)).IsUnique();
+    }
+
+    private void PrepareToSave()
+    {
+        if (!ChangeTracker.HasChanges())
+        {
+            return;
+        }
+
+        var scope = Scope ?? throw new InvalidOperationException("Changes can only be saved through IUnitOfWork.");
+        AuditEntries.AddRange(AuditTrail.For(ChangeTracker, scope));
     }
 }

@@ -1,0 +1,55 @@
+using Microsoft.Data.SqlClient;
+using ToolsInventory.Application;
+
+namespace ToolsInventory.Web.Errors;
+
+/// <summary>From an exception to what the user sees. The technical details stay in the log.</summary>
+public static class ErrorMapping
+{
+    public const string Path = "/errore";
+
+    // Errors of this class or above, and the ones listed, mean that the server cannot be used now.
+    private const byte ConnectionErrorClass = 17;
+    private static readonly int[] ConnectionErrors = [-2, 4060, 18452, 18456];
+
+    public static int StatusCodeFor(Exception error) => error switch
+    {
+        AccessDeniedException => StatusCodes.Status403Forbidden,
+        WriteRefusedException => StatusCodes.Status503ServiceUnavailable,
+        BadHttpRequestException bad => bad.StatusCode,
+        _ => IsDatabaseUnavailable(error) ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status500InternalServerError,
+    };
+
+    public static bool IsDatabaseUnavailable(Exception? error)
+    {
+        for (var e = error; e is not null; e = e.InnerException)
+        {
+            if (e is DatabaseUnavailableException
+                || (e is SqlException sql && (sql.Class >= ConnectionErrorClass || ConnectionErrors.Contains(sql.Number))))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static (string Title, string Text) Describe(int statusCode, Exception? error) => error switch
+    {
+        WriteRefusedException { Reason: WriteRefusal.Maintenance } refused =>
+            ("Manutenzione in corso", refused.UserMessage ?? "In questo momento non si possono salvare modifiche. Riprova più tardi."),
+        WriteRefusedException =>
+            ("Server non attivo", "Questo server non è quello attivo: le modifiche non sono state salvate. Avvisa chi amministra l'applicativo."),
+        _ when IsDatabaseUnavailable(error) =>
+            ("Servizio non disponibile", "L'archivio dei dati non risponde. Riprova tra qualche minuto."),
+        _ => statusCode switch
+        {
+            StatusCodes.Status400BadRequest => ("Richiesta non valida", "La pagina potrebbe essere rimasta aperta troppo a lungo. Ricaricala e riprova."),
+            StatusCodes.Status401Unauthorized => ("Accesso non riuscito", "Accedi al PC con il tuo utente aziendale e riprova."),
+            StatusCodes.Status403Forbidden => ("Permesso mancante", "Il tuo utente non è abilitato a questa operazione. Se ti serve, chiedi a chi amministra l'applicativo."),
+            StatusCodes.Status404NotFound => ("Pagina non trovata", "L'indirizzo non esiste o non è più valido."),
+            StatusCodes.Status429TooManyRequests => ("Troppe richieste", "Attendi qualche secondo e riprova."),
+            _ => ("Errore imprevisto", "L'operazione non è riuscita. Se si ripete, comunica il codice qui sotto a chi amministra l'applicativo."),
+        },
+    };
+}

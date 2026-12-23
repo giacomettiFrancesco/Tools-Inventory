@@ -21,7 +21,7 @@ Verificati il 23/12/2026 leggendo licenza e versione **dai pacchetti scaricati**
 
 ## Solo sviluppo e test
 
-xUnit v3 e CycloneDX (Apache-2.0), coverlet, Playwright, Microsoft.Testing.Platform, gitleaks (MIT), axe-core (MPL-2.0), SQL Server 2019 Express (Microsoft, gratuita).
+EF Core Design con le sue dipendenze (MIT), xUnit v3 e CycloneDX (Apache-2.0), coverlet, Playwright, Microsoft.Testing.Platform, gitleaks (MIT), axe-core (MPL-2.0), SQL Server 2019 Express (Microsoft, gratuita).
 
 ## Termini Microsoft da rispettare
 

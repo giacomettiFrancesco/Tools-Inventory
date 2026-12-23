@@ -39,6 +39,21 @@ public class ArchitectureTests
         Assert.Single(Violations(project, document));
     }
 
+    [Fact]
+    [Trait("Req", "SEC-06")]
+    public void Pages_never_switch_off_encoding_or_use_inline_code()
+    {
+        var pages = Directory.GetFiles(Path.Combine(RepositoryRoot(), "src", "ToolsInventory.Web"), "*.cshtml", SearchOption.AllDirectories)
+            .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(pages);
+        foreach (var page in pages)
+        {
+            var text = File.ReadAllText(page);
+            Assert.DoesNotContain("Html.Raw", text, StringComparison.Ordinal);
+            Assert.DoesNotMatch(@"(?i)<script(?![^>]*\bsrc=)|\son[a-z]+\s*=|\sstyle\s*=|<style|javascript:", text);
+        }
+    }
+
     private static IEnumerable<string> Violations(string project, XDocument document)
     {
         foreach (var reference in document.Descendants("ProjectReference"))

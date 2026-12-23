@@ -1,0 +1,9 @@
+@page "/errore"
+@model ToolsInventory.Web.Pages.ErroreModel
+@{
+    ViewData["Title"] = Model.Heading;
+}
+<h1>@Model.Heading</h1>
+<p>@Model.Text</p>
+<p>Codice di riferimento: <code>@Model.Reference</code></p>
+<p><a href="/">Torna alla pagina iniziale</a></p>

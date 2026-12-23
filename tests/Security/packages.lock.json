@@ -369,6 +369,12 @@
           "ToolsInventory.Infrastructure": "[0.1.0, )"
         }
       },
+      "toolsinventory.testdata": {
+        "type": "Project",
+        "dependencies": {
+          "ToolsInventory.Domain": "[0.1.0, )"
+        }
+      },
       "toolsinventory.web": {
         "type": "Project",
         "dependencies": {
