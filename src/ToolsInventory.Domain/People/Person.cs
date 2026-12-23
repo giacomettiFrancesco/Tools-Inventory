@@ -19,6 +19,8 @@ public sealed class Person
     public string? Mail { get; set; }
     public string? Department { get; set; }
     public AccountState AccountState { get; set; }
+
+    /// <summary>When the copy was last made. The daily alignment has its own record in JobRun.</summary>
     public DateTime SyncedAt { get; set; }
 }
 

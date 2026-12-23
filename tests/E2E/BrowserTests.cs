@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Deque.AxeCore.Playwright;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -25,6 +26,7 @@ public sealed class RunningBrowser : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         Database = await InventoryDatabase.CreateAsync(TestData.SyntheticInventory.Create(instruments: 200, calibrations: 1_000), CancellationToken.None);
+        await Database.AddResponsibleAsync(20, CancellationToken.None);
         _app = DevHost.Build(
             ["--environment", "Development", "--urls", "http://127.0.0.1:0", "--contentRoot", Path.Combine(RepositoryRoot(), "src", "ToolsInventory.Web"),
                 "--ConnectionStrings:Inventory", Database.ConnectionString],
@@ -79,7 +81,8 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
     [
         ("lettore", "/"), ("lettore", "/preferenze"), ("lettore", "/inesistente"), ("lettore", "/admin"),
         ("lettore", "/strumenti"), ("lettore", "/strumenti?stato=Expired&ordine=DueDate"), ("lettore", "/strumenti?testo=nessuno"), ("lettore", "/strumenti/7"),
-        ("gestore", "/strumenti/7"), ("gestore", "/strumenti/nuovo"), ("gestore", "/strumenti/7/modifica"),
+        ("gestore", "/"), ("gestore", "/strumenti/7"), ("gestore", "/strumenti/nuovo"), ("gestore", "/strumenti/7/modifica"),
+        ("gestore", "/strumenti/7/responsabile?persona=prova"), ("gestore", "/riassegna"), ("gestore", "/riassegna?da=2&persona=prova"),
         ("gestore", "/elenchi/tipi"), ("gestore", "/elenchi/reparti"), ("gestore", "/elenchi/ubicazioni"),
         ("amministratore", "/admin"), ("amministratore", "/admin/connessione"), ("amministratore", "/admin/ruoli?role=Reader&text=TI-"),
         ("amministratore", "/admin/aspetto"), ("amministratore", "/admin/aspetto/anteprima"),
@@ -102,6 +105,8 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
                 """
                 IF NOT EXISTS (SELECT 1 FROM audit.Entry WHERE RequestId = N'r1')
                 BEGIN
+                    -- Person 2 is the simulated manager, with a disabled account: the home page has a table and a warning.
+                    UPDATE app.Person SET Sid = 'S-1-5-21-1000000001-1000000002-1000000003-1003', AccountState = 2 WHERE Id = 2;
                     INSERT INTO app.InstrumentConditionChange (Id, InstrumentId, [From], [To], Reason, ChangedBy, ChangedAt)
                     VALUES (1, 7, 1, 2, N'Revisione', N'SIM\gestore', SYSUTCDATETIME());
                     INSERT INTO audit.Entry (Id, At, ActorSid, ActorName, Operation, Entity, EntityId, After, RequestId)
@@ -110,8 +115,9 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
                 """, Token);
         }
 
-        var problems = new List<string>();
-        foreach (var group in Pages.GroupBy(p => p.User))
+        // One window for each user, all together.
+        var problems = new ConcurrentQueue<string>();
+        await Task.WhenAll(Pages.GroupBy(p => p.User).Select(async group =>
         {
             await using var context = await running.SignInAsync(group.Key, scheme);
             var page = await context.NewPageAsync();
@@ -120,56 +126,33 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
                 // A refused page is written to the console by the browser itself: only the other errors matter.
                 if (message.Type == "error" && !message.Text.Contains("status of 40", StringComparison.Ordinal))
                 {
-                    problems.Add($"{page.Url}: {message.Text}");
+                    problems.Enqueue($"{page.Url}: {message.Text}");
                 }
             };
             foreach (var (_, path) in group)
             {
                 await page.GotoAsync(path);
                 Assert.Equal(scheme == ColorScheme.Dark ? "dark" : "light", await page.Locator("html").GetAttributeAsync("data-bs-theme"));
-                problems.AddRange(await ViolationsAsync(page));
+                foreach (var violation in await ViolationsAsync(page))
+                {
+                    problems.Enqueue(violation);
+                }
+
                 // No horizontal scrolling at the smallest supported size (brief §7).
                 Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= window.innerWidth"), $"{path} is wider than the window.");
             }
 
             if (Environment.GetEnvironmentVariable("TI_SCREENSHOTS") is { Length: > 0 } folder && group.Key == "gestore")
             {
-                foreach (var (path, name) in new[] { ("/strumenti", "elenco"), ("/strumenti/7", "scheda"), ("/strumenti/7/modifica", "modifica"), ("/elenchi/tipi", "tipi") })
+                foreach (var (path, name) in new[] { ("/strumenti", "elenco"), ("/strumenti/7", "scheda"), ("/strumenti/7/modifica", "modifica"), ("/elenchi/tipi", "tipi"), ("/", "miei"), ("/riassegna?da=2&persona=prova", "riassegna") })
                 {
                     await page.GotoAsync(path);
                     await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"{name}-{scheme}.png"), FullPage = true });
                 }
             }
-        }
+        }));
 
-        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
-    }
-
-    [Fact]
-    [Trait("Req", "FR-068")]
-    [Trait("Req", "NFR-08")]
-    public async Task Twenty_generated_palettes_have_no_contrast_violation_in_either_theme()
-    {
-        await using var context = await running.SignInAsync("amministratore");
-        var page = await context.NewPageAsync();
-        await page.GotoAsync("/admin/aspetto");
-#pragma warning disable CA5394 // Reproducible on purpose.
-        var random = new Random(2027);
-        string Any() => $"#{random.Next(0x1000000):X6}";
-#pragma warning restore CA5394
-        for (var i = 0; i < 20; i++)
-        {
-            var (primary, accent, header) = (Any(), Any(), Any());
-            await page.GotoAsync("/admin/aspetto");
-            await page.FillAsync("#PrimaryColor", primary);
-            await page.FillAsync("#AccentColor", accent);
-            await page.FillAsync("#HeaderColor", header);
-            await page.ClickAsync("text=Salva la bozza e mostra l'anteprima");
-            await page.WaitForURLAsync("**/anteprima");
-            // The preview shows the two themes side by side.
-            var violations = await ViolationsAsync(page);
-            Assert.True(violations.Count == 0, $"{primary} {accent} {header}: {string.Join("; ", violations)}");
-        }
+        Assert.True(problems.IsEmpty, string.Join(Environment.NewLine, problems));
     }
 
     [Fact]
@@ -209,9 +192,40 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         }
     }
 
-    private static async Task<List<string>> ViolationsAsync(IPage page)
+    internal static async Task<List<string>> ViolationsAsync(IPage page)
     {
         var result = await page.RunAxe();
         return [.. result.Violations.Select(v => $"{page.Url} {v.Id} ({v.Impact}): {string.Join(" | ", v.Nodes.Take(3).Select(n => n.Html))}")];
+    }
+}
+
+/// <summary>A class of its own, so it runs beside the others on a site of its own.</summary>
+public class PaletteTests(RunningBrowser running) : IClassFixture<RunningBrowser>
+{
+    [Fact]
+    [Trait("Req", "FR-068")]
+    [Trait("Req", "NFR-08")]
+    public async Task Twenty_generated_palettes_have_no_contrast_violation_in_either_theme()
+    {
+        await using var context = await running.SignInAsync("amministratore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/admin/aspetto");
+#pragma warning disable CA5394 // Reproducible on purpose.
+        var random = new Random(2027);
+        string Any() => $"#{random.Next(0x1000000):X6}";
+#pragma warning restore CA5394
+        for (var i = 0; i < 20; i++)
+        {
+            var (primary, accent, header) = (Any(), Any(), Any());
+            await page.GotoAsync("/admin/aspetto");
+            await page.FillAsync("#PrimaryColor", primary);
+            await page.FillAsync("#AccentColor", accent);
+            await page.FillAsync("#HeaderColor", header);
+            await page.ClickAsync("text=Salva la bozza e mostra l'anteprima");
+            await page.WaitForURLAsync("**/anteprima");
+            // The preview shows the two themes side by side.
+            var violations = await BrowserTests.ViolationsAsync(page);
+            Assert.True(violations.Count == 0, $"{primary} {accent} {header}: {string.Join("; ", violations)}");
+        }
     }
 }

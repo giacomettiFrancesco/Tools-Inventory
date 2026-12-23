@@ -36,6 +36,22 @@ public sealed class InventoryDatabase : IAsyncDisposable
 
     public InventoryDbContext NewContext() => new(InventoryDbContext.OptionsFor(ConnectionString));
 
+    /// <summary>Gives instruments to invented people: number id to person 1 + id % people, one in ten to nobody.</summary>
+    public async Task AddResponsibleAsync(int people, CancellationToken cancellationToken)
+    {
+        await using var db = NewContext();
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO app.Person (Id, ObjectGuid, Sid, DisplayName, AccountState, SyncedAt)
+            SELECT n, NEWID(), CONCAT('S-1-5-21-7-7-7-', n), CONCAT(N'Persona ', RIGHT(CONCAT('000', n), 3)), 1, SYSUTCDATETIME()
+            FROM (SELECT TOP ({people}) CAST(ROW_NUMBER() OVER (ORDER BY object_id) AS int) AS n FROM sys.all_objects) numbers;
+            INSERT INTO app.Assignment (Id, InstrumentId, PersonId, PersonNameSnapshot, StartedAt, AssignedBy)
+            SELECT i.Id, i.Id, p.Id, p.DisplayName, SYSUTCDATETIME(), N'x'
+            FROM app.Instrument i JOIN app.Person p ON p.Id = 1 + i.Id % {people} WHERE i.Id % 10 <> 0;
+            """,
+            cancellationToken);
+    }
+
     public async ValueTask DisposeAsync()
     {
         await using var db = NewContext();

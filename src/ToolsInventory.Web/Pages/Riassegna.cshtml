@@ -1,0 +1,46 @@
+@page "/riassegna"
+@model ToolsInventory.Web.Pages.RiassegnaModel
+@{
+    ViewData["Title"] = "Riassegna in blocco";
+}
+<h1>Riassegna in blocco</h1>
+@if (Model.Done is { } done)
+{
+    <p class="alert alert-success" role="status">@done strumenti riassegnati.</p>
+}
+@if (Model.From is null && Model.Search.Problem is { } refused)
+{
+    <p class="alert alert-danger" role="alert">@refused</p>
+}
+<p>Passa tutti gli strumenti di una persona a un'altra, in un colpo solo: o tutti o nessuno.</p>
+@if (Model.From is { } from)
+{
+    <p class="fs-5">Da <strong>@from.Name</strong>, @from.Instruments strumenti. <a href="/riassegna">Cambia persona</a></p>
+    <partial name="_PersonSearch" model="Model.Search" />
+}
+else if (Model.People.Count == 0)
+{
+    <p>Nessuno strumento ha un responsabile.</p>
+}
+else
+{
+    <table class="table">
+        <thead><tr><th scope="col">Responsabile attuale</th><th scope="col">Strumenti</th><th scope="col"><span class="visually-hidden">Azioni</span></th></tr></thead>
+        <tbody>
+            @foreach (var person in Model.People)
+            {
+                <tr>
+                    <td>
+                        @person.Name
+                        @if (Display.Problem(person.State) is { } problem)
+                        {
+                            <span class="ti-status ti-status-warning small">@problem</span>
+                        }
+                    </td>
+                    <td><a href="/strumenti?responsabile=@person.PersonId">@person.Instruments</a></td>
+                    <td><a class="btn btn-outline-primary btn-sm" href="/riassegna?da=@person.PersonId" aria-label="Riassegna gli strumenti di @person.Name">Riassegna</a></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}

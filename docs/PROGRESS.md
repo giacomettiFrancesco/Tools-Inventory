@@ -19,7 +19,9 @@
 
 **Fase 1, blocco 1b: fatto**, con procedura guidata e modalità silenziosa. Eseguibile unico con comandi `install`, `verify`, `uninstall` e opzione `--plan`; database creato o affidato al DBA con lo stesso script; HTTPS, reindirizzamento, Extended Protection, permessi minimi, Registro eventi, attività pianificata; 12 controlli finali, ognuno con un guasto provocato.
 
-**Prossimo passo:** prova `hw` di Kerberos e gMSA (HW-2, HW-3), blocco 1c. `main` su GitHub lo crea il committente: l'agente non vi scrive direttamente.
+**Fase 1, blocchi 1c-1f: fatti.** Pannello di amministrazione, aspetto e temi, strumenti ed elenchi, responsabili.
+
+**Prossimo passo:** revisione indipendente e chiusura della Fase 1, poi Fase 2 (tarature). Prove `hw` appena c'è una macchina in dominio.
 
 Verificato il 23/12/2026: `scripts/verify` verde anche su un clone pulito in modalità CI, su Windows. Verifica indipendente di §13.3 fatta lo stesso giorno sulla pull request n. 1: 2 difetti seri e 12 minori. Corretti tutti tranne uno, la disinstallazione che non distingue ciò che Setup ha creato: si chiude con il diario del blocco 1b.
 
@@ -38,3 +40,4 @@ Windows Server 2025, **non in dominio**. IIS (sito predefinito spento), SQL Serv
 |---|---|
 | 23/12/2026 | Fase 0 dall'installazione degli strumenti alle prove tecniche |
 | 23/12/2026 | Repository pubblico (DEC-019), primo push di `dev`, blocco 1a |
+| 23/12/2026 | Merge della Fase 0 (`v0.1.0`). Blocchi 1b-1f su `dev`, pull request n. 2 in bozza |

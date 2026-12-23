@@ -66,6 +66,7 @@ internal static class ListTrial
     public static async Task<List<Measure>> RunAsync()
     {
         await using var database = await InventoryDatabase.CreateAsync(SyntheticInventory.Create(), default);
+        await database.AddResponsibleAsync(200, default);
         await using (var db = database.NewContext())
         {
             await db.Database.ExecuteSqlRawAsync("EXEC sp_updatestats");
@@ -82,6 +83,8 @@ internal static class ListTrial
             ("due soon by due date", new() { Statuses = [InstrumentStatus.DueSoon] }, InstrumentSort.DueDate, 1),
             ("department and expired", new() { Departments = [3], Statuses = [InstrumentStatus.Expired] }, InstrumentSort.Code, 1),
             ("all by due date", new(), InstrumentSort.DueDate, 1),
+            ("all by responsible, page 40", new(), InstrumentSort.Responsible, 40),
+            ("own instruments", new() { ResponsibleSid = "S-1-5-21-7-7-7-7" }, InstrumentSort.Urgency, 1),
         ];
 
         var results = new List<Measure>();

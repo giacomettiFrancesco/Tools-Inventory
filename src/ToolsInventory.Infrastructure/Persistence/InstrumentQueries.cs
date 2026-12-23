@@ -1,5 +1,6 @@
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Domain.Instruments;
+using ToolsInventory.Domain.People;
 
 namespace ToolsInventory.Infrastructure.Persistence;
 
@@ -10,6 +11,10 @@ public sealed class InstrumentRow
     public required string TypeName { get; init; }
     public required string DepartmentName { get; init; }
     public required string LocationName { get; init; }
+    public required int? ResponsibleId { get; init; }
+    public required string? ResponsibleSid { get; init; }
+    public required string? ResponsibleName { get; init; }
+    public required AccountState? ResponsibleState { get; init; }
 }
 
 public static class InstrumentQueries
@@ -34,12 +39,18 @@ public static class InstrumentQueries
             join type in db.InstrumentTypes on i.TypeId equals type.Id
             join department in db.Departments on i.DepartmentId equals department.Id
             join location in db.Locations on i.LocationId equals location.Id
+            from assignment in db.Assignments.Where(a => a.InstrumentId == i.Id && a.EndedAt == null).DefaultIfEmpty()
+            from person in db.People.Where(p => p.Id == assignment.PersonId).DefaultIfEmpty()
             select new InstrumentRow
             {
                 Instrument = i,
                 TypeName = type.Name,
                 DepartmentName = department.Name,
                 LocationName = location.Name,
+                ResponsibleId = person == null ? null : person.Id,
+                ResponsibleSid = person == null ? null : person.Sid,
+                ResponsibleName = person == null ? null : person.DisplayName,
+                ResponsibleState = person == null ? null : person.AccountState,
                 Facts = new CalibrationFacts
                 {
                     Condition = i.Condition,

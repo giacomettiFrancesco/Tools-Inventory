@@ -20,6 +20,7 @@ public class PermissionsTests
         { Operation.VoidCalibration, "M" },
         { Operation.ManageSharedTemplates, "M" },
         { Operation.Administer, "A" },
+        { Operation.AlignPeople, "" },
     };
 
     [Theory]

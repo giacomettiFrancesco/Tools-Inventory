@@ -35,7 +35,7 @@ EF Core sceglie quella forma solo con un confronto ridondante, spiegato in `Inst
 ## Limiti della misura
 
 - Una richiesta alla volta, su una macchina con 32 processori logici. La produzione prevista ne ha 2 e fino a 50 utenti contemporanei: la prova di carico resta da fare con `scripts/bench`.
-- Manca il responsabile, che aggiungerà un join nel blocco 1f.
+- Con i responsabili (blocco 1f) il 95° percentile è 61 ms.
 - L'istanza locale non ha gli aggiornamenti cumulativi. La CI userà la 2019 aggiornata.
 
 ## Ripiego

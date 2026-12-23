@@ -2,7 +2,7 @@
 
 Registro degli strumenti aziendali: quali sono, chi ne risponde, quali sono idonei all'uso, quali vanno tarati e quando.
 
-**Stato:** in costruzione, Fase 0. Non ancora utilizzabile. Vedi [docs/PROGRESS.md](docs/PROGRESS.md).
+**Stato:** in costruzione, Fase 1. Non ancora utilizzabile: mancano le tarature. Vedi [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Sviluppo
 

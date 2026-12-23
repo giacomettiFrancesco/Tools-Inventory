@@ -34,6 +34,9 @@ Stato: **proposta** = valida per procedere, il committente può cambiarla.
 | DEC-026 | 23/12/2026 | Ruoli e manutenzione a ogni richiesta | Il sito li rilegge al massimo ogni 10 secondi; una modifica fatta dal pannello vale subito. Senza database restano validi gli ultimi letti | Una lettura per richiesta peserebbe sul database e, a database fermo, bloccherebbe anche gli amministratori. Il controllo su ogni scrittura resta immediato | Ridurre la durata |
 | DEC-027 | 23/12/2026 | FR-069 e PROGETTAZIONE §2.1: tema personale in `Person` | Tabella `UserPreference` con il solo SID | Il tema deve valere anche per chi non è mai stato responsabile di uno strumento e con Active Directory fermo | Spostare il campo in `Person` |
 | DEC-028 | 23/12/2026 | §9.1: due caratteri inclusi | Source Sans 3 e IBM Plex Sans, OFL-1.1, serviti dai file già usati per i PDF | Un solo file per carattere, stesso aspetto su pagine e documenti | Aggiungere una voce all'elenco chiuso |
+| DEC-029 | 23/12/2026 | FR-013 e PROGETTAZIONE §5.1, punto 3: la riga della persona si crea al primo accesso | "I miei strumenti" confronta il SID di chi è collegato con quello del responsabile, senza creare righe | Nessuna scrittura e nessuna chiamata ad Active Directory durante l'accesso; si salvano meno dati personali | Creare la riga al primo accesso |
+| DEC-030 | 23/12/2026 | Ordine di "I miei strumenti", non indicato nel brief | Non idonei, da tarare, scaduti, in scadenza, validi; in fondo dismessi, fuori servizio e non soggetti | Prima ciò che richiede un intervento | Cambiare `InstrumentSort.Urgency` |
+| DEC-031 | 23/12/2026 | FR-014: allineamento giornaliero | Lo esegue il comando `run`, una volta al giorno, con un'identità che può fare solo quello. Se la ricerca non trova nessuna di almeno 5 persone, non modifica nulla | Un guasto della ricerca non deve segnare tutti come usciti dall'azienda | Cambiare la soglia in `AlignPeople` |
 
 ## Quando l'agente si ferma e chiede (DEC-014)
 

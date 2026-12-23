@@ -12,7 +12,7 @@ using ToolsInventory.Infrastructure.Persistence;
 namespace ToolsInventory.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(InventoryDbContext))]
-    [Migration("20261223111907_Initial")]
+    [Migration("20261223115253_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -344,6 +344,7 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(200)");
 
                     b.Property<DateTime?>("EndedAt")
+                        .IsConcurrencyToken()
                         .HasPrecision(0)
                         .HasColumnType("datetime2(0)");
 

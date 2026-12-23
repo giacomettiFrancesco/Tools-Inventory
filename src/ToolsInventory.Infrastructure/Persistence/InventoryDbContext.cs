@@ -23,6 +23,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
 
     public DbSet<Instrument> Instruments => Set<Instrument>();
     public DbSet<Calibration> Calibrations => Set<Calibration>();
+    public DbSet<Person> People => Set<Person>();
+    public DbSet<Assignment> Assignments => Set<Assignment>();
     public DbSet<InstrumentConditionChange> ConditionChanges => Set<InstrumentConditionChange>();
     public DbSet<InstrumentType> InstrumentTypes => Set<InstrumentType>();
     public DbSet<Department> Departments => Set<Department>();
@@ -163,7 +165,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             e.Property(x => x.PersonNameSnapshot).HasMaxLength(NameLength);
             e.Property(x => x.AssignedBy).HasMaxLength(NameLength);
             e.Property(x => x.StartedAt).HasPrecision(0);
-            e.Property(x => x.EndedAt).HasPrecision(0);
+            // Two changes at the same time: the second one finds the period already closed and is refused.
+            e.Property(x => x.EndedAt).HasPrecision(0).IsConcurrencyToken();
             e.HasOne<Instrument>().WithMany().HasForeignKey(x => x.InstrumentId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Person>().WithMany().HasForeignKey(x => x.PersonId).OnDelete(DeleteBehavior.Restrict);
         });

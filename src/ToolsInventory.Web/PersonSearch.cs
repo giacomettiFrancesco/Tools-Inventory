@@ -1,0 +1,37 @@
+using ToolsInventory.Application;
+using ToolsInventory.Application.People;
+
+namespace ToolsInventory.Web;
+
+/// <summary>What the shared search for people shows.</summary>
+public sealed record PersonSearch(string Action, IReadOnlyList<(string Name, string Value)> Hidden)
+{
+    public string? Text { get; init; }
+    public string? Problem { get; init; }
+    public IReadOnlyList<DirectoryPerson>? Found { get; init; }
+
+    /// <summary>Runs the search if there is something to search, and turns its failures into messages.</summary>
+    public async Task<PersonSearch> RunAsync(SearchPeople search, string? text, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(search);
+        if (text is null)
+        {
+            return this;
+        }
+
+        try
+        {
+            return this with { Text = text, Found = await search.ExecuteAsync(text, cancellationToken) };
+        }
+        catch (BusinessRuleException error)
+        {
+            return this with { Text = text, Problem = error.Message };
+        }
+        catch (DirectoryUnavailableException)
+        {
+            return this with { Text = text, Problem = Unavailable };
+        }
+    }
+
+    public const string Unavailable = "Active Directory non risponde: per ora non si possono cercare persone. Tutto il resto funziona.";
+}

@@ -1,0 +1,37 @@
+@model PersonSearch
+@* Search in Active Directory: a plain form, so the address can be reloaded and works without scripts. *@
+<form method="get" class="mb-3" role="search">
+    @foreach (var (name, value) in Model.Hidden)
+    {
+        <input type="hidden" name="@name" value="@value" />
+    }
+    <label class="form-label" for="persona">Cerca la persona in Active Directory</label>
+    <div class="input-group">
+        <input class="form-control" id="persona" name="persona" value="@Model.Text" minlength="3" maxlength="64" required placeholder="Nome, utente o mail" />
+        <button class="btn btn-primary" type="submit">Cerca</button>
+    </div>
+</form>
+@if (Model.Problem is { } problem)
+{
+    <p class="alert alert-danger" role="alert">@problem</p>
+}
+@if (Model.Found is { } found)
+{
+    <p role="status">@(found.Count == 0 ? "Nessuna persona trovata." : $"{found.Count} persone trovate.")</p>
+    <ul class="list-group">
+        @foreach (var person in found)
+        {
+            <li class="list-group-item d-flex flex-wrap align-items-center gap-3">
+                <span class="me-auto">@person.DisplayName <small class="text-body-secondary">@person.Department @person.Mail</small></span>
+                <form method="post">
+                    @foreach (var (name, value) in Model.Hidden)
+                    {
+                        <input type="hidden" name="@name" value="@value" />
+                    }
+                    <input type="hidden" name="sid" value="@person.Sid" />
+                    <button class="btn btn-primary btn-sm" type="submit" aria-label="@Model.Action a @person.DisplayName">@Model.Action</button>
+                </form>
+            </li>
+        }
+    </ul>
+}

@@ -10,13 +10,14 @@
     <h1 class="me-auto mb-0">Strumenti</h1>
     @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Manager)))
     {
+        <a class="btn btn-outline-primary" href="/riassegna">Riassegna in blocco</a>
         <a class="btn btn-primary" href="/strumenti/nuovo">Nuovo strumento</a>
     }
 </div>
 <form method="get" class="row g-3 mb-4" role="search">
-    <div class="col-md-4">
-        <label class="form-label" for="testo">Codice, descrizione o matricola</label>
-        <input class="form-control" id="testo" name="testo" value="@Model.Filter.Text" maxlength="100" />
+    <div class="col-md-2">
+        <label class="form-label" for="testo">Cerca</label>
+        <input class="form-control" id="testo" name="testo" value="@Model.Filter.Text" maxlength="100" placeholder="Codice, matricola..." title="Codice, descrizione o matricola" />
     </div>
     @foreach (var (name, label, options, selected) in Model.Lists)
     {
@@ -31,6 +32,17 @@
             </select>
         </div>
     }
+    <div class="col-6 col-md-2">
+        <label class="form-label" for="responsabile">Responsabile</label>
+        <select class="form-select" id="responsabile" name="responsabile">
+            <option value="">Tutti</option>
+            <option value="0" selected="@Model.Filter.Responsible.Contains(InstrumentFilter.Nobody)">Nessuno</option>
+            @foreach (var person in Model.People)
+            {
+                <option value="@person.PersonId" selected="@Model.Filter.Responsible.Contains(person.PersonId)">@person.Name</option>
+            }
+        </select>
+    </div>
     <div class="col-6 col-md-2">
         <label class="form-label" for="stato">Stato</label>
         <select class="form-select" id="stato" name="stato">
@@ -57,7 +69,7 @@ else
         <table class="table table-hover">
             <thead>
                 <tr>
-                    @foreach (var sort in Enum.GetValues<InstrumentSort>())
+                    @foreach (var sort in Enum.GetValues<InstrumentSort>().Where(s => s != InstrumentSort.Urgency))
                     {
                         var active = sort == Model.Sort;
                         <th scope="col" aria-sort="@(active ? Model.Descending ? "descending" : "ascending" : null)">
@@ -67,18 +79,7 @@ else
                 </tr>
             </thead>
             <tbody>
-                @foreach (var item in result.Items)
-                {
-                    <tr>
-                        <td><a href="/strumenti/@item.Id">@item.Code</a></td>
-                        <td>@item.Description @if (item.Serial is not null) { <small class="text-body-secondary">@item.Serial</small> }</td>
-                        <td>@item.Type</td>
-                        <td>@item.Department</td>
-                        <td>@item.Location</td>
-                        <td>@Display.Date(item.DueDate)</td>
-                        <td><partial name="_Status" model="item.Status" /></td>
-                    </tr>
-                }
+                <partial name="_InstrumentTable" model="result.Items" />
             </tbody>
         </table>
     </div>

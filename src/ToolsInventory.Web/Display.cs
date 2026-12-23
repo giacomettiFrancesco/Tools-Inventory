@@ -1,6 +1,7 @@
 using System.Globalization;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Domain.Instruments;
+using ToolsInventory.Domain.People;
 
 namespace ToolsInventory.Web;
 
@@ -31,6 +32,14 @@ public static class Display
         _ => "neutral",
     };
 
+    /// <summary>What must be said about the account of a responsible person. Null when all is well.</summary>
+    public static string? Problem(AccountState? state) => state switch
+    {
+        AccountState.Disabled => "account disabilitato",
+        AccountState.Missing => "non più in Active Directory",
+        _ => null,
+    };
+
     public static string Label(InstrumentCondition condition) => condition switch
     {
         InstrumentCondition.InUse => "In uso",
@@ -46,6 +55,7 @@ public static class Display
         InstrumentSort.Department => "Reparto",
         InstrumentSort.Location => "Ubicazione",
         InstrumentSort.DueDate => "Scadenza",
+        InstrumentSort.Responsible => "Responsabile",
         _ => "Stato",
     };
 

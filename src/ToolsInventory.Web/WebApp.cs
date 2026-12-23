@@ -17,6 +17,7 @@ using ToolsInventory.Application;
 using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Appearance;
 using ToolsInventory.Application.Instruments;
+using ToolsInventory.Application.People;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Infrastructure;
 using ToolsInventory.Infrastructure.Administration;
@@ -88,6 +89,11 @@ public static class WebApp
         builder.Services.AddScoped<ReadInstrumentChoices>();
         builder.Services.AddScoped<SaveInstrument>();
         builder.Services.AddScoped<ChangeCondition>();
+        builder.Services.AddScoped<ListOwnInstruments>();
+        builder.Services.AddScoped<IPeopleStore, PeopleStore>();
+        builder.Services.AddScoped<SearchPeople>();
+        builder.Services.AddScoped<ReadAssignments>();
+        builder.Services.AddScoped<AssignResponsible>();
         AddAdministration(builder);
         builder.Services.AddRazorPages(options => options.Conventions.AuthorizeFolder("/Admin", AdministratorsPolicy));
         // Missing texts are reported by the use cases, in Italian, and not by the framework.
@@ -309,6 +315,7 @@ public static class WebApp
         if (OperatingSystem.IsWindows())
         {
             services.TryAddSingleton<IGroupDirectory, ActiveDirectory>();
+            services.TryAddSingleton<IPeopleDirectory, ActiveDirectory>();
         }
     }
 

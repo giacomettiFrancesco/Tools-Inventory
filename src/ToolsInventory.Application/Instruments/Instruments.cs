@@ -1,6 +1,7 @@
 using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Instruments;
+using ToolsInventory.Domain.People;
 
 namespace ToolsInventory.Application.Instruments;
 
@@ -14,6 +15,10 @@ public enum InstrumentSort
     Location,
     DueDate,
     Status,
+    Responsible,
+
+    /// <summary>Not a column: first what needs somebody to act, last what is no longer in use.</summary>
+    Urgency,
 }
 
 /// <summary>Conditions of the list. Different fields are combined with "and", values of the same field with "or".</summary>
@@ -25,6 +30,14 @@ public sealed record InstrumentFilter
     public IReadOnlyList<int> Departments { get; init; } = [];
     public IReadOnlyList<int> Locations { get; init; } = [];
     public IReadOnlyList<InstrumentStatus> Statuses { get; init; } = [];
+
+    /// <summary>People by identifier; <see cref="Nobody"/> means without a responsible.</summary>
+    public IReadOnlyList<int> Responsible { get; init; } = [];
+
+    /// <summary>Only the instruments of the person with this SID (FR-013).</summary>
+    public string? ResponsibleSid { get; init; }
+
+    public const int Nobody = 0;
 }
 
 public sealed record InstrumentListItem
@@ -36,6 +49,9 @@ public sealed record InstrumentListItem
     public required string Type { get; init; }
     public required string Department { get; init; }
     public required string Location { get; init; }
+    public required int? ResponsibleId { get; init; }
+    public required string? Responsible { get; init; }
+    public required AccountState? ResponsibleState { get; init; }
     public required InstrumentStatus Status { get; init; }
     public required DateOnly? DueDate { get; init; }
 }
@@ -125,6 +141,19 @@ public sealed class OpenInstrument(ICaller caller, IInstrumentStore store, ICloc
     {
         caller.Demand(Operation.ViewInstruments);
         return store.ReadAsync(id, clock.Today, cancellationToken);
+    }
+}
+
+/// <summary>The instruments of whoever is connected, most urgent first (FR-013).</summary>
+public sealed class ListOwnInstruments(ICaller caller, IInstrumentStore store, IClock clock)
+{
+    public Task<PageOf<InstrumentListItem>> ExecuteAsync(int page, CancellationToken cancellationToken)
+    {
+        caller.Demand(Operation.ViewOwnInstruments);
+        // Without a SID the filter would be empty, and an empty filter means everything.
+        return caller.Sid.Length == 0
+            ? Task.FromResult(new PageOf<InstrumentListItem>([], 0, 1, SearchInstruments.PageSize))
+            : store.SearchAsync(new InstrumentFilter { ResponsibleSid = caller.Sid }, InstrumentSort.Urgency, false, Math.Max(1, page), clock.Today, cancellationToken);
     }
 }
 

@@ -13,6 +13,9 @@ public enum Operation
     VoidCalibration,
     ManageSharedTemplates,
     Administer,
+
+    /// <summary>Only for the jobs: no role allows it.</summary>
+    AlignPeople,
 }
 
 /// <summary>The role × operation matrix (PROGETTAZIONE.md §5.3). Roles add up; what is not listed is denied.</summary>
@@ -32,6 +35,7 @@ public static class Permissions
         [Operation.VoidCalibration] = [AppRole.Manager],
         [Operation.ManageSharedTemplates] = [AppRole.Manager],
         [Operation.Administer] = [AppRole.Administrator],
+        [Operation.AlignPeople] = [],
     };
 
     public static bool Allows(IReadOnlySet<AppRole> roles, Operation operation) =>
@@ -49,13 +53,24 @@ public interface ICaller
     string RequestId { get; }
 }
 
+/// <summary>The scheduled jobs. They have no role, and only the operations listed here.</summary>
+public sealed class JobsCaller(string account, string runId) : ICaller
+{
+    public string Sid => "";
+    public string Name { get; } = account;
+    public IReadOnlySet<AppRole> Roles { get; } = new HashSet<AppRole>();
+    public string RequestId { get; } = runId;
+
+    internal static bool May(Operation operation) => operation is Operation.AlignPeople;
+}
+
 public static class CallerExtensions
 {
     /// <summary>The first line of every use case.</summary>
     public static void Demand(this ICaller caller, Operation operation)
     {
         ArgumentNullException.ThrowIfNull(caller);
-        if (!Permissions.Allows(caller.Roles, operation))
+        if (caller is JobsCaller ? !JobsCaller.May(operation) : !Permissions.Allows(caller.Roles, operation))
         {
             throw new AccessDeniedException(operation);
         }

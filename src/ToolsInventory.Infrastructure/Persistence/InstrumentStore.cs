@@ -86,6 +86,17 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
             query = query.Where(r => filter.Locations.Contains(r.Instrument.LocationId));
         }
 
+        if (filter.ResponsibleSid is not null)
+        {
+            query = query.Where(r => r.ResponsibleSid == filter.ResponsibleSid);
+        }
+
+        if (filter.Responsible.Count > 0)
+        {
+            var nobody = filter.Responsible.Contains(InstrumentFilter.Nobody);
+            query = query.Where(r => (nobody && r.ResponsibleId == null) || (r.ResponsibleId != null && filter.Responsible.Contains(r.ResponsibleId.Value)));
+        }
+
         if (filter.Statuses.Count > 0)
         {
             query = query.Where(ParameterSwap.Compose(status, s => filter.Statuses.Contains(s)));
@@ -104,6 +115,11 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
             InstrumentSort.Department => By(r => r.DepartmentName),
             InstrumentSort.Location => By(r => r.LocationName),
             InstrumentSort.Status => By(status),
+            InstrumentSort.Responsible => descending
+                ? query.OrderBy(r => r.ResponsibleName == null).ThenByDescending(r => r.ResponsibleName)
+                : query.OrderBy(r => r.ResponsibleName == null).ThenBy(r => r.ResponsibleName),
+            // The statuses that need nothing come first in the enumeration: here they go last.
+            InstrumentSort.Urgency => query.OrderBy(ParameterSwap.Compose(status, x => x < InstrumentStatus.NotSuitable)).ThenBy(status).ThenBy(Due),
             // Without a due date they go last in both directions: there is nothing to look at.
             InstrumentSort.DueDate => descending
                 ? query.OrderBy(ParameterSwap.Compose(Due, d => d == null)).ThenByDescending(Due)
@@ -127,6 +143,9 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
             Type = r.TypeName,
             Department = r.DepartmentName,
             Location = r.LocationName,
+            ResponsibleId = r.ResponsibleId,
+            Responsible = r.ResponsibleName,
+            ResponsibleState = r.ResponsibleState,
             Status = s,
             DueDate = d,
         };

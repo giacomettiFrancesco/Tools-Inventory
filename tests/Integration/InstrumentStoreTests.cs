@@ -14,7 +14,13 @@ public sealed class LargeDatabase : IAsyncLifetime
     internal SyntheticInventory Data { get; } = SyntheticInventory.Create();
     internal InventoryDatabase Value { get; private set; } = null!;
 
-    public async ValueTask InitializeAsync() => Value = await InventoryDatabase.CreateAsync(Data, CancellationToken.None);
+    public const int People = 200;
+
+    public async ValueTask InitializeAsync()
+    {
+        Value = await InventoryDatabase.CreateAsync(Data, CancellationToken.None);
+        await Value.AddResponsibleAsync(People, CancellationToken.None);
+    }
 
     public ValueTask DisposeAsync() => Value.DisposeAsync();
 }
@@ -40,6 +46,7 @@ public class InstrumentStoreTests(LargeDatabase large) : IClassFixture<LargeData
                 Departments = Some(12),
                 Locations = Some(40),
                 Statuses = [.. Some(8).Select(n => (InstrumentStatus)n)],
+                Responsible = random.Next(3) == 0 ? [0, .. Enumerable.Range(1, 60)] : [],
             };
 #pragma warning restore CA5394
             var expected = Expected(filter).Order(StringComparer.Ordinal).ToList();
@@ -65,6 +72,8 @@ public class InstrumentStoreTests(LargeDatabase large) : IClassFixture<LargeData
     [InlineData(InstrumentSort.Location)]
     [InlineData(InstrumentSort.DueDate)]
     [InlineData(InstrumentSort.Status)]
+    [InlineData(InstrumentSort.Responsible)]
+    [InlineData(InstrumentSort.Urgency)]
     public async Task Pages_in_any_order_contain_every_row_once(InstrumentSort sort)
     {
         var filter = new InstrumentFilter { Departments = [3] };
@@ -91,12 +100,35 @@ public class InstrumentStoreTests(LargeDatabase large) : IClassFixture<LargeData
         }
     }
 
+    [Fact]
+    [Trait("Req", "FR-013")]
+    public async Task The_own_instruments_are_only_the_own_ones_and_the_urgent_ones_come_first()
+    {
+        await using var db = large.Value.NewContext();
+        await db.Database.ExecuteSqlRawAsync("UPDATE app.Assignment SET PersonId = 7 WHERE InstrumentId BETWEEN 1 AND 40;", Token);
+        var page = await new InstrumentStore(db).SearchAsync(
+            new InstrumentFilter { ResponsibleSid = "S-1-5-21-7-7-7-7" }, InstrumentSort.Urgency, false, 1, Today, Token);
+
+        Assert.True(page.Items.Count > 40);
+        Assert.All(page.Items, x => Assert.Equal(7, x.ResponsibleId));
+        InstrumentStatus[] order =
+        [
+            InstrumentStatus.NotSuitable, InstrumentStatus.ToBeCalibrated, InstrumentStatus.Expired, InstrumentStatus.DueSoon, InstrumentStatus.Valid,
+            InstrumentStatus.Retired, InstrumentStatus.OutOfService, InstrumentStatus.NotSubject,
+        ];
+        var positions = page.Items.Select(x => Array.IndexOf(order, x.Status)).ToList();
+        Assert.Equal(positions.Order(), positions);
+        // Leaves the data as the other tests expect it.
+        await db.Database.ExecuteSqlRawAsync("UPDATE app.Assignment SET PersonId = 1 + InstrumentId % 200 WHERE InstrumentId BETWEEN 1 AND 40;", Token);
+    }
+
     private IEnumerable<string> Expected(InstrumentFilter filter) => large.Data.Instruments
         .Where(i => filter.Text is null || new[] { i.Code, i.Description, i.Serial ?? "" }.Any(t => t.Contains(filter.Text, StringComparison.OrdinalIgnoreCase)))
         .Where(i => filter.Types.Count == 0 || filter.Types.Contains(i.TypeId))
         .Where(i => filter.Departments.Count == 0 || filter.Departments.Contains(i.DepartmentId))
         .Where(i => filter.Locations.Count == 0 || filter.Locations.Contains(i.LocationId))
         .Where(i => filter.Statuses.Count == 0 || filter.Statuses.Contains(large.Data.ExpectedByInstrument[i.Id].Status))
+        .Where(i => filter.Responsible.Count == 0 || filter.Responsible.Contains(i.Id % 10 == 0 ? InstrumentFilter.Nobody : 1 + (i.Id % LargeDatabase.People)))
         .Select(i => i.Code);
 
     private async Task<PageOf<InstrumentListItem>> SearchAsync(InstrumentFilter filter, InstrumentSort sort, bool descending, int page)

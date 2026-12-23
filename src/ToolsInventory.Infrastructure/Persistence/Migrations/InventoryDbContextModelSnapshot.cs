@@ -341,6 +341,7 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(200)");
 
                     b.Property<DateTime?>("EndedAt")
+                        .IsConcurrencyToken()
                         .HasPrecision(0)
                         .HasColumnType("datetime2(0)");
 

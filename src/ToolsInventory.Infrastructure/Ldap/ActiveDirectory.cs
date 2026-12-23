@@ -1,4 +1,5 @@
 using System.DirectoryServices.Protocols;
+using System.Globalization;
 using System.Net.NetworkInformation;
 using System.Runtime.Versioning;
 using System.Security.Principal;
@@ -12,42 +13,88 @@ namespace ToolsInventory.Infrastructure.Ldap;
 /// ever written. Not reachable from the development machine: to be tried in the domain (TODO-HW.md, HW-6).
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class ActiveDirectory : IGroupDirectory
+public sealed class ActiveDirectory : IGroupDirectory, IPeopleDirectory
 {
+    private const int AccountDisabled = 2;
+    private const int PeoplePerRequest = 50;
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
-    public Task<IReadOnlyList<DirectoryGroup>> SearchGroupsAsync(string text, CancellationToken cancellationToken)
+    // The only attributes that are read (brief §5.5).
+    private static readonly string[] GroupAttributes = ["objectSid", "sAMAccountName"];
+    private static readonly string[] PersonAttributes = ["objectGUID", "objectSid", "displayName", "sAMAccountName", "mail", "department", "userAccountControl"];
+
+    public async Task<IReadOnlyList<DirectoryGroup>> SearchGroupsAsync(string text, CancellationToken cancellationToken)
     {
         var value = LdapFilter.Escape(text);
         // Security groups only: distribution lists are never in a Windows ticket.
-        return SearchAsync(
-            $"(&(objectCategory=group)(groupType:1.2.840.113556.1.4.803:=2147483648)(|(cn=*{value}*)(sAMAccountName=*{value}*)))",
-            DirectorySearch.MaximumResults, cancellationToken);
+        var filter = $"(&(objectCategory=group)(groupType:1.2.840.113556.1.4.803:=2147483648)(|(cn=*{value}*)(sAMAccountName=*{value}*)))";
+        return [.. (await SearchAsync(filter, GroupAttributes, DirectorySearch.MaximumResults, ToGroup, cancellationToken)).OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
 
-    public async Task<DirectoryGroup?> FindGroupAsync(string sid, CancellationToken cancellationToken)
+    public async Task<DirectoryGroup?> FindGroupAsync(string sid, CancellationToken cancellationToken) =>
+        SidFilter(sid) is { } filter && await SearchAsync($"(&(objectCategory=group){filter})", GroupAttributes, 1, ToGroup, cancellationToken) is [var found, ..]
+            ? found
+            : null;
+
+    public Task PingAsync(CancellationToken cancellationToken) => RunAsync(connection => NamingContext(connection), cancellationToken);
+
+    public async Task<IReadOnlyList<DirectoryPerson>> SearchAsync(string text, CancellationToken cancellationToken)
     {
-        SecurityIdentifier identifier;
+        var value = LdapFilter.Escape(text);
+        var filter = $"(&(objectCategory=person)(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:={AccountDisabled}))(|(displayName=*{value}*)(sAMAccountName={value}*)(mail={value}*)))";
+        return [.. (await SearchAsync(filter, PersonAttributes, DirectorySearch.MaximumResults, ToPerson, cancellationToken)).OrderBy(p => p.DisplayName, StringComparer.CurrentCultureIgnoreCase)];
+    }
+
+    public async Task<DirectoryPerson?> FindBySidAsync(string sid, CancellationToken cancellationToken) =>
+        SidFilter(sid) is { } filter && await SearchAsync($"(&(objectCategory=person)(objectClass=user){filter})", PersonAttributes, 1, ToPerson, cancellationToken) is [var found, ..]
+            ? found
+            : null;
+
+    public async Task<IReadOnlyList<DirectoryPerson>> FindAsync(IReadOnlyCollection<Guid> objectGuids, CancellationToken cancellationToken)
+    {
+        var people = new List<DirectoryPerson>();
+        foreach (var some in objectGuids.Chunk(PeoplePerRequest))
+        {
+            var any = string.Concat(some.Select(id => $"(objectGUID={LdapFilter.Escape(id.ToByteArray())})"));
+            people.AddRange(await SearchAsync($"(&(objectCategory=person)(objectClass=user)(|{any}))", PersonAttributes, PeoplePerRequest, ToPerson, cancellationToken));
+        }
+
+        return people;
+    }
+
+    private static string? SidFilter(string sid)
+    {
         try
         {
-            identifier = new SecurityIdentifier(sid);
+            var identifier = new SecurityIdentifier(sid);
+            var bytes = new byte[identifier.BinaryLength];
+            identifier.GetBinaryForm(bytes, 0);
+            return $"(objectSid={LdapFilter.Escape(bytes)})";
         }
         catch (ArgumentException)
         {
             return null;
         }
-
-        var bytes = new byte[identifier.BinaryLength];
-        identifier.GetBinaryForm(bytes, 0);
-        return await SearchAsync($"(&(objectCategory=group)(objectSid={LdapFilter.Escape(bytes)}))", 1, cancellationToken) is [var found, ..] ? found : null;
     }
 
-    public Task PingAsync(CancellationToken cancellationToken) => RunAsync(connection => NamingContext(connection), cancellationToken);
+    private static DirectoryGroup ToGroup(SearchResultEntry entry) => new(Sid(entry), Text(entry, "sAMAccountName")!);
 
-    private static Task<IReadOnlyList<DirectoryGroup>> SearchAsync(string filter, int limit, CancellationToken cancellationToken) =>
-        RunAsync<IReadOnlyList<DirectoryGroup>>(connection =>
+    private static DirectoryPerson ToPerson(SearchResultEntry entry) => new(
+        new Guid(Bytes(entry, "objectGUID")), Sid(entry), Text(entry, "displayName") ?? Text(entry, "sAMAccountName")!, Text(entry, "mail"), Text(entry, "department"),
+        (int.Parse(Text(entry, "userAccountControl") ?? "0", CultureInfo.InvariantCulture) & AccountDisabled) == 0);
+
+    private static string Sid(SearchResultEntry entry) => new SecurityIdentifier(Bytes(entry, "objectSid"), 0).Value;
+
+    private static byte[] Bytes(SearchResultEntry entry, string name) => (byte[])entry.Attributes[name].GetValues(typeof(byte[]))[0];
+
+    private static string? Text(SearchResultEntry entry, string name) =>
+        entry.Attributes[name]?.GetValues(typeof(string)) is [string value, ..] && value.Length > 0 ? value : null;
+
+    private static Task<List<T>> SearchAsync<T>(
+        string filter, string[] attributes, int limit, Func<SearchResultEntry, T> convert, CancellationToken cancellationToken) =>
+        RunAsync(connection =>
         {
-            var request = new SearchRequest(NamingContext(connection), filter, SearchScope.Subtree, "objectSid", "sAMAccountName", "cn") { SizeLimit = limit };
+            var request = new SearchRequest(NamingContext(connection), filter, SearchScope.Subtree, attributes) { SizeLimit = limit };
             SearchResponse response;
             try
             {
@@ -58,21 +105,14 @@ public sealed class ActiveDirectory : IGroupDirectory
                 response = partial; // More results than shown: the user refines the search.
             }
 
-            return
-            [
-                .. response.Entries.Cast<SearchResultEntry>()
-                    .Select(e => new DirectoryGroup(
-                        new SecurityIdentifier((byte[])e.Attributes["objectSid"].GetValues(typeof(byte[]))[0], 0).Value,
-                        (string)e.Attributes["sAMAccountName"].GetValues(typeof(string))[0]))
-                    .OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase),
-            ];
+            return response.Entries.Cast<SearchResultEntry>().Select(convert).ToList();
         }, cancellationToken);
 
     private static string NamingContext(LdapConnection connection)
     {
         var response = (SearchResponse)connection.SendRequest(
             new SearchRequest(null, "(objectClass=*)", SearchScope.Base, "defaultNamingContext"), Timeout);
-        return (string)response.Entries[0].Attributes["defaultNamingContext"].GetValues(typeof(string))[0];
+        return Text(response.Entries[0], "defaultNamingContext")!;
     }
 
     private static async Task<T> RunAsync<T>(Func<LdapConnection, T> work, CancellationToken cancellationToken)

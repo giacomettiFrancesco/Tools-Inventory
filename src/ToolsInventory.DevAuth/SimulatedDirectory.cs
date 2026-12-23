@@ -59,11 +59,14 @@ public sealed class SimulatedDirectory : IPeopleDirectory, IGroupDirectory
             : [.. Users.Select(u => u.Person)
                 .Where(p => p.Enabled && p.DisplayName.Contains(text.Trim(), StringComparison.CurrentCultureIgnoreCase))
                 .Take(DirectorySearch.MaximumResults)];
-        return Task.FromResult(found);
+        return Answer(found);
     }
 
     public Task<DirectoryPerson?> FindBySidAsync(string sid, CancellationToken cancellationToken) =>
-        Task.FromResult(Users.FirstOrDefault(u => u.Person.Sid == sid)?.Person);
+        Answer(Users.FirstOrDefault(u => u.Person.Sid == sid)?.Person);
+
+    public Task<IReadOnlyList<DirectoryPerson>> FindAsync(IReadOnlyCollection<Guid> objectGuids, CancellationToken cancellationToken) =>
+        Answer<IReadOnlyList<DirectoryPerson>>([.. Users.Select(u => u.Person).Where(p => objectGuids.Contains(p.ObjectGuid))]);
 
     private static SimulatedUser User(int number, string login, string name, params AppRole[] roles) =>
         User(number, login, name, true, roles);

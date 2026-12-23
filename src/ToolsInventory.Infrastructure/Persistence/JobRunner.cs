@@ -33,31 +33,7 @@ public sealed class JobRunner(InventoryDbContext db, ServerIdentity server, Time
                 return JobOutcome.AlreadyRunning;
             }
 
-            int id;
-            try
-            {
-                id = await StartAsync(command, cancellationToken);
-            }
-            catch (WriteRefusedException)
-            {
-                return JobOutcome.NotAllowed;
-            }
-
-            var succeeded = false;
-            try
-            {
-                await work(cancellationToken);
-                succeeded = true;
-            }
-            finally
-            {
-                // Recorded also when the work was cancelled.
-                var now = time.GetUtcNow().UtcDateTime;
-                await db.Database.ExecuteSqlAsync(
-                    $"UPDATE ops.JobRun SET EndedAt = {now}, Succeeded = {succeeded} WHERE Id = {id};", CancellationToken.None);
-            }
-
-            return JobOutcome.Completed;
+            return await RecordAsync(command, work, cancellationToken);
         }
         finally
         {
@@ -67,6 +43,48 @@ public sealed class JobRunner(InventoryDbContext db, ServerIdentity server, Time
                 CancellationToken.None);
             await db.Database.CloseConnectionAsync();
         }
+    }
+
+    /// <summary>A part of a run that is due once a day, recorded with its own name. To be called during a run.</summary>
+    public async Task<bool> OnceADayAsync(string command, DateOnly today, TimeZoneInfo zone, Func<CancellationToken, Task> work, CancellationToken cancellationToken)
+    {
+        var start = TimeZoneInfo.ConvertTimeToUtc(today.ToDateTime(default), zone);
+        if (await db.JobRuns.AnyAsync(r => r.Command == command && r.Succeeded == true && r.StartedAt >= start, cancellationToken))
+        {
+            return false;
+        }
+
+        await RecordAsync(command, work, cancellationToken);
+        return true;
+    }
+
+    private async Task<JobOutcome> RecordAsync(string command, Func<CancellationToken, Task> work, CancellationToken cancellationToken)
+    {
+        int id;
+        try
+        {
+            id = await StartAsync(command, cancellationToken);
+        }
+        catch (WriteRefusedException)
+        {
+            return JobOutcome.NotAllowed;
+        }
+
+        var succeeded = false;
+        try
+        {
+            await work(cancellationToken);
+            succeeded = true;
+        }
+        finally
+        {
+            // Recorded also when the work was cancelled.
+            var now = time.GetUtcNow().UtcDateTime;
+            await db.Database.ExecuteSqlAsync(
+                $"UPDATE ops.JobRun SET EndedAt = {now}, Succeeded = {succeeded} WHERE Id = {id};", CancellationToken.None);
+        }
+
+        return JobOutcome.Completed;
     }
 
     private async Task<bool> TryLockAsync(CancellationToken cancellationToken)

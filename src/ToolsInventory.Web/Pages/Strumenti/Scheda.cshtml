@@ -25,6 +25,7 @@
                 {
                     ("Tipo", item.Type), ("Costruttore", instrument.Manufacturer), ("Modello", instrument.Model), ("Matricola", instrument.Serial),
                     ("Campo di misura", instrument.Range), ("Risoluzione", instrument.Resolution), ("Reparto", item.Department), ("Ubicazione", item.Location),
+                    ("Responsabile", item.Responsible is null ? "Nessuno" : Display.Problem(item.ResponsibleState) is { } state ? $"{item.Responsible} ({state})" : item.Responsible),
                     ("Condizione", Display.Label(instrument.Condition)),
                     ("Soggetto a taratura", instrument.SubjectToCalibration ? "Sì" : "No"),
                     ("Intervallo", instrument.IntervalMonths is { } months ? $"{months} mesi" : null),
@@ -37,6 +38,34 @@
         </table>
     </section>
     <section class="col-lg-5" aria-labelledby="condizione">
+        <div class="d-flex align-items-center gap-3">
+            <h2 class="fs-4 me-auto">Responsabile</h2>
+            @if (manager)
+            {
+                <a class="btn btn-outline-primary btn-sm" href="/strumenti/@item.Id/responsabile">Cambia responsabile</a>
+            }
+        </div>
+        @if (Display.Problem(item.ResponsibleState) is { } account)
+        {
+            <p class="alert alert-warning">@item.Responsible: @account. Assegna lo strumento a un'altra persona.</p>
+        }
+        @if (Model.Assignments.Count == 0)
+        {
+            <p>Mai assegnato.</p>
+        }
+        else
+        {
+            <ul class="list-group mb-4">
+                @foreach (var period in Model.Assignments)
+                {
+                    <li class="list-group-item">
+                        <strong>@period.Name</strong><br />
+                        dal @Display.Time(period.StartedAt) @(period.EndedAt is null ? "a oggi" : $"al {Display.Time(period.EndedAt)}")<br />
+                        <small class="text-body-secondary">Assegnato da @period.AssignedBy</small>
+                    </li>
+                }
+            </ul>
+        }
         <h2 class="fs-4" id="condizione">Condizione</h2>
         @if (Model.Problem is { } problem)
         {
