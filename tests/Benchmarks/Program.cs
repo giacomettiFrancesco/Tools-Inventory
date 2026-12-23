@@ -325,6 +325,7 @@ internal static class DocumentTrial
         var document = new CalibrationDocument
         {
             CalibrationId = id,
+            Number = 1,
             FileName = "taratura.pdf",
             ContentType = "application/pdf",
             Size = Size,
@@ -337,7 +338,7 @@ internal static class DocumentTrial
     private static async Task ReadAsync(InventoryDatabase database, int id)
     {
         await using var db = database.NewContext();
-        if (!await new SqlDocumentStore(db).CopyToAsync(id, Stream.Null, default))
+        if (!await new SqlDocumentStore(db).CopyToAsync(id, 1, Stream.Null, default))
         {
             throw new InvalidOperationException($"Document {id} is missing.");
         }

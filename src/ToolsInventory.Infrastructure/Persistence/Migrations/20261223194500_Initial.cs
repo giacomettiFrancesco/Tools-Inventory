@@ -495,6 +495,7 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 columns: table => new
                 {
                     CalibrationId = table.Column<int>(type: "int", nullable: false),
+                    Number = table.Column<int>(type: "int", nullable: false),
                     FileName = table.Column<string>(type: "nvarchar(260)", maxLength: 260, nullable: false),
                     ContentType = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
                     Size = table.Column<long>(type: "bigint", nullable: false),
@@ -503,7 +504,8 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_CalibrationDocument", x => x.CalibrationId);
+                    table.PrimaryKey("PK_CalibrationDocument", x => new { x.CalibrationId, x.Number });
+                    table.CheckConstraint("CK_CalibrationDocument_Number", "[Number] > 0");
                     table.ForeignKey(
                         name: "FK_CalibrationDocument_Calibration_CalibrationId",
                         column: x => x.CalibrationId,
@@ -605,6 +607,13 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 column: "RequestId",
                 unique: true,
                 filter: "[RequestId] IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_CalibrationDocument_CalibrationId_Sha256",
+                schema: "app",
+                table: "CalibrationDocument",
+                columns: new[] { "CalibrationId", "Sha256" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Department_Name",

@@ -74,7 +74,7 @@ internal static class AuditTrail
         ActorName = scope.ActorName,
         Operation = scope.Operation.ToString(),
         Entity = nameof(CalibrationDocument),
-        EntityId = document.CalibrationId.ToString(CultureInfo.InvariantCulture),
+        EntityId = string.Create(CultureInfo.InvariantCulture, $"{document.CalibrationId}/{document.Number}"),
         After = ToJson(new Dictionary<string, object?>
         {
             [nameof(document.FileName)] = document.FileName,

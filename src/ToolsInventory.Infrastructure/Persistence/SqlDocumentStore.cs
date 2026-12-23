@@ -9,7 +9,7 @@ namespace ToolsInventory.Infrastructure.Persistence;
 
 /// <summary>
 /// Streams documents with ADO.NET, because EF Core would load them in memory. It shares connection and
-/// transaction with the DbContext, so a calibration and its document are saved together or not at all.
+/// transaction with the DbContext, so a calibration and its documents are saved together or not at all.
 /// </summary>
 public sealed class SqlDocumentStore(InventoryDbContext db) : IDocumentStore
 {
@@ -28,13 +28,14 @@ public sealed class SqlDocumentStore(InventoryDbContext db) : IDocumentStore
 
         await using var command = new SqlCommand(
             """
-            INSERT INTO app.CalibrationDocument (CalibrationId, FileName, ContentType, Size, Sha256, Content)
-            VALUES (@id, @fileName, @contentType, @size, @sha256, @content);
+            INSERT INTO app.CalibrationDocument (CalibrationId, Number, FileName, ContentType, Size, Sha256, Content)
+            VALUES (@id, @number, @fileName, @contentType, @size, @sha256, @content);
             """,
             (SqlConnection)db.Database.GetDbConnection(),
             transaction)
         { CommandTimeout = TimeoutSeconds };
         command.Parameters.Add("@id", SqlDbType.Int).Value = document.CalibrationId;
+        command.Parameters.Add("@number", SqlDbType.Int).Value = document.Number;
         command.Parameters.Add("@fileName", SqlDbType.NVarChar, 260).Value = document.FileName;
         command.Parameters.Add("@contentType", SqlDbType.NVarChar, 100).Value = document.ContentType;
         command.Parameters.Add("@size", SqlDbType.BigInt).Value = document.Size;
@@ -44,18 +45,19 @@ public sealed class SqlDocumentStore(InventoryDbContext db) : IDocumentStore
         db.AuditEntries.Add(AuditTrail.ForDocument(document, db.Scope!));
     }
 
-    public async Task<bool> CopyToAsync(int calibrationId, Stream destination, CancellationToken cancellationToken)
+    public async Task<bool> CopyToAsync(int calibrationId, int number, Stream destination, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(destination);
         await db.Database.OpenConnectionAsync(cancellationToken);
         try
         {
             await using var command = new SqlCommand(
-                "SELECT Content FROM app.CalibrationDocument WHERE CalibrationId = @id;",
+                "SELECT Content FROM app.CalibrationDocument WHERE CalibrationId = @id AND Number = @number;",
                 (SqlConnection)db.Database.GetDbConnection(),
                 db.Database.CurrentTransaction?.GetDbTransaction() as SqlTransaction)
             { CommandTimeout = TimeoutSeconds };
             command.Parameters.Add("@id", SqlDbType.Int).Value = calibrationId;
+            command.Parameters.Add("@number", SqlDbType.Int).Value = number;
 
             await using var reader = await command.ExecuteReaderAsync(
                 CommandBehavior.SequentialAccess | CommandBehavior.SingleRow, cancellationToken);

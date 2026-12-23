@@ -36,12 +36,12 @@ public class CalibrationHttpTests
 
         await using var db = site.Database.NewContext();
         var id = await db.Calibrations.Select(c => c.Id).SingleAsync(Token);
-        using var open = await DownloadAsync(site, "lettore", $"/tarature/{id}/documento");
+        using var open = await DownloadAsync(site, "lettore", $"/tarature/{id}/documenti/1");
         Assert.Equal(SHA256.HashData(Pdf), SHA256.HashData(await open.Content.ReadAsByteArrayAsync(Token)));
         Assert.Equal(("application/pdf", "inline", (long)Pdf.Length),
             (open.Content.Headers.ContentType?.MediaType, open.Content.Headers.ContentDisposition?.DispositionType, open.Content.Headers.ContentLength));
         Assert.Equal("nosniff", Assert.Single(open.Headers.GetValues("X-Content-Type-Options")));
-        using var saved = await DownloadAsync(site, "lettore", $"/tarature/{id}/documento?scarica=true");
+        using var saved = await DownloadAsync(site, "lettore", $"/tarature/{id}/documenti/1?scarica=true");
         Assert.Equal("attachment", saved.Content.Headers.ContentDisposition?.DispositionType);
 
         Assert.Equal(["Calibration", "CalibrationDocument"], (await db.AuditEntries.Select(e => e.Entity).ToListAsync(Token)).Order());
@@ -96,10 +96,70 @@ public class CalibrationHttpTests
 
     [Fact]
     [Trait("Req", "FR-020")]
-    public async Task If_the_document_cannot_be_saved_the_calibration_is_not_saved_either()
+    [Trait("Req", "FR-021")]
+    public async Task Several_documents_are_kept_in_order_and_each_comes_back_identical()
+    {
+        await using var site = await StartAsync();
+        (string Name, byte[] Content)[] files = [("rapporto.pdf", [.. Pdf, 1]), ("certificato.pdf", Pdf), ("certificato.pdf", [.. Pdf, 2])]; // The same name is allowed.
+        var fields = Fields();
+        Assert.Equal(HttpStatusCode.Redirect, (await SendAsync(site, "operatore", Page, fields, files)).Status);
+        // Sent again in another order it is the same calibration. With one file less it is not.
+        Assert.Equal(HttpStatusCode.Redirect, (await SendAsync(site, "operatore", Page, fields, [files[2], files[0], files[1]])).Status);
+        Assert.Contains("NON sono stati salvati", (await SendAsync(site, "operatore", Page, fields, [files[0], files[1]])).Body, StringComparison.Ordinal);
+
+        await using var db = site.Database.NewContext();
+        var id = await db.Calibrations.Select(c => c.Id).SingleAsync(Token);
+        var card = await site.GetAsync("lettore", "/strumenti/1");
+        foreach (var (index, file) in files.Index())
+        {
+            var address = $"/tarature/{id}/documenti/{index + 1}";
+            Assert.Contains($"href=\"{address}\"", card.RawBody, StringComparison.Ordinal);
+            using var document = await DownloadAsync(site, "lettore", address);
+            Assert.Equal(file.Name, document.Content.Headers.ContentDisposition?.FileNameStar);
+            Assert.Equal(file.Content, await document.Content.ReadAsByteArrayAsync(Token));
+        }
+
+        foreach (var missing in (int[])[0, 4])
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await site.GetAsync("lettore", $"/tarature/{id}/documenti/{missing}")).Status);
+        }
+
+        Assert.Equal([$"{id}/1", $"{id}/2", $"{id}/3"], await db.AuditEntries.Where(e => e.Entity == "CalibrationDocument").Select(e => e.EntityId).Order().ToListAsync(Token));
+        Assert.Contains("rapporto.pdf; certificato.pdf", (await site.GetAsync("gestore", $"/tarature/{id}/annulla")).Body, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [Trait("Req", "FR-020")]
+    [Trait("Req", "SEC-07")]
+    [InlineData("false one", "\"secondo.pdf\" non è un PDF")]
+    [InlineData("empty one", "\"secondo.pdf\" è vuoto")]
+    [InlineData("the same twice", "sono lo stesso documento")]
+    [InlineData("too many", "Al massimo 10 file")]
+    [InlineData("too large together", "insieme superano 25 MB")]
+    public async Task One_wrong_document_among_others_stops_everything(string kind, string message)
+    {
+        await using var site = await StartAsync();
+        (string, byte[])[] files = kind switch
+        {
+            "false one" => [("primo.pdf", Pdf), ("secondo.pdf", "MZ program"u8.ToArray())],
+            "empty one" => [("primo.pdf", Pdf), ("secondo.pdf", [])],
+            "the same twice" => [("primo.pdf", Pdf), ("secondo.pdf", Pdf)],
+            "too many" => [.. Enumerable.Range(0, 11).Select(i => ($"{i}.pdf", (byte[])[.. "%PDF-1.7\n"u8, (byte)i]))],
+            _ => [("primo.pdf", [.. Pdf, .. new byte[13 * 1024 * 1024]]), ("secondo.pdf", [.. Pdf, .. new byte[12 * 1024 * 1024]])],
+        };
+        var response = await SendAsync(site, "operatore", Page, Fields(), files);
+        Assert.Equal(HttpStatusCode.OK, response.Status);
+        Assert.Contains(message, response.Body, StringComparison.Ordinal);
+        await AssertNothingSavedAsync(site);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-020")]
+    public async Task If_a_document_cannot_be_saved_nothing_is_saved()
     {
         await using var site = await StartAsync("ALTER TABLE app.CalibrationDocument ADD CONSTRAINT CK_Provoked CHECK (FileName <> N'certificato.pdf');");
         Assert.Equal(HttpStatusCode.InternalServerError, (await RecordAsync(site, "operatore")).Status);
+        Assert.Equal(HttpStatusCode.InternalServerError, (await SendAsync(site, "operatore", Page, Fields(), ("rapporto.pdf", [.. Pdf, 1]), ("certificato.pdf", Pdf))).Status);
         await AssertNothingSavedAsync(site);
     }
 
@@ -181,7 +241,7 @@ public class CalibrationHttpTests
         Assert.Contains($"<s>{Today.AddDays(-10).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}</s>", card.Body, StringComparison.Ordinal);
         Assert.Contains("Strumento sbagliato", card.Body, StringComparison.Ordinal);
         // Its document can still be opened, and it cannot be voided twice.
-        using var document = await DownloadAsync(site, "lettore", $"/tarature/{current}/documento");
+        using var document = await DownloadAsync(site, "lettore", $"/tarature/{current}/documenti/1");
         Assert.Equal(HttpStatusCode.OK, document.StatusCode);
         Assert.Contains("già annullata", (await site.PostAsync("gestore", address, ("reason", "Ancora"))).Body, StringComparison.Ordinal);
         Assert.Equal(1, await db.CalibrationVoids.CountAsync(Token));
@@ -212,10 +272,10 @@ public class CalibrationHttpTests
         foreach (var (user, expected) in ((string?, HttpStatusCode)[])
             [("lettore", HttpStatusCode.OK), ("amministratore", HttpStatusCode.Forbidden), ("esterno", HttpStatusCode.Forbidden), (null, HttpStatusCode.Unauthorized)])
         {
-            Assert.Equal(expected, (await site.GetAsync(user, $"/tarature/{id}/documento")).Status);
+            Assert.Equal(expected, (await site.GetAsync(user, $"/tarature/{id}/documenti/1")).Status);
         }
 
-        Assert.Equal(HttpStatusCode.NotFound, (await site.GetAsync("lettore", "/tarature/999/documento")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await site.GetAsync("lettore", "/tarature/999/documenti/1")).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await site.GetAsync("gestore", "/tarature/999/annulla")).Status);
         Assert.Equal(1, await db.Calibrations.CountAsync(Token));
         Assert.False(await db.CalibrationVoids.AnyAsync(Token));
@@ -237,11 +297,11 @@ public class CalibrationHttpTests
         await using var site = await StartAsync(
             """
             INSERT INTO app.Calibration (Id, InstrumentId, Date, Origin, CreatedAt) VALUES (1, 1, '2020-01-01', 2, '2020-01-01'), (2, 1, '2020-01-02', 2, '2020-01-02');
-            INSERT INTO app.CalibrationDocument (CalibrationId, FileName, ContentType, Size, Sha256, Content)
-            VALUES (1, N'"><script>.html' + CHAR(13) + CHAR(10) + N'X-Evil: 1', N'text/html', 24, HASHBYTES('SHA2_256', 'x'), CAST('<script>alert(1)</script>' AS varbinary(max)));
+            INSERT INTO app.CalibrationDocument (CalibrationId, Number, FileName, ContentType, Size, Sha256, Content)
+            VALUES (1, 1, N'"><script>.html' + CHAR(13) + CHAR(10) + N'X-Evil: 1', N'text/html', 24, HASHBYTES('SHA2_256', 'x'), CAST('<script>alert(1)</script>' AS varbinary(max)));
             UPDATE app.CalibrationDocument SET Size = DATALENGTH(Content);
             """);
-        using var response = await DownloadAsync(site, "lettore", "/tarature/1/documento");
+        using var response = await DownloadAsync(site, "lettore", "/tarature/1/documenti/1");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/octet-stream", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal("attachment", response.Content.Headers.ContentDisposition?.DispositionType);
@@ -250,7 +310,7 @@ public class CalibrationHttpTests
         var card = await site.GetAsync("lettore", "/strumenti/1");
         Assert.DoesNotContain("\"><script>.html", card.RawBody, StringComparison.Ordinal);
         Assert.Contains("Non registrato", card.Body, StringComparison.Ordinal); // The imported history may lack some values.
-        Assert.Equal(HttpStatusCode.NotFound, (await site.GetAsync("lettore", "/tarature/2/documento")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await site.GetAsync("lettore", "/tarature/2/documenti/1")).Status);
     }
 
     [Fact]
@@ -325,7 +385,7 @@ public class CalibrationHttpTests
 
         async Task<HttpResponseMessage> OpenAsync(string user)
         {
-            var request = new HttpRequestMessage(HttpMethod.Get, $"/tarature/{id}/documento");
+            var request = new HttpRequestMessage(HttpMethod.Get, $"/tarature/{id}/documenti/1");
             request.Headers.Add(SimulatedAuthenticationHandler.HeaderName, user);
             return await site.App.GetTestClient().SendAsync(request, HttpCompletionOption.ResponseHeadersRead, Token);
         }
@@ -375,7 +435,10 @@ public class CalibrationHttpTests
     private static Task<Reply> RecordAsync(Site site, string user, params (string Name, string Value)[] changes) =>
         SendAsync(site, user, Page, Fields(changes), "certificato.pdf", Pdf);
 
-    private static async Task<Reply> SendAsync(Site site, string user, string page, Dictionary<string, string> fields, string fileName, byte[]? content)
+    private static Task<Reply> SendAsync(Site site, string user, string page, Dictionary<string, string> fields, string fileName, byte[]? content) =>
+        SendAsync(site, user, page, fields, content is null ? [] : [(fileName, content)]);
+
+    private static async Task<Reply> SendAsync(Site site, string user, string page, Dictionary<string, string> fields, params (string Name, byte[] Content)[] files)
     {
         var form = new MultipartFormDataContent();
         foreach (var (name, value) in fields)
@@ -383,9 +446,9 @@ public class CalibrationHttpTests
             form.Add(new StringContent(value), name);
         }
 
-        if (content is not null)
+        foreach (var (name, content) in files)
         {
-            form.Add(new ByteArrayContent(content), "Document", fileName);
+            form.Add(new ByteArrayContent(content), "Document", name);
         }
 
         return await site.SendFormAsync(user, page, form);

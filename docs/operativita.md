@@ -249,7 +249,7 @@ La scelta consigliata è un relay interno senza password.
 | **Giorni di "In scadenza"** | 30 | Da 1 a 365 |
 | **Promemoria prima della scadenza, in giorni** | 30, 7, 0 | Da 1 a 10 valori, nessuno oltre i giorni di "In scadenza" |
 | **Dopo la scadenza, un promemoria ogni quanti giorni** | 7 | Da 1 a 90 |
-| **Dimensione massima di un certificato, in MB** | 25 | Da 1 a 25 |
+| **Dimensione massima dei certificati di una taratura, in MB** | 25 | Da 1 a 25, tutti insieme |
 
 ## 7. Lavoro dei processi
 

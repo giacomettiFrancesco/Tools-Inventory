@@ -91,14 +91,14 @@ La scelta vale solo per te, su ogni PC.
 
 ## 4. Registrare una taratura (Operatore, Gestore)
 
-Prepara il certificato in PDF. La dimensione massima è scritta sotto il campo: 25 MB, salvo un limite più basso deciso dall'Amministratore.
+Prepara i certificati in PDF: almeno uno, al massimo dieci. La dimensione massima è scritta sotto il campo: 25 MB in tutto, salvo un limite più basso deciso dall'Amministratore.
 
 1. Apri la scheda dello strumento e premi **Registra taratura**.
 2. Scrivi la **Data della taratura**. Può essere passata, non futura.
 3. Scegli l'**Esito**: **In tolleranza** o **Fuori tolleranza**.
 4. Scegli la **Decisione**: **Idoneo** o **Non idoneo**. È la decisione, non l'esito, a stabilire se lo strumento si può usare.
 5. Se serve, scrivi le **Note**.
-6. In **Certificato in PDF** scegli il file.
+6. In **Certificati in PDF** scegli il file. Per aggiungerne altri ripeti la scelta: quelli già scelti restano. L'elenco sotto il campo mostra che cosa verrà salvato; **Togli** ne elimina uno.
 7. Controlla tutto e premi **Registra**.
 
 **Che cosa succede dopo.** Torni alla scheda, con la nuova taratura, lo stato e la scadenza aggiornati. Come operatore resta scritto il tuo utente. Se la decisione è **Non idoneo** e la taratura è la più recente, parte un avviso (vedi §7).
@@ -107,11 +107,13 @@ Prepara il certificato in PDF. La dimensione massima è scritta sotto il campo: 
 
 **Tarature con data vecchia.** Lo stato segue la taratura valida con la data più recente. A parità di data vale l'ultima registrata. Una taratura più vecchia entra nello storico e non cambia lo stato.
 
-**Se compare un errore.** Non è stato salvato nulla. Correggi i campi segnalati e scegli di nuovo il PDF: il browser non può conservarlo.
+**Se compare un errore.** Non è stato salvato nulla. Correggi i campi segnalati e scegli di nuovo i PDF: il browser non può conservarli.
 
 ### Perché una taratura non si modifica
 
-La taratura e il suo certificato sono una prova: chi la legge tra anni deve trovare ciò che è stato scritto quel giorno. Per questo nessuno può correggerla o cancellarla, nemmeno l'Amministratore dal pannello.
+**Controlla che i certificati ci siano tutti** prima di premere **Registra**: dopo non se ne possono aggiungere.
+
+La taratura e i suoi certificati sono una prova: chi la legge tra anni deve trovare ciò che è stato scritto quel giorno. Per questo nessuno può correggerla o cancellarla, nemmeno l'Amministratore dal pannello.
 
 Un errore si rimedia con l'annullo. La taratura sbagliata resta visibile e barrata, con motivo, autore e data. Poi se ne registra una nuova.
 

@@ -63,7 +63,7 @@ public sealed class ImportHistory(
 
         LegacyInstrument[] instruments = [.. plan.Instruments.Where(i => !facts.Instruments.ContainsKey(i.LegacyId))];
         LegacyCalibration[] calibrations = [.. plan.Calibrations.Where(c => !facts.Calibrations.ContainsKey(c.LegacyId))];
-        LegacyDocument[] attachments = [.. plan.Documents.Where(d => !facts.Calibrations.TryGetValue(d.CalibrationLegacyId, out var c) || c.DocumentSha256 is null)];
+        LegacyDocument[] attachments = [.. plan.Documents.Where(d => !facts.Calibrations.TryGetValue(d.CalibrationLegacyId, out var c) || !(c.Has(d.Sha256) || c.HasAnother(d.FileName, d.Sha256)))];
         ImportCount[] counts =
         [
             new("Strumenti", plan.Instruments.Count, plan.Instruments.Count - instruments.Length, instruments.Length),
@@ -98,8 +98,8 @@ public sealed class ImportHistory(
             }
         }
 
-        var byCalibration = attachments.ToDictionary(d => d.CalibrationLegacyId, plan.Facts.SameText);
-        foreach (var some in Pieces(calibrations, c => byCalibration.TryGetValue(c.LegacyId, out var document) ? document.Size : 0))
+        var byCalibration = attachments.GroupBy(d => d.CalibrationLegacyId, plan.Facts.SameText).ToDictionary(g => g.Key, g => g.ToArray(), plan.Facts.SameText);
+        foreach (var some in Pieces(calibrations, c => byCalibration.TryGetValue(c.LegacyId, out var some) ? some.Sum(d => d.Size) : 0))
         {
             await unitOfWork.RunAsync(
                 Operation.ImportHistory,
@@ -108,20 +108,21 @@ public sealed class ImportHistory(
                     var ids = await store.AddCalibrationsAsync([.. some.Select(c => (c, instrumentIds[c.InstrumentLegacyId]))], Now, token);
                     foreach (var (calibration, id) in some.Zip(ids))
                     {
-                        if (byCalibration.Remove(calibration.LegacyId, out var document))
+                        if (byCalibration.Remove(calibration.LegacyId, out var its))
                         {
-                            await AttachAsync(document, id, token);
+                            await AttachAsync(its, id, 1, token);
                         }
                     }
                 },
                 cancellationToken);
         }
 
-        // What is left belongs to calibrations imported before, when their document was not there yet.
-        foreach (var document in byCalibration.Values)
+        // What is left belongs to calibrations imported before, when these documents were not there yet.
+        foreach (var (legacyId, its) in byCalibration)
         {
-            await unitOfWork.RunAsync(
-                Operation.ImportHistory, token => AttachAsync(document, plan.Facts.Calibrations[document.CalibrationLegacyId].Id, token), cancellationToken);
+            var archived = plan.Facts.Calibrations[legacyId];
+            var first = archived.Documents.Select(d => d.Number).DefaultIfEmpty().Max() + 1;
+            await unitOfWork.RunAsync(Operation.ImportHistory, token => AttachAsync(its, archived.Id, first, token), cancellationToken);
         }
     }
 
@@ -150,29 +151,32 @@ public sealed class ImportHistory(
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
-    private async Task AttachAsync(LegacyDocument document, int calibrationId, CancellationToken cancellationToken)
+    private async Task AttachAsync(LegacyDocument[] some, int calibrationId, int firstNumber, CancellationToken cancellationToken)
     {
-        await using (var content = source.Open(document.Path))
+        foreach (var (index, document) in some.Index())
         {
-            await documents.AddAsync(
-                new CalibrationDocument
-                {
-                    CalibrationId = calibrationId,
-                    FileName = document.FileName,
-                    ContentType = document.ContentType,
-                    Size = document.Size,
-                    Sha256 = document.Sha256,
-                },
-                content, cancellationToken);
-        }
+            await using (var content = source.Open(document.Path))
+            {
+                await documents.AddAsync(
+                    new CalibrationDocument
+                    {
+                        CalibrationId = calibrationId,
+                        Number = firstNumber + index,
+                        FileName = document.FileName,
+                        ContentType = document.ContentType,
+                        Size = document.Size,
+                        Sha256 = document.Sha256,
+                    },
+                    content, cancellationToken);
+            }
 
-        if (!await store.IsIntactAsync(calibrationId, cancellationToken))
-        {
-            // Changed after the analysis, or damaged on the way: the whole piece is undone.
-            throw new InvalidDataException($"The document {document.Path} is not the one that was examined.");
+            if (!await store.IsIntactAsync(calibrationId, firstNumber + index, cancellationToken))
+            {
+                // Changed after the analysis, or damaged on the way: the whole piece is undone.
+                throw new InvalidDataException($"The document {document.Path} is not the one that was examined.");
+            }
         }
     }
-
     /// <summary>What the archive will say: what it says now, with the rows that would be added. Same rule as the application.</summary>
     private static Dictionary<string, ArchivedInstrument> Forecast(ImportPlan plan, LegacyCalibration[] calibrations, IReadOnlyDictionary<string, ArchivedInstrument> now)
     {

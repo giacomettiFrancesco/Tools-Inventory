@@ -53,7 +53,7 @@ Nella riassegnazione, `EndedAt` del periodo chiuso e `StartedAt` del nuovo sono 
 |---|---|---|
 | `app.Calibration` | `InstrumentId`, `Date`, `InTolerance`, `Suitable`, `OperatorSid`, `OperatorName`, `Notes`, `Origin`, `LegacyId`, `RequestId`, `CreatedAt` | Esito e decisione nulli solo se `Origin` = importato; note obbligatorie se in contrasto; `RequestId` univoco contro il doppio invio |
 | `app.CalibrationVoid` | `CalibrationId`, `Reason`, `VoidedBy`, `VoidedAt` | Una sola riga per taratura |
-| `app.CalibrationDocument` | `CalibrationId`, `FileName`, `ContentType`, `Size`, `Sha256`, `Content varbinary(max)` | Una riga per taratura |
+| `app.CalibrationDocument` | `CalibrationId`, `Number`, `FileName`, `ContentType`, `Size`, `Sha256`, `Content varbinary(max)` | Una riga per documento, da 1 in poi; mai lo stesso contenuto due volte nella stessa taratura (DEC-074) |
 
 L'annullo è una **riga in più**, non una modifica. Così agli account applicativi si nega `UPDATE` e `DELETE` su tutte e tre le tabelle: "una taratura salvata non si modifica" vale anche se il codice ha un difetto.
 
@@ -201,7 +201,7 @@ A database fermo restano disponibili solo FR-063 e FR-064, con aspetto iniziale 
 
 **Scaricamento:** da SQL a un file temporaneo e da lì al browser, senza caricare il file in memoria e senza tenere occupata la connessione (DEC-038). PDF in linea; altri formati storici solo come allegato. Sempre `nosniff`.
 
-EF Core non trasmette i binari in streaming: `IDocumentStore` usa ADO.NET sulla **stessa** connessione e transazione. Il limite del pannello va da 1 a 25 MB; 25 resta il tetto fisso.
+EF Core non trasmette i binari in streaming: `IDocumentStore` usa ADO.NET sulla **stessa** connessione e transazione. Il limite del pannello va da 1 a 25 MB e vale per tutti i certificati di una taratura insieme; 25 resta il tetto fisso.
 
 ---
 
@@ -295,7 +295,7 @@ interface ISetupStep { Check(); Plan(); Apply(); Undo(); }
 | `/strumenti`, `/strumenti/{id}`, `/strumenti/nuovo`, `/strumenti/{id}/modifica` | Elenco, scheda, moduli | 1 |
 | `/strumenti/{id}/taratura` | Registrazione in una schermata | 2 |
 | `/tarature/{id}/annulla` | Annullo con motivo | 2 |
-| `/tarature/{id}/documento` | PDF | 2 |
+| `/tarature/{id}/documenti/{numero}` | PDF | 2 |
 | `/riassegna` | Riassegnazione in blocco | 1 |
 | `/elenchi` | Reparti, ubicazioni, tipi | 1 |
 | `/scadenziario` | Scadute, in scadenza, per mese | 3 |

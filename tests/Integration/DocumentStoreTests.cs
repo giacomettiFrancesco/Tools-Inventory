@@ -29,14 +29,15 @@ public class DocumentStoreTests
         using var hashing = SHA256.Create();
         await using (var sink = new CryptoStream(Stream.Null, hashing, CryptoStreamMode.Write))
         {
-            Assert.True(await store.CopyToAsync(1, sink, token));
+            Assert.True(await store.CopyToAsync(1, 1, sink, token));
         }
 
         Assert.Equal(hash, hashing.Hash);
-        Assert.False(await store.CopyToAsync(2, Stream.Null, token));
+        Assert.False(await store.CopyToAsync(2, 1, Stream.Null, token));
+        Assert.False(await store.CopyToAsync(1, 2, Stream.Null, token));
 
         var audit = await db.AuditEntries.SingleAsync(e => e.Entity == nameof(CalibrationDocument), token);
-        Assert.Equal("1", audit.EntityId);
+        Assert.Equal("1/1", audit.EntityId);
         Assert.Contains(Convert.ToHexStringLower(hash), audit.After!, StringComparison.Ordinal);
     }
 
@@ -57,7 +58,7 @@ public class DocumentStoreTests
             },
             token));
 
-        Assert.False(await store.CopyToAsync(1, Stream.Null, token));
+        Assert.False(await store.CopyToAsync(1, 1, Stream.Null, token));
     }
 
     [Fact]
@@ -72,6 +73,7 @@ public class DocumentStoreTests
     private static CalibrationDocument Document(int calibrationId, byte[] hash) => new()
     {
         CalibrationId = calibrationId,
+        Number = 1,
         FileName = "taratura.pdf",
         ContentType = "application/pdf",
         Size = Size,

@@ -66,7 +66,6 @@ public sealed class ExportStore(InventoryDbContext db) : IExportStore
     public IAsyncEnumerable<HistoryRow> ReadHistoryAsync(IReadOnlyCollection<int> instrumentIds, CancellationToken cancellationToken) =>
         (from c in db.Calibrations.Where(c => instrumentIds.Contains(c.InstrumentId))
          join i in db.Instruments on c.InstrumentId equals i.Id
-         from d in db.CalibrationDocuments.Where(d => d.CalibrationId == c.Id).DefaultIfEmpty()
          orderby i.Code, c.Date descending, c.CreatedAt descending, c.Id descending
          select new HistoryRow
          {
@@ -77,7 +76,7 @@ public sealed class ExportStore(InventoryDbContext db) : IExportStore
              Suitable = c.Suitable,
              Operator = c.OperatorName,
              Notes = c.Notes,
-             Document = d == null ? null : d.FileName,
+             Documents = db.CalibrationDocuments.Where(d => d.CalibrationId == c.Id).OrderBy(d => d.Number).Select(d => d.FileName).ToList(),
              VoidReason = c.Void == null ? null : c.Void.Reason,
          }).AsAsyncEnumerable();
 

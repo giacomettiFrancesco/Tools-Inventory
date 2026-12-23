@@ -146,13 +146,12 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
     {
         const string file = LegacyFormat.DocumentsFile;
         var found = new List<LegacyDocument>();
-        var (owners, paths) = (new Dictionary<string, (int Line, string Text)>(facts.SameText), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        var (contents, paths) = (new Dictionary<string, HashSet<string>>(facts.SameText), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
         var known = calibrations.Select(c => c.LegacyId).Concat(facts.Calibrations.Keys).ToHashSet(facts.SameText);
         foreach (var line in lines)
         {
             var row = new Row(file, line, _problems);
             var calibration = row.Text("calibration_legacy_id", LegacyIdMaximumLength, required: true);
-            row.Unique("calibration_legacy_id", calibration, owners); // One document for each calibration, as in the application.
             if (calibration is not null && !known.Contains(calibration))
             {
                 row.Block("calibration_legacy_id", $"La taratura {Row.Short(calibration)} non c'è, oppure la sua riga ha un errore.");
@@ -194,19 +193,24 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
                     type = "application/octet-stream";
                 }
 
-                if (calibration is not null && facts.Calibrations.TryGetValue(calibration, out var stored) && stored.DocumentSha256 is { } hash && !hash.SequenceEqual(examined.Sha256!))
+                var fileName = Path.GetFileName(name.Replace('\\', '/'));
+                if (calibration is not null && facts.Calibrations.TryGetValue(calibration, out var stored) && stored.HasAnother(fileName, examined.Sha256!))
                 {
-                    row.Warn("relative_path", $"Il documento {path} è diverso da quello già importato: nell'archivio resta quello di prima.");
+                    row.Warn("relative_path", $"Il documento {path} è diverso da quello già importato con lo stesso nome: nell'archivio resta quello di prima. Se è un documento in più, cambia original_name.");
                 }
 
-                if (row.IsValid)
+                if (row.IsValid && !IsNew(calibration!, examined.Sha256!))
+                {
+                    row.Warn("relative_path", $"Il documento {path} è identico a un altro della stessa taratura: ne viene importato uno solo.");
+                }
+                else if (row.IsValid)
                 {
                     found.Add(new LegacyDocument
                     {
                         Line = line.Number,
                         CalibrationLegacyId = calibration!,
                         Path = path,
-                        FileName = Path.GetFileName(name.Replace('\\', '/')),
+                        FileName = fileName,
                         ContentType = type,
                         Size = examined.Size,
                         Sha256 = examined.Sha256!,
@@ -221,6 +225,16 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
         }
 
         return found;
+
+        bool IsNew(string calibration, byte[] sha256)
+        {
+            if (!contents.TryGetValue(calibration, out var hashes))
+            {
+                contents.Add(calibration, hashes = []);
+            }
+
+            return hashes.Add(Convert.ToHexString(sha256));
+        }
     }
 
     private async Task<Dictionary<string, DirectoryPerson>> FindPeopleAsync(List<LegacyInstrument> instruments, CancellationToken cancellationToken)

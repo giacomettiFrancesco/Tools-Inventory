@@ -496,7 +496,7 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
             INSERT INTO app.Instrument (Id, Code, Description, TypeId, DepartmentId, LocationId, SubjectToCalibration, IntervalMonths, Condition) VALUES (900010, N'SPOSTA-1', N'Calibro', 900010, 900010, 900010, 1, 12, 1);
             INSERT INTO app.Calibration (Id, InstrumentId, Date, Origin, CreatedAt) VALUES (900010, 900010, '2026-01-31', 2, SYSUTCDATETIME());
             DECLARE @content varbinary(max) = CAST(REPLICATE(CAST('%PDF-1.4 prova ' AS varchar(max)), 100000) AS varbinary(max));
-            INSERT INTO app.CalibrationDocument (CalibrationId, FileName, ContentType, Size, Sha256, Content) VALUES (900010, N'a.pdf', N'application/pdf', DATALENGTH(@content), HASHBYTES('SHA2_256', @content), @content);
+            INSERT INTO app.CalibrationDocument (CalibrationId, Number, FileName, ContentType, Size, Sha256, Content) VALUES (900010, 1, N'a.pdf', N'application/pdf', DATALENGTH(@content), HASHBYTES('SHA2_256', @content), @content);
             """);
         var original = _context.Files.ReadConnection().Current;
         var first = new SetupContext(_context.Answers with { Database = TestData.TestDatabase.NewName() }, _context.Payload);

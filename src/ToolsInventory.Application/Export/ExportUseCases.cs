@@ -22,7 +22,7 @@ public sealed record HistoryRow
     public required bool? Suitable { get; init; }
     public required string? Operator { get; init; }
     public required string? Notes { get; init; }
-    public required string? Document { get; init; }
+    public required IReadOnlyList<string> Documents { get; init; }
     public required string? VoidReason { get; init; }
 }
 
@@ -180,7 +180,7 @@ public sealed class GenerateExport(ICaller caller, IExportStore store, ReadExpor
     private static readonly TableColumn[] HistoryColumns =
     [
         new("Codice", ColumnKind.Text, 13), new("Descrizione", ColumnKind.Text, 30), new("Data", ColumnKind.Date, 12), new("Esito", ColumnKind.Text, 15),
-        new("Decisione", ColumnKind.Text, 15), new("Operatore", ColumnKind.Text, 20), new("Note", ColumnKind.Text, 30), new("Certificato", ColumnKind.Text, 24),
+        new("Decisione", ColumnKind.Text, 15), new("Operatore", ColumnKind.Text, 20), new("Note", ColumnKind.Text, 30), new("Certificati", ColumnKind.Text, 24),
         new("Annullata, motivo", ColumnKind.Text, 24),
     ];
 
@@ -262,11 +262,14 @@ public sealed class GenerateExport(ICaller caller, IExportStore store, ReadExpor
         return await maker.MakeAsync(record, details, sections, valid.Landscape, format, output, cancellationToken);
     }
 
+    /// <summary>The documents of a calibration in one cell.</summary>
+    internal static string? Names(IReadOnlyCollection<string> documents) => documents.Count == 0 ? null : string.Join("; ", documents);
+
     private static IReadOnlyList<object?> Cells(HistoryRow row) =>
     [
         row.Code, row.Description, row.Date, Labels.Result(row.InTolerance),
         new ToneText(Labels.Decision(row.Suitable), row.VoidReason is not null ? Tone.Neutral : row.Suitable switch { true => Tone.Good, false => Tone.Error, _ => Tone.Neutral }),
-        row.Operator, row.Notes, row.Document, row.VoidReason,
+        row.Operator, row.Notes, Names(row.Documents), row.VoidReason,
     ];
 
     private static ColumnKind KindOf(ExportField field) => field.Kind switch
@@ -308,13 +311,13 @@ public sealed class ExportInstrumentCard(
                 "Tarature",
                 [
                     new("Data", ColumnKind.Date, 12), new("Esito", ColumnKind.Text, 15), new("Decisione", ColumnKind.Text, 15), new("Operatore", ColumnKind.Text, 20),
-                    new("Note", ColumnKind.Text, 30), new("Certificato", ColumnKind.Text, 24), new("Annullata", ColumnKind.Text, 30),
+                    new("Note", ColumnKind.Text, 30), new("Certificati", ColumnKind.Text, 24), new("Annullata", ColumnKind.Text, 30),
                 ],
                 history.Select(c => (IReadOnlyList<object?>)
                 [
                     c.Date, Labels.Result(c.InTolerance),
                     new ToneText(Labels.Decision(c.Suitable), c.Void is not null ? Tone.Neutral : c.Suitable switch { true => Tone.Good, false => Tone.Error, _ => Tone.Neutral }),
-                    c.Operator, c.Notes, c.Document?.FileName, c.Void is { } voided ? $"ANNULLATA il {Day(voided.VoidedAt)} da {voided.VoidedBy}: {voided.Reason}" : null,
+                    c.Operator, c.Notes, GenerateExport.Names([.. c.Documents.Select(d => d.FileName)]), c.Void is { } voided ? $"ANNULLATA il {Day(voided.VoidedAt)} da {voided.VoidedBy}: {voided.Reason}" : null,
                 ])),
             Section("Responsabili", [new("Nome", ColumnKind.Text, 40), new("Dal", ColumnKind.Text, 15), new("Al", ColumnKind.Text, 15), new("Assegnato da", ColumnKind.Text, 30)],
                 periods.Select(p => (IReadOnlyList<object?>)[p.Name, Day(p.StartedAt), p.EndedAt is { } end ? Day(end) : "oggi", p.AssignedBy])),

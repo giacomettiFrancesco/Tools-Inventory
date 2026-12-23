@@ -66,7 +66,7 @@ public sealed class RegoleModel(ReadPanelSettings read, SaveRules save) : PageMo
         Field(nameof(Input.DueSoonDays), "Giorni di \"In scadenza\"", Input.DueSoonDays, "Quanti giorni prima uno strumento passa da Valido a In scadenza.") with { Type = "number", Minimum = 1, Maximum = 365 },
         Field(nameof(Input.ReminderDaysBefore), "Promemoria prima della scadenza, in giorni", Input.ReminderDaysBefore, "Separati da virgole. 0 è il giorno stesso.") with { MaximumLength = 60 },
         Field(nameof(Input.ReminderRepeatDays), "Dopo la scadenza, un promemoria ogni quanti giorni", Input.ReminderRepeatDays, null) with { Type = "number", Minimum = 1, Maximum = 90 },
-        Field(nameof(Input.MaximumDocumentMegabytes), "Dimensione massima di un certificato, in MB", Input.MaximumDocumentMegabytes, null)
+        Field(nameof(Input.MaximumDocumentMegabytes), "Dimensione massima dei certificati di una taratura, in MB", Input.MaximumDocumentMegabytes, "Tutti insieme, se sono più di uno.")
             with { Type = "number", Minimum = 1, Maximum = (int)(CalibrationDocument.MaximumBytes / (1024 * 1024)) },
     ];
 

@@ -142,10 +142,23 @@ public interface ILegacySource
 /// </param>
 /// <param name="Instruments">Identifier in the archive, by identifier in the previous application.</param>
 /// <param name="Codes">Every code already used, with the identifier in the previous application if there is one.</param>
-/// <param name="Calibrations">Identifier in the archive and hash of the document, if there is one, by identifier in the previous application.</param>
+/// <param name="Calibrations">Those already imported, by identifier in the previous application.</param>
 public sealed record ImportFacts(
     IEqualityComparer<string> SameText, IReadOnlyDictionary<string, int> Instruments, IReadOnlyDictionary<string, string?> Codes,
-    IReadOnlyDictionary<string, (int Id, byte[]? DocumentSha256)> Calibrations);
+    IReadOnlyDictionary<string, ArchivedCalibration> Calibrations);
+
+public sealed record ArchivedDocument(int Number, string FileName, byte[] Sha256);
+
+/// <param name="Id">Identifier in the archive.</param>
+/// <param name="Documents">Its documents.</param>
+public sealed record ArchivedCalibration(int Id, IReadOnlyList<ArchivedDocument> Documents)
+{
+    public bool Has(byte[] sha256) => Documents.Any(d => d.Sha256.AsSpan().SequenceEqual(sha256));
+
+    /// <summary>Same name and other content: a file changed after the import. What is in the archive is never replaced.</summary>
+    public bool HasAnother(string fileName, byte[] sha256) =>
+        !Has(sha256) && Documents.Any(d => string.Equals(d.FileName, fileName, StringComparison.OrdinalIgnoreCase));
+}
 
 /// <param name="Code">Code in the archive.</param>
 /// <param name="Calibrations">Imported calibrations of the instrument.</param>
@@ -169,7 +182,7 @@ public interface IImportStore
         IReadOnlyList<(LegacyCalibration Calibration, int InstrumentId)> calibrations, DateTime now, CancellationToken cancellationToken);
 
     /// <summary>Reads the stored content again: its hash must be the one of the file.</summary>
-    Task<bool> IsIntactAsync(int calibrationId, CancellationToken cancellationToken);
+    Task<bool> IsIntactAsync(int calibrationId, int number, CancellationToken cancellationToken);
 
     /// <summary>What the archive says now, by identifier in the previous application.</summary>
     Task<IReadOnlyDictionary<string, ArchivedInstrument>> ReadOutcomeAsync(IEqualityComparer<string> sameText, CancellationToken cancellationToken);

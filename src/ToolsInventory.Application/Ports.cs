@@ -42,5 +42,5 @@ public interface IDocumentStore
     Task AddAsync(CalibrationDocument document, Stream content, CancellationToken cancellationToken);
 
     /// <summary>Streams a document to <paramref name="destination"/>. Returns false when it does not exist.</summary>
-    Task<bool> CopyToAsync(int calibrationId, Stream destination, CancellationToken cancellationToken);
+    Task<bool> CopyToAsync(int calibrationId, int number, Stream destination, CancellationToken cancellationToken);
 }

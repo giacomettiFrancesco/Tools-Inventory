@@ -361,14 +361,20 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
 
         await page.SetInputFilesAsync("#Document", new FilePayload { Name = "grande.pdf", MimeType = "application/pdf", Buffer = new byte[26 * 1024 * 1024] });
         await page.ClickAsync("main button[type=submit]");
-        Assert.Contains("supera il limite", await page.InnerTextAsync("#Document-help"), StringComparison.Ordinal);
+        Assert.Contains("superano il limite", await page.InnerTextAsync("#Document-error"), StringComparison.Ordinal);
 
-        await page.SetInputFilesAsync("#Document", pdf);
+        // The files already chosen stay, and each one can be taken away.
+        await page.GetByRole(AriaRole.Button, new() { Name = "Togli grande.pdf" }).ClickAsync();
+        Assert.Equal("", await page.InnerTextAsync("#Document-error"));
+        await page.SetInputFilesAsync("#Document", new FilePayload { Name = "rapporto.pdf", MimeType = "application/pdf", Buffer = "%PDF-1.4\n%2\n%%EOF"u8.ToArray() });
+        Assert.Equal(["certificato.pdf, 1 KB", "rapporto.pdf, 1 KB"], await page.Locator("[data-chosen] li span").AllInnerTextsAsync());
+        Assert.Empty(await ViolationsAsync(page));
         await page.ClickAsync("main button[type=submit]");
         await page.WaitForURLAsync("**/strumenti/11?salvato=Taratura");
         Assert.Contains("Taratura registrata. Ora lo stato è", await page.InnerTextAsync("main [role=status]"), StringComparison.Ordinal);
         var row = page.Locator("tr", new() { HasText = "Usato solo oltre 10 mm" });
         Assert.Contains("Fuori tolleranza", await row.InnerTextAsync(), StringComparison.Ordinal);
+        Assert.Equal(2, await row.GetByRole(AriaRole.Link, new() { Name = "Scarica" }).CountAsync());
 
         await row.GetByRole(AriaRole.Link, new() { Name = "Annulla la taratura" }).ClickAsync();
         await page.FillAsync("#reason", "Prova");
@@ -394,9 +400,10 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await page.CheckAsync("#Suitable-True");
         await page.SetInputFilesAsync("#Document", new FilePayload { Name = "grande.pdf", MimeType = "application/pdf", Buffer = new byte[26 * 1024 * 1024] });
         await page.ClickAsync("main button[type=submit]");
-        Assert.Contains("supera il limite", await page.InnerTextAsync("#Document-help"), StringComparison.Ordinal);
+        Assert.Contains("supera il limite", await page.InnerTextAsync("#Document-error"), StringComparison.Ordinal);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Togli grande.pdf" }).ClickAsync();
         await page.SetInputFilesAsync("#Document", new FilePayload { Name = "certificato.pdf", MimeType = "application/pdf", Buffer = "%PDF-1.4\n%%EOF"u8.ToArray() });
-        Assert.DoesNotContain("supera il limite", await page.InnerTextAsync("#Document-help"), StringComparison.Ordinal);
+        Assert.DoesNotContain("supera il limite", await page.InnerTextAsync("#Document-error"), StringComparison.Ordinal);
         await page.ClickAsync("main button[type=submit]");
         await page.WaitForURLAsync("**/strumenti/12?salvato=Taratura");
 
