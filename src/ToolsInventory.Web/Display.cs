@@ -60,6 +60,11 @@ public static class Display
         ? string.Create(Italian, $"{Math.Max(1, bytes / 1024)} KB")
         : string.Create(Italian, $"{bytes / (1024d * 1024d):0.0} MB");
 
+    /// <summary>A quantity with its noun, as it is written in Italian: 1 strumento, 5.000 strumenti.</summary>
+    public static string Count(int count, string one, string many) => $"{Number(count)} {(count == 1 ? one : many)}";
+
+    public static string Number(int count) => count.ToString("N0", Italian);
+
     public static string Date(DateOnly? date) => date?.ToString("dd/MM/yyyy", Italian) ?? "";
 
     /// <summary>An instant of the database (UTC) in the time of Rome.</summary>

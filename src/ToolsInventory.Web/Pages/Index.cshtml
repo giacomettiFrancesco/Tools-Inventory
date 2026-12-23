@@ -11,7 +11,7 @@
         {
             <div class="col-6 col-lg-3">
                 <a class="ti-counter" href="/strumenti?stato=@status&ordine=DueDate">
-                    <span class="ti-counter-number">@count</span>
+                    <span class="ti-counter-number">@Display.Number(count)</span>
                     <partial name="_Status" model="status" />
                 </a>
             </div>
@@ -24,7 +24,7 @@
     }
     else
     {
-        <p>@own.Total strumenti, i più urgenti per primi</p>
+        <p>@Display.Count(own.Total, "strumento", "strumenti"), i più urgenti per primi</p>
         <div class="table-responsive">
             <table class="table table-hover">
                 <thead>

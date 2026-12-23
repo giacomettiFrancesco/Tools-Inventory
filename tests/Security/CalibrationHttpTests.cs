@@ -340,7 +340,7 @@ public class CalibrationHttpTests
         var home = await site.GetAsync("lettore", "/");
         Assert.Equal(["1", "0", "0", "1"], System.Text.RegularExpressions.Regex.Matches(home.RawBody, "ti-counter-number\">(\\d+)<").Select(m => m.Groups[1].Value));
         Assert.Contains("/strumenti?stato=Expired", home.RawBody, StringComparison.Ordinal);
-        Assert.Contains("1 strumenti", (await site.GetAsync("lettore", "/strumenti?stato=Expired")).Body, StringComparison.Ordinal);
+        Assert.Contains("1 strumento, pagina 1 di 1", (await site.GetAsync("lettore", "/strumenti?stato=Expired")).Body, StringComparison.Ordinal);
         Assert.DoesNotContain("ti-counter", (await site.GetAsync("amministratore", "/")).RawBody, StringComparison.Ordinal);
     }
 

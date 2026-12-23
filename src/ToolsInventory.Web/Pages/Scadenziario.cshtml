@@ -13,7 +13,7 @@
     {
         <div class="col-6 col-lg-3">
             <a class="ti-counter" href="@Model.LinkTo(view, null, 1)" aria-current="@(Model.Month is null && Model.View == view ? "true" : null)">
-                <span class="ti-counter-number">@count</span>
+                <span class="ti-counter-number">@Display.Number(count)</span>
                 <partial name="_Status" model="status" />
             </a>
         </div>
@@ -45,11 +45,11 @@
                             <td>
                                 @if (cell is not null)
                                 {
-                                    <a href="@Model.LinkTo(ScheduleView.Tutti, cell.Month, 1)" aria-current="@(Model.Month == cell.Month ? "true" : null)" aria-label="@cell.Count, @ScadenziarioModel.Name(cell.Month)">@cell.Count</a>
+                                    <a href="@Model.LinkTo(ScheduleView.Tutti, cell.Month, 1)" aria-current="@(Model.Month == cell.Month ? "true" : null)" aria-label="@cell.Count, @ScadenziarioModel.Name(cell.Month)">@Display.Number(cell.Count)</a>
                                 }
                             </td>
                         }
-                        <td><strong>@year.Sum(m => m.Count)</strong></td>
+                        <td><strong>@Display.Number(year.Sum(m => m.Count))</strong></td>
                     </tr>
                 }
             </tbody>
@@ -59,12 +59,12 @@
 <h2 class="fs-4">@Model.Heading</h2>
 @if (result.Total == 0)
 {
-    <p>Nessuno strumento.</p>
+    <p role="status">Nessuno strumento trovato.@if (Request.QueryString.HasValue) { <text> </text><a href="/scadenziario">Togli i filtri</a> }</p>
 }
 else
 {
     <partial name="_ExportButtons" model="(Model.Export, false)" />
-    <p role="status">@result.Total strumenti, pagina @result.Number di @result.Count, dal più urgente</p>
+    <p role="status">@Display.Count(result.Total, "strumento", "strumenti"), pagina @result.Number di @result.Count, dal più urgente</p>
     <div class="table-responsive">
         <table class="table table-hover">
             <thead>
