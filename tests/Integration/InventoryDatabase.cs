@@ -22,7 +22,30 @@ public sealed class InventoryDatabase : IAsyncDisposable
             InitialCatalog = TestDatabase.NewName(),
         }.ConnectionString;
         var database = new InventoryDatabase(connectionString);
-        await using var db = database.NewContext();
+        try
+        {
+            await database.PrepareAsync(data, cancellationToken);
+            return database;
+        }
+        catch
+        {
+            await database.DisposeAsync();
+            throw;
+        }
+    }
+
+    public InventoryDbContext NewContext() => new(InventoryDbContext.OptionsFor(ConnectionString));
+
+    public async ValueTask DisposeAsync()
+    {
+        await using var db = NewContext();
+        await db.Database.EnsureDeletedAsync();
+        SqlConnection.ClearAllPools();
+    }
+
+    private async Task PrepareAsync(SyntheticInventory? data, CancellationToken cancellationToken)
+    {
+        await using var db = NewContext();
         await SchemaInstaller.ApplyAsync(db, cancellationToken);
         await db.Database.ExecuteSqlAsync(
             $"""
@@ -33,19 +56,8 @@ public sealed class InventoryDatabase : IAsyncDisposable
         await db.Database.ExecuteSqlAsync($"ALTER SEQUENCE app.Ids RESTART WITH 1000001;", cancellationToken);
         if (data is not null)
         {
-            await database.LoadAsync(data, cancellationToken);
+            await LoadAsync(data, cancellationToken);
         }
-
-        return database;
-    }
-
-    public InventoryDbContext NewContext() => new(InventoryDbContext.OptionsFor(ConnectionString));
-
-    public async ValueTask DisposeAsync()
-    {
-        await using var db = NewContext();
-        await db.Database.EnsureDeletedAsync();
-        SqlConnection.ClearAllPools();
     }
 
     private async Task LoadAsync(SyntheticInventory data, CancellationToken cancellationToken)

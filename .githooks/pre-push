@@ -26,12 +26,12 @@ case "$url" in
       exit 1
     fi
     ;;
-  *://* | *@*:*)
+  *)
+    # A folder on this machine publishes nothing. Any other form (other hosts, SSH aliases, network shares, remote
+    # helpers) is refused, also the ones nobody has thought of.
+    case "$url" in //* | \\\\*) ;; *) [ -d "$url" ] && exit 0 ;; esac
     echo "pre-push: $url is not an allowed destination, push blocked." >&2
     exit 1
-    ;;
-  *)
-    exit 0 # A folder on this machine: nothing is published.
     ;;
 esac
 

@@ -27,6 +27,7 @@ public static class PdfTableWriter
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(output);
+        document.EnsureHasColumns();
 
         using var regular = LoadTypeface("SourceSans3-Regular.ttf");
         using var bold = LoadTypeface("SourceSans3-Bold.ttf");
@@ -42,16 +43,17 @@ public static class PdfTableWriter
         var bottom = pageHeight - Margin - FooterHeight;
 
         var heading = Layout([.. document.Columns.Select(c => (object?)c.Header)], widths, headingFont);
-        var rows = document.Rows.Select(row => Layout(row, widths, font)).ToList();
-        var pages = Paginate(rows, firstTop + heading.Height, Margin + heading.Height, bottom);
+        var nextTop = Margin + heading.Height;
+        var rows = document.Rows.SelectMany(row => Split(Layout(row, widths, font), bottom - nextTop)).ToList();
+        var pages = Paginate(rows, firstTop + heading.Height, nextTop, bottom);
 
         using var stream = new SKManagedWStream(output);
-        using var pdf = SKDocument.CreatePdf(stream, new SKDocumentPdfMetadata
-        {
-            Title = document.Title,
-            Creator = document.AppName,
-            Creation = DateTime.UtcNow,
-        });
+        // From the defaults: a new value would mean "JPEG at quality 0" for opaque images.
+        var metadata = SKDocumentPdfMetadata.Default;
+        metadata.Title = document.Title;
+        metadata.Creator = document.AppName;
+        metadata.Creation = DateTime.UtcNow;
+        using var pdf = SKDocument.CreatePdf(stream, metadata);
         using var logo = document.Logo is null ? null : SKImage.FromEncodedData(document.Logo.Content.Span);
         using var ink = new SKPaint { Color = Ink, IsAntialias = true };
         using var line = new SKPaint { Color = Line, StrokeWidth = 0.5f, IsStroke = true };
@@ -127,13 +129,14 @@ public static class PdfTableWriter
         }
     }
 
-    private static List<Range> Paginate(List<LaidOutRow> rows, float firstTop, float nextTop, float bottom)
+    internal static List<Range> Paginate(IReadOnlyList<LaidOutRow> rows, float firstTop, float nextTop, float bottom)
     {
         var pages = new List<Range>();
         var (start, y) = (0, firstTop);
         for (var i = 0; i < rows.Count; i++)
         {
-            if (y + rows[i].Height > bottom && i > start)
+            // The first page is shorter: a row that does not fit there may fit on the next.
+            if (y + rows[i].Height > bottom && (i > start || pages.Count == 0))
             {
                 pages.Add(start..i);
                 (start, y) = (i, nextTop);
@@ -156,8 +159,27 @@ public static class PdfTableWriter
             lines = Math.Max(lines, cells[c].Count);
         }
 
-        return new LaidOutRow(cells, (lines * LineHeight) + (2 * CellPadding));
+        return new LaidOutRow(cells, HeightOf(lines));
     }
+
+    /// <summary>Breaks a row into pieces no taller than a page. The common row comes back as it is.</summary>
+    internal static IEnumerable<LaidOutRow> Split(LaidOutRow row, float available)
+    {
+        if (row.Height <= available)
+        {
+            return [row];
+        }
+
+        var perPage = Math.Max(1, (int)((available - (2 * CellPadding)) / LineHeight));
+        var lines = row.Cells.Max(c => c.Count);
+        return Enumerable.Range(0, (lines + perPage - 1) / perPage).Select(piece =>
+        {
+            List<string>[] cells = [.. row.Cells.Select(c => c.Skip(piece * perPage).Take(perPage).ToList())];
+            return new LaidOutRow(cells, HeightOf(cells.Max(c => c.Count)));
+        });
+    }
+
+    internal static float HeightOf(int lines) => (lines * LineHeight) + (2 * CellPadding);
 
     private static List<string> Wrap(string text, SKFont font, float width)
     {
@@ -233,5 +255,5 @@ public static class PdfTableWriter
             ?? throw new InvalidOperationException($"Embedded font {fileName} is not readable.");
     }
 
-    private sealed record LaidOutRow(List<string>[] Cells, float Height);
+    internal sealed record LaidOutRow(List<string>[] Cells, float Height);
 }

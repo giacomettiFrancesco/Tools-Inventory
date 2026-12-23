@@ -17,4 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="../ToolsInventory.Application/ToolsInventory.Application.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ToolsInventory.Tests.Integration" />
+  </ItemGroup>
 </Project>

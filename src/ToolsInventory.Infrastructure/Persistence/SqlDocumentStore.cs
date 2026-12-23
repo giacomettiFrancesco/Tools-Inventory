@@ -37,6 +37,7 @@ public sealed class SqlDocumentStore(InventoryDbContext db) : IDocumentStore
         command.Parameters.Add("@sha256", SqlDbType.Binary, 32).Value = document.Sha256;
         command.Parameters.Add("@content", SqlDbType.VarBinary, -1).Value = content;
         await command.ExecuteNonQueryAsync(cancellationToken);
+        db.AuditEntries.Add(AuditTrail.ForDocument(document, db.Scope!));
     }
 
     public async Task<bool> CopyToAsync(int calibrationId, Stream destination, CancellationToken cancellationToken)

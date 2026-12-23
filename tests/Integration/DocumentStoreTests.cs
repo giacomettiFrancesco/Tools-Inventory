@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Microsoft.EntityFrameworkCore;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Infrastructure.Persistence;
@@ -33,6 +34,10 @@ public class DocumentStoreTests
 
         Assert.Equal(hash, hashing.Hash);
         Assert.False(await store.CopyToAsync(2, Stream.Null, token));
+
+        var audit = await db.AuditEntries.SingleAsync(e => e.Entity == nameof(CalibrationDocument), token);
+        Assert.Equal("1", audit.EntityId);
+        Assert.Contains(Convert.ToHexStringLower(hash), audit.After!, StringComparison.Ordinal);
     }
 
     [Fact]

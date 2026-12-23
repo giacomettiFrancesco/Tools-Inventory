@@ -1,9 +1,12 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using ToolsInventory.DevAuth;
 using ToolsInventory.Tests.Integration;
 using ToolsInventory.Web.Security;
@@ -48,14 +51,15 @@ public partial class HttpTests(RunningApp running) : IClassFixture<RunningApp>
     [InlineData("amministratore")]
     public async Task Direct_requests_without_the_permission_are_refused(string user)
     {
-        // The token comes from a manager, so only the role is missing.
-        var form = await OpenFormAsync("gestore");
+        // This user cannot open the page, so the token is issued directly: only the role is missing.
+        var form = await IssueTokenAsync(user);
         using var read = await SendAsync(HttpMethod.Get, user);
         using var write = await PostAsync(form, user, "Abusivo");
+        using var allowed = await PostAsync(await IssueTokenAsync("gestore"), "gestore", $"Permesso {user}");
 
         Assert.Equal(HttpStatusCode.Forbidden, read.StatusCode);
-        // The token belongs to another user: refused even before the permission is checked.
-        Assert.Contains(write.StatusCode, new[] { HttpStatusCode.Forbidden, HttpStatusCode.BadRequest });
+        Assert.Equal(HttpStatusCode.Forbidden, write.StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, allowed.StatusCode); // The same way works for who has the role.
         Assert.False(await ExistsAsync("Abusivo"));
         Assert.Contains("Permesso mancante", await read.Content.ReadAsStringAsync(Token), StringComparison.Ordinal);
     }
@@ -184,6 +188,16 @@ public partial class HttpTests(RunningApp running) : IClassFixture<RunningApp>
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Contains("Torniamo alle 14.", await response.Content.ReadAsStringAsync(Token), StringComparison.Ordinal);
         Assert.False(await db.Departments.AnyAsync(Token));
+    }
+
+    private async Task<Form> IssueTokenAsync(string user)
+    {
+        await using var scope = running.App.Services.CreateAsyncScope();
+        var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        context.Request.Headers[SimulatedAuthenticationHandler.HeaderName] = user;
+        context.User = (await context.AuthenticateAsync()).Principal!;
+        var tokens = scope.ServiceProvider.GetRequiredService<IAntiforgery>().GetTokens(context);
+        return new Form($"ti-antiforgery={tokens.CookieToken}", tokens.RequestToken!);
     }
 
     private async Task<Form> OpenFormAsync(string user, WebApplication? app = null)

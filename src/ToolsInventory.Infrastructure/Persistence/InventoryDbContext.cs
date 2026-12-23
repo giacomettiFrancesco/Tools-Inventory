@@ -9,7 +9,8 @@ namespace ToolsInventory.Infrastructure.Persistence;
 
 /// <summary>
 /// The schema of phase 1 plus the calibration tables used by the trials, which phase 2 completes. Writes go through
-/// <see cref="UnitOfWork"/>: saving outside of it is an error, so neither guard nor audit can be forgotten.
+/// <see cref="UnitOfWork"/>: saving outside of it is an error. Bulk and raw SQL writes would bypass guard and audit, so
+/// ArchitectureTests forbids them in the product.
 /// </summary>
 public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : DbContext(options)
 {
@@ -187,7 +188,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             e.Property(x => x.ContentType).HasMaxLength(100);
             e.Property(x => x.Sha256).HasColumnType("binary(32)");
             // Declared only to create the column. IDocumentStore is the only code that reads or writes it.
-            e.Property<byte[]>("Content").HasColumnType("varbinary(max)");
+            e.Property<byte[]>("Content").HasColumnType("varbinary(max)").IsRequired();
             e.HasOne<Calibration>().WithOne().HasForeignKey<CalibrationDocument>(x => x.CalibrationId)
                 .OnDelete(DeleteBehavior.Restrict);
         });

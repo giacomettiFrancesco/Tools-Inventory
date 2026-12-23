@@ -70,7 +70,7 @@ $checks = [ordered]@{
       }
     }
   }
-  'package content' = { Get-Problems { Test-PackageContent artifacts/publish/web } }
+  'package content' = { Get-Problems { Test-PackageContent artifacts/publish/web; Test-PackageContent artifacts/publish/jobs ToolsInventory.Jobs.dll } }
   'traceability' = { Get-Problems { Test-Traceability docs/BRIEF.md tests (Get-Content scripts/traceability.json -Raw | ConvertFrom-Json) } }
   'direct colours' = { Get-Problems { Test-DirectColors src/ToolsInventory.Web } }
 }

@@ -1,5 +1,6 @@
 -- Database roles of the two service accounts (PROGETTAZIONE.md, section 2.4). Setup adds each account to its role.
--- Single batch, repeatable. DENY prevails over GRANT, also over grants given later by mistake.
+-- Single batch, repeatable. DENY on a table prevails over GRANT on table, schema or database. It does NOT prevail over
+-- a GRANT on single columns given later: never grant columns of the append-only tables.
 IF DATABASE_PRINCIPAL_ID(N'ti_web') IS NULL CREATE ROLE ti_web;
 IF DATABASE_PRINCIPAL_ID(N'ti_jobs') IS NULL CREATE ROLE ti_jobs;
 IF DATABASE_PRINCIPAL_ID(N'ti_setup') IS NULL CREATE ROLE ti_setup;

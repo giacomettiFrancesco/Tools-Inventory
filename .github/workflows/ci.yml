@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [dev]
+    branches: [dev, main]
   pull_request:
-    branches: [main]
+    branches: [dev, main]
 
 permissions:
   contents: read
@@ -69,7 +69,7 @@ jobs:
 
   # Windows minutes cost more: only for pull requests to main (brief 13.7).
   windows:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
     runs-on: windows-2025
     timeout-minutes: 25
     defaults:

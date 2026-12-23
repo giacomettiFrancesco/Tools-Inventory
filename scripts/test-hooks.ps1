@@ -58,8 +58,13 @@ try {
       Assert 'a push to main of the project repository is blocked' ($LASTEXITCODE -ne 0 -and $out -match 'direct push to main') $out
       $out = $line | & $sh .githooks/pre-push origin 'https://github.com/example-invalid/none.git' 2>&1 | Out-String
       Assert 'a push to a repository not verifiably private is blocked' ($LASTEXITCODE -ne 0 -and $out -match 'not verifiably private') $out
-      $out = $line | & $sh .githooks/pre-push origin 'https://example.invalid/github.com/giacomettiFrancesco/Tools-Inventory.git' 2>&1 | Out-String
-      Assert 'a look-alike address is blocked' ($LASTEXITCODE -ne 0 -and $out -match 'not an allowed destination') $out
+      $refused = 'https://example.invalid/github.com/giacomettiFrancesco/Tools-Inventory.git', 'github.com:someone/public.git', 'alias:public.git',
+        'ssh://git@github.com/someone/public.git', 'git://example.invalid/x.git', 'ext::sh -c whoami', '//server/share/repo.git', '\\server\share\repo.git',
+        'file://server/share/repo.git', ''
+      foreach ($url in $refused) {
+        $out = $line | & $sh .githooks/pre-push origin $url 2>&1 | Out-String
+        Assert "a push to '$url' is blocked" ($LASTEXITCODE -ne 0 -and $out -match 'not an allowed destination') $out
+      }
 
       # A secret that is already in the history must not be published, even if a later commit removed it.
       git config core.hooksPath .none
