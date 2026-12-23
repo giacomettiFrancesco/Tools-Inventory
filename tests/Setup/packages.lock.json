@@ -416,7 +416,14 @@
         "dependencies": {
           "Microsoft.Identity.Client.Broker": "[4.84.2, )",
           "Microsoft.Identity.Client.NativeInterop": "[0.20.6, )",
+          "System.Diagnostics.EventLog": "[10.0.16, )",
           "ToolsInventory.Infrastructure": "[0.1.0, )"
+        }
+      },
+      "toolsinventory.testdata": {
+        "type": "Project",
+        "dependencies": {
+          "ToolsInventory.Domain": "[0.1.0, )"
         }
       },
       "DocumentFormat.OpenXml": {

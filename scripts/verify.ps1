@@ -45,7 +45,11 @@ Invoke-Step 'publish' {
 
 $canTryIis = $IsWindows -and (Test-Path "$env:windir/system32/inetsrv/appcmd.exe") -and
   ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-$env:TI_PUBLISHED_WEB = $canTryIis ? (Join-Path $root 'artifacts/publish/web') : ''
+$env:TI_PACKAGE = ''
+if ($canTryIis) {
+  Invoke-Step 'package for the Setup tests' { & scripts/package.ps1 -PayloadOnly }
+  $env:TI_PACKAGE = Join-Path $root 'artifacts/payload.zip'
+}
 
 $checks = [ordered]@{
   'format' = { dotnet format ToolsInventory.slnx --verify-no-changes --no-restore }
@@ -93,7 +97,7 @@ $checks.GetEnumerator() | ForEach-Object { [pscustomobject]@{ Name = $_.Key; Tex
     [pscustomobject]@{ Name = $_.Name; Ok = $ok; Seconds = $watch.Elapsed.TotalSeconds; Output = $output }
   } | ForEach-Object { Add-Result $_.Name ($_.Ok ? 'PASS' : 'FAIL') $_.Seconds $_.Output }
 
-if (-not $canTryIis) { Add-Result 'IIS trial' 'SKIP' 0 'Needs Windows with IIS and an elevated shell.' }
+if (-not $canTryIis) { Add-Result 'installation on IIS' 'SKIP' 0 'Needs Windows with IIS and an elevated shell.' }
 
 $failed = @($results | Where-Object Result -EQ 'FAIL')
 ''

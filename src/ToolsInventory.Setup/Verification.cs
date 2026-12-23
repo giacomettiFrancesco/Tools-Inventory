@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Text;
+using System.Xml.Linq;
 using Microsoft.Data.SqlClient;
 using ToolsInventory.Infrastructure;
 using ToolsInventory.Infrastructure.Persistence;
@@ -31,6 +32,7 @@ public sealed class Verification(SetupContext context)
 {
     private const int CertificateWarningDays = 30;
     private static readonly TimeSpan SiteTimeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan JobTimeout = TimeSpan.FromSeconds(60);
     private readonly SetupAnswers _answers = context.Answers;
 
@@ -52,23 +54,52 @@ public sealed class Verification(SetupContext context)
             ("events", "Security events reach the Windows event log", _ => Task.FromResult(Events())),
         ];
 
-        var results = new List<CheckResult>();
-        foreach (var (id, name, check) in checks)
+        await WaitForSiteAsync(cancellationToken);
+        // They only look, and do not depend on each other.
+        return await Task.WhenAll(checks.Select(c => Task.Run(() => RunAsync(c.Id, c.Name, c.Check, cancellationToken), cancellationToken)));
+    }
+
+    private static async Task<CheckResult> RunAsync(
+        string id, string name, Func<CancellationToken, Task<(CheckStatus, string)>> check, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var (status, detail) = await check(cancellationToken);
+            return new CheckResult(id, name, status, detail);
+        }
+#pragma warning disable CA1031 // A check that breaks is a failed check: the others must still run.
+        catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            return new CheckResult(id, name, CheckStatus.Failed, error.Message);
+        }
+    }
+
+    /// <summary>
+    /// IIS needs a moment to bring a new site on line, and the application one to start. If it never does, the checks
+    /// that follow say why.
+    /// </summary>
+    public async Task WaitForSiteAsync(CancellationToken cancellationToken)
+    {
+        using var client = NewClient(_answers.HttpsPort);
+        var limit = Stopwatch.StartNew();
+        while (limit.Elapsed < StartTimeout)
         {
             try
             {
-                var (status, detail) = await check(cancellationToken);
-                results.Add(new CheckResult(id, name, status, detail));
+                using var response = await client.GetAsync(new Uri(context.SiteUrl + "/health/live"), cancellationToken);
+                if (response.IsSuccessStatusCode)
+                {
+                    return;
+                }
             }
-#pragma warning disable CA1031 // A check that breaks is a failed check: the others must still run.
-            catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-#pragma warning restore CA1031
+            catch (HttpRequestException)
             {
-                results.Add(new CheckResult(id, name, CheckStatus.Failed, error.Message));
+                // Not listening yet.
             }
-        }
 
-        return results;
+            await Task.Delay(250, cancellationToken);
+        }
     }
 
     public static string Report(IReadOnlyList<CheckResult> results, DateTimeOffset now)
@@ -202,7 +233,11 @@ public sealed class Verification(SetupContext context)
                 (SELECT COUNT(*) FROM sys.database_permissions p
                     JOIN sys.database_principals r ON r.principal_id = p.grantee_principal_id
                     WHERE p.major_id = OBJECT_ID('audit.Entry') AND p.state = 'D'
-                        AND p.permission_name IN ('UPDATE', 'DELETE') AND r.name IN ('ti_web', 'ti_jobs'));
+                        AND p.permission_name IN ('UPDATE', 'DELETE') AND r.name IN ('ti_web', 'ti_jobs')),
+                (SELECT COUNT(*) FROM sys.database_permissions p
+                    WHERE p.class = 1 AND p.minor_id > 0 AND p.state IN ('G', 'W') AND p.permission_name = 'UPDATE'
+                        AND p.major_id IN (OBJECT_ID('audit.Entry'), OBJECT_ID('app.Calibration'), OBJECT_ID('app.CalibrationVoid'),
+                            OBJECT_ID('app.CalibrationDocument'), OBJECT_ID('app.InstrumentConditionChange')));
             """, connection);
         command.Parameters.AddWithValue("@id", host.InstallationId);
         command.Parameters.AddWithValue("@host", Environment.MachineName);
@@ -228,9 +263,9 @@ public sealed class Verification(SetupContext context)
             problems.Add($"{context.WebLogin} and {context.JobsLogin} must belong to the roles ti_web and ti_jobs");
         }
 
-        if (reader.GetInt32(3) != 4)
+        if (reader.GetInt32(3) != 4 || reader.GetInt32(4) > 0)
         {
-            problems.Add("the audit log can be changed by the application accounts");
+            problems.Add("the audit log or the calibrations can be changed by the application accounts");
         }
 
         return problems.Count == 0
@@ -244,6 +279,18 @@ public sealed class Verification(SetupContext context)
 
     private async Task<(CheckStatus, string)> JobsAsync(CancellationToken cancellationToken)
     {
+        var (found, definition) = SystemTool.Try(SystemTool.TaskScheduler, "/Query", "/TN", context.TaskName, "/XML");
+        if (found != 0)
+        {
+            return (CheckStatus.Failed, $"the task {context.TaskName} does not exist. Run Setup again.");
+        }
+
+        XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+        if (XDocument.Parse(definition).Root?.Element(ns + "Settings")?.Element(ns + "Enabled")?.Value == "false")
+        {
+            return (CheckStatus.Failed, $"the task {context.TaskName} is disabled. Enable it in the Task Scheduler.");
+        }
+
         await using var connection = await OpenDatabaseAsync(context.Files.ReadHost(), cancellationToken);
         var before = await LastRunAsync(connection, cancellationToken);
         var (exitCode, output) = SystemTool.Try(SystemTool.TaskScheduler, "/Run", "/TN", context.TaskName);
@@ -261,7 +308,7 @@ public sealed class Verification(SetupContext context)
                 return (CheckStatus.Passed, $"as {context.JobsLogin}.");
             }
 
-            await Task.Delay(500, cancellationToken);
+            await Task.Delay(200, cancellationToken);
         }
 
         return (CheckStatus.Failed, $"no completed run within {JobTimeout.TotalSeconds:0} seconds. "

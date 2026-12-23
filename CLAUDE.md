@@ -13,6 +13,7 @@ Leggere nell'ordine: `docs/PROGRESS.md`, `docs/BACKLOG.md`, `docs/DECISIONI.md`,
 | Tutti i controlli della CI | `pwsh scripts/verify.ps1` |
 | Prova che ogni controllo sa fallire | `pwsh scripts/verify.ps1 -SelfTest` |
 | Sito in locale con accesso simulato | `pwsh scripts/dev.ps1 -User gestore` |
+| Pacchetto di rilascio, e sua prova completa su questa macchina | `pwsh scripts/package.ps1`, poi `pwsh scripts/test-release.ps1` |
 | Misure | `pwsh scripts/bench.ps1` |
 | Nuova migrazione dopo una modifica al modello | `pwsh scripts/migration.ps1 -Name Nome` |
 

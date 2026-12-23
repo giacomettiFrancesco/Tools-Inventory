@@ -1,8 +1,9 @@
 using System.Diagnostics;
 using System.Net.NetworkInformation;
 using System.Security.AccessControl;
-using System.Security.Principal;
 using System.Security.Cryptography.X509Certificates;
+using System.Security.Principal;
+using System.Text;
 using System.Xml.Linq;
 using Microsoft.Win32;
 using ToolsInventory.Infrastructure;
@@ -254,7 +255,11 @@ public sealed class ScheduledTaskStep(SetupContext context) : ISetupStep
         var file = Path.GetTempFileName();
         try
         {
-            Definition().Save(file);
+            using (var writer = new StreamWriter(file, append: false, Encoding.Unicode)) // The scheduler reads only UTF-16.
+            {
+                Definition().Save(writer);
+            }
+
             SystemTool.Run(SystemTool.TaskScheduler, "/Create", "/TN", context.TaskName, "/XML", file);
         }
         finally

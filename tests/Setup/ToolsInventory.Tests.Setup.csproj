@@ -10,5 +10,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/ToolsInventory.Setup/ToolsInventory.Setup.csproj" />
+    <ProjectReference Include="../TestData/ToolsInventory.TestData.csproj" />
   </ItemGroup>
 </Project>

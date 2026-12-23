@@ -18,7 +18,10 @@ Remove-Item $stage, $payload, artifacts/release -Recurse -Force -ErrorAction Sil
 
 dotnet publish src/ToolsInventory.Web -c Release -o "$stage/web" -v q | Out-Null
 dotnet publish src/ToolsInventory.Jobs -c Release -o "$stage/jobs" -v q | Out-Null
-$problems = @(Test-PackageContent "$stage/web") + @(Get-ChildItem $stage -Recurse -Include '*.pdb' | ForEach-Object { "$($_.Name) must not be in the package." })
+# Only what a 64-bit Windows server loads: no debug files, no libraries for other systems.
+Get-ChildItem $stage -Recurse -Filter *.pdb | Remove-Item
+Get-ChildItem $stage -Recurse -Directory -Filter runtimes | Get-ChildItem -Directory | Where-Object Name -NotIn 'win', 'win-x64' | Remove-Item -Recurse
+$problems = @(Test-PackageContent "$stage/web") + @(Test-PackageContent "$stage/jobs" ToolsInventory.Jobs.dll)
 if ($problems) { $problems; exit 1 }
 
 $root = (Resolve-Path $stage).Path
