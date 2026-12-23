@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Data.SqlClient;
 using ToolsInventory.Setup.Operations;
+using ToolsInventory.Setup.Steps;
 
 namespace ToolsInventory.Setup.Wizard;
 
@@ -73,6 +74,9 @@ public sealed partial class WizardForm : Form
     private SetupAnswers? _loaded;
     private Page _page;
     private bool _busy;
+
+    /// <summary>The answer about the download, asked with every plan.</summary>
+    private bool _download;
 
     public WizardForm(Payload? payload)
     {
@@ -427,15 +431,27 @@ public sealed partial class WizardForm : Form
         Show(Page.Data);
     }
 
+    private bool MayDownload() => MessageBox.Show(
+        this,
+        "Su questo server manca ASP.NET Core Hosting Bundle, un componente di Microsoft necessario al sito." + Environment.NewLine + Environment.NewLine
+            + $"Vuoi che Setup lo scarichi da {HostingBundleDownload.Host}? Lo scaricherà solo quando sceglierai Esegui, dopo averti mostrato il piano." + Environment.NewLine + Environment.NewLine
+            + "Con No, scaricalo tu da un altro computer e metti il file accanto a Setup.",
+        Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+
     private async Task RunAsync(bool plan)
     {
         var choice = _choice!;
+        if (plan)
+        {
+            _download = choice.Command is "install" or "attach" && new HostingBundleStep().IsMissing && MayDownload();
+        }
+
         Show(plan ? Page.Checks : Page.Result);
         _output.Clear();
         SetBusy(true);
         var log = new ControlWriter(_output);
         var context = new SetupContext(Answers(), _payload!);
-        var options = new SetupOptions(plan, _serverLost.Checked, _backupDone.Checked, choice.TestCopy);
+        var options = new SetupOptions(plan, _serverLost.Checked, _backupDone.Checked, choice.TestCopy, _download);
         // Scripts for the administrator of SQL Server go where they are easy to find.
         var scripts = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
         try

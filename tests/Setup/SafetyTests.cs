@@ -130,6 +130,47 @@ public sealed class SafetyTests : IDisposable
     }
 
     [Fact]
+    [Trait("Req", "FR-070")]
+    public void The_hosting_bundle_is_downloaded_only_from_microsoft_and_only_as_published()
+    {
+        var empty = Directory.CreateDirectory(Path.Combine(_folder, "vuota")).FullName;
+        var content = "not a program"u8.ToArray();
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA512.HashData(content));
+        const string good = "https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/10.0.16/dotnet-hosting-10.0.16-win.exe";
+        static string List(string url, string hash, string version = "10.0.16") =>
+            $$$"""{"releases":[{"release-version":"10.0.17"},{"aspnetcore-runtime":{"version":"{{{version}}}","files":[{"name":"other.zip"},{"name":"dotnet-hosting-win.exe","url":"{{{url}}}","hash":"{{{hash}}}"}]}}]}""";
+
+        // The plan only reads the list. The file comes later, and one that Microsoft has not signed is never started.
+        var network = new FakeNetwork(List(good, hash), content);
+        var step = new HostingBundleStep(_folder, empty, new HostingBundleDownload(network));
+        Assert.True(step.IsMissing);
+        Assert.Empty(step.Check());
+        Assert.Contains("10.0.16", step.Name, StringComparison.Ordinal);
+        Assert.Single(network.Asked);
+        Assert.Contains("non è firmato da Microsoft", Assert.Throws<InvalidOperationException>(step.Apply).Message, StringComparison.Ordinal);
+        Assert.Equal(good, network.Asked[^1]);
+
+        // Another file, although from the right place.
+        step = new HostingBundleStep(_folder, empty, new HostingBundleDownload(new FakeNetwork(List(good, new string('0', 128)), content)));
+        Assert.Empty(step.Check());
+        Assert.Contains("non è quello dell'elenco", Assert.Throws<InvalidOperationException>(step.Apply).Message, StringComparison.Ordinal);
+
+        // Another place, no list, no connection: said before anything is installed, with what to do.
+        foreach (var list in (string?[])
+        [
+            List(good.Replace("builds.dotnet.microsoft.com", "example.invalid", StringComparison.Ordinal), hash), List(good.Replace("https", "http", StringComparison.Ordinal), hash),
+            List(good.Replace(".com/", ".com:444/", StringComparison.Ordinal), hash), List(good, "x"), List(good, hash, "10.0.16/../../x"), List(good, hash, "11.0.0"), "<html>", "{}", null,
+        ])
+        {
+            network = new FakeNetwork(list, content);
+            Assert.Contains("accanto a Setup", Assert.Single(new HostingBundleStep(_folder, empty, new HostingBundleDownload(network)).Check()), StringComparison.Ordinal);
+            Assert.Single(network.Asked);
+        }
+
+        Assert.Empty(Directory.GetDirectories(Path.GetTempPath(), "ToolsInventory-*")); // Nothing is left behind.
+    }
+
+    [Fact]
     public void The_signature_of_microsoft_is_recognised_and_an_altered_file_is_not()
     {
         var original = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet", "dotnet.exe");
@@ -154,6 +195,23 @@ public sealed class SafetyTests : IDisposable
         var clock = Stopwatch.StartNew();
         await new Verification(new SetupContext(answers, context.Payload)) { StartTimeout = TimeSpan.FromSeconds(6) }.WaitForSiteAsync(TestContext.Current.CancellationToken);
         Assert.InRange(clock.Elapsed.TotalSeconds, 5, 20);
+    }
+
+    /// <summary>Answers with the list first and with the file after it. Without a list there is no connection.</summary>
+    private sealed class FakeNetwork(string? list, byte[] file) : System.Net.Http.HttpMessageHandler
+    {
+        public List<string> Asked { get; } = [];
+
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Asked.Add(request.RequestUri!.AbsoluteUri);
+            return list is null
+                ? throw new System.Net.Http.HttpRequestException("No route.")
+                : Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = Asked.Count == 1 ? new System.Net.Http.StringContent(list) : new System.Net.Http.ByteArrayContent(file),
+                });
+        }
     }
 
     private SetupContext Context(string install) => new(

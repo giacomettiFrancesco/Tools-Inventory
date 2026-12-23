@@ -5,7 +5,10 @@
   Installs, verifies and removes the real release file on this machine, with local accounts and invented names.
   Needs scripts/package.ps1 first and the SQL Server instance of TI_TEST_SQL (or TIDEV1). Removes what it creates; IIS and the Hosting Bundle,
   when it is Setup that adds them, stay.
+.PARAMETER Download
+  Setup downloads the Hosting Bundle from Microsoft, if it is missing.
 #>
+param([switch]$Download)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $setup = Join-Path $root 'artifacts/release/ToolsInventory.Setup.exe'
@@ -13,6 +16,7 @@ $name = "TI-Test-$([guid]::NewGuid().ToString('N').Substring(0, 12))"
 $work = (New-Item -ItemType Directory (Join-Path ([IO.Path]::GetTempPath()) $name)).FullName
 $sqlServer = $env:TI_TEST_SQL -match '(?i)(?:^|;)\s*(?:Server|Data Source)\s*=\s*([^;]+)' ? $Matches[1].Trim() : '.\TIDEV1'
 $failures = 0
+$consent = $Download ? @('--download') : @()
 
 function Assert($text, [bool]$condition, $detail) {
   if ($condition) { "PASS  $text" } else { "FAIL  $text"; $detail | ForEach-Object { "      $_" }; $script:failures++ }
@@ -37,9 +41,9 @@ try {
   $loginExisted = $null -ne (Invoke-Sql "SELECT name FROM sys.server_principals WHERE name = N'$service'")
   $sums = Get-Content "$root/artifacts/release/SHA256SUMS" | Where-Object { $_ -match 'Setup\.exe$' }
   Assert 'the published SHA-256 matches' ($sums.Split(' ')[0] -eq (Get-FileHash $setup -Algorithm SHA256).Hash) $sums
-  $out = & $setup install --answers $file --plan
+  $out = & $setup install --answers $file --plan @consent
   Assert 'the plan changes nothing' ($LASTEXITCODE -eq 0 -and -not (Test-Path "$work\program") -and -not (Test-Path "$work\data")) $out
-  $out = & $setup install --answers $file
+  $out = & $setup install --answers $file @consent
   Assert 'the installation completes and passes its verification' ($LASTEXITCODE -eq 0) $out
   Assert 'the report has been saved' (Test-Path "$work\data\setup\verify.txt") $out
   $out = & $setup verify --answers $file

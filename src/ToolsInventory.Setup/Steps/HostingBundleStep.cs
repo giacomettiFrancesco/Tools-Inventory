@@ -4,22 +4,34 @@ namespace ToolsInventory.Setup.Steps;
 
 /// <summary>
 /// ASP.NET Core Hosting Bundle (Allegato C.2). When it is missing and its installer is beside Setup, Setup checks that
-/// Microsoft has signed it and installs it after IIS: installed before IIS, it would leave the module out.
+/// Microsoft has signed it and installs it after IIS: installed before IIS, it would leave the module out. If whoever runs
+/// Setup agrees, Setup downloads it (DEC-088).
 /// </summary>
 /// <param name="setupDirectory">Folder where the installer may be.</param>
 /// <param name="programFiles">Program Files. Another folder only in tests.</param>
-public sealed class HostingBundleStep(string setupDirectory, string programFiles) : ISetupStep
+/// <param name="download">Null when nobody has agreed to a download.</param>
+public sealed class HostingBundleStep(string setupDirectory, string programFiles, HostingBundleDownload? download = null) : ISetupStep
 {
     private const string Pattern = "dotnet-hosting-10.*-win.exe";
 
-    public HostingBundleStep()
-        : this(Path.GetDirectoryName(Environment.ProcessPath) ?? "", Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles))
+    private HostingBundleRelease? _release;
+
+    /// <param name="download">Whoever runs Setup agrees to a download from Microsoft, if it is needed.</param>
+    public HostingBundleStep(bool download = false)
+        : this(
+            Path.GetDirectoryName(Environment.ProcessPath) ?? "", Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            download ? new HostingBundleDownload() : null)
     {
     }
 
+    /// <summary>It is not installed, and its installer is not beside Setup.</summary>
+    public bool IsMissing => !IsInstalled && Installer is null;
+
     public string Id => "bundle";
 
-    public string Name => IsInstalled ? "ASP.NET Core Hosting Bundle già installato" : "Installazione di ASP.NET Core Hosting Bundle (resta installato)";
+    public string Name => IsInstalled ? "ASP.NET Core Hosting Bundle già installato"
+        : download is not null && IsMissing ? $"Scaricamento da {HostingBundleDownload.Host} e installazione di ASP.NET Core Hosting Bundle{(_release is null ? "" : $" {_release.Version}")} (resta installato)"
+        : "Installazione di ASP.NET Core Hosting Bundle (resta installato)";
 
     private bool HasRuntime
     {
@@ -45,9 +57,25 @@ public sealed class HostingBundleStep(string setupDirectory, string programFiles
             return [];
         }
 
-        return Installer is not { } file
-            ? ["manca ASP.NET Core 10 Hosting Bundle, o è stato installato prima di IIS. Scaricalo dal sito di Microsoft e metti il file accanto a Setup: lo installa Setup."]
-            : IsSignedByMicrosoft(file) ? [] : [$"{file} non è firmato da Microsoft: scaricalo di nuovo dal sito di Microsoft."];
+        if (Installer is not { } file)
+        {
+            if (download is null)
+            {
+                return ["manca ASP.NET Core 10 Hosting Bundle, o è stato installato prima di IIS. Scaricalo dal sito di Microsoft e metti il file accanto a Setup: lo installa Setup. Se questo server raggiunge internet, ripeti con --download: lo scarica Setup."];
+            }
+
+            try
+            {
+                _release = download.FindLatest(); // Nothing is saved yet, but without a connection the installation must not even begin.
+                return [];
+            }
+            catch (InvalidOperationException error)
+            {
+                return [error.Message];
+            }
+        }
+
+        return IsSignedByMicrosoft(file) ? [] : [$"{file} non è firmato da Microsoft: scaricalo di nuovo dal sito di Microsoft."];
     }
 
     public void Apply()
@@ -57,7 +85,31 @@ public sealed class HostingBundleStep(string setupDirectory, string programFiles
             return;
         }
 
-        var file = Installer ?? throw new InvalidOperationException("L'installazione di ASP.NET Core Hosting Bundle non è più accanto a Setup.");
+        if (Installer is { } beside)
+        {
+            Install(beside);
+            return;
+        }
+
+        if (download is null)
+        {
+            throw new InvalidOperationException("L'installazione di ASP.NET Core Hosting Bundle non è più accanto a Setup.");
+        }
+
+        var folder = new DirectoryInfo(Path.Combine(Path.GetTempPath(), $"ToolsInventory-{Guid.NewGuid():N}"));
+        try
+        {
+            Permissions.Secure(folder); // Only administrators: nobody can put another program in its place.
+            Install(download.Save(_release ?? download.FindLatest(), folder.FullName));
+        }
+        finally
+        {
+            Folder.Delete(folder.FullName);
+        }
+    }
+
+    private void Install(string file)
+    {
         // Held open, so nobody can replace it between the check and the start.
         using var held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (!IsSignedByMicrosoft(file))
