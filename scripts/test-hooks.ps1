@@ -60,3 +60,4 @@ finally { Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
 
 if ($failures) { "$failures hook check(s) failed."; exit 1 }
 'All hook checks passed.'
+exit 0

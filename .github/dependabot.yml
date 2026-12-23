@@ -1,0 +1,31 @@
+# Updates stay inside the allowed line (brief 13.8). A change of line is a decision, not an update.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      patches:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.*"
+        versions: [">=11.0.0 <12.0.0"]
+      - dependency-name: "Microsoft.Data.SqlClient"
+        versions: [">=6.2.0"]
+      # AGPL or commercial from 6.5.0: not used, never to be proposed (DEC-015).
+      - dependency-name: "PDFsharp*"
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

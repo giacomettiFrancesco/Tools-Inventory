@@ -1,0 +1,32 @@
+{
+  "trial": "export",
+  "processors": 32,
+  "runtime": "10.0.16",
+  "measures": [
+    {
+      "name": "PDF, 2,000 rows, slowest of 5",
+      "value": 361,
+      "unit": "ms",
+      "limit": 10000
+    },
+    {
+      "name": "PDF size",
+      "value": 684,
+      "unit": "KB",
+      "limit": null
+    },
+    {
+      "name": "XLSX, 10,000 rows, slowest of 5",
+      "value": 1101,
+      "unit": "ms",
+      "limit": 10000
+    },
+    {
+      "name": "XLSX size",
+      "value": 554,
+      "unit": "KB",
+      "limit": null
+    }
+  ],
+  "passed": true
+}

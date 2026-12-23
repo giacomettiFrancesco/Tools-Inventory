@@ -1,0 +1,31 @@
+# Componenti di terzi
+
+Verificati il 23/12/2026 leggendo licenza e versione **dai pacchetti scaricati**. L'elenco completo, dipendenze transitive comprese, è nell'SBOM prodotto da `scripts/verify.ps1` (`artifacts/sbom/sbom.json`). Le regole sono in [scripts/allowed-components.json](scripts/allowed-components.json).
+
+## Nel prodotto
+
+| Componente | Versione | Licenza |
+|---|---|---|
+| .NET, ASP.NET Core, EF Core, `Microsoft.Extensions.*`, `System.*` | 10.0 LTS | MIT |
+| Microsoft.Data.SqlClient | 6.1.8 LTS | MIT |
+| Microsoft.Data.SqlClient.SNI.runtime | 6.0.3 | Microsoft, proprietaria e gratuita |
+| Azure.\*, Microsoft.Identity.\*, Microsoft.IdentityModel.\* (dal driver SQL) | Varie | MIT |
+| Open XML SDK | 3.5.1 | MIT |
+| SkiaSharp | 4.159.0 | MIT |
+| MailKit, MimeKit | 4.18.2 | MIT |
+| BouncyCastle.Cryptography | 2.7.0 | MIT |
+| Serilog, Sinks.File, Formatting.Compact, Extensions.Logging | 4.4.2, 8.0.0, 3.1.0, 10.0.0 | Apache-2.0 |
+| Source Sans 3 (carattere) | Release 23/12/2026 | OFL-1.1, [testo](src/ToolsInventory.Infrastructure/Export/Fonts/SourceSans3-LICENSE.md) |
+
+**Escluso dal pacchetto:** `Microsoft.Identity.Client.NativeInterop` (0.x, licenza fuori elenco) e `Microsoft.Identity.Client.Broker`. Li richiede il driver SQL per accessi Entra ID, qui non usati (DEC-013).
+
+## Solo sviluppo e test
+
+xUnit v3 e CycloneDX (Apache-2.0), coverlet, Playwright, Microsoft.Testing.Platform, gitleaks (MIT), axe-core (MPL-2.0), SQL Server 2019 Express (Microsoft, gratuita).
+
+## Termini Microsoft da rispettare
+
+`Microsoft.Data.SqlClient.SNI.runtime`, ammesso da §13.8 del brief:
+- si distribuisce solo dentro l'applicativo, non da solo, senza modificarlo;
+- chi lo riceve all'esterno deve accettare termini equivalenti. L'uso previsto è interno;
+- non si usano marchi Microsoft nel nome dell'applicativo.

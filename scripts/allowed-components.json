@@ -1,0 +1,63 @@
+{
+  "comment": "Machine-readable copy of Allegato D (brief 13.8). The first matching rule wins. 'line' is a version prefix. Everything not listed fails scripts/verify.",
+  "checkedOn": "2026-12-23",
+  "licenses": [
+    "MIT", "MIT-0", "BSD-2-Clause", "BSD-3-Clause", "0BSD", "Apache-2.0", "ISC", "Zlib", "BSL-1.0", "PostgreSQL",
+    "Python-2.0", "PSF-2.0", "Unlicense", "CC0-1.0", "BlueOak-1.0.0", "MPL-2.0"
+  ],
+  "licenseExceptions": [
+    {
+      "id": "Microsoft.Data.SqlClient.SNI.runtime",
+      "license": "Microsoft Software License Terms",
+      "reason": "Free platform component listed in brief 13.8; terms recorded in THIRD_PARTY.md."
+    }
+  ],
+  "excludedFromOutput": [
+    { "id": "Microsoft.Identity.Client.Broker", "reason": "Entra ID sign-in, not used (DEC-013)." },
+    { "id": "Microsoft.Identity.Client.NativeInterop", "reason": "0.x version and licence outside the list (DEC-013)." }
+  ],
+  "product": [
+    { "id": "Microsoft.EntityFrameworkCore*", "line": "10.0" },
+    { "id": "Microsoft.Extensions.*", "line": "10.0" },
+    { "id": "Microsoft.Bcl.AsyncInterfaces", "line": "10.0" },
+    { "id": "Microsoft.Data.SqlClient", "line": "6.1" },
+    { "id": "Microsoft.Data.SqlClient.SNI.runtime", "line": "6.0" },
+    { "id": "Microsoft.SqlServer.Server", "line": "1.0" },
+    { "id": "Azure.Core", "line": "1" },
+    { "id": "Azure.Identity", "line": "1" },
+    { "id": "System.ClientModel", "line": "1" },
+    { "id": "Microsoft.Identity.Client", "line": "4" },
+    { "id": "Microsoft.Identity.Client.Extensions.Msal", "line": "4" },
+    { "id": "Microsoft.IdentityModel.Abstractions", "line": "8" },
+    { "id": "Microsoft.IdentityModel.*", "line": "7.7" },
+    { "id": "System.IdentityModel.Tokens.Jwt", "line": "7.7" },
+    { "id": "DocumentFormat.OpenXml*", "line": "3" },
+    { "id": "MailKit", "line": "4" },
+    { "id": "MimeKit", "line": "4" },
+    { "id": "BouncyCastle.Cryptography", "line": "2" },
+    { "id": "Serilog", "line": "4" },
+    { "id": "Serilog.Extensions.Logging", "line": "10.0" },
+    { "id": "Serilog.Formatting.Compact", "line": "3" },
+    { "id": "Serilog.Sinks.File", "line": "8" },
+    { "id": "SkiaSharp", "line": "4" },
+    { "id": "SkiaSharp.NativeAssets.*", "line": "4" }
+  ],
+  "testOnly": [
+    { "id": "xunit.analyzers", "line": "2" },
+    { "id": "xunit.v3*", "line": "4" },
+    { "id": "coverlet.MTP", "line": "10" },
+    { "id": "Microsoft.Testing.*", "line": "2" },
+    { "id": "Microsoft.ApplicationInsights", "line": "2" },
+    { "id": "Microsoft.AspNetCore.TestHost", "line": "10.0" },
+    { "id": "Microsoft.Playwright", "line": "1" },
+    { "id": "Deque.AxeCore.*", "line": "4" },
+    { "id": "Newtonsoft.Json", "line": "13" },
+    { "id": "Microsoft.Win32.Registry", "line": "5.0" },
+    { "id": "System.ComponentModel.Annotations", "line": "5.0" },
+    { "id": "System.IO.Abstractions", "line": "17" },
+    { "id": "System.Security.AccessControl", "line": "6.0" }
+  ],
+  "productFallback": [
+    { "id": "System.*", "line": "10.0" }
+  ]
+}
