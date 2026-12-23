@@ -113,7 +113,12 @@ public sealed partial class WizardForm : Form
 
     private static SetupAnswers Empty { get; } = new()
     {
-        SiteHost = "", CertificateThumbprint = "", WebAccount = "", JobsAccount = "", AdministratorsGroup = "", SqlServer = "",
+        SiteHost = "",
+        CertificateThumbprint = "",
+        WebAccount = "",
+        JobsAccount = "",
+        AdministratorsGroup = "",
+        SqlServer = "",
     };
 
     /// <summary>What the user has typed, in the same form as the answers file.</summary>

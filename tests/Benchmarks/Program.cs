@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using ToolsInventory.Application.Export;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.Security;
+using ToolsInventory.Domain.Appearance;
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Domain.Instruments;
 using ToolsInventory.Infrastructure;
@@ -182,7 +183,39 @@ internal static class ExportTrial
             results.Add(new Measure($"{name}, rows written", rows, "rows"));
         }
 
+        results.Add(new Measure("XLSX, 100,000 rows, peak live memory above the baseline", await PeakMemoryAsync(), "MB", 50));
         return results;
+    }
+
+    /// <summary>The longest sheet allowed (NFR-04), without the database: what counts is that memory does not follow the rows.</summary>
+    private static async Task<double> PeakMemoryAsync()
+    {
+        await using var file = new FileStream(Path.GetTempFileName(), FileMode.Create, FileAccess.ReadWrite, FileShare.None, 81_920, FileOptions.DeleteOnClose);
+        var baseline = GC.GetTotalMemory(forceFullCollection: true);
+        var peak = baseline;
+        var document = new TableDocument
+        {
+            Look = new AppearanceValues(),
+            Title = "Prova",
+            Details = [],
+            Sections = [new() { Name = "Righe", Columns = [.. Enumerable.Range(1, 9).Select(i => new TableColumn($"Colonna {i}", ColumnKind.Text, 20))], Rows = RowsAsync() }],
+        };
+        await new TableWriter().WriteAsync(document, ExportFormat.Xlsx, file, default);
+        return Math.Round((Math.Max(peak, GC.GetTotalMemory(forceFullCollection: true)) - baseline) / 1048576d, 1);
+
+        async IAsyncEnumerable<IReadOnlyList<object?>> RowsAsync()
+        {
+            for (var i = 0; i < 100_000; i++)
+            {
+                if (i % 10_000 == 0)
+                {
+                    peak = Math.Max(peak, GC.GetTotalMemory(forceFullCollection: true));
+                    await Task.Yield();
+                }
+
+                yield return [.. Enumerable.Range(1, 9).Select(c => (object?)$"Valore {i} della colonna {c}")];
+            }
+        }
     }
 
     private static async Task<(double Milliseconds, double Kilobytes, int Rows)> MeasureAsync(

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Xml;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
@@ -13,8 +14,8 @@ using Xdr = DocumentFormat.OpenXml.Drawing.Spreadsheet;
 namespace ToolsInventory.Infrastructure.Export;
 
 /// <summary>
-/// Writes a table to XLSX row by row, so memory does not grow with the number of rows. The output stream must be
-/// seekable: callers use a temporary file, so an error never leaves a half-downloaded document.
+/// Writes tables to XLSX row by row, so memory does not grow with the number of rows (measured in the benchmarks). The
+/// output is a temporary file, so an error never leaves a half-downloaded document.
 /// </summary>
 public static class XlsxTableWriter
 {
@@ -35,30 +36,68 @@ public static class XlsxTableWriter
     private const int LogoHeightPixels = 48;
     private const int LogoMaximumWidthPixels = 220;
 
+    /// <summary>Ties a sheet to its logo.</summary>
+    private const string LogoLink = "rIdLogo";
+
     private static readonly DateOnly Epoch = new(1899, 12, 30);
 
     public static async Task WriteAsync(TableDocument document, Stream output, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(output);
+        string[] heads = [.. new[] { document.Header }.OfType<string>(), .. document.Details];
+        var headingRow = (uint)heads.Length + (document.Logo is null ? 0u : 1u) + 4;
+
+        // The library keeps a whole package in memory until the end. The sheets, which can be long, go straight into the file;
+        // the library makes only what is around them, with empty sheets that are then left out.
+        await using var file = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
+        var lastRows = new uint[document.Sections.Count];
+        for (var i = 0; i < lastRows.Length; i++)
+        {
+            await using var sheet = await file.CreateEntry(PathOf(i), CompressionLevel.Fastest).OpenAsync(cancellationToken);
+            lastRows[i] = await WriteSheetAsync(document, document.Sections[i], heads, sheet, headingRow, cancellationToken);
+        }
+
+        using var frame = new MemoryStream();
+        WriteFrame(document, headingRow, lastRows, frame);
+        frame.Position = 0;
+        await using var parts = new ZipArchive(frame, ZipArchiveMode.Read);
+        foreach (var part in parts.Entries.Where(e => !Enumerable.Range(0, lastRows.Length).Any(i => e.FullName == PathOf(i))))
+        {
+            await using var from = await part.OpenAsync(cancellationToken);
+            await using var to = await file.CreateEntry(part.FullName).OpenAsync(cancellationToken);
+            await from.CopyToAsync(to, cancellationToken);
+        }
+    }
+
+    private static string PathOf(int sheet) => string.Create(CultureInfo.InvariantCulture, $"xl/worksheets/sheet{sheet + 1}.xml");
+
+    /// <summary>Everything but the content of the sheets: workbook, styles, logo and the links between them.</summary>
+    private static void WriteFrame(TableDocument document, uint headingRow, uint[] lastRows, Stream output)
+    {
         using var package = SpreadsheetDocument.Create(output, SpreadsheetDocumentType.Workbook);
         var workbook = package.AddWorkbookPart();
         workbook.AddNewPart<WorkbookStylesPart>().Stylesheet = Styles(document.Look.LightPalette());
-
-        string[] heads = [.. new[] { document.Header }.OfType<string>(), .. document.Details];
-        var logoRows = document.Logo is null ? 0u : 1u;
-        var headingRow = (uint)heads.Length + logoRows + 4;
         var sheets = new Sheets();
         var names = new DefinedNames();
-        for (var i = 0; i < document.Sections.Count; i++)
+        for (var i = 0; i < lastRows.Length; i++)
         {
             var section = document.Sections[i];
             var part = workbook.AddNewPart<WorksheetPart>();
-            var drawingId = document.Logo is null ? null : AddLogo(part, document.Logo);
-            var lastRow = await WriteSheetAsync(document, section, heads, part, drawingId, headingRow, cancellationToken);
+            if (part.Uri.OriginalString != "/" + PathOf(i))
+            {
+                throw new InvalidOperationException($"The library has called a sheet {part.Uri}.");
+            }
+
+            part.Worksheet = new Worksheet(new SheetData());
+            if (document.Logo is not null)
+            {
+                AddLogo(part, document.Logo);
+            }
+
             sheets.Append(new Sheet { Id = workbook.GetIdOfPart(part), SheetId = (uint)i + 1, Name = section.Name });
             names.Append(
-                new DefinedName(string.Create(CultureInfo.InvariantCulture, $"'{section.Name}'!$A${headingRow}:${ColumnName(section.Columns.Count)}${lastRow}"))
+                new DefinedName(string.Create(CultureInfo.InvariantCulture, $"'{section.Name}'!$A${headingRow}:${ColumnName(section.Columns.Count)}${lastRows[i]}"))
                 { Name = "_xlnm._FilterDatabase", LocalSheetId = (uint)i, Hidden = true },
                 new DefinedName(string.Create(CultureInfo.InvariantCulture, $"'{section.Name}'!${headingRow}:${headingRow}"))
                 { Name = "_xlnm.Print_Titles", LocalSheetId = (uint)i });
@@ -70,9 +109,9 @@ public static class XlsxTableWriter
     }
 
     private static async Task<uint> WriteSheetAsync(
-        TableDocument document, TableSection section, string[] heads, WorksheetPart part, string? drawingId, uint headingRow, CancellationToken cancellationToken)
+        TableDocument document, TableSection section, string[] heads, Stream output, uint headingRow, CancellationToken cancellationToken)
     {
-        using var writer = OpenXmlWriter.Create(part);
+        using var writer = OpenXmlWriter.Create(output);
         writer.WriteStartElement(new Worksheet());
         writer.WriteElement(new SheetProperties(new PageSetupProperties { FitToPage = true }));
         writer.WriteElement(new SheetViews(new SheetView(
@@ -94,7 +133,7 @@ public static class XlsxTableWriter
 
         writer.WriteStartElement(new SheetData());
         // The logo has a row of its own: the first column is too narrow to stand beside it.
-        var top = drawingId is null ? 0u : 1u;
+        var top = document.Logo is null ? 0u : 1u;
         if (top == 1)
         {
             WriteRow(writer, 1, 40, []);
@@ -137,9 +176,9 @@ public static class XlsxTableWriter
             FitToHeight = 0,
         });
         writer.WriteElement(new HeaderFooter(new OddFooter(Footer(document.Footer))));
-        if (drawingId is not null)
+        if (document.Logo is not null)
         {
-            writer.WriteElement(new Drawing { Id = drawingId });
+            writer.WriteElement(new Drawing { Id = LogoLink });
         }
 
         writer.WriteEndElement();
@@ -230,9 +269,9 @@ public static class XlsxTableWriter
             : string.Concat(text.EnumerateRunes().Where(r => r.Value > 0xFFFF || XmlConvert.IsXmlChar((char)r.Value)));
     }
 
-    private static string AddLogo(WorksheetPart sheet, LogoImage logo)
+    private static void AddLogo(WorksheetPart sheet, LogoImage logo)
     {
-        var drawing = sheet.AddNewPart<DrawingsPart>();
+        var drawing = sheet.AddNewPart<DrawingsPart>(LogoLink);
         var image = drawing.AddImagePart(logo.Format == LogoFormat.Png ? ImagePartType.Png : ImagePartType.Jpeg);
         using (var content = new MemoryStream(logo.Content.ToArray()))
         {
@@ -257,7 +296,6 @@ public static class XlsxTableWriter
                     new A.Transform2D(new A.Offset { X = 0, Y = 0 }, new A.Extents { Cx = width, Cy = height }),
                     new A.PresetGeometry(new A.AdjustValueList()) { Preset = A.ShapeTypeValues.Rectangle })),
             new Xdr.ClientData()));
-        return sheet.GetIdOfPart(drawing);
     }
 
     private static Stylesheet Styles(ThemePalette palette)
