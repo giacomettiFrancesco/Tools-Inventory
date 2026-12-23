@@ -32,7 +32,7 @@ public sealed class IndexModel(PreviewExport preview, ReadExportChoices choices,
         Definition.Columns.Select(c => (FieldCatalog.Find(c)!, true)).Concat(FieldCatalog.Exportable.Where(f => !Definition.Columns.Contains(f.Key)).Select(f => (f, false)));
 
     /// <summary>Changes with the conditions: rows chosen by hand among other results do not count any more.</summary>
-    public string SelectionKey => string.Join('&', ExportQuery.Write(Definition with { Columns = FieldCatalog.DefaultColumns }).Where(f => f.Key != "titolo").Select(f => $"{f.Key}={f.Value}"));
+    public string SelectionKey => string.Join('&', ExportQuery.Write(new ExportDefinition { Conditions = Definition.Conditions }).Where(f => f.Key != "titolo").Select(f => $"{f.Key}={f.Value}"));
 
     public async Task<IActionResult> OnGetAsync(int pagina, bool salvato, CancellationToken cancellationToken)
     {
@@ -55,12 +55,13 @@ public sealed class IndexModel(PreviewExport preview, ReadExportChoices choices,
         {
             Definition = Change(ExportQuery.Read(Request.Form), azione ?? "", aggiungi);
             var saving = azione == "salva";
+            var address = ExportQuery.Address(Definition, saving ? "salvato" : null); // First: a template without an address could not be opened.
             if (saving)
             {
                 await save.ExecuteAsync(modello, condiviso, Definition, cancellationToken);
             }
 
-            return LocalRedirect(ExportQuery.Address(Definition, extra: saving ? "salvato" : null));
+            return LocalRedirect(address);
         }
         catch (InvalidExportException)
         {

@@ -151,7 +151,6 @@ public class ExportHttpTests
     [InlineData("f0", "code", "o0", "1")]
     [InlineData("f0", "status", "v0", "Sconosciuto")]
     [InlineData("f0", "status", "v0", "7")]
-    [InlineData("f0", "dueDate", "v0", "domani")]
     [InlineData("f0", "type", "v0", "0")]
     [InlineData("col", "sid", "", "")]
     [InlineData("col", "search", "", "")]
@@ -177,6 +176,39 @@ public class ExportHttpTests
         Assert.Equal(HttpStatusCode.BadRequest, (await site.PostAsync("lettore", Generate, [.. fields])).Status);
         await using var db = site.Database.NewContext();
         Assert.False(await db.AuditEntries.AnyAsync(Token));
+    }
+
+    [Theory]
+    [Trait("Req", "FR-044")]
+    [InlineData("dueDate", "Before", "v0", "domani")]
+    [InlineData("dueDate", "Before", "v0", "20266-01-01")]
+    [InlineData("dueDate", "NextDays", "n0", "-3")]
+    [InlineData("dueDate", "NextDays", "n0", "40000")]
+    [InlineData("interval", "Is", "v0", "1.5")]
+    [InlineData("interval", "Is", "v0", "99999999999")]
+    [InlineData("code", "Contains", "v0", "   ")]
+    [InlineData("type", "AnyOf", "v0", "")]
+    public async Task A_value_typed_wrong_is_explained_and_never_ignored(string field, string chosen, string name, string value)
+    {
+        await using var site = await StartAsync();
+        (string, string)[] fields = [("f0", field), ("o0", chosen), (name, value)];
+        var page = await site.GetAsync("lettore", $"/export?f0={field}&o0={chosen}&{name}={Uri.EscapeDataString(value)}");
+        Assert.Contains("Da completare o correggere", page.Body, StringComparison.Ordinal);
+        Assert.Contains("C'è una condizione da completare", (await site.PostAsync("lettore", Generate, [.. fields, ("formato", "Csv")])).Body, StringComparison.Ordinal);
+        await site.PostAsync("lettore", "/export", [.. fields, ("azione", "salva"), ("modello", "x")]);
+        await using var db = site.Database.NewContext();
+        Assert.False(await db.ExportTemplates.AnyAsync(Token));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-043")]
+    public async Task A_template_too_long_for_an_address_is_not_saved()
+    {
+        await using var site = await StartAsync();
+        var fields = Enumerable.Range(0, 10).SelectMany(i => new[] { ($"f{i}", "description"), ($"o{i}", "IsNot"), ($"v{i}", new string('à', 150)) }).ToList();
+        var refused = await site.PostAsync("gestore", "/export", [.. fields, ("azione", "salva"), ("modello", "Lungo"), ("condiviso", "true")]);
+        Assert.Contains("Le condizioni sono troppe", refused.Body, StringComparison.Ordinal);
+        Assert.Contains("Nessun modello", (await site.GetAsync("lettore", "/export/modelli")).Body, StringComparison.Ordinal);
     }
 
     [Fact]

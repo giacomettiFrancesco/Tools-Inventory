@@ -193,7 +193,7 @@ public sealed class GenerateExport(ICaller caller, IExportStore store, ReadExpor
         ExportDefinition definition, IReadOnlyCollection<int>? only, ExportFormat format, Stream output, CancellationToken cancellationToken)
     {
         caller.Demand(Operation.Export);
-        var valid = ExportRules.Validate(definition);
+        var valid = ExportRules.ValidateComplete(definition);
         if (!Enum.IsDefined(format))
         {
             throw new InvalidExportException("Unknown format.");
@@ -201,7 +201,7 @@ public sealed class GenerateExport(ICaller caller, IExportStore store, ReadExpor
 
         if (format == ExportFormat.Csv && valid.Content == ExportContent.InstrumentsAndHistory)
         {
-            throw new BusinessRuleException("Un file CSV contiene una sola tabella: scegli gli strumenti o lo storico, oppure usa Excel.");
+            throw new FormatLimitException("Un file CSV contiene una sola tabella: scegli gli strumenti o lo storico, oppure usa Excel.");
         }
 
         var instruments = await store.ReadAsync(valid, only, SheetMaximumRows + 1, clock.Today, cancellationToken);
@@ -216,7 +216,7 @@ public sealed class GenerateExport(ICaller caller, IExportStore store, ReadExpor
         var listed = valid.Content == ExportContent.History ? 0 : instruments.Count;
         if (format == ExportFormat.Pdf && listed + history > PdfMaximumRows)
         {
-            throw new BusinessRuleException($"Un PDF può contenere al massimo {PdfMaximumRows:N0} righe, qui sono {listed + history:N0}. Usa Excel, oppure restringi i filtri.");
+            throw new FormatLimitException($"Un PDF può contenere al massimo {PdfMaximumRows:N0} righe, qui sono {listed + history:N0}. Usa Excel, oppure restringi i filtri.");
         }
 
         if (Math.Max(listed, history) > SheetMaximumRows)

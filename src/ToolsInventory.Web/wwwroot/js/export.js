@@ -33,6 +33,14 @@
     }
   });
 
+  // Enter in the name of a template saves it, instead of refreshing the preview.
+  form.querySelector("#modello").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      form.querySelector("button[value=salva]").click();
+    }
+  });
+
   // The choice belongs to these conditions: with others it would mix rows that are no longer shown.
   const table = document.querySelector("[data-selection]");
   const field = form.querySelector("[data-chosen-rows]");

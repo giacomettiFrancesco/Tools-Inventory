@@ -22,7 +22,7 @@ else
                 @foreach (var template in Model.Templates)
                 {
                     <tr>
-                        <td><a href="@ExportQuery.Address(template.Definition)">@template.Name</a></td>
+                        <td><a href="@ExportQuery.Link(template.Definition)">@template.Name</a></td>
                         <td>@template.Definition.Title</td>
                         <td>@(template.IsShared ? "Tutti" : "Solo io")</td>
                         <td>@template.Owner</td>

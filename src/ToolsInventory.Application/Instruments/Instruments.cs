@@ -331,6 +331,11 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
             problems[nameof(input.IntervalMonths)] = $"Da {Instrument.MinimumInterval} a {Instrument.MaximumInterval} mesi.";
         }
 
+        if (input.SubjectToCalibration && input.FirstDueDate is { Year: < 1970 or > 2200 })
+        {
+            problems[nameof(input.FirstDueDate)] = "Controlla l'anno.";
+        }
+
         var result = input with
         {
             Code = Text(input.Code, nameof(input.Code), Instrument.CodeMaximumLength, required: true),

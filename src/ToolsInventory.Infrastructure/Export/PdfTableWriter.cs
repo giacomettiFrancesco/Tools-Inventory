@@ -18,7 +18,6 @@ public static class PdfTableWriter
     private const float CellPadding = 3;
     private const float LogoHeight = 32;
     private const float LogoMaximumWidth = 150;
-    private const float FooterHeight = 18;
 
     private const float SectionGap = 16;
     private const float NameHeight = 20;
@@ -35,12 +34,17 @@ public static class PdfTableWriter
 
         var (pageWidth, pageHeight) = document.Landscape ? (841.89f, 595.28f) : (595.28f, 841.89f);
         var available = pageWidth - (2 * Margin);
-        var bottom = pageHeight - Margin - FooterHeight;
         using var logo = document.Logo is null ? null : SKImage.FromEncodedData(document.Logo.Content.Span);
         var logoScale = logo is null ? 0 : Math.Min(LogoHeight / logo.Height, LogoMaximumWidth / logo.Width);
-        var title = Wrap(document.Title, pen.Title, available - (logo is null ? 0 : (logo.Width * logoScale) + 12));
+        var besideLogo = available - (logo is null ? 0 : (logo.Width * logoScale) + 12);
+        var company = Wrap(document.Look.CompanyName is { } name ? $"{document.Look.AppName} - {name}" : document.Look.AppName, pen.Text, besideLogo);
+        var title = Wrap(document.Title, pen.Title, besideLogo);
+        // On the right there is the number of the page, and nobody knows yet how many there are.
+        var footer = Wrap(document.Footer ?? document.Look.AppName, pen.Text, available - pen.Text.MeasureText("Pagina 9999 di 9999") - 12);
+        var bottom = pageHeight - Margin - 7.5f - (footer.Count * LineHeight);
         var details = new[] { document.Header }.OfType<string>().Concat(document.Details).SelectMany(line => Wrap(line, pen.Text, available)).ToList();
-        var detailsTop = Margin + Math.Max(LogoHeight, 16 + (title.Count * 17)) + 8;
+        var titleTop = Margin + ((company.Count - 1) * LineHeight) + 27;
+        var detailsTop = Math.Max(Margin + LogoHeight, titleTop - 11 + (title.Count * 17)) + 8;
 
         var pages = await LayOutAsync(document, available, detailsTop + (details.Count * LineHeight) + 8, bottom, pen, cancellationToken);
 
@@ -56,7 +60,7 @@ public static class PdfTableWriter
             var canvas = pdf.BeginPage(pageWidth, pageHeight);
             if (p == 0)
             {
-                DrawTitle(canvas, document, logo, logoScale, pageWidth, title, details, detailsTop, pen);
+                DrawTitle(canvas, logo, logoScale, pageWidth, company, title, titleTop, details, detailsTop, pen);
             }
 
             foreach (var draw in pages[p])
@@ -66,8 +70,11 @@ public static class PdfTableWriter
 
             var baseline = pageHeight - Margin;
             var number = string.Create(Italian, $"Pagina {p + 1} di {pages.Count}");
-            var left = Wrap(document.Footer ?? document.Look.AppName, pen.Text, available - pen.Text.MeasureText(number) - 12)[0];
-            canvas.DrawText(left, Margin, baseline, SKTextAlign.Left, pen.Text, pen.Ink);
+            for (var i = 0; i < footer.Count; i++)
+            {
+                canvas.DrawText(footer[i], Margin, baseline - ((footer.Count - 1 - i) * LineHeight), SKTextAlign.Left, pen.Text, pen.Ink);
+            }
+
             canvas.DrawText(number, pageWidth - Margin, baseline, SKTextAlign.Right, pen.Text, pen.Ink);
             pdf.EndPage();
         }
@@ -148,7 +155,8 @@ public static class PdfTableWriter
     }
 
     private static void DrawTitle(
-        SKCanvas canvas, TableDocument document, SKImage? logo, float logoScale, float pageWidth, List<string> title, List<string> details, float detailsTop, Pen pen)
+        SKCanvas canvas, SKImage? logo, float logoScale, float pageWidth, List<string> company, List<string> title, float titleTop, List<string> details,
+        float detailsTop, Pen pen)
     {
         if (logo is not null)
         {
@@ -159,11 +167,14 @@ public static class PdfTableWriter
                 new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
         }
 
-        var company = document.Look.CompanyName is { } name ? $"{document.Look.AppName} - {name}" : document.Look.AppName;
-        canvas.DrawText(company, Margin, Margin + 9, SKTextAlign.Left, pen.Text, pen.Ink);
+        for (var i = 0; i < company.Count; i++)
+        {
+            canvas.DrawText(company[i], Margin, Margin + 9 + (i * LineHeight), SKTextAlign.Left, pen.Text, pen.Ink);
+        }
+
         for (var i = 0; i < title.Count; i++)
         {
-            canvas.DrawText(title[i], Margin, Margin + 27 + (i * 17), SKTextAlign.Left, pen.Title, pen.Accent);
+            canvas.DrawText(title[i], Margin, titleTop + (i * 17), SKTextAlign.Left, pen.Title, pen.Accent);
         }
 
         for (var i = 0; i < details.Count; i++)
@@ -297,7 +308,8 @@ public static class PdfTableWriter
         DateOnly date => date.ToString("dd/MM/yyyy", Italian),
         ToneText tone => tone.Text,
         IFormattable number => number.ToString(null, Italian),
-        _ => value.ToString()!.ReplaceLineEndings(" "),
+        // The fonts have no sign for a tab, nor for the technical diameter: the letter that looks like it is what people type.
+        _ => value.ToString()!.ReplaceLineEndings(" ").Replace('\t', ' ').Replace('\u2300', '\u00D8'),
     };
 
     private static float[] ColumnWidths(IReadOnlyList<TableColumn> columns, float available)

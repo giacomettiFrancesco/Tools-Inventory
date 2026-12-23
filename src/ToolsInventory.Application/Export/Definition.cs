@@ -74,18 +74,21 @@ public sealed record ExportDefinition
     }
 }
 
+/// <summary>The data is right but does not fit in the chosen format. The message, in Italian, suggests another one.</summary>
+public sealed class FormatLimitException(string message) : Exception(message);
+
 /// <summary>Something that no page of this site can have sent: a field, an operator or a value outside the closed lists.</summary>
 public sealed class InvalidExportException(string message) : Exception(message);
 
 public static class ExportRules
 {
-    private const int MaximumValues = 200;
+    private const int MaximumValues = 2_000;
     private const int MaximumTextLength = 200;
     private const int MaximumDays = 36_500;
 
     /// <summary>
-    /// False when a value is still missing: the condition does not count yet, and the page says so. What cannot be repaired
-    /// by the user is an exception.
+    /// False when a value is missing or badly written: the condition does not count yet, and the page says so. An exception
+    /// is only for what no page can send.
     /// </summary>
     /// <exception cref="InvalidExportException">Field, operator or value outside the closed lists.</exception>
     public static bool IsComplete(FilterCondition condition)
@@ -108,7 +111,7 @@ public static class ExportRules
             case FilterOperator.Empty or FilterOperator.NotEmpty:
                 return true;
             case FilterOperator.NextDays or FilterOperator.LastDays:
-                return values.Count == 1 && values[0].Length > 0 && Require(int.TryParse(values[0], NumberStyles.None, CultureInfo.InvariantCulture, out var days) && days <= MaximumDays);
+                return values.Count == 1 && int.TryParse(values[0], NumberStyles.None, CultureInfo.InvariantCulture, out var days) && days <= MaximumDays;
         }
 
         if (values.Count != (condition.Operator == FilterOperator.Between ? 2 : 1) && field.Kind != FieldKind.Choice)
@@ -116,15 +119,23 @@ public static class ExportRules
             return false;
         }
 
-        return values.Count > 0 && values.All(v => v.Length > 0) && Require(field.Kind switch
+        return values.Count > 0 && values.All(v => !string.IsNullOrWhiteSpace(v)) && field.Kind switch
         {
             FieldKind.Date => values.All(v => DateOnly.TryParseExact(v, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)),
             FieldKind.Number => values.All(v => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out _)),
-            FieldKind.Choice => values.All(v => IsChoice(field.Key, v)),
+            FieldKind.Choice => values.All(v => IsChoice(field.Key, v)) ? true : throw new InvalidExportException("A value outside the list."),
             _ => true,
-        });
+        };
+    }
 
-        static bool Require(bool valid) => valid ? true : throw new InvalidExportException("A value has the wrong type.");
+    /// <summary>For what leaves the page: a file or a template must not have fewer conditions than the ones shown.</summary>
+    /// <inheritdoc cref="Validate"/>
+    public static ExportDefinition ValidateComplete(ExportDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        return definition.Conditions.All(IsComplete)
+            ? Validate(definition)
+            : throw new BusinessRuleException("C'è una condizione da completare o da correggere: sistemala oppure toglila.");
     }
 
     /// <summary>Checks everything but the conditions still to be completed, which are left out.</summary>

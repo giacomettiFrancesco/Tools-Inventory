@@ -49,9 +49,14 @@ public sealed class GeneraModel(GenerateExport generate) : PageModel
         {
             return BadRequest();
         }
+        catch (FormatLimitException error)
+        {
+            (Problem, OffersExcel) = (error.Message, true);
+            return Page();
+        }
         catch (BusinessRuleException error)
         {
-            (Problem, OffersExcel) = (error.Message, formato != ExportFormat.Xlsx);
+            Problem = error.Message;
             return Page();
         }
         finally

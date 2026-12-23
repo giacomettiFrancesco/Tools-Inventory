@@ -192,6 +192,44 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await other.WaitForSelectorAsync("html[data-bs-theme=light]", new() { State = WaitForSelectorState.Attached });
     }
 
+    [Theory]
+    [Trait("Req", "FR-041")]
+    [Trait("Req", "FR-042")]
+    [InlineData("/strumenti?ordine=DueDate", "Excel", ".xlsx")]
+    [InlineData("/strumenti", "PDF", ".pdf")]
+    [InlineData("/scadenziario", "CSV", ".csv")]
+    [InlineData("/strumenti/7", "Scheda in PDF", ".pdf")]
+    public async Task The_buttons_of_the_pages_really_give_a_file(string path, string button, string extension)
+    {
+        await using var context = await running.SignInAsync("operatore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(path);
+        var download = await page.RunAndWaitForDownloadAsync(() => page.GetByRole(AriaRole.Button, new() { Name = button, Exact = true }).ClickAsync());
+        Assert.EndsWith(extension, download.SuggestedFilename, StringComparison.Ordinal);
+        Assert.True(new FileInfo(await download.PathAsync()).Length > 1_000);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-044")]
+    public async Task A_value_no_longer_in_its_list_is_not_lost_and_the_file_agrees_with_the_preview()
+    {
+        await using var context = await running.SignInAsync("lettore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/export?f0=responsible&o0=AnyOf&v0=999");
+        Assert.True(await page.IsVisibleAsync("text=Nessuno strumento corrisponde"));
+        await page.ClickAsync("text=Aggiorna l'anteprima");
+        await page.WaitForURLAsync("**v0=999*");
+        await page.ClickAsync("button[value=Csv]");
+        Assert.True(await page.IsVisibleAsync("text=non c'è nulla da esportare"));
+
+        // With a condition to be completed nothing is exported either: it would be more than what the page announces.
+        await page.GotoAsync("/export?f0=code&o0=Is");
+        await page.ClickAsync("button[value=Csv]");
+        Assert.True(await page.IsVisibleAsync("text=C'è una condizione da completare"));
+        await page.GotoAsync("/export");
+        Assert.NotNull(await page.GetByLabel("Contenuto").GetAttributeAsync("name"));
+    }
+
     [Fact]
     [Trait("Req", "FR-044")]
     [Trait("Req", "FR-043")]
@@ -217,6 +255,13 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await page.CheckAsync("tbody tr:nth-child(2) input");
         var second = await page.Locator("tbody tr:nth-child(2) td:nth-child(2)").InnerTextAsync();
         Assert.Equal("Solo le 2 righe scelte", await page.InnerTextAsync("[data-chosen-text]"));
+
+        // Another content is still about the same rows.
+        await page.SelectOptionAsync("#contenuto-file", "InstrumentsAndHistory");
+        await page.ClickAsync("text=Aggiorna l'anteprima");
+        await page.WaitForURLAsync("**contenuto=InstrumentsAndHistory*");
+        Assert.Equal("Solo le 2 righe scelte", await page.InnerTextAsync("[data-chosen-text]"));
+        await page.SelectOptionAsync("#contenuto-file", "Instruments");
 
         // The code goes after the description, without reloading.
         await page.ClickAsync("button[value=giu-code]");

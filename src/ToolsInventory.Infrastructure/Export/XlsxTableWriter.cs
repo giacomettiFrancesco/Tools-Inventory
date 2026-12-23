@@ -46,7 +46,8 @@ public static class XlsxTableWriter
         workbook.AddNewPart<WorkbookStylesPart>().Stylesheet = Styles(document.Look.LightPalette());
 
         string[] heads = [.. new[] { document.Header }.OfType<string>(), .. document.Details];
-        var headingRow = (uint)(heads.Length + 4);
+        var logoRows = document.Logo is null ? 0u : 1u;
+        var headingRow = (uint)heads.Length + logoRows + 4;
         var sheets = new Sheets();
         var names = new DefinedNames();
         for (var i = 0; i < document.Sections.Count; i++)
@@ -92,11 +93,18 @@ public static class XlsxTableWriter
         })));
 
         writer.WriteStartElement(new SheetData());
-        WriteRow(writer, 1, 40, [(document.Look.AppName, TextStyle)]);
-        WriteRow(writer, 2, 22, [(section.ShowsName ? $"{document.Title}: {section.Name}" : document.Title, TitleStyle)]);
+        // The logo has a row of its own: the first column is too narrow to stand beside it.
+        var top = drawingId is null ? 0u : 1u;
+        if (top == 1)
+        {
+            WriteRow(writer, 1, 40, []);
+        }
+
+        WriteRow(writer, top + 1, null, [(document.Look.AppName, TextStyle)]);
+        WriteRow(writer, top + 2, 22, [(section.ShowsName ? $"{document.Title}: {section.Name}" : document.Title, TitleStyle)]);
         for (var i = 0; i < heads.Length; i++)
         {
-            WriteRow(writer, (uint)i + 3, null, [(heads[i], TextStyle)]);
+            WriteRow(writer, top + (uint)i + 3, null, [(heads[i], TextStyle)]);
         }
 
         WriteRow(writer, headingRow, null, [.. section.Columns.Select(c => ((object?)c.Header, HeadingStyle))]);
@@ -236,7 +244,7 @@ public static class XlsxTableWriter
         var height = (long)(logo.Height * scale) * EmuPerPixel;
         drawing.WorksheetDrawing = new Xdr.WorksheetDrawing(new Xdr.OneCellAnchor(
             new Xdr.FromMarker(
-                new Xdr.ColumnId("1"), new Xdr.ColumnOffset("0"), new Xdr.RowId("0"), new Xdr.RowOffset("19050")),
+                new Xdr.ColumnId("0"), new Xdr.ColumnOffset("0"), new Xdr.RowId("0"), new Xdr.RowOffset("19050")),
             new Xdr.Extent { Cx = width, Cy = height },
             new Xdr.Picture(
                 new Xdr.NonVisualPictureProperties(

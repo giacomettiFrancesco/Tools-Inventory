@@ -47,7 +47,7 @@ public sealed class SaveTemplate(ICaller caller, IUnitOfWork unitOfWork, ITempla
             throw new BusinessRuleException($"Scrivi il nome del modello, al massimo {NameMaximumLength} caratteri.");
         }
 
-        var valid = ExportRules.Validate(definition);
+        var valid = ExportRules.ValidateComplete(definition);
         var known = await store.ListAsync(caller.Sid, cancellationToken);
         if (known.Count(t => t.IsOwn && !t.IsShared) >= MaximumForPerson && !known.Any(t => t.IsOwn && !t.IsShared && string.Equals(t.Name, clean, StringComparison.OrdinalIgnoreCase)))
         {

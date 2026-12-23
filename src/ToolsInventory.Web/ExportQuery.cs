@@ -106,8 +106,16 @@ public static partial class ExportQuery
         }
     }
 
+    /// <summary>For the redirects, before anything is saved.</summary>
     /// <exception cref="BusinessRuleException">Too long for an address.</exception>
-    public static string Address(ExportDefinition definition, int page = 1, string? extra = null)
+    public static string Address(ExportDefinition definition, string? extra = null)
+    {
+        var address = Link(definition, extra: extra);
+        return address.Length <= MaximumLength ? address : throw new BusinessRuleException("Le condizioni sono troppe: togli qualche valore dagli elenchi.");
+    }
+
+    /// <summary>For the pages: showing a link never fails.</summary>
+    public static string Link(ExportDefinition definition, int page = 1, string? extra = null)
     {
         var fields = Write(definition).ToList();
         if (page > 1)
@@ -120,8 +128,7 @@ public static partial class ExportQuery
             fields.Add(new(extra, "true"));
         }
 
-        var query = new QueryBuilder(fields).ToString();
-        return query.Length <= MaximumLength ? "/export" + query : throw new BusinessRuleException("Le condizioni sono troppe: togli qualche valore dagli elenchi.");
+        return "/export" + new QueryBuilder(fields);
     }
 
     [GeneratedRegex("^f([0-9]{1,2})$")]

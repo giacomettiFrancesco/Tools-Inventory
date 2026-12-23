@@ -13,7 +13,7 @@
     <h1 class="mb-0">@item.Code</h1>
     <span class="fs-5"><partial name="_Status" model="item.Status" /></span>
     <span class="me-auto fs-5">@(item.DueDate is null ? "" : $"Scadenza {Display.Date(item.DueDate)}")</span>
-    <form method="post" action="/strumenti/@item.Id/pdf">
+    <form method="post" asp-page="/Strumenti/Pdf" asp-route-id="@item.Id">
         <button class="btn btn-outline-primary" type="submit">Scheda in PDF</button>
     </form>
     @if (manager)
