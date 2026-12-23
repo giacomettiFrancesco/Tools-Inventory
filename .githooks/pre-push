@@ -1,0 +1,24 @@
+#!/bin/sh
+# Blocks direct pushes to main and any push to a GitHub repository that is not verifiably private
+# (brief 13.2, 13.6, 13.9). Fails closed: when the visibility cannot be read, nothing is pushed.
+set -u
+url="${2:-}"
+PATH="$PATH:/c/Program Files/GitHub CLI"
+
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ]; then
+    echo "pre-push: direct push to main is blocked. Open a pull request from dev." >&2
+    exit 1
+  fi
+done
+
+case "$url" in
+  *github.com*)
+    repo=$(printf '%s' "$url" | sed -E 's#^.*github\.com[:/]+##; s#\.git/?$##')
+    visibility=$(gh repo view "$repo" --json visibility --jq .visibility 2>/dev/null || true)
+    if [ "$visibility" != "PRIVATE" ]; then
+      echo "pre-push: $repo is not verifiably private (visibility: ${visibility:-unknown}), push blocked." >&2
+      exit 1
+    fi
+    ;;
+esac

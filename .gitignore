@@ -1,0 +1,26 @@
+# Build output
+bin/
+obj/
+artifacts/
+TestResults/
+
+# Local tools and editors
+.vs/
+.idea/
+*.user
+.claude/settings.local.json
+
+# Never in the repository: server configuration, certificates, real data
+appsettings.Production.json
+appsettings.*.local.json
+connection.json
+host.json
+answers*.json
+!deploy/answers.example.json
+*.pfx
+*.p12
+*.key
+*.bak
+*.mdf
+*.ldf
+/import/
