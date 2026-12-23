@@ -179,6 +179,12 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         var other = await second.NewPageAsync();
         await other.GotoAsync("/");
         Assert.Equal("dark", await other.Locator("html").GetAttributeAsync("data-bs-theme"));
+
+        // The site is shared by the tests of this class, which run in any order: the choice does not outlive this one.
+        await other.GotoAsync("/preferenze");
+        await other.CheckAsync("#theme-System");
+        await other.ClickAsync("text=Salva");
+        await other.WaitForSelectorAsync("html[data-bs-theme=light]", new() { State = WaitForSelectorState.Attached });
     }
 
     [Fact]
