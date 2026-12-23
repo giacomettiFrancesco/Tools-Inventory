@@ -30,7 +30,9 @@ public sealed class HostingBundleStep(string setupDirectory, string programFiles
         }
     }
 
-    private bool IsInstalled => HasRuntime && File.Exists(Path.Combine(programFiles, "IIS", "Asp.Net Core Module", "V2", "aspnetcorev2.dll"));
+    private bool HasModule => File.Exists(Path.Combine(programFiles, "IIS", "Asp.Net Core Module", "V2", "aspnetcorev2.dll"));
+
+    private bool IsInstalled => HasRuntime && HasModule;
 
     private string? Installer => Directory.Exists(setupDirectory)
         ? Directory.EnumerateFiles(setupDirectory, Pattern).Order(StringComparer.OrdinalIgnoreCase).LastOrDefault()
@@ -63,10 +65,12 @@ public sealed class HostingBundleStep(string setupDirectory, string programFiles
             throw new InvalidOperationException($"{file} non è firmato da Microsoft.");
         }
 
-        var (exitCode, _) = SystemTool.Try(file, HasRuntime ? "/repair" : "/install", "/quiet", "/norestart");
+        var log = Path.Combine(Path.GetTempPath(), "ToolsInventory-HostingBundle.log");
+        var (exitCode, _) = SystemTool.Try(file, HasRuntime ? "/repair" : "/install", "/quiet", "/norestart", "/log", log);
         if (exitCode is not (0 or 3010) || !IsInstalled)
         {
-            throw new InvalidOperationException($"ASP.NET Core Hosting Bundle non si è installato (codice {exitCode}). Installalo a mano e riavvia Setup.");
+            var missing = (HasRuntime, HasModule) switch { (true, true) => "", (false, true) => ", manca ASP.NET Core", (true, false) => ", manca il modulo per IIS", _ => ", mancano ASP.NET Core e il modulo per IIS" };
+            throw new InvalidOperationException($"ASP.NET Core Hosting Bundle non si è installato (codice {exitCode}{missing}). Il registro è in {log}. Installalo a mano e riavvia Setup.");
         }
     }
 

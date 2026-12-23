@@ -162,3 +162,11 @@ jobs:
           Invoke-WebRequest 'https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/10.0.16/dotnet-hosting-10.0.16-win.exe' -OutFile artifacts/release/dotnet-hosting-10.0.16-win.exe
       - name: Install, verify and remove the release file
         run: pwsh -NoProfile -File scripts/test-release.ps1
+      - name: What the Hosting Bundle wrote
+        if: failure()
+        run: |
+          foreach ($log in Get-ChildItem $env:TEMP -Filter 'ToolsInventory-HostingBundle*.log') {
+            "===== $($log.Name), $($log.Length) bytes"
+            Select-String -Path $log.FullName -Pattern 'Detected|Planned package|Applying|Applied|Condition|error|Return value 3|INSTALLFOLDER|ACTION=|Exit code|Restart' | Select-Object -First 120 | ForEach-Object { $_.Line.Substring(0, [Math]::Min(260, $_.Line.Length)) }
+          }
+          Get-ChildItem 'C:\Program Files\dotnet\shared', 'C:\Program Files\IIS' -Recurse -Depth 2 -Directory -ErrorAction Ignore | ForEach-Object FullName
