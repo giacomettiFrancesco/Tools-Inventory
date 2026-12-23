@@ -51,6 +51,7 @@ Stato: **proposta** = valida per procedere, il committente può cambiarla.
 | DEC-043 | 23/12/2026 | FR-035: aspetto delle mail | In coda si salva il contenuto; aspetto e logo si applicano all'invio | Righe piccole, nessun HTML nel database, e il logo è sempre quello pubblicato in quel momento | Salvare i corpi già pronti |
 | DEC-044 | 23/12/2026 | SEC-17: chi può leggere la password di posta | Il gruppo indicato con Setup (`secretsGroup`), che contiene i due account. Senza gruppo, la password è rifiutata. Nell'ambiente di prova bastano le chiavi del computer | È l'Allegato C.1. Il relay senza password resta la configurazione consigliata | Nessuno: si reinserisce la password |
 | DEC-045 | 23/12/2026 | SEC-16: server di posta ammessi | Stessi suffissi DNS del database (`allowedDnsSuffixes`), porte 25, 465 e 587 (`allowedMailPorts`). Per Exchange Online va aggiunto il suo suffisso. In sviluppo solo `localhost` | Nessuna mail può uscire da una macchina di sviluppo | Risposte di Setup |
+| DEC-046 | 23/12/2026 | Sito che risponde 503 dopo modifiche ravvicinate alla configurazione di IIS, visto una volta in CI e una in locale | Setup configura il sito da fermo e lo avvia una volta sola, alla fine | A ogni modifica IIS riavvia il sito. Nel caso locale, nel Registro eventi mancano le richieste di riavvio per le ultime modifiche. Non si riproduce a comando (3 giri completi e 24 prove su un sito minimo), quindi la causa resta probabile, non provata | Togliere `StartSiteStep` |
 
 ## Quando l'agente si ferma e chiede (DEC-014)
 

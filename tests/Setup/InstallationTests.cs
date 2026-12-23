@@ -291,11 +291,11 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
             () => AppCmd("stop", "site", $"/site.name:{_context.RedirectSiteName}"),
             () => AppCmd("start", "site", $"/site.name:{_context.RedirectSiteName}"));
         await FaultAsync("site",
-            () => AppCmd("set", "config", name, "-section:system.webServer/security/authentication/windowsAuthentication", "/+providers.[value='NTLM']", "/commit:apphost"),
-            () => AppCmd("set", "config", name, "-section:system.webServer/security/authentication/windowsAuthentication", "/-providers.[value='NTLM']", "/commit:apphost"));
+            () => Reconfigure(name, "-section:system.webServer/security/authentication/windowsAuthentication", "/+providers.[value='NTLM']"),
+            () => Reconfigure(name, "-section:system.webServer/security/authentication/windowsAuthentication", "/-providers.[value='NTLM']"));
         await FaultAsync("signin",
-            () => AppCmd("set", "config", name, "-section:system.webServer/security/authentication/windowsAuthentication", "/extendedProtection.tokenChecking:None", "/commit:apphost"),
-            () => AppCmd("set", "config", name, "-section:system.webServer/security/authentication/windowsAuthentication", "/extendedProtection.tokenChecking:Require", "/commit:apphost"));
+            () => Reconfigure(name, "-section:system.webServer/security/authentication/windowsAuthentication", "/extendedProtection.tokenChecking:None"),
+            () => Reconfigure(name, "-section:system.webServer/security/authentication/windowsAuthentication", "/extendedProtection.tokenChecking:Require"));
         await FaultAsync("group",
             () => File.WriteAllText(_context.Files.HostFile, hostFile.Replace("S-1-5-32-545", "S-1-5-32-546", StringComparison.Ordinal)),
             () => File.WriteAllText(_context.Files.HostFile, hostFile));
@@ -668,6 +668,14 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
     private static void Sql(string database, string statement) => Installation.ExecuteAsync(database, statement).GetAwaiter().GetResult();
 
     private static void AppCmd(params string[] arguments) => Run(Path.Combine("inetsrv", "appcmd.exe"), arguments);
+
+    /// <summary>With the pool stopped, like Setup does: changes to a site that is starting may leave it unavailable.</summary>
+    private static void Reconfigure(string name, string section, string change)
+    {
+        StopPool(name);
+        AppCmd("set", "config", name, section, change, "/commit:apphost");
+        AppCmd("start", "apppool", $"/apppool.name:{name}");
+    }
 
     /// <summary>A recycle keeps the old process alive while the new one starts: here the old one must be gone.</summary>
     private static void StopPool(string name)

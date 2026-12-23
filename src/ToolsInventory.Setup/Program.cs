@@ -123,6 +123,7 @@ public static class Program
         new CertificateBindingStep(context),
         new WebSiteStep(context),
         new RedirectSiteStep(context),
+            new StartSiteStep(context),
         new ScheduledTaskStep(context),
         new InstalledProgramStep(context),
     ];

@@ -26,7 +26,12 @@ public sealed record InstrumentFilterQuery
 
     public InstrumentFilter ToFilter() => new()
     {
-        Text = Testo, Types = Tipo ?? [], Departments = Reparto ?? [], Locations = Ubicazione ?? [], Responsible = Responsabile ?? [], Statuses = Stato ?? [],
+        Text = Testo,
+        Types = Tipo ?? [],
+        Departments = Reparto ?? [],
+        Locations = Ubicazione ?? [],
+        Responsible = Responsabile ?? [],
+        Statuses = Stato ?? [],
     };
 }
 

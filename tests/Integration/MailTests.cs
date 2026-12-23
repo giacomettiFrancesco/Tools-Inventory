@@ -169,7 +169,11 @@ public class MailTests
         Assert.Equal(
             new Dictionary<string, string>
             {
-                ["Scaduti"] = "SCADUTO", ["In scadenza"] = "VICINO", ["Non idonei"] = "NON-IDONEO", ["Da tarare"] = "DA-TARARE", ["Senza responsabile attivo"] = "VALIDO",
+                ["Scaduti"] = "SCADUTO",
+                ["In scadenza"] = "VICINO",
+                ["Non idonei"] = "NON-IDONEO",
+                ["Da tarare"] = "DA-TARARE",
+                ["Senza responsabile attivo"] = "VALIDO",
             }.OrderBy(p => p.Key),
             sections.OrderBy(p => p.Key));
         Assert.DoesNotContain("DISMESSO", text, StringComparison.Ordinal);

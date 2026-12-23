@@ -89,7 +89,11 @@ public sealed class PostaModel(ReadPanelSettings read, SaveMailServer save, Send
         {
             var server = new MailServer
             {
-                Server = input.Server ?? "", Port = input.Port ?? 0, Encryption = input.Encryption, Sender = input.Sender ?? "", UserName = input.UserName,
+                Server = input.Server ?? "",
+                Port = input.Port ?? 0,
+                Encryption = input.Encryption,
+                Sender = input.Sender ?? "",
+                UserName = input.UserName,
             };
             await save.ExecuteAsync(server, password, Version, cancellationToken);
             return RedirectToPage(new { salvato = true });

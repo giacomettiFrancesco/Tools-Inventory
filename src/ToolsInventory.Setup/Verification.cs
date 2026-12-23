@@ -241,7 +241,8 @@ public sealed class Verification(SetupContext context)
         return response.IsSuccessStatusCode
             ? (CheckStatus.Passed, $"con l'account {context.WebLogin}.")
             : (CheckStatus.Failed, $"ha risposto {(int)response.StatusCode}. Il motivo è in {context.Files.LogsDirectory}. "
-                + "Cause frequenti: accesso dell'account, nome di servizio (SPN) o certificato di SQL Server.");
+                + "Cause frequenti: accesso dell'account, nome di servizio (SPN) o certificato di SQL Server. "
+                + $"Se nei log non c'è nulla di recente, riavvia il pool di applicazioni {_answers.SiteName}.");
     }
 
     private async Task<(CheckStatus, string)> MailAsync(CancellationToken cancellationToken)

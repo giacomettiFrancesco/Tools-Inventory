@@ -303,7 +303,11 @@ public partial class MailHttpTests
         site, "/admin/regole",
         new()
         {
-            ["ManagerAddresses"] = Managers, ["DueSoonDays"] = "30", ["ReminderDaysBefore"] = "30, 7, 0", ["ReminderRepeatDays"] = "7", ["MaximumDocumentMegabytes"] = "25",
+            ["ManagerAddresses"] = Managers,
+            ["DueSoonDays"] = "30",
+            ["ReminderDaysBefore"] = "30, 7, 0",
+            ["ReminderRepeatDays"] = "7",
+            ["MaximumDocumentMegabytes"] = "25",
         },
         changes);
 
