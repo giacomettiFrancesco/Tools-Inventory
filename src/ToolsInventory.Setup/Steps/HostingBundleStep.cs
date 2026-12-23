@@ -10,11 +10,13 @@ namespace ToolsInventory.Setup.Steps;
 /// <param name="setupDirectory">Folder where the installer may be.</param>
 /// <param name="programFiles">Program Files. Another folder only in tests.</param>
 /// <param name="download">Null when nobody has agreed to a download.</param>
-public sealed class HostingBundleStep(string setupDirectory, string programFiles, HostingBundleDownload? download = null) : ISetupStep
+public sealed class HostingBundleStep(string setupDirectory, string programFiles, HostingBundleDownload? download = null) : ISetupStep, IDisposable
 {
     private const string Pattern = "dotnet-hosting-10.*-win.exe";
 
+    private const string FolderPrefix = "ToolsInventory-Bundle-";
     private HostingBundleRelease? _release;
+    private DirectoryInfo? _downloaded;
 
     /// <param name="download">Whoever runs Setup agrees to a download from Microsoft, if it is needed.</param>
     public HostingBundleStep(bool download = false)
@@ -46,8 +48,58 @@ public sealed class HostingBundleStep(string setupDirectory, string programFiles
 
     private bool IsInstalled => HasRuntime && HasModule;
 
-    private string? Installer => Directory.Exists(setupDirectory)
-        ? Directory.EnumerateFiles(setupDirectory, Pattern).Order(StringComparer.OrdinalIgnoreCase).LastOrDefault()
+    private string? Installer => Newest(setupDirectory) ?? (_downloaded is null ? null : Newest(_downloaded.FullName));
+
+    /// <summary>
+    /// Downloads the installer, if it is needed and whoever runs Setup has agreed. Before every other step: when it fails, nothing
+    /// has been changed on the server.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No connection, or not the expected file.</exception>
+    public void Prepare(TextWriter log)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        if (download is null || !IsMissing)
+        {
+            return;
+        }
+
+        // What a run that was closed half way has left.
+        foreach (var old in new DirectoryInfo(Path.GetTempPath()).EnumerateDirectories(FolderPrefix + "*").Where(d => d.CreationTimeUtc < DateTime.UtcNow.AddDays(-1)))
+        {
+            Delete(old, log);
+        }
+
+        _release = download.FindLatest();
+        log.WriteLine($"[scarico] ASP.NET Core Hosting Bundle {_release.Version} da {HostingBundleDownload.Host}");
+        _downloaded = new DirectoryInfo(Path.Combine(Path.GetTempPath(), $"{FolderPrefix}{Guid.NewGuid():N}"));
+        Permissions.Secure(_downloaded); // Only administrators: nobody can put another program in its place.
+        download.Save(_release, _downloaded.FullName, log);
+    }
+
+    public void Dispose()
+    {
+        if (_downloaded is not null)
+        {
+            Delete(_downloaded, TextWriter.Null);
+            _downloaded = null;
+        }
+    }
+
+    /// <summary>A file that is still held must not undo an installation that has gone well.</summary>
+    private static void Delete(DirectoryInfo folder, TextWriter log)
+    {
+        try
+        {
+            Folder.Delete(folder.FullName);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            log.WriteLine($"[attenzione] Elimina a mano {folder.FullName}: {error.Message}");
+        }
+    }
+
+    private static string? Newest(string directory) => Directory.Exists(directory)
+        ? Directory.EnumerateFiles(directory, Pattern).Order(StringComparer.OrdinalIgnoreCase).LastOrDefault()
         : null;
 
     public IReadOnlyList<string> Check()
@@ -61,12 +113,12 @@ public sealed class HostingBundleStep(string setupDirectory, string programFiles
         {
             if (download is null)
             {
-                return ["manca ASP.NET Core 10 Hosting Bundle, o è stato installato prima di IIS. Scaricalo dal sito di Microsoft e metti il file accanto a Setup: lo installa Setup. Se questo server raggiunge internet, ripeti con --download: lo scarica Setup."];
+                return ["manca ASP.NET Core 10 Hosting Bundle, o è stato installato prima di IIS. Scaricalo dal sito di Microsoft e metti il file accanto a Setup: lo installa Setup. Se questo server raggiunge internet può scaricarlo Setup: nella procedura guidata rispondi Sì alla domanda, da riga di comando aggiungi --download."];
             }
 
             try
             {
-                _release = download.FindLatest(); // Nothing is saved yet, but without a connection the installation must not even begin.
+                _release = download.FindLatest(); // For the plan, that saves nothing: the version, and whether there is a connection.
                 return [];
             }
             catch (InvalidOperationException error)
@@ -85,31 +137,7 @@ public sealed class HostingBundleStep(string setupDirectory, string programFiles
             return;
         }
 
-        if (Installer is { } beside)
-        {
-            Install(beside);
-            return;
-        }
-
-        if (download is null)
-        {
-            throw new InvalidOperationException("L'installazione di ASP.NET Core Hosting Bundle non è più accanto a Setup.");
-        }
-
-        var folder = new DirectoryInfo(Path.Combine(Path.GetTempPath(), $"ToolsInventory-{Guid.NewGuid():N}"));
-        try
-        {
-            Permissions.Secure(folder); // Only administrators: nobody can put another program in its place.
-            Install(download.Save(_release ?? download.FindLatest(), folder.FullName));
-        }
-        finally
-        {
-            Folder.Delete(folder.FullName);
-        }
-    }
-
-    private void Install(string file)
-    {
+        var file = Installer ?? throw new InvalidOperationException("L'installazione di ASP.NET Core Hosting Bundle non è più accanto a Setup.");
         // Held open, so nobody can replace it between the check and the start.
         using var held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (!IsSignedByMicrosoft(file))

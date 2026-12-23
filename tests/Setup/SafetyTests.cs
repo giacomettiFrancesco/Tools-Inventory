@@ -121,7 +121,7 @@ public sealed class SafetyTests : IDisposable
     {
         // An empty Program Files is a server where nothing has been installed yet.
         var empty = Directory.CreateDirectory(Path.Combine(_folder, "vuota")).FullName;
-        var step = new HostingBundleStep(_folder, empty);
+        using var step = new HostingBundleStep(_folder, empty);
         Assert.Contains("manca ASP.NET Core 10 Hosting Bundle", Assert.Single(step.Check()), StringComparison.Ordinal);
 
         File.WriteAllText(Path.Combine(_folder, "dotnet-hosting-10.0.99-win.exe"), "not a program");
@@ -141,19 +141,31 @@ public sealed class SafetyTests : IDisposable
             $$$"""{"releases":[{"release-version":"10.0.17"},{"aspnetcore-runtime":{"version":"{{{version}}}","files":[{"name":"other.zip"},{"name":"dotnet-hosting-win.exe","url":"{{{url}}}","hash":"{{{hash}}}"}]}}]}""";
 
         // The plan only reads the list. The file comes later, and one that Microsoft has not signed is never started.
+        var before = Directory.GetDirectories(Path.GetTempPath(), "ToolsInventory-*");
         var network = new FakeNetwork(List(good, hash), content);
-        var step = new HostingBundleStep(_folder, empty, new HostingBundleDownload(network));
+        using var step = new HostingBundleStep(_folder, empty, new HostingBundleDownload(network));
         Assert.True(step.IsMissing);
         Assert.Empty(step.Check());
         Assert.Contains("10.0.16", step.Name, StringComparison.Ordinal);
         Assert.Single(network.Asked);
-        Assert.Contains("non è firmato da Microsoft", Assert.Throws<InvalidOperationException>(step.Apply).Message, StringComparison.Ordinal);
+        using var log = new StringWriter();
+        network.Asked.Clear();
+        step.Prepare(log);
         Assert.Equal(good, network.Asked[^1]);
+        Assert.Contains("10.0.16 da builds.dotnet.microsoft.com", log.ToString(), StringComparison.Ordinal);
+        Assert.Contains("non è firmato da Microsoft", Assert.Single(step.Check()), StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(step.Apply);
+        step.Dispose();
 
-        // Another file, although from the right place.
-        step = new HostingBundleStep(_folder, empty, new HostingBundleDownload(new FakeNetwork(List(good, new string('0', 128)), content)));
-        Assert.Empty(step.Check());
-        Assert.Contains("non è quello dell'elenco", Assert.Throws<InvalidOperationException>(step.Apply).Message, StringComparison.Ordinal);
+        // Another file, although from the right place: known before any other step.
+        using var other = new HostingBundleStep(_folder, empty, new HostingBundleDownload(new FakeNetwork(List(good, new string('0', 128)), content)));
+        Assert.Contains("non è quello dell'elenco", Assert.Throws<InvalidOperationException>(() => other.Prepare(log)).Message, StringComparison.Ordinal);
+        other.Dispose();
+
+        // Without consent nothing is asked to anybody.
+        using var alone = new HostingBundleStep(_folder, empty);
+        alone.Prepare(log);
+        Assert.Contains("--download", Assert.Single(alone.Check()), StringComparison.Ordinal);
 
         // Another place, no list, no connection: said before anything is installed, with what to do.
         foreach (var list in (string?[])
@@ -163,11 +175,12 @@ public sealed class SafetyTests : IDisposable
         ])
         {
             network = new FakeNetwork(list, content);
-            Assert.Contains("accanto a Setup", Assert.Single(new HostingBundleStep(_folder, empty, new HostingBundleDownload(network)).Check()), StringComparison.Ordinal);
+            using var refused = new HostingBundleStep(_folder, empty, new HostingBundleDownload(network));
+            Assert.Contains("accanto a Setup", Assert.Single(refused.Check()), StringComparison.Ordinal);
             Assert.Single(network.Asked);
         }
 
-        Assert.Empty(Directory.GetDirectories(Path.GetTempPath(), "ToolsInventory-*")); // Nothing is left behind.
+        Assert.Equal(before, Directory.GetDirectories(Path.GetTempPath(), "ToolsInventory-*")); // Nothing is left behind.
     }
 
     [Fact]

@@ -20,9 +20,13 @@ public sealed partial class HostingBundleDownload(HttpMessageHandler? handler = 
 {
     public const string Host = "builds.dotnet.microsoft.com";
     private const string FileName = "dotnet-hosting-win.exe";
-    private const long MaximumBytes = 500L * 1024 * 1024;
+    private const long Megabyte = 1024 * 1024;
+    private const long MaximumBytes = 500 * Megabyte;
     private static readonly Uri List = new($"https://{Host}/dotnet/release-metadata/10.0/releases.json");
-    private static readonly TimeSpan Patience = TimeSpan.FromMinutes(20);
+    private const long Step = 25 * Megabyte;
+
+    /// <summary>Without a single byte for this long, the connection is considered lost. A slow one may take its time.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(60);
 
     /// <exception cref="InvalidOperationException">No connection, or an answer that is not the expected one.</exception>
     public HostingBundleRelease FindLatest() => Try(async client =>
@@ -50,13 +54,14 @@ public sealed partial class HostingBundleDownload(HttpMessageHandler? handler = 
 
     /// <summary>Saves the installer in the folder and returns its path.</summary>
     /// <exception cref="InvalidOperationException">No connection, or not the file of the list.</exception>
-    public string Save(HostingBundleRelease release, string directory)
+    public string Save(HostingBundleRelease release, string directory, TextWriter log)
     {
         ArgumentNullException.ThrowIfNull(release);
+        ArgumentNullException.ThrowIfNull(log);
         return Try(async client =>
         {
-            client.Timeout = Patience;
-            using var limit = new CancellationTokenSource(Patience); // The one of the client ends with the headers.
+            client.Timeout = Timeout.InfiniteTimeSpan;
+            using var limit = new CancellationTokenSource(Patience);
             using var response = await client.GetAsync(release.Address, HttpCompletionOption.ResponseHeadersRead, limit.Token);
             response.EnsureSuccessStatusCode();
             var path = Path.Combine(directory, $"dotnet-hosting-{release.Version}-win.exe");
@@ -65,8 +70,10 @@ public sealed partial class HostingBundleDownload(HttpMessageHandler? handler = 
             await using (var target = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 var buffer = new byte[128 * 1024];
+                var said = 0L;
                 for (int read; (read = await source.ReadAsync(buffer, limit.Token)) > 0;)
                 {
+                    limit.CancelAfter(Patience); // From the last byte that has arrived.
                     if (target.Length + read > MaximumBytes)
                     {
                         throw new InvalidDataException("il file è troppo grande");
@@ -74,6 +81,11 @@ public sealed partial class HostingBundleDownload(HttpMessageHandler? handler = 
 
                     hash.AppendData(buffer, 0, read);
                     await target.WriteAsync(buffer.AsMemory(0, read), limit.Token);
+                    if (target.Length - said >= Step)
+                    {
+                        said = target.Length;
+                        await log.WriteLineAsync($"[scarico] {said / Megabyte} MB{(response.Content.Headers.ContentLength is { } total ? $" di {total / Megabyte}" : "")}");
+                    }
                 }
             }
 
