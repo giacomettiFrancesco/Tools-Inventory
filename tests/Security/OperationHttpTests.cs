@@ -46,11 +46,36 @@ public class OperationHttpTests
 
     [Theory]
     [Trait("Req", "FR-063")]
-    [InlineData(7_168, true, false)]
-    [InlineData(7_169, true, true)]
-    [InlineData(500_000, false, false)]
-    public void Only_express_can_run_out_of_space(int size, bool limited, bool runningOut) =>
-        Assert.Equal(runningOut, new DatabaseSpace(size, limited).IsRunningOut);
+    [InlineData(4, 15, 7_168, false)]
+    [InlineData(4, 16, 7_169, true)]
+    [InlineData(4, 17, 35_840, false)] // From 2025 on Express has 50 GB.
+    [InlineData(4, 17, 35_841, true)]
+    [InlineData(3, 15, 500_000, false)]
+    public void Only_express_can_run_out_of_space(int edition, int version, int used, bool runningOut) =>
+        Assert.Equal(runningOut, new DatabaseSpace(used, DatabaseSpace.LimitOf(edition, version)).IsRunningOut);
+
+    [Fact]
+    [Trait("Req", "FR-063")]
+    public async Task Empty_room_inside_the_files_is_still_free()
+    {
+        await using var database = await InventoryDatabase.CreateAsync(null, Token);
+        await using var db = database.NewContext();
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            DECLARE @larger nvarchar(400);
+            SELECT @larger = CONCAT(N'ALTER DATABASE CURRENT MODIFY FILE (NAME = ', QUOTENAME(name), N', SIZE = 300MB);') FROM sys.database_files WHERE type = 0;
+            EXEC (@larger);
+            CREATE USER test_web WITHOUT LOGIN; ALTER ROLE ti_web ADD MEMBER test_web;
+            CREATE USER test_jobs WITHOUT LOGIN; ALTER ROLE ti_jobs ADD MEMBER test_jobs;
+            """, Token);
+        await db.Database.OpenConnectionAsync(Token);
+        foreach (var impersonate in (string[])["EXECUTE AS USER = 'test_web';", "EXECUTE AS USER = 'test_jobs';"])
+        {
+            await db.Database.ExecuteSqlRawAsync(impersonate, Token);
+            Assert.InRange((await DatabaseSpace.ReadAsync(db, Token)).UsedMb, 1, 100);
+            await db.Database.ExecuteSqlRawAsync("REVERT;", Token);
+        }
+    }
 
     [Fact]
     [Trait("Req", "SEC-14")]

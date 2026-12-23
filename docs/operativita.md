@@ -102,13 +102,14 @@ Il database può essere creato in due modi. Il risultato è identico, perché il
 |---|---|---|
 | Installazione, database nuovo | `CREATE ANY DATABASE` e `ALTER ANY LOGIN` sull'istanza | Script `create-database.sql` |
 | Installazione, database già creato e vuoto | `ALTER ANY LOGIN` sull'istanza e `db_owner` sul database | Script `create-database.sql` |
+| Aggiornamento che non cambia lo schema | Ruolo `ti_setup` nel database, con `--backup-done` | Lo assegna chi gestisce SQL Server |
 | Aggiornamento che cambia lo schema | `db_owner` sul database | Script `update-database.sql` |
-| Copia prima dell'aggiornamento, e suo ripristino | `db_owner` sul database e `CREATE ANY DATABASE` sull'istanza | Copia fatta da altri, poi `--backup-done` |
-| Spostamento del database | `db_owner` sul vecchio; `CREATE ANY DATABASE` e `ALTER ANY LOGIN` su tutte e due le istanze | Script `move-1-origine.sql` e `move-2-destinazione.sql` |
+| Copia prima dell'aggiornamento, e suo ripristino | Essere **proprietario** del database e avere `CREATE ANY DATABASE` sull'istanza; oppure `db_owner` e il ruolo del server `dbcreator` | Copia fatta da altri, poi `--backup-done` |
+| Spostamento del database | Sulla vecchia istanza, come per la copia. Sulla nuova, `CREATE ANY DATABASE` e `ALTER ANY LOGIN` | Script `move-1-origine.sql` e `move-2-destinazione.sql` |
 | Collegare un server con gli stessi gMSA, attivarlo, configurarlo, tornare alla versione precedente | Ruolo `ti_setup` nel database | Lo assegna chi gestisce SQL Server |
-| Collegare un server con gMSA diversi | `db_owner` sul database; `CREATE ANY DATABASE` e `ALTER ANY LOGIN` sull'istanza | Script `attach-database.sql` |
+| Collegare un server con gMSA diversi, o a una copia di prova | `db_owner` sul database; `CREATE ANY DATABASE` e `ALTER ANY LOGIN` sull'istanza | Script `attach-database.sql` |
 
-Chi crea il database ne diventa proprietario, quindi ha già `db_owner`. Gli script aggiungono da soli chi esegue Setup al ruolo `ti_setup`.
+Chi crea il database ne diventa proprietario, quindi ha già `db_owner`. Chi viene solo aggiunto a `db_owner` non è proprietario: SQL Server gli lascia fare una copia ma **non ripristinarla**, perciò Setup gli chiede `--backup-done`. Gli script aggiungono da soli chi esegue Setup al ruolo `ti_setup`.
 
 Per dare i permessi dell'installazione, chi gestisce SQL Server esegue:
 
@@ -339,7 +340,7 @@ Controlla i componenti ogni volta che la apri.
 
 | Componente | Attenzione | Errore |
 |---|---|---|
-| **Database** | Edizione Express oltre 7 GB circa | Non risponde |
+| **Database** | Edizione Express oltre il 70% del limite (7 GB, o 35 dalla versione 2025) | Non risponde |
 | **Server attivo** | Manutenzione attiva | Questo server non può scrivere |
 | **Processi pianificati** | Nessuna esecuzione riuscita da 35 minuti | Da 2 ore |
 | **Active Directory** | | Non risponde |
@@ -362,7 +363,7 @@ curl.exe --resolve strumenti.example.invalid:443:127.0.0.1 https://strumenti.exa
 | `/health/ready` | Il database risponde e appartiene a questa installazione |
 | `/health/mail` | Il server di posta risponde e nessuna mail aspetta da più di 2 ore. Va bene anche se la posta non è configurata |
 | `/health/jobs` | L'attività pianificata ha completato un'esecuzione nelle ultime 2 ore |
-| `/health/space` | Con SQL Server Express, il database è sotto i 7 GB. Oltre i 10 nessuno può più salvare. Con le altre edizioni va sempre bene |
+| `/health/space` | Con SQL Server Express, i dati sono sotto il 70% del limite: 10 GB, o 50 dalla versione 2025. Raggiunto il limite nessuno può più salvare. Con le altre edizioni va sempre bene |
 | `/health/settings` | Il sito usa l'`host.json` attuale |
 | `/health/sql-signin` | `Healthy` con Kerberos, `Degraded` con un altro accesso |
 
@@ -730,7 +731,7 @@ Parti da **Panoramica**. Se il sito non si apre, esegui `verify` sul server.
 | "Permesso mancante" per un utente che dovrebbe entrare | Non è nel gruppo, il ruolo non ha un gruppo, non è rientrato in Windows | Controlla gruppo e pagina **Ruoli**. Fallo uscire e rientrare. L'evento 4001 dice quale pagina |
 | "Permesso mancante" per tutti | Nessun gruppo associato | Associa i gruppi in **Ruoli** |
 | "Servizio non disponibile" | Il database non risponde | Controlla SQL Server, rete e certificato. Il pannello resta aperto agli amministratori |
-| "Spazio esaurito" | Il database, il suo log o il disco di SQL Server sono pieni. Con Express il limite è 10 GB | Si può ancora consultare. Libera il disco, oppure sposta il database su un'altra edizione (§11) |
+| "Spazio esaurito" | Il database, il suo log o il disco di SQL Server sono pieni. Con Express il limite è 10 GB, o 50 dalla versione 2025 | Si può ancora consultare. Libera il disco, oppure sposta il database su un'altra edizione (§11) |
 | "Manutenzione in corso" inattesa | Manutenzione dimenticata, o cambio di database appena fatto | Apri `/admin/manutenzione` e terminala |
 | "Server non attivo" | Il computer ha cambiato nome, oppure il database appartiene a un altro server | Ripristina il nome del computer. Se non basta, controlla **Panoramica** e `connection\connection.json` |
 | **Processi pianificati** in errore | Attività disattivata, gMSA senza diritti, database non raggiungibile, una parte che fallisce sempre | Controlla la manutenzione, poi `Get-ScheduledTaskInfo` e la tabella `ops.JobRun` (§8) |

@@ -93,7 +93,7 @@ public sealed class ImportHistory(
     /// <param name="free">Bytes that the database can still take, or null without a limit.</param>
     public static ImportProblem? SpaceProblem(long documents, long? free) => free is not { } room || documents + (documents / 20) <= room ? null
         : new ImportProblem("", null, null, true, string.Create(CultureInfo.GetCultureInfo("it-IT"),
-            $"I documenti occupano {documents / Megabyte:N0} MB e nel database ne restano {room / Megabyte:N0}: SQL Server Express si ferma a 10 GB. Serve un'edizione senza questo limite."));
+            $"I documenti occupano {documents / Megabyte:N0} MB e nel database ne restano {room / Megabyte:N0}: è il limite di SQL Server Express. Serve un'altra edizione."));
 
     /// <summary>In pieces, each in its own transaction: an interruption loses at most one, and the next import does the rest.</summary>
     private async Task WriteAsync(

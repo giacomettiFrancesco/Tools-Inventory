@@ -89,13 +89,24 @@ public sealed class InstallationDatabase(SqlTarget target, bool trustCertificate
             reader.IsDBNull(6) ? null : reader.GetDateTime(6), reader.IsDBNull(7) ? null : SettingsOf(reader.GetString(7)), reader.IsDBNull(8) ? [] : reader.GetString(8).Split(','));
     }
 
+    /// <summary>
+    /// 1 when the copy could also be put back. Of a database that exists only its owner may do it, or who can create databases as a
+    /// member of a server role: belonging to db_owner is not enough. Found out half way, the database would stay off line.
+    /// </summary>
+    public const string MayRestoreQuery =
+        """
+        SELECT CASE WHEN HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'BACKUP DATABASE') = 1 AND HAS_PERMS_BY_NAME(NULL, NULL, 'CREATE ANY DATABASE') = 1
+            AND (IS_SRVROLEMEMBER('sysadmin') = 1 OR IS_SRVROLEMEMBER('dbcreator') = 1 OR (SELECT owner_sid FROM sys.databases WHERE database_id = DB_ID()) = SUSER_SID())
+            THEN 1 ELSE 0 END
+        """;
+
     public async Task<DatabaseRights> RightsAsync(CancellationToken cancellationToken)
     {
         await using var connection = await OpenAsync(master: false, cancellationToken);
         var owner = await ScalarAsync<int>(connection, "SELECT ISNULL(IS_ROLEMEMBER('db_owner'), 0)", cancellationToken) == 1;
         return new DatabaseRights(
             owner,
-            await ScalarAsync<int>(connection, "SELECT ISNULL(HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'BACKUP DATABASE'), 0) * ISNULL(HAS_PERMS_BY_NAME(NULL, NULL, 'CREATE ANY DATABASE'), 0)", cancellationToken) == 1,
+            await ScalarAsync<int>(connection, MayRestoreQuery, cancellationToken) == 1,
             owner || await ScalarAsync<int>(connection, "SELECT ISNULL(HAS_PERMS_BY_NAME('ops.Installation', 'OBJECT', 'UPDATE', 'ActivationEpoch', 'COLUMN'), 0)", cancellationToken) == 1);
     }
 

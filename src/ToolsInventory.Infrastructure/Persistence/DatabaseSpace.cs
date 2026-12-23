@@ -2,25 +2,30 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ToolsInventory.Infrastructure.Persistence;
 
-/// <summary>SQL Server Express refuses every write when the data files reach 10 GB. The other editions have no limit that matters here.</summary>
-/// <param name="SizeMb">Size of the data files.</param>
-/// <param name="IsLimited">The edition is Express.</param>
-public sealed record DatabaseSpace(int SizeMb, bool IsLimited)
+/// <summary>
+/// SQL Server Express refuses every write when the data reach a limit: 10 GB, and 50 from the version 2025 on. The other editions
+/// have none that matters here.
+/// </summary>
+/// <param name="UsedMb">Data really present: a file may have been made larger in advance.</param>
+/// <param name="LimitMb">Null without a limit.</param>
+public sealed record DatabaseSpace(int UsedMb, int? LimitMb)
 {
-    private const int MaximumMb = 10_240;
-    private const int WarningMb = 7_168; // 70% (brief §8.4)
     private const int Express = 4;
+    private const int SqlServer2025 = 17;
 
-    public bool IsRunningOut => IsLimited && SizeMb > WarningMb;
+    /// <summary>From 70% on (brief §8.4).</summary>
+    public bool IsRunningOut => UsedMb > LimitMb * 7L / 10;
 
     /// <summary>Null without a limit.</summary>
-    public long? FreeBytes => IsLimited ? Math.Max(0, MaximumMb - SizeMb) * 1024L * 1024 : null;
+    public long? FreeBytes => LimitMb is { } limit ? Math.Max(0, limit - UsedMb) * 1024L * 1024 : null;
+
+    public static int? LimitOf(int edition, int version) => edition != Express ? null : version >= SqlServer2025 ? 51_200 : 10_240;
 
     public static async Task<DatabaseSpace> ReadAsync(InventoryDbContext db, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(db);
-        var size = await db.Database.SqlQuery<int>($"SELECT CAST(SUM(CAST(size AS bigint)) / 128 AS int) AS Value FROM sys.database_files WHERE type = 0").ToListAsync(cancellationToken);
-        var edition = await db.Database.SqlQuery<int>($"SELECT CAST(SERVERPROPERTY('EngineEdition') AS int) AS Value").ToListAsync(cancellationToken);
-        return new DatabaseSpace(size[0], edition[0] == Express);
+        var used = await db.Database.SqlQuery<int>($"SELECT CAST(SUM(CAST(FILEPROPERTY(name, 'SpaceUsed') AS bigint)) / 128 AS int) AS Value FROM sys.database_files WHERE type = 0").ToListAsync(cancellationToken);
+        var server = await db.Database.SqlQuery<int>($"SELECT CAST(SERVERPROPERTY('EngineEdition') AS int) AS Value UNION ALL SELECT 1000 + CAST(SERVERPROPERTY('ProductMajorVersion') AS int)").ToListAsync(cancellationToken);
+        return new DatabaseSpace(used[0], LimitOf(server.Min(), server.Max() - 1000));
     }
 }
