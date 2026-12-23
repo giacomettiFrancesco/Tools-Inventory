@@ -1,6 +1,6 @@
 # Tools Inventory, manuale operativo
 
-Per il reparto ICT. Versione 0.7 del programma. Tutti i nomi sono inventati: sostituiscili con i tuoi, ma non scriverli nel repository, che è pubblico.
+Per il reparto ICT. Versione 0.12 del programma. Tutti i nomi sono inventati: sostituiscili con i tuoi, ma non scriverli nel repository, che è pubblico.
 
 `[DA VERIFICARE]` indica ciò che è stato letto nel codice ma si può confermare solo sull'ambiente reale: dominio, gMSA, relay di posta, istanza SQL.
 
@@ -85,7 +85,72 @@ Senza argomenti si apre la procedura guidata, che chiede che cosa vuoi fare. Gli
 - Versione 2019 o successiva, TCP/IP attivo. Per un'istanza con nome usa la porta fissa: `sql01.example.invalid,14330`.
 - Certificato TLS attendibile per il server applicativo.
 - SPN `MSSQLSvc` corretto: l'accesso deve avvenire con Kerberos `[DA VERIFICARE]`.
-- Per creare il database dall'installazione, chi esegue Setup deve poter creare database e accessi. Altrimenti Setup prepara uno script per chi gestisce SQL Server (§4).
+- Permessi: vedi sotto.
+
+#### Chi crea il database
+
+Lo crea Setup: database, tabelle, accessi, ruoli e permessi. Non devi preparare nulla a mano. L'applicativo usa **solo account di Windows**: non esistono utenti SQL con password, e nessuno ha bisogno di `sysadmin`.
+
+Il database può essere creato in due modi. Il risultato è identico, perché il testo eseguito è lo stesso:
+
+- **Lo fa Setup**, se chi lo esegue ha i diritti della tabella qui sotto.
+- **Lo fa chi gestisce SQL Server**, con lo script `create-database.sql` che Setup prepara quando i diritti mancano (§4).
+
+#### Permessi di chi esegue Setup
+
+| Operazione | Permessi necessari su SQL Server | Se mancano |
+|---|---|---|
+| Installazione, database nuovo | `CREATE ANY DATABASE` e `ALTER ANY LOGIN` sull'istanza | Script `create-database.sql` |
+| Installazione, database già creato e vuoto | `ALTER ANY LOGIN` sull'istanza e `db_owner` sul database | Script `create-database.sql` |
+| Aggiornamento che cambia lo schema | `db_owner` sul database | Script `update-database.sql` |
+| Copia prima dell'aggiornamento, e suo ripristino | `db_owner` sul database e `CREATE ANY DATABASE` sull'istanza | Copia fatta da altri, poi `--backup-done` |
+| Spostamento del database | `db_owner` sul vecchio; `CREATE ANY DATABASE` e `ALTER ANY LOGIN` su tutte e due le istanze | Script `move-1-origine.sql` e `move-2-destinazione.sql` |
+| Collegare un server con gli stessi gMSA, attivarlo, configurarlo, tornare alla versione precedente | Ruolo `ti_setup` nel database | Lo assegna chi gestisce SQL Server |
+| Collegare un server con gMSA diversi | `db_owner` sul database; `CREATE ANY DATABASE` e `ALTER ANY LOGIN` sull'istanza | Script `attach-database.sql` |
+
+Chi crea il database ne diventa proprietario, quindi ha già `db_owner`. Gli script aggiungono da soli chi esegue Setup al ruolo `ti_setup`.
+
+Per dare i permessi dell'installazione, chi gestisce SQL Server esegue:
+
+```sql
+USE master;
+IF SUSER_ID(N'AZIENDA\installatore') IS NULL CREATE LOGIN [AZIENDA\installatore] FROM WINDOWS;
+GRANT CREATE ANY DATABASE TO [AZIENDA\installatore];
+GRANT ALTER ANY LOGIN TO [AZIENDA\installatore];
+```
+
+Sono permessi ampi, soprattutto `ALTER ANY LOGIN`. Finita l'installazione toglili:
+
+```sql
+USE master;
+REVOKE CREATE ANY DATABASE FROM [AZIENDA\installatore];
+REVOKE ALTER ANY LOGIN FROM [AZIENDA\installatore];
+```
+
+Senza `CREATE ANY DATABASE`, all'aggiornamento Setup non fa la copia da solo: falla fare e usa `--backup-done`, oppure ridai il permesso per il tempo necessario.
+
+Chi esegue Setup e resta proprietario del database può leggere e cambiare tutti i dati. Se non va bene, fai eseguire lo script a chi gestisce SQL Server: Setup lavora con il solo ruolo `ti_setup`.
+
+#### Permessi degli account di servizio
+
+Li assegna Setup, o lo script. **Non aggiungere questi account ad altri ruoli**, nemmeno `db_datareader` o `db_owner`: `verify` controlla i ruoli.
+
+| Account | Ruolo nel database | Che cosa può fare | Che cosa gli è vietato |
+|---|---|---|---|
+| gMSA del sito | `ti_web` | Leggere e scrivere i dati, accodare mail, attivare la manutenzione | Cambiare o eliminare tarature, documenti, annullamenti e registro delle modifiche. Cambiare lo schema. Attivare un server |
+| gMSA dei processi | `ti_jobs` | Leggere i dati, allineare le persone, inviare mail, importare lo storico | Come sopra. Non cambia gli strumenti già presenti e non legge il registro delle modifiche |
+| Chi esegue Setup senza altri diritti | `ti_setup` | Controllare l'installazione, attivare un server, attivare la manutenzione | Cambiare i dati e lo schema |
+
+Sull'istanza i due gMSA hanno solo l'accesso: nessun ruolo del server. Per vedere chi ha i ruoli:
+
+```sql
+USE ToolsInventory;
+SELECT r.name AS Ruolo, u.name AS Account
+FROM sys.database_role_members m
+JOIN sys.database_principals r ON r.principal_id = m.role_principal_id
+JOIN sys.database_principals u ON u.principal_id = m.member_principal_id
+ORDER BY r.name;
+```
 
 ## 4. Installazione
 
@@ -285,7 +350,7 @@ Controlla i componenti ogni volta che la apri.
 
 ### Indirizzi per il monitoraggio
 
-Rispondono solo a richieste che partono dal server stesso verso `127.0.0.1`. Dagli altri computer, e anche dal server attraverso il suo indirizzo di rete, la risposta è 404. L'agente di monitoraggio va quindi eseguito sul server:
+Rispondono solo a richieste che partono dal server stesso. Dagli altri computer la risposta è 404. L'agente di monitoraggio va quindi eseguito sul server:
 
 ```powershell
 curl.exe --resolve strumenti.example.invalid:443:127.0.0.1 https://strumenti.example.invalid/health/ready
@@ -302,7 +367,7 @@ curl.exe --resolve strumenti.example.invalid:443:127.0.0.1 https://strumenti.exa
 
 La risposta è `Healthy` (200), `Degraded` (200) o `Unhealthy` (503). Per `/health/sql-signin` guarda il testo, non solo il codice.
 
-**Nessun indirizzo segnala i processi fermi.** Controlla anche il risultato dell'attività pianificata:
+I processi fermi li segnala `/health/jobs`. Per i dettagli guarda il risultato dell'attività pianificata:
 
 ```powershell
 Get-ScheduledTaskInfo -TaskPath '\ToolsInventory\' -TaskName run
@@ -314,7 +379,7 @@ Get-ScheduledTaskInfo -TaskPath '\ToolsInventory\' -TaskName run
 SELECT TOP (20) Command, StartedAt, EndedAt, Succeeded FROM ops.JobRun ORDER BY Id DESC;
 ```
 
-Gli orari sono in UTC. `run` è l'esecuzione intera, `sync-people` l'allineamento, `reminders` i promemoria. Il motivo di un errore non viene registrato.
+Gli orari sono in UTC. `run` è l'esecuzione intera, `sync-people` l'allineamento, `reminders` i promemoria. Il motivo di un errore è nei file `jobs-*.log` (vedi Log).
 
 ### Che cosa riparte da solo
 
@@ -678,6 +743,6 @@ Parti da **Panoramica**. Se il sito non si apre, esegui `verify` sul server.
 | La procedura guidata dice che un'esecuzione precedente si è interrotta | Setup ha trovato i resti di quell'esecuzione e li elenca | Premi **Installa**: prima li rimuove, poi controlla e installa |
 | La procedura guidata mostra "Già installato" | L'installazione è completa | Leggi l'esito della verifica, che parte da sola |
 | Setup dice che il diario è danneggiato o modificato | `setup\journal.json` alterato | Non eliminarlo subito. Scopri chi l'ha cambiato, poi segui il testo del messaggio |
-| Setup: "il database appartiene già a un'installazione" | Il database è già stato usato | Per una prova usa un altro nome. Per i dati veri ripristina la VM (§9) |
+| Setup: "il database appartiene già a un'installazione" | Il database è già stato usato | Per una prova usa un altro nome. Per i dati veri collega questo server con `attach` (§16) |
 
 Se chiedi aiuto, allega `verify.txt`, versione, ora e codice di riferimento. Contengono nomi di server e account: non pubblicarli nel repository.
