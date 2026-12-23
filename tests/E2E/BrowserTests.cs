@@ -253,6 +253,29 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
     }
 
     [Fact]
+    [Trait("Req", "FR-001")]
+    [Trait("Req", "FR-030")]
+    public async Task Filtering_again_keeps_the_month_and_the_card_leads_back_to_the_same_list()
+    {
+        await using var context = await running.SignInAsync("lettore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/scadenziario");
+        await page.Locator(".ti-months td a").First.ClickAsync();
+        await page.WaitForURLAsync("**mese=*");
+        var month = await page.InnerTextAsync("main h2 >> nth=1");
+        await page.FillAsync("#testo", "STR");
+        await page.ClickAsync("text=Filtra");
+        await page.WaitForURLAsync("**testo=STR*");
+        Assert.Equal(month, await page.InnerTextAsync("main h2 >> nth=1"));
+
+        var list = page.Url;
+        await page.Locator("tbody a[href^='/strumenti/']").First.ClickAsync();
+        await page.WaitForURLAsync("**/strumenti/*");
+        await page.ClickAsync("text=Torna all'elenco");
+        await page.WaitForURLAsync(list);
+    }
+
+    [Fact]
     [Trait("Req", "FR-002")]
     public async Task A_box_that_is_not_ticked_is_saved_as_no()
     {

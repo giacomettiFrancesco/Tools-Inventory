@@ -8,6 +8,7 @@
     var manager = User.HasClaim(AppClaims.Role, nameof(AppRole.Manager));
     var recorder = manager || User.HasClaim(AppClaims.Role, nameof(AppRole.Operator));
 }
+<p class="mb-2"><a href="/strumenti" data-back-to-list>Torna all'elenco</a></p>
 <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
     <h1 class="mb-0">@item.Code</h1>
     <span class="fs-5"><partial name="_Status" model="item.Status" /></span>
@@ -145,3 +146,6 @@
         </div>
     }
 </section>
+@section Scripts {
+    <script src="~/js/list.js" asp-append-version="true"></script>
+}
