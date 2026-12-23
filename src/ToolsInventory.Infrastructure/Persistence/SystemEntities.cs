@@ -13,6 +13,9 @@ public sealed class Installation
     public bool MaintenanceOn { get; set; }
     public string? MaintenanceMessage { get; set; }
     public DateTime? RetiredAt { get; set; }
+
+    /// <summary>JSON with the answers of the server that was installed last: Setup proposes them to a new one (FR-072). No secrets.</summary>
+    public string? ServerSettings { get; set; }
 }
 
 public sealed class JobRun

@@ -51,8 +51,9 @@ public interface ISettingsStore
 /// <param name="MaintenanceOn">Only the administration panel is available.</param>
 /// <param name="MaintenanceMessage">Text for the users.</param>
 /// <param name="Roles">Groups of the roles, administrators included.</param>
+/// <param name="IsTestCopy">A test environment: every page says so.</param>
 public sealed record InstallationStatus(
-    bool DatabaseAvailable, bool IsActiveServer, bool MaintenanceOn, string? MaintenanceMessage, RoleMap Roles);
+    bool DatabaseAvailable, bool IsActiveServer, bool MaintenanceOn, string? MaintenanceMessage, RoleMap Roles, bool IsTestCopy = false);
 
 public interface IInstallationMonitor
 {

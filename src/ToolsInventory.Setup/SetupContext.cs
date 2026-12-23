@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
 using ToolsInventory.Infrastructure;
+using ToolsInventory.Infrastructure.Persistence;
 
 namespace ToolsInventory.Setup;
 
@@ -15,9 +16,21 @@ public sealed class SetupContext(SetupAnswers answers, Payload payload)
     /// <summary>Decided while checking the database: a new one, or the one the database administrator has prepared.</summary>
     public Guid InstallationId { get; set; } = Guid.NewGuid();
 
+    /// <summary>
+    /// Activation that this server believes to be its own. The database counts from 1: with 0 the server waits, and nobody
+    /// can write from it until it is activated (FR-074).
+    /// </summary>
+    public int ActivationEpoch { get; set; } = 1;
+
+    /// <summary>For the tests: statements after those of <see cref="InstallationScript"/>, like a version with another schema.</summary>
+    public string SchemaScript { get; init; } = "";
+
     public string JournalPath => Path.Combine(Answers.DataDirectory, "setup", "journal.json");
     public string ReportPath => Path.Combine(Answers.DataDirectory, "setup", "verify.txt");
-    public string ReleaseDirectory => Path.Combine(Answers.InstallDirectory, "releases", Payload.Version);
+    public string ReleaseDirectory => ReleaseDirectoryOf(Payload.Version);
+
+    public string ReleaseDirectoryOf(string version) => Path.Combine(Answers.InstallDirectory, "releases", version);
+
     public string WebDirectory => Path.Combine(ReleaseDirectory, "web");
     public string JobsExecutable => Path.Combine(ReleaseDirectory, "jobs", "ToolsInventory.Jobs.exe");
     public string RedirectDirectory => Path.Combine(Answers.InstallDirectory, "redirect");

@@ -16,6 +16,22 @@ internal static class Iis
     public static void Set(string path, string section, params string[] values) =>
         SystemTool.Run(SystemTool.AppCmd, ["set", "config", path, section, .. values, "/commit:apphost"]);
 
+    /// <summary>The worker process keeps the binaries open: they can be replaced or removed only once it has ended.</summary>
+    public static void StopPool(string name)
+    {
+        SystemTool.Try(SystemTool.AppCmd, "stop", "apppool", $"/apppool.name:{name}");
+        var limit = Stopwatch.StartNew();
+        while (SystemTool.Try(SystemTool.AppCmd, "list", "wp", $"/apppool.name:{name}").Output.Length > 0)
+        {
+            if (limit.Elapsed > TimeSpan.FromSeconds(60))
+            {
+                throw new TimeoutException($"Il processo di {name} non si è fermato entro 60 secondi.");
+            }
+
+            Thread.Sleep(250);
+        }
+    }
+
     public static void DeleteSite(string name, params string[] sections)
     {
         if (!SiteExists(name))
@@ -62,24 +78,17 @@ public sealed class AppPoolStep(SetupContext context) : ISetupStep
     {
         if (Iis.PoolExists(_name))
         {
-            Stop();
+            Iis.StopPool(_name);
             SystemTool.Run(SystemTool.AppCmd, "delete", "apppool", $"/apppool.name:{_name}");
         }
     }
 
-    // The worker process keeps the binaries open: the files can be removed only once it has ended.
-    private void Stop()
+    /// <summary>Puts it back if somebody has removed it.</summary>
+    public void Ensure()
     {
-        SystemTool.Try(SystemTool.AppCmd, "stop", "apppool", $"/apppool.name:{_name}");
-        var limit = Stopwatch.StartNew();
-        while (SystemTool.Try(SystemTool.AppCmd, "list", "wp", $"/apppool.name:{_name}").Output.Length > 0)
+        if (!Iis.PoolExists(_name))
         {
-            if (limit.Elapsed > TimeSpan.FromSeconds(60))
-            {
-                throw new TimeoutException($"Il processo di {_name} non si è fermato entro 60 secondi.");
-            }
-
-            Thread.Sleep(250);
+            Apply();
         }
     }
 }

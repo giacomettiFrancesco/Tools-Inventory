@@ -1,10 +1,13 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.Data.SqlClient;
+using ToolsInventory.Setup.Operations;
 using ToolsInventory.Setup.Steps;
 
 namespace ToolsInventory.Setup;
 
 /// <summary>
-/// Silent mode (Allegato C.2). Exit codes: 0 done, 1 not done, 2 wrong usage, 3 installed but the verification failed.
+/// Silent mode (Allegato C.2). Exit codes: 0 done, 1 not done, 2 wrong usage, 3 done but the verification failed.
 /// </summary>
 public static class Program
 {
@@ -12,13 +15,41 @@ public static class Program
 
     private const string Usage =
         """
-        Uso: ToolsInventory.Setup.exe                                    procedura guidata
-             ToolsInventory.Setup.exe <comando> --answers <file> [--plan]
-          install     controlla tutto, installa, verifica
-          verify      controlla un'installazione esistente e scrive il rapporto
-          uninstall   rimuove tutto da questo server; non tocca mai il database
-          --plan      con install: mostra cosa farebbe, senza modificare nulla
+        Uso: ToolsInventory.Setup.exe                                         procedura guidata
+             ToolsInventory.Setup.exe <comando> [--answers <file>] [opzioni]
+
+        Su un server nuovo (--answers obbligatorio):
+          install         controlla tutto, installa, verifica
+          attach          collega questo server a un'installazione esistente; resta in attesa di activate
+            --test-copy     il database è una copia ripristinata: ne fa un ambiente di prova separato
+
+        Dove l'applicativo è già installato (nel file basta scrivere ciò che cambia):
+          activate        rende questo server quello attivo; l'altro smette subito di scrivere
+            --confirm       il server attivo non risponde perché è spento o perso
+          update          passa alla versione di questo pacchetto
+            --backup-done   una copia recente del database esiste già
+          rollback        torna alla versione precedente, o annulla un intervento interrotto
+          configure       applica le risposte cambiate, per esempio un nuovo certificato, e ripara
+          move-database   sposta i dati su un'altra istanza o con un altro nome
+          verify          controlla l'installazione e scrive il rapporto
+          uninstall       rimuove tutto da questo server; non tocca mai il database
+
+          --plan          con tutti, tranne verify e uninstall: mostra cosa farebbe, senza modificare nulla
         """;
+
+    /// <summary>Commands and the options that each one accepts. A plan of anything else would not be a plan: it is refused.</summary>
+    private static readonly Dictionary<string, string[]> Commands = new()
+    {
+        ["install"] = ["--plan"],
+        ["attach"] = ["--plan", "--test-copy"],
+        ["activate"] = ["--plan", "--confirm", "--backup-done"],
+        ["update"] = ["--plan", "--backup-done"],
+        ["rollback"] = ["--plan"],
+        ["configure"] = ["--plan"],
+        ["move-database"] = ["--plan"],
+        ["verify"] = [],
+        ["uninstall"] = [],
+    };
 
     public static int Main(string[] args)
     {
@@ -29,10 +60,7 @@ public static class Program
 
     private static async Task<int> RunSilentAsync(string[] args)
     {
-        // --package is for tests and development builds, which have no embedded package.
-        if (args is not [("install" or "verify" or "uninstall") and var command, "--answers", var path, .. var rest]
-            // A plan of anything else would not be a plan: refused, instead of doing what was only to be shown.
-            || !(rest is [] or ["--package", _] || (rest is ["--plan"] && command == "install")))
+        if (ReadArguments(args) is not { } request)
         {
             await Console.Error.WriteLineAsync(Usage);
             return 2;
@@ -42,10 +70,16 @@ public static class Program
         Payload? payload;
         try
         {
-            answers = SetupAnswers.Read(path);
-            payload = rest is ["--package", var file] ? Payload.FromFile(file) : Payload.Embedded();
+            var fields = request.Answers is null ? new JsonObject(new JsonNodeOptions { PropertyNameCaseInsensitive = true }) : SetupAnswers.ReadFields(request.Answers);
+            answers = request.Command switch
+            {
+                "install" => SetupAnswers.Read(request.Answers!),
+                "attach" => await SetupRequest.OfDatabaseAsync(fields, CancellationToken.None),
+                _ => SetupRequest.OfThisServer(fields),
+            };
+            payload = request.Package is { } file ? Payload.FromFile(file) : Payload.Embedded();
         }
-        catch (Exception error) when (error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException or SqlException or InvalidOperationException or ArgumentException)
         {
             await Console.Error.WriteLineAsync(error.Message);
             return 2;
@@ -57,49 +91,109 @@ public static class Program
             return 2;
         }
 
-        var problems = answers.Problems();
-        if (command != "install" && problems.Count > 0)
+        // The engine of a new installation lists these with everything else that is missing.
+        if (request.Command is not ("install" or "attach") && answers.Problems() is { Count: > 0 } problems)
         {
             await Console.Error.WriteLineAsync(string.Join(Environment.NewLine, problems));
             return 2;
         }
 
-        var context = new SetupContext(answers, payload);
+        var directory = request.Answers is null ? Environment.CurrentDirectory : Path.GetDirectoryName(Path.GetFullPath(request.Answers))!;
         try
         {
-            return command switch
-            {
-                "install" => await InstallAsync(context, Path.GetDirectoryName(Path.GetFullPath(path))!, rest is ["--plan"]),
-                "verify" => await VerifyAsync(context),
-                _ => await UninstallAsync(context),
-            };
+            return await ExecuteAsync(request.Command, new SetupContext(answers, payload), directory, Console.Out, request.Options);
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception error) when (error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or SqlException or TimeoutException)
         {
             await Console.Error.WriteLineAsync(error.Message);
             return 1;
         }
     }
 
-    private static async Task<int> UninstallAsync(SetupContext context)
+    /// <summary>Runs a command and, if it has changed the server, verifies the result.</summary>
+    internal static async Task<int> ExecuteAsync(string command, SetupContext context, string scriptDirectory, TextWriter log, SetupOptions options)
     {
-        if (new SetupJournal(context.JournalPath).Steps.Count == 0)
+        switch (command)
         {
-            await Console.Error.WriteLineAsync($"In {context.Answers.DataDirectory} non risulta alcuna installazione: non è stato rimosso nulla.");
-            return 1;
+            case "verify":
+                return await VerifyAsync(InstalledContext(context), log);
+            case "uninstall":
+                return Uninstall(context, log) ? 0 : 1;
         }
 
-        return NewEngine(context, "").UndoRecorded() ? 0 : 1;
+        var outcome = await RunAsync(command, context, scriptDirectory, log, options);
+        return outcome switch
+        {
+            SetupOutcome.Planned => 0,
+            SetupOutcome.Completed or SetupOutcome.AlreadyInstalled => await VerifyAsync(InstalledContext(context), log) == 0 ? 0 : 3,
+            _ => 1,
+        };
     }
 
-    public static SetupEngine NewEngine(SetupContext context, string scriptDirectory, TextWriter? log = null)
+    public static async Task<SetupOutcome> RunAsync(string command, SetupContext context, string scriptDirectory, TextWriter log, SetupOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(log);
+        ArgumentNullException.ThrowIfNull(options);
+        if (command is "install" or "attach")
+        {
+            var outcome = NewEngine(context, scriptDirectory, log, command == "attach" ? new AttachDatabaseStep(context, scriptDirectory, options.TestCopy) : null).Install(options.Plan);
+            if (outcome == SetupOutcome.Completed && command == "attach" && !options.TestCopy)
+            {
+                await log.WriteLineAsync("Questo server è in attesa: si apre solo agli amministratori e non scrive. Quando sei pronto esegui activate.");
+            }
+
+            return outcome;
+        }
+
+        var commands = new SetupCommands(context, new SetupJournal(context.JournalPath), scriptDirectory, log, options);
+        return command switch
+        {
+            "activate" => await commands.ActivateAsync(CancellationToken.None),
+            "update" => await commands.UpdateAsync(CancellationToken.None),
+            "rollback" => await commands.RollbackAsync(CancellationToken.None),
+            "configure" => await commands.ConfigureAsync(CancellationToken.None),
+            "move-database" => await commands.MoveDatabaseAsync(CancellationToken.None),
+            _ => throw new ArgumentOutOfRangeException(nameof(command)),
+        };
+    }
+
+    /// <summary>What is on this server now: answers and version of the journal, which a command may just have changed.</summary>
+    public static SetupContext InstalledContext(SetupContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var journal = new SetupJournal(context.JournalPath);
+        return journal is { Recorded: { } answers, Version: { } version }
+            ? new SetupContext(answers, version == context.Payload.Version ? context.Payload : Payload.FromInstalled(new SetupContext(answers, context.Payload).ReleaseDirectoryOf(version)))
+            : context;
+    }
+
+    public static bool Uninstall(SetupContext context, TextWriter log)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(log);
+        var journal = new SetupJournal(context.JournalPath);
+        if (journal.Steps.Count == 0)
+        {
+            log.WriteLine($"In {context.Answers.DataDirectory} non risulta alcuna installazione: non è stato rimosso nulla.");
+            return false;
+        }
+
+        return new SetupCommands(context, journal, "", log, new SetupOptions()).ForgetInterrupted() == SetupOutcome.Completed && NewEngine(context, "", log).UndoRecorded();
+    }
+
+    /// <param name="context">Answers and package.</param>
+    /// <param name="scriptDirectory">Where to leave scripts for the administrator of SQL Server.</param>
+    /// <param name="log">Where to write the progress.</param>
+    /// <param name="database">What to do with the database, if it is not a new one.</param>
+    public static SetupEngine NewEngine(SetupContext context, string scriptDirectory, TextWriter? log = null, ISetupStep? database = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         log ??= Console.Out;
         var journal = new SetupJournal(context.JournalPath, context.Answers);
         if (journal.Recorded is not { } recorded)
         {
-            return new SetupEngine(StepsFor(context, scriptDirectory), journal, log);
+            return new SetupEngine(StepsFor(context, scriptDirectory, database), journal, log, version: context.Payload.Version);
         }
 
         if (!recorded.IsSameAs(context.Answers))
@@ -107,18 +201,19 @@ public static class Program
             log.WriteLine("Le risposte sono diverse da quelle dell'installazione presente su questo server: per rimuoverla valgono quelle registrate allora.");
         }
 
-        return new SetupEngine(StepsFor(context, scriptDirectory), journal, log, StepsFor(new SetupContext(recorded, context.Payload), scriptDirectory));
+        return new SetupEngine(
+            StepsFor(context, scriptDirectory, database), journal, log, StepsFor(new SetupContext(recorded, context.Payload), scriptDirectory), context.Payload.Version);
     }
 
     /// <summary>The order matters: accounts need the pool, the site needs files, settings and database.</summary>
-    public static IReadOnlyList<ISetupStep> StepsFor(SetupContext context, string scriptDirectory) =>
+    public static IReadOnlyList<ISetupStep> StepsFor(SetupContext context, string scriptDirectory, ISetupStep? database = null) =>
     [
         new PrerequisitesStep(context),
         new WindowsFeaturesStep(),
         new HostingBundleStep(),
         new AppPoolStep(context),
         new FilesStep(context),
-        new DatabaseStep(context, scriptDirectory),
+        database ?? new DatabaseStep(context, scriptDirectory),
         new DataFolderStep(context),
         new EventSourceStep(context),
         new CertificateBindingStep(context),
@@ -128,17 +223,6 @@ public static class Program
         new ScheduledTaskStep(context),
         new InstalledProgramStep(context),
     ];
-
-    private static async Task<int> InstallAsync(SetupContext context, string scriptDirectory, bool planOnly)
-    {
-        var outcome = NewEngine(context, scriptDirectory).Install(planOnly);
-        return outcome switch
-        {
-            SetupOutcome.Planned => 0,
-            SetupOutcome.Completed or SetupOutcome.AlreadyInstalled => await VerifyAsync(context) == 0 ? 0 : 3,
-            _ => 1,
-        };
-    }
 
     internal static async Task<int> VerifyAsync(SetupContext context, TextWriter? log = null)
     {
@@ -152,4 +236,36 @@ public static class Program
 
         return results.Any(r => r.Status == CheckStatus.Failed) ? 1 : 0;
     }
+
+    private static Arguments? ReadArguments(string[] args)
+    {
+        if (!Commands.TryGetValue(args[0], out var allowed))
+        {
+            return null;
+        }
+
+        string? answers = null, package = null;
+        var flags = new HashSet<string>();
+        for (var i = 1; i < args.Length; i++)
+        {
+            if (args[i] == "--answers" && i + 1 < args.Length)
+            {
+                answers = args[++i];
+            }
+            else if (args[i] == "--package" && i + 1 < args.Length)
+            {
+                package = args[++i]; // For tests and development builds, which have no embedded package.
+            }
+            else if (!allowed.Contains(args[i]) || !flags.Add(args[i]))
+            {
+                return null;
+            }
+        }
+
+        var needsAnswers = args[0] is "install" or "attach";
+        return needsAnswers && answers is null ? null : new Arguments(args[0], answers, package, new SetupOptions(
+            flags.Contains("--plan"), flags.Contains("--confirm"), flags.Contains("--backup-done"), flags.Contains("--test-copy")));
+    }
+
+    private sealed record Arguments(string Command, string? Answers, string? Package, SetupOptions Options);
 }

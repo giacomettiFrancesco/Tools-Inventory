@@ -79,7 +79,7 @@ public sealed partial class InstallationMonitor(MonitorOptions options, TimeProv
             var active = installation is { RetiredAt: null } && installation.InstallationId == options.Server.InstallationId
                 && string.Equals(installation.ActiveHost, options.Server.HostName, StringComparison.OrdinalIgnoreCase)
                 && installation.ActivationEpoch == options.Server.ActivationEpoch;
-            return new InstallationStatus(true, active, installation?.MaintenanceOn ?? false, installation?.MaintenanceMessage, new RoleMap(groups));
+            return new InstallationStatus(true, active, installation?.MaintenanceOn ?? false, installation?.MaintenanceMessage, new RoleMap(groups), installation?.IsTestCopy ?? false);
         }
         catch (Exception error) when (error is SqlException or InvalidOperationException or ArgumentException)
         {

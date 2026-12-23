@@ -128,11 +128,13 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     ActivationEpoch = table.Column<int>(type: "int", nullable: false),
                     MaintenanceOn = table.Column<bool>(type: "bit", nullable: false),
                     MaintenanceMessage = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
-                    RetiredAt = table.Column<DateTime>(type: "datetime2(0)", precision: 0, nullable: true)
+                    RetiredAt = table.Column<DateTime>(type: "datetime2(0)", precision: 0, nullable: true),
+                    ServerSettings = table.Column<string>(type: "nvarchar(max)", nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_Installation", x => x.Id);
+                    table.CheckConstraint("CK_Installation_Settings", "[ServerSettings] IS NULL OR ISJSON([ServerSettings]) = 1");
                     table.CheckConstraint("CK_Installation_Single", "[Id] = 1");
                 });
 

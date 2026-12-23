@@ -2,22 +2,54 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
+using ToolsInventory.Infrastructure.Persistence;
 
 namespace ToolsInventory.Setup;
 
-/// <summary>Version and SHA-256 of every file, by relative path with forward slashes.</summary>
-public sealed record PayloadManifest(string Version, IReadOnlyDictionary<string, string> Files);
+/// <param name="Version">Version of the program.</param>
+/// <param name="Files">SHA-256 of every file, by relative path with forward slashes.</param>
+/// <param name="Migrations">What the program expects in the schema of the database.</param>
+public sealed record PayloadManifest(string Version, IReadOnlyDictionary<string, string> Files, IReadOnlyList<string>? Migrations = null);
 
 /// <summary>
 /// The application inside Setup: a ZIP archive and the list of its hashes. Every file is checked while it is
 /// extracted, and again whenever the installation is verified (SEC-18).
 /// </summary>
-public sealed class Payload(PayloadManifest manifest, Func<Stream> open)
+public sealed class Payload(PayloadManifest manifest, Func<Stream>? open)
 {
     public const string ManifestName = "manifest.json";
     private const string Resource = "payload.zip";
 
     public string Version => manifest.Version;
+
+    /// <summary>False for a version that is only known by its files on the server.</summary>
+    public bool CanExtract => open is not null;
+
+    /// <summary>A version of which only the name is needed.</summary>
+    public static Payload Named(string version) => new(new PayloadManifest(version, new Dictionary<string, string>(), []), null);
+
+    /// <summary>Without the list, those of this Setup: they are built together.</summary>
+    public IReadOnlyList<string> Migrations => manifest.Migrations ?? InstallationScript.Migrations();
+
+    /// <summary>To compare versions. What follows a dash does not count.</summary>
+    public static Version Number(string version)
+    {
+        ArgumentNullException.ThrowIfNull(version);
+        return System.Version.TryParse(version.Split('-', '+')[0], out var number) ? number : throw new InvalidDataException($"La versione {version} non è valida.");
+    }
+
+    /// <summary>A version that is already on this server: its list of files was written by the Setup that installed it.</summary>
+    public static Payload FromInstalled(string directory)
+    {
+        var file = Path.Combine(directory, ManifestName);
+        if (!File.Exists(file))
+        {
+            throw new InvalidDataException($"La versione in {directory} non c'è più.");
+        }
+
+        var manifest = JsonSerializer.Deserialize<PayloadManifest>(File.ReadAllText(file), JsonSerializerOptions.Web) ?? throw new InvalidDataException($"{file} è vuoto.");
+        return new Payload(manifest, null);
+    }
 
     /// <summary>The archive embedded by scripts/package.ps1, or null in a development build.</summary>
     public static Payload? Embedded()
@@ -44,6 +76,11 @@ public sealed class Payload(PayloadManifest manifest, Func<Stream> open)
     /// <summary>Checks the archive without writing anything.</summary>
     public IReadOnlyList<string> Problems()
     {
+        if (open is null)
+        {
+            return [];
+        }
+
         try
         {
             using var stream = open();
@@ -65,7 +102,7 @@ public sealed class Payload(PayloadManifest manifest, Func<Stream> open)
 
     public void ExtractTo(string directory)
     {
-        using var stream = open();
+        using var stream = (open ?? throw new InvalidDataException($"I file della versione {Version} non sono integri e questo pacchetto ne contiene un'altra."))();
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
         foreach (var (name, hash) in manifest.Files)
         {

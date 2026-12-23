@@ -8,6 +8,8 @@ IF DATABASE_PRINCIPAL_ID(N'ti_setup') IS NULL CREATE ROLE ti_setup;
 -- Whoever runs Setup without other rights: only what the checks read
 GRANT VIEW DEFINITION TO ti_setup;
 GRANT SELECT ON ops.Installation TO ti_setup;
+-- Enough to activate a server and to stop the writes, not to read or change the data
+GRANT UPDATE ON ops.Installation (ActiveHost, ActivationEpoch, MaintenanceOn, MaintenanceMessage, ServerSettings) TO ti_setup;
 GRANT SELECT ON ops.JobRun TO ti_setup;
 GRANT SELECT ON ops.MigrationHistory TO ti_setup;
 GRANT SELECT ON audit.Entry TO ti_setup;

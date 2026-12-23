@@ -36,7 +36,9 @@ public enum SetupOutcome
 /// <param name="journal">What has been done on this server.</param>
 /// <param name="log">Where to write the progress.</param>
 /// <param name="recorded">The same steps, made with the answers in the journal: they undo what another run has done.</param>
-public sealed class SetupEngine(IReadOnlyList<ISetupStep> steps, SetupJournal journal, TextWriter log, IReadOnlyList<ISetupStep>? recorded = null)
+/// <param name="version">Version being installed.</param>
+public sealed class SetupEngine(
+    IReadOnlyList<ISetupStep> steps, SetupJournal journal, TextWriter log, IReadOnlyList<ISetupStep>? recorded = null, string? version = null)
 {
     public SetupOutcome Install(bool planOnly)
     {
@@ -105,7 +107,7 @@ public sealed class SetupEngine(IReadOnlyList<ISetupStep> steps, SetupJournal jo
             }
         }
 
-        journal.Completed();
+        journal.Completed(version);
         return SetupOutcome.Completed;
     }
 

@@ -447,3 +447,10 @@ body {
 .ti-header :focus-visible {
   outline-color: var(--ti-on-header);
 }
+
+.ti-notice {
+  border-bottom: 2px solid var(--ti-warning);
+  font-weight: 600;
+  padding: 0.5rem 1rem;
+  text-align: center;
+}

@@ -91,7 +91,7 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
         switch (state)
         {
             case Found.AnotherInstallation:
-                return ["il database appartiene già a un'installazione. Il collegamento a un'installazione esistente non è ancora disponibile in questa versione."];
+                return ["il database appartiene già a un'installazione. Per usarla da questo server scegli il collegamento (comando attach)."];
             case Found.OtherTables:
                 return ["il database contiene altre tabelle. Scegli un altro nome."];
             case var found when assumeNoRights || !CanCreate(connection, found):
@@ -199,7 +199,7 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
     }
 
     private string Script(string? setupLogin) => InstallationScript.Build(new InstallationScriptOptions(
-        _answers.Database, context.WebLogin, context.JobsLogin, context.InstallationId, Environment.MachineName, _answers.TestEnvironment, setupLogin));
+        _answers.Database, context.WebLogin, context.JobsLogin, context.InstallationId, Environment.MachineName, _answers.TestEnvironment, setupLogin, _answers.ToJson()));
 
     private T Scalar<T>(SqlConnection connection, string query)
     {
@@ -214,7 +214,7 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
         return (T)command.ExecuteScalar()!;
     }
 
-    private static string Explain(SqlException error) => error.Number switch
+    internal static string Explain(SqlException error) => error.Number switch
     {
         -2146893019 => "il certificato di SQL Server non è attendibile. Installane uno della CA aziendale, oppure accetta il rischio con allowUntrustedSqlCertificate.",
         18456 or 18452 => "SQL Server ha rifiutato il tuo utente.",

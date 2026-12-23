@@ -8,6 +8,7 @@ using System.Xml.Linq;
 using Microsoft.Data.SqlClient;
 using ToolsInventory.Infrastructure;
 using ToolsInventory.Infrastructure.Persistence;
+using ToolsInventory.Setup.Operations;
 using ToolsInventory.Setup.Steps;
 
 namespace ToolsInventory.Setup;
@@ -272,7 +273,7 @@ public sealed class Verification(SetupContext context)
         await using var command = new SqlCommand(
             """
             SELECT
-                (SELECT COUNT(*) FROM ops.Installation WHERE InstallationId = @id AND ActiveHost = @host AND RetiredAt IS NULL),
+                (SELECT COUNT(*) FROM ops.Installation WHERE InstallationId = @id AND RetiredAt IS NULL),
                 (SELECT STRING_AGG(MigrationId, ',') FROM ops.MigrationHistory),
                 (SELECT COUNT(*) FROM sys.database_role_members m
                     JOIN sys.database_principals r ON r.principal_id = m.role_principal_id
@@ -298,7 +299,6 @@ public sealed class Verification(SetupContext context)
                 (SELECT is_auto_close_on FROM sys.databases WHERE database_id = DB_ID());
             """, connection);
         command.Parameters.AddWithValue("@id", host.InstallationId);
-        command.Parameters.AddWithValue("@host", Environment.MachineName);
         command.Parameters.AddWithValue("@web", context.WebLogin);
         command.Parameters.AddWithValue("@jobs", context.JobsLogin);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -308,12 +308,20 @@ public sealed class Verification(SetupContext context)
         var problems = new List<string>();
         if (reader.GetInt32(0) != 1)
         {
-            problems.Add("per il database il server attivo è un altro");
+            problems.Add("il database è di un'altra installazione, oppure è stato ritirato");
         }
 
-        if (InstallationScript.Migrations().Except(applied).Any())
+        var inactive = await InactiveAsync(cancellationToken);
+        var isWaiting = inactive is not null && host.ActivationEpoch == 0;
+        var isOlder = context.Payload.Migrations.Except(applied).Any();
+        if (isOlder && !isWaiting)
         {
             problems.Add("lo schema è più vecchio del programma");
+        }
+
+        if (inactive is not null && !isWaiting)
+        {
+            problems.Add(inactive.TrimEnd('.'));
         }
 
         if (reader.GetInt32(2) != 2)
@@ -342,6 +350,11 @@ public sealed class Verification(SetupContext context)
             problems.Add("gli account dell'applicativo possono modificare audit o tarature");
         }
 
+        if (problems.Count == 0 && isWaiting)
+        {
+            return (CheckStatus.Warning, inactive + (isOlder ? " Lo schema è più vecchio del programma: si aggiorna con l'attivazione, fino ad allora le pagine possono dare errore." : ""));
+        }
+
         return problems.Count == 0
             ? (CheckStatus.Passed, $"{context.Files.ReadConnection().Current.Database} su {context.Files.ReadConnection().Current.Server}.")
             : (CheckStatus.Failed, string.Join("; ", problems) + $". Esegui di nuovo {DatabaseStep.ScriptName}.");
@@ -368,11 +381,22 @@ public sealed class Verification(SetupContext context)
         await using var connection = await OpenDatabaseAsync(context.Files.ReadHost(), cancellationToken);
         await using var command = new SqlCommand(
             "SELECT TOP (1) JSON_VALUE(Counters, '$.signIn') FROM ops.JobRun WHERE Succeeded = 1 AND Command = 'run' ORDER BY Id DESC", connection);
-        var jobs = await command.ExecuteScalarAsync(cancellationToken) as string == "KERBEROS";
+        // On a server that is not active the last run is of another one.
+        var jobs = await command.ExecuteScalarAsync(cancellationToken) as string == "KERBEROS" || await InactiveAsync(cancellationToken) is not null;
         var wrong = string.Join(" e ", new[] { site ? null : context.WebLogin, jobs ? null : context.JobsLogin }.Where(a => a is not null));
         return wrong.Length == 0 ? (CheckStatus.Passed, "per il sito e per i processi.")
             : _answers.TestEnvironment ? (CheckStatus.Warning, $"ambiente di prova: {wrong} non usano Kerberos. Mai in produzione.")
             : (CheckStatus.Failed, $"senza Kerberos: {wrong}. Registra il nome di servizio (SPN) dell'istanza SQL Server.");
+    }
+
+    /// <summary>Null when this server is the active one, otherwise why its jobs do nothing.</summary>
+    private async Task<string?> InactiveAsync(CancellationToken cancellationToken)
+    {
+        var host = context.Files.ReadHost();
+        var facts = await new InstallationDatabase(context.Files.ReadConnection().Current, host.TrustSqlCertificate).ReadAsync(cancellationToken);
+        return facts is null || (string.Equals(facts.ActiveHost, Environment.MachineName, StringComparison.OrdinalIgnoreCase) && facts.Epoch == host.ActivationEpoch) ? null
+            : host.ActivationEpoch == 0 ? $"questo server è in attesa di attivazione. Quello attivo è {facts.ActiveHost}."
+            : $"questo server non è più quello attivo, che ora è {facts.ActiveHost}.";
     }
 
     private async Task<(CheckStatus, string)> JobsAsync(CancellationToken cancellationToken)
@@ -387,6 +411,11 @@ public sealed class Verification(SetupContext context)
         if (XDocument.Parse(definition).Root?.Element(ns + "Settings")?.Element(ns + "Enabled")?.Value == "false")
         {
             return (CheckStatus.Failed, $"l'attività {context.TaskName} è disattivata. Attivala nell'Utilità di pianificazione.");
+        }
+
+        if (await InactiveAsync(cancellationToken) is { } reason)
+        {
+            return (CheckStatus.Warning, $"non provata: {reason}");
         }
 
         await using var connection = await OpenDatabaseAsync(context.Files.ReadHost(), cancellationToken);
