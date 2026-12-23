@@ -33,6 +33,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<RoleMapping> RoleMappings => Set<RoleMapping>();
     public DbSet<JobRun> JobRuns => Set<JobRun>();
+    public DbSet<Setting> Settings => Set<Setting>();
     public DbSet<AppearanceRow> Appearances => Set<AppearanceRow>();
     public DbSet<AppearanceImage> AppearanceImages => Set<AppearanceImage>();
     public DbSet<UserPreference> UserPreferences => Set<UserPreference>();

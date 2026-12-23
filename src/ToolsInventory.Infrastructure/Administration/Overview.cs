@@ -116,9 +116,9 @@ public sealed class Overview(OverviewOptions options, IGroupDirectory directory,
             return (HealthLevel.Error, "Non è più nell'archivio del computer.");
         }
 
-        var days = (certificate.NotAfter - time.GetLocalNow().DateTime).Days;
+        var left = certificate.NotAfter - time.GetLocalNow().DateTime;
         var text = string.Create(CultureInfo.InvariantCulture, $"Scade il {certificate.NotAfter:dd/MM/yyyy}.");
-        return days < 0 ? (HealthLevel.Error, text) : days < CertificateWarningDays ? (HealthLevel.Warning, text + " Rinnovalo.") : (HealthLevel.Good, text);
+        return left <= TimeSpan.Zero ? (HealthLevel.Error, text) : left < TimeSpan.FromDays(CertificateWarningDays) ? (HealthLevel.Warning, text + " Rinnovalo.") : (HealthLevel.Good, text);
     }
 
     private (HealthLevel, string) Exceptions()

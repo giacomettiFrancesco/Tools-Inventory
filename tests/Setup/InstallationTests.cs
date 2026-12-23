@@ -80,7 +80,7 @@ public sealed class Installation : IAsyncLifetime
 
         try
         {
-            Assert.True(Program.NewEngine(Context, _work, Log).Undo(), Log.ToString());
+            Assert.True(Program.NewEngine(Context, _work, Log).UndoRecorded(), Log.ToString());
         }
         finally
         {
@@ -193,9 +193,10 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
 
         var results = await VerifyAsync();
 
-        Assert.DoesNotContain(results, r => r.Status == CheckStatus.Failed);
-        // The two exceptions of a test environment are reported, never silently accepted.
-        Assert.Equal(["signin", "sqltls"], results.Where(r => r.Status == CheckStatus.Warning).Select(r => r.Id));
+        var failed = results.Where(r => r.Status == CheckStatus.Failed).ToList();
+        Assert.True(failed.Count == 0, $"{Verification.Report(failed, DateTimeOffset.Now)}{Environment.NewLine}{await DiagnoseAsync()}");
+        // The exceptions of a test environment are reported, never silently accepted.
+        Assert.Equal(["signin", "sqltls", "sqlsignin"], results.Where(r => r.Status == CheckStatus.Warning).Select(r => r.Id));
     }
 
     [Fact]
@@ -216,7 +217,7 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         using var health = await anonymous.GetAsync(new Uri(site, "/health/live"), Token);
 
         Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, home.StatusCode);
+        Assert.True(home.StatusCode == HttpStatusCode.OK, $"The home page answered {(int)home.StatusCode}. {(home.IsSuccessStatusCode ? "" : await DiagnoseAsync())}");
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode); // Administrators do not inherit the other permissions.
         Assert.Equal(HttpStatusCode.OK, health.StatusCode);
         Assert.False(home.Headers.Contains("Server"));
@@ -294,6 +295,20 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         await FaultAsync("group",
             () => File.WriteAllText(_context.Files.HostFile, hostFile.Replace("S-1-5-32-545", "S-1-5-32-546", StringComparison.Ordinal)),
             () => File.WriteAllText(_context.Files.HostFile, hostFile));
+        // The file is right but the site has started with another one: only the site can tell.
+        await FaultAsync("group",
+            () =>
+            {
+                StopPool(name);
+                File.WriteAllText(_context.Files.HostFile, hostFile.Replace("S-1-5-32-545", "S-1-5-32-546", StringComparison.Ordinal));
+                AppCmd("start", "apppool", $"/apppool.name:{name}");
+                new Verification(_context).WaitForSiteAsync(Token).GetAwaiter().GetResult();
+                File.WriteAllText(_context.Files.HostFile, hostFile);
+            },
+            () => AppCmd("recycle", "apppool", $"/apppool.name:{name}"));
+        await FaultAsync("permissions",
+            () => Run("icacls.exe", _context.Answers.DataDirectory, "/setowner", "*S-1-5-19"),
+            () => Run("icacls.exe", _context.Answers.DataDirectory, "/setowner", "*S-1-5-32-544"));
         await FaultAsync("events",
             () => EventLog.DeleteEventSource(name),
             () => EventLog.CreateEventSource(new EventSourceCreationData(name, "Application")));
@@ -304,6 +319,15 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         await FaultAsync("schema",
             () => Sql(database, "GRANT UPDATE ON audit.Entry (ActorName) TO ti_web;"),
             () => Sql(database, "REVOKE UPDATE ON audit.Entry (ActorName) FROM ti_web; DENY UPDATE ON audit.Entry TO ti_web;"));
+        await FaultAsync("schema",
+            () => Sql(database, "REVOKE UPDATE ON app.Calibration FROM ti_web;"),
+            () => Sql(database, "DENY UPDATE ON app.Calibration TO ti_web;"));
+        await FaultAsync("schema",
+            () => Sql(database, $"ALTER ROLE db_owner ADD MEMBER [{_context.WebLogin}];"),
+            () => Sql(database, $"ALTER ROLE db_owner DROP MEMBER [{_context.WebLogin}];"));
+        await FaultAsync("schema",
+            () => Sql("master", $"ALTER DATABASE [{database}] SET READ_COMMITTED_SNAPSHOT OFF WITH ROLLBACK IMMEDIATE;"),
+            () => Sql("master", $"ALTER DATABASE [{database}] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;"));
         await FaultAsync("jobs",
             () => Run("schtasks.exe", "/Change", "/TN", _context.TaskName, "/DISABLE"),
             () => Run("schtasks.exe", "/Change", "/TN", _context.TaskName, "/ENABLE"));
@@ -311,6 +335,22 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         // The certificate is only looked up, so a wrong thumbprint is the same as a missing certificate.
         var without = new SetupContext(_context.Answers with { CertificateThumbprint = new string('0', 40) }, _context.Payload);
         Assert.Contains(await new Verification(without).RunAsync(Token), r => r is { Id: "certificate", Status: CheckStatus.Failed });
+
+        // In production what a test environment only reports is an error: here nobody uses Kerberos.
+        var production = new SetupContext(_context.Answers with { TestEnvironment = false }, _context.Payload);
+        Assert.Contains(await new Verification(production).RunAsync(Token), r => r is { Id: "sqlsignin", Status: CheckStatus.Failed });
+        try
+        {
+            File.WriteAllText(_context.Files.HostFile, hostFile.Replace("\"trustSqlCertificate\": true", "\"trustSqlCertificate\": false", StringComparison.Ordinal));
+            Assert.Contains(await VerifyAsync(), r => r is { Id: "sqltls", Status: CheckStatus.Failed });
+        }
+        finally
+        {
+            File.WriteAllText(_context.Files.HostFile, hostFile);
+        }
+
+        AppCmd("recycle", "apppool", $"/apppool.name:{name}");
+        Assert.Empty(await FailedUntilAsync(ids => ids.Count == 0));
     }
 
     [Fact]
@@ -334,7 +374,12 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
 
             await ChangeDatabaseAsync(copy);
             Assert.Equal(copy, _context.Files.ReadConnection().Current.Database);
+            // Nobody can write in the old database any more, the new one is open and knows who has moved the application.
+            Assert.True(await Installation.SqlAsync<bool>(original.Database, "SELECT MaintenanceOn FROM ops.Installation"));
+            Assert.False(await Installation.SqlAsync<bool>(copy, "SELECT MaintenanceOn FROM ops.Installation"));
+            Assert.Equal(1, await Installation.SqlAsync<int>(copy, "SELECT COUNT(*) FROM audit.Entry WHERE Entity = 'Setting' AND EntityId = N'connection'"));
             await ChangeDatabaseAsync(original.Database);
+            Assert.False(await Installation.SqlAsync<bool>(original.Database, "SELECT MaintenanceOn FROM ops.Installation"));
             Assert.Equal(new ConnectionSettings(original, new SqlTarget(original.Server, copy), ConnectionState.Confirmed), _context.Files.ReadConnection());
         }
         finally
@@ -439,6 +484,54 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
 
     [Fact]
     [Trait("Req", "FR-070")]
+    [Trait("Req", "SEC-11")]
+    public async Task A_script_that_stopped_or_was_made_for_other_accounts_is_completed()
+    {
+        RequirePackage();
+        var folder = Directory.CreateTempSubdirectory("TI-Test-");
+        // The first attempt used the wrong account for the site.
+        var wrong = new SetupContext(_context.Answers with { Database = TestData.TestDatabase.NewName(), TestEnvironment = false }, _context.Payload);
+        var options = new InstallationScriptOptions(
+            wrong.Answers.Database, _context.JobsLogin, _context.JobsLogin, wrong.InstallationId, Environment.MachineName, false);
+        var batches = InstallationScript.Build(options).Split("GO\r\n");
+        try
+        {
+            await using var connection = new SqlConnection(InstallationFiles.ConnectionString(wrong.Answers.Sql with { Database = "master" }, true) + ";Pooling=false");
+            await connection.OpenAsync(Token);
+
+            // Everything but the last part, which registers the installation.
+            var last = Array.FindLastIndex(batches, b => b.Contains("INSERT INTO ops.Installation", StringComparison.Ordinal));
+            await InstallationScript.RunAsync(connection, string.Join("GO\r\n", batches[..last]), Token);
+            Assert.Empty(new DatabaseStep(wrong, folder.FullName).Check());
+            await InstallationScript.RunAsync(connection, InstallationScript.Build(options), Token);
+
+            var right = new SetupContext(wrong.Answers with { TestEnvironment = true }, _context.Payload);
+            Assert.Single(new DatabaseStep(right, folder.FullName, assumeNoRights: true).Check()); // Prepared, but not for these accounts.
+            var step = new DatabaseStep(right, folder.FullName);
+            Assert.Empty(step.Check());
+            step.Apply();
+
+            Assert.Equal(wrong.InstallationId, right.InstallationId);
+            Assert.Empty(new DatabaseStep(right, folder.FullName, assumeNoRights: true).Check());
+            Assert.Equal($"ti_jobs:{_context.JobsLogin},ti_web:{_context.WebLogin}", await Installation.SqlAsync<string>(right.Answers.Database,
+                """
+                SELECT STRING_AGG(CONCAT(r.name, ':', u.name), ',') WITHIN GROUP (ORDER BY r.name) FROM sys.database_role_members m
+                JOIN sys.database_principals r ON r.principal_id = m.role_principal_id
+                JOIN sys.database_principals u ON u.principal_id = m.member_principal_id WHERE r.name LIKE 'ti[_]%'
+                """));
+            Assert.True(await Installation.SqlAsync<bool>(right.Answers.Database, "SELECT IsTestCopy FROM ops.Installation"));
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await Installation.ExecuteAsync("master",
+                $"IF DB_ID(N'{wrong.Answers.Database}') IS NOT NULL BEGIN ALTER DATABASE [{wrong.Answers.Database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{wrong.Answers.Database}]; END;");
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "FR-070")]
     public async Task A_database_with_other_tables_is_refused()
     {
         RequirePackage();
@@ -487,7 +580,8 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         provoke();
         try
         {
-            var failed = await FailedUntilAsync(ids => ids.Contains(id));
+            // Only its own check may fail: this also proves that the previous fault has been repaired.
+            var failed = await FailedUntilAsync(ids => ids.Contains(id) && ids.All(f => f == id || f == alsoAffected));
             Assert.True(failed.Contains(id), $"The fault of \"{id}\" was not detected.");
             Assert.True(failed.All(f => f == id || f == alsoAffected), $"The fault of \"{id}\" was also reported by: {string.Join(", ", failed)}.");
         }
@@ -495,8 +589,6 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         {
             repair();
         }
-
-        Assert.Empty(await FailedUntilAsync(ids => ids.Count == 0));
     }
 
     // IIS applies a change of configuration after a moment.
@@ -515,6 +607,36 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         }
     }
 
+    /// <summary>What an administrator would look at when the site does not work: its answer, its log and the event log.</summary>
+    private async Task<string> DiagnoseAsync()
+    {
+        var text = new System.Text.StringBuilder();
+        using var client = Client(signIn: false);
+        using var answer = await client.GetAsync(new Uri(_context.SiteUrl + "/health/live"), Token);
+        var body = await answer.Content.ReadAsStringAsync(Token);
+        text.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"/health/live: {(int)answer.StatusCode} {answer.ReasonPhrase}: {body[..Math.Min(400, body.Length)]}");
+        foreach (var file in new DirectoryInfo(_context.Files.LogsDirectory).EnumerateFiles())
+        {
+            using var reader = new StreamReader(new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            foreach (var line in (await reader.ReadToEndAsync(Token)).Split('\n').TakeLast(15))
+            {
+                text.AppendLine(line[..Math.Min(1_500, line.Length)]);
+            }
+        }
+
+        foreach (var name in (string[])["Application", "System"])
+        {
+            using var log = new EventLog(name);
+            foreach (var entry in log.Entries.Cast<EventLogEntry>().Where(e => e.TimeGenerated > DateTime.Now.AddMinutes(-5)
+                && (e.Source.Contains("AspNetCore", StringComparison.OrdinalIgnoreCase) || e.Source is ".NET Runtime" or "Application Error" or "Microsoft-Windows-WAS")).TakeLast(12))
+            {
+                text.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{entry.TimeGenerated:HH:mm:ss} {entry.Source} {entry.EntryType}: {entry.Message[..Math.Min(600, entry.Message.Length)]}");
+            }
+        }
+
+        return text.ToString();
+    }
+
     private Task<IReadOnlyList<CheckResult>> VerifyAsync() => new Verification(_context).RunAsync(Token);
 
     private static void RequirePackage() => Assert.SkipWhen(Installation.Package is null, "TI_PACKAGE is not set.");
@@ -522,6 +644,27 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
     private static void Sql(string database, string statement) => Installation.ExecuteAsync(database, statement).GetAwaiter().GetResult();
 
     private static void AppCmd(params string[] arguments) => Run(Path.Combine("inetsrv", "appcmd.exe"), arguments);
+
+    /// <summary>A recycle keeps the old process alive while the new one starts: here the old one must be gone.</summary>
+    private static void StopPool(string name)
+    {
+        AppCmd("stop", "apppool", $"/apppool.name:{name}");
+        var limit = Stopwatch.StartNew();
+        while (WorkersOf(name).Length > 0 && limit.Elapsed < TimeSpan.FromSeconds(30))
+        {
+            Thread.Sleep(200);
+        }
+
+        static string WorkersOf(string pool)
+        {
+            using var process = Process.Start(new ProcessStartInfo(
+                Path.Combine(Environment.SystemDirectory, "inetsrv", "appcmd.exe"), ["list", "wp", $"/apppool.name:{pool}"])
+            { CreateNoWindow = true, RedirectStandardOutput = true })!;
+            var output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            return output.Trim();
+        }
+    }
 
     private static void Run(string tool, params string[] arguments)
     {

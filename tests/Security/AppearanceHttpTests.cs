@@ -88,6 +88,9 @@ public class AppearanceHttpTests
         }
 
         Assert.Equal(HttpStatusCode.Redirect, (await SaveAsync(site, ("Logo", Png(300, 100)))).Status);
+        var draft = System.Text.RegularExpressions.Regex.Match((await site.GetAsync("amministratore", Page + "/anteprima")).RawBody, "/tema/immagini/\\d+").Value;
+        Assert.Equal(HttpStatusCode.OK, (await site.GetAsync("amministratore", draft)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await site.GetAsync("lettore", draft)).Status); // Until it is published.
         await site.PostAsync("amministratore", Page + "?handler=Publish");
         var address = System.Text.RegularExpressions.Regex.Match((await site.GetAsync("lettore", "/")).RawBody, "/tema/immagini/\\d+").Value;
         using var request = new HttpRequestMessage(HttpMethod.Get, address);

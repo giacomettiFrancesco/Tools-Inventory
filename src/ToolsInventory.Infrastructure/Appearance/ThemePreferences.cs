@@ -14,6 +14,9 @@ namespace ToolsInventory.Infrastructure.Appearance;
 public sealed class ThemeCache
 {
     internal ConcurrentDictionary<string, ThemeMode?> Values { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Grows with every choice: a reading that started before one is not kept.</summary>
+    internal int Generation;
 }
 
 public sealed class ThemePreferences(IServiceProvider services, IInstallationMonitor monitor, ThemeCache cache) : IThemePreferences
@@ -30,10 +33,15 @@ public sealed class ThemePreferences(IServiceProvider services, IInstallationMon
             return null;
         }
 
+        var generation = Volatile.Read(ref cache.Generation);
         try
         {
             var theme = await Db.UserPreferences.Where(p => p.Sid == sid).Select(p => (ThemeMode?)p.Theme).SingleOrDefaultAsync(cancellationToken);
-            cache.Values[sid] = theme;
+            if (generation == Volatile.Read(ref cache.Generation))
+            {
+                cache.Values[sid] = theme;
+            }
+
             return theme;
         }
         catch (Exception error) when (error is SqlException or InvalidOperationException or DatabaseUnavailableException)
@@ -58,5 +66,9 @@ public sealed class ThemePreferences(IServiceProvider services, IInstallationMon
         }
     }
 
-    public void Forget(string sid) => cache.Values.TryRemove(sid, out _);
+    public void Forget(string sid)
+    {
+        Interlocked.Increment(ref cache.Generation);
+        cache.Values.TryRemove(sid, out _);
+    }
 }

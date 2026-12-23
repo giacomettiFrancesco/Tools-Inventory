@@ -64,18 +64,49 @@ public static class Program
         }
 
         var context = new SetupContext(answers, payload);
-        return command switch
+        try
         {
-            "install" => await InstallAsync(context, Path.GetDirectoryName(Path.GetFullPath(path))!, rest is ["--plan"]),
-            "verify" => await VerifyAsync(context),
-            _ => NewEngine(context, "").Undo() ? 0 : 1,
-        };
+            return command switch
+            {
+                "install" => await InstallAsync(context, Path.GetDirectoryName(Path.GetFullPath(path))!, rest is ["--plan"]),
+                "verify" => await VerifyAsync(context),
+                _ => await UninstallAsync(context),
+            };
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            await Console.Error.WriteLineAsync(error.Message);
+            return 1;
+        }
+    }
+
+    private static async Task<int> UninstallAsync(SetupContext context)
+    {
+        if (new SetupJournal(context.JournalPath).Steps.Count == 0)
+        {
+            await Console.Error.WriteLineAsync($"In {context.Answers.DataDirectory} non risulta alcuna installazione: non è stato rimosso nulla.");
+            return 1;
+        }
+
+        return NewEngine(context, "").UndoRecorded() ? 0 : 1;
     }
 
     public static SetupEngine NewEngine(SetupContext context, string scriptDirectory, TextWriter? log = null)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return new SetupEngine(StepsFor(context, scriptDirectory), new SetupJournal(context.JournalPath), log ?? Console.Out);
+        log ??= Console.Out;
+        var journal = new SetupJournal(context.JournalPath, context.Answers);
+        if (journal.Recorded is not { } recorded)
+        {
+            return new SetupEngine(StepsFor(context, scriptDirectory), journal, log);
+        }
+
+        if (!recorded.IsSameAs(context.Answers))
+        {
+            log.WriteLine("Le risposte sono diverse da quelle dell'installazione presente su questo server: per rimuoverla valgono quelle registrate allora.");
+        }
+
+        return new SetupEngine(StepsFor(context, scriptDirectory), journal, log, StepsFor(new SetupContext(recorded, context.Payload), scriptDirectory));
     }
 
     /// <summary>The order matters: accounts need the pool, the site needs files, settings and database.</summary>
@@ -83,6 +114,7 @@ public static class Program
     [
         new PrerequisitesStep(context),
         new WindowsFeaturesStep(),
+        new HostingBundleStep(),
         new AppPoolStep(context),
         new FilesStep(context),
         new DatabaseStep(context, scriptDirectory),

@@ -44,6 +44,9 @@ public interface IAppearanceStore
 
     Task<StoredImage?> ReadImageAsync(int id, CancellationToken cancellationToken);
 
+    /// <summary>False for an image that is only in a draft: nobody but its author may see it.</summary>
+    Task<bool> IsPublishedImageAsync(int id, CancellationToken cancellationToken);
+
     Task SaveDraftAsync(string authorSid, AppearanceSnapshot basis, AppearanceValues values, IReadOnlyList<ImageChange> images, CancellationToken cancellationToken);
 
     Task DeleteDraftAsync(string authorSid, CancellationToken cancellationToken);

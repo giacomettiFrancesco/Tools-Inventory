@@ -25,7 +25,8 @@ public sealed partial class InstallationMonitor(MonitorOptions options, TimeProv
     private InstallationStatus _status = new(false, true, false, null, new RoleMap(
         new Dictionary<AppRole, string> { [AppRole.Administrator] = options.AdministratorsGroupSid }));
     private long _readAt;
-    private bool _valid;
+    private int _generation;
+    private int _readGeneration = -1;
 
     public async Task<InstallationStatus> GetAsync(CancellationToken cancellationToken)
     {
@@ -39,8 +40,10 @@ public sealed partial class InstallationMonitor(MonitorOptions options, TimeProv
         {
             if (!IsFresh)
             {
+                // If something changes during the reading, the next request reads again.
+                var generation = Volatile.Read(ref _generation);
                 _status = await ReadAsync(cancellationToken);
-                (_readAt, _valid) = (time.GetTimestamp(), true);
+                (_readAt, _readGeneration) = (time.GetTimestamp(), generation);
             }
 
             return _status;
@@ -51,11 +54,11 @@ public sealed partial class InstallationMonitor(MonitorOptions options, TimeProv
         }
     }
 
-    public void Invalidate() => _valid = false;
+    public void Invalidate() => Interlocked.Increment(ref _generation);
 
     public void Dispose() => _reading.Dispose();
 
-    private bool IsFresh => _valid && time.GetElapsedTime(_readAt) < Validity;
+    private bool IsFresh => _readGeneration == Volatile.Read(ref _generation) && time.GetElapsedTime(_readAt) < Validity;
 
     private async Task<InstallationStatus> ReadAsync(CancellationToken cancellationToken)
     {

@@ -67,6 +67,9 @@ public sealed class AppearanceStore(InventoryDbContext db, TimeProvider time) : 
         await db.AppearanceImages.Where(i => i.Id == id)
             .Select(i => new StoredImage(i.Id, i.Format, i.Width, i.Height, i.Content)).SingleOrDefaultAsync(cancellationToken);
 
+    public Task<bool> IsPublishedImageAsync(int id, CancellationToken cancellationToken) =>
+        db.Appearances.AnyAsync(a => a.PublishedAt != null && (a.LogoId == id || a.DarkLogoId == id || a.IconId == id), cancellationToken);
+
     public async Task SaveDraftAsync(
         string authorSid, AppearanceSnapshot basis, AppearanceValues values, IReadOnlyList<ImageChange> images, CancellationToken cancellationToken)
     {
@@ -206,11 +209,14 @@ public sealed class AppearanceProvider(IServiceScopeFactory scopes, IInstallatio
     private static readonly TimeSpan Validity = TimeSpan.FromSeconds(30);
     private AppearanceSnapshot _current = AppearanceSnapshot.Original;
     private long _readAt;
-    private bool _valid;
+    private int _generation;
+    private int _readGeneration = -1;
 
     public async Task<AppearanceSnapshot> GetAsync(CancellationToken cancellationToken)
     {
-        if (_valid && time.GetElapsedTime(_readAt) < Validity)
+        // A reading that started before a publication does not count as made after it.
+        var generation = Volatile.Read(ref _generation);
+        if (_readGeneration == generation && time.GetElapsedTime(_readAt) < Validity)
         {
             return _current;
         }
@@ -230,9 +236,9 @@ public sealed class AppearanceProvider(IServiceScopeFactory scopes, IInstallatio
             // Already reported by the monitor of the installation: the last known appearance stays in use.
         }
 
-        (_readAt, _valid) = (time.GetTimestamp(), true);
+        (_readAt, _readGeneration) = (time.GetTimestamp(), generation);
         return _current;
     }
 
-    public void Invalidate() => _valid = false;
+    public void Invalidate() => Interlocked.Increment(ref _generation);
 }

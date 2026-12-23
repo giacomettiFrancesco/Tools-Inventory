@@ -41,13 +41,6 @@ public sealed class PrerequisitesStep(SetupContext context) : ISetupStep
             return problems; // The other checks would only repeat these.
         }
 
-        var module = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "IIS", "Asp.Net Core Module", "V2", "aspnetcorev2.dll");
-        if (File.Exists(SystemTool.AppCmd) && !File.Exists(module))
-        {
-            problems.Add("installa ASP.NET Core 10 Hosting Bundle, oppure riparalo se IIS è stato attivato dopo.");
-        }
-
         problems.AddRange(CertificateProblems(answers));
         foreach (var (field, account) in ((string, string)[])
             [("webAccount", answers.WebAccount), ("jobsAccount", answers.JobsAccount), ("administratorsGroup", answers.AdministratorsGroup)])
@@ -158,18 +151,16 @@ public sealed class FilesStep(SetupContext context) : ISetupStep
     public string Id => "files";
     public string Name => $"Programma in {context.ReleaseDirectory}";
 
-    public IReadOnlyList<string> Check() => Directory.Exists(context.Answers.InstallDirectory)
-        && Directory.EnumerateFileSystemEntries(context.Answers.InstallDirectory).Any()
-        ? [$"{context.Answers.InstallDirectory} contiene già dei file. Scegli un'altra cartella o svuotala."]
-        : [];
+    public IReadOnlyList<string> Check() => Folder.ProblemsOf(context.Answers.InstallDirectory);
 
     public void Apply()
     {
         const FileSystemRights reading = FileSystemRights.ReadAndExecute | FileSystemRights.Synchronize;
-        var root = Directory.CreateDirectory(context.Answers.InstallDirectory);
-        Permissions.Set(root, (SetupContext.SidOf(context.WebLogin), reading), (SetupContext.SidOf(context.JobsLogin), reading));
+        var root = new DirectoryInfo(context.Answers.InstallDirectory);
+        Permissions.Secure(root, (SetupContext.SidOf(context.WebLogin), reading), (SetupContext.SidOf(context.JobsLogin), reading));
         Directory.CreateDirectory(context.RedirectDirectory);
         context.Payload.ExtractTo(context.ReleaseDirectory);
+        Permissions.TakeOwnership(root);
     }
 
     public void Undo() => Folder.Delete(context.Answers.InstallDirectory);
@@ -181,9 +172,7 @@ public sealed class DataFolderStep(SetupContext context) : ISetupStep
     public string Id => "data";
     public string Name => $"Impostazioni in {context.Answers.DataDirectory}";
 
-    public IReadOnlyList<string> Check() => File.Exists(context.Files.HostFile)
-        ? [$"{context.Files.HostFile} esiste già: la cartella è usata da un'altra installazione."]
-        : [];
+    public IReadOnlyList<string> Check() => Folder.ProblemsOf(context.Answers.DataDirectory);
 
     public void Apply()
     {
@@ -193,7 +182,7 @@ public sealed class DataFolderStep(SetupContext context) : ISetupStep
         var answers = context.Answers;
 
         // The folder itself is closed: each account gets only the files and folders it needs.
-        Permissions.Set(Directory.CreateDirectory(answers.DataDirectory));
+        Permissions.Secure(new DirectoryInfo(answers.DataDirectory));
         context.Files.Write(new HostSettings
         {
             InstallationId = context.InstallationId,
@@ -208,11 +197,11 @@ public sealed class DataFolderStep(SetupContext context) : ISetupStep
             TrustSqlCertificate = answers.AllowUntrustedSqlCertificate,
             TestEnvironment = answers.TestEnvironment,
         });
-        Permissions.Set(Directory.CreateDirectory(context.Files.ConnectionDirectory), (web, writing), (jobs, reading));
+        Permissions.Secure(new DirectoryInfo(context.Files.ConnectionDirectory), (web, writing), (jobs, reading));
         context.Files.Write(new ConnectionSettings(answers.Sql, null, ConnectionState.Confirmed));
-        Permissions.Set(new FileInfo(context.Files.HostFile), (web, reading), (jobs, reading));
-        Permissions.Set(Directory.CreateDirectory(context.Files.KeysDirectory), (web, writing));
-        Permissions.Set(Directory.CreateDirectory(context.Files.LogsDirectory), (web, writing), (jobs, writing));
+        Permissions.Secure(new FileInfo(context.Files.HostFile), (web, reading), (jobs, reading));
+        Permissions.Secure(new DirectoryInfo(context.Files.KeysDirectory), (web, writing));
+        Permissions.Secure(new DirectoryInfo(context.Files.LogsDirectory), (web, writing), (jobs, writing));
     }
 
     public void Undo()
@@ -342,6 +331,12 @@ public sealed class InstalledProgramStep(SetupContext context) : ISetupStep
 
 internal static class Folder
 {
+    /// <summary>A folder for Setup must not exist, or be empty and not belong to somebody else.</summary>
+    public static IReadOnlyList<string> ProblemsOf(string path) =>
+        Permissions.ProblemOf(new DirectoryInfo(path)) is { } problem ? [problem]
+        : Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any() ? [$"{path} contiene già dei file. Scegli un'altra cartella o svuotala."]
+        : [];
+
     /// <summary>Antivirus and indexing can hold a file for a moment after its process has ended.</summary>
     public static void Delete(string path)
     {

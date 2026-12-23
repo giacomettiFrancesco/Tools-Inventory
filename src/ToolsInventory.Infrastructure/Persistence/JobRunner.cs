@@ -102,7 +102,11 @@ public sealed class JobRunner(InventoryDbContext db, ServerIdentity server, Time
         var now = time.GetUtcNow().UtcDateTime;
         var id = await db.Database.SqlQuery<int>($"SELECT CAST(NEXT VALUE FOR app.Ids AS int) AS Value").ToListAsync(cancellationToken);
         await db.Database.ExecuteSqlAsync(
-            $"INSERT INTO ops.JobRun (Id, Command, StartedAt) VALUES ({id[0]}, {command}, {now});", cancellationToken);
+            $$"""
+            INSERT INTO ops.JobRun (Id, Command, StartedAt, Counters)
+            VALUES ({{id[0]}}, {{command}}, {{now}}, CONCAT(N'{"signIn":"', CAST(CONNECTIONPROPERTY('auth_scheme') AS nvarchar(40)), N'"}'));
+            """,
+            cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return id[0];
     }

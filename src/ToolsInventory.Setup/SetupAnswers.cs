@@ -62,6 +62,9 @@ public sealed partial record SetupAnswers
         JsonSerializer.Deserialize<SetupAnswers>(File.ReadAllText(path), Json)
         ?? throw new InvalidDataException("The answers file is empty.");
 
+    /// <summary>Records compare lists by reference: here the content counts.</summary>
+    public bool IsSameAs(SetupAnswers other) => JsonSerializer.Serialize(this, Json) == JsonSerializer.Serialize(other, Json);
+
     public void Write(string path) => File.WriteAllText(path, JsonSerializer.Serialize(this, Json));
 
     /// <summary>

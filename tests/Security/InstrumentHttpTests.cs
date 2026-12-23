@@ -123,6 +123,22 @@ public partial class InstrumentHttpTests
         }
     }
 
+    [Theory]
+    [Trait("Req", "FR-004")]
+    [InlineData("interval", "12.5")]
+    [InlineData("interval", "abc")]
+    [InlineData("id", "abc")]
+    public async Task A_value_that_cannot_be_read_changes_nothing_in_the_lists(string field, string value)
+    {
+        await using var site = await StartAsync();
+        var fields = new Dictionary<string, string> { ["id"] = "1", ["name"] = "Tipo A", ["interval"] = "12", ["active"] = "true" };
+        fields[field] = value;
+        var response = await site.PostAsync("gestore", "/elenchi/tipi", [.. fields.Select(f => (f.Key, f.Value))]);
+        Assert.Contains("alert-danger", response.Body, StringComparison.Ordinal);
+        await using var db = site.Database.NewContext();
+        Assert.Equal(12, await db.InstrumentTypes.Select(t => t.DefaultIntervalMonths).SingleAsync(Token));
+    }
+
     [Fact]
     [Trait("Req", "FR-003")]
     public async Task The_condition_changes_only_with_a_reason_and_an_instrument_is_never_deleted()

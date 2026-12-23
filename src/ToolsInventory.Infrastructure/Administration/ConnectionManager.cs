@@ -1,9 +1,12 @@
 using System.Globalization;
 using System.Net;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using ToolsInventory.Application.Administration;
+using ToolsInventory.Application.Security;
 using ToolsInventory.Infrastructure.Persistence;
 
 namespace ToolsInventory.Infrastructure.Administration;
@@ -13,8 +16,10 @@ namespace ToolsInventory.Infrastructure.Administration;
 /// say nothing about the network: the page must not become a scanner (SEC-16).
 /// </summary>
 public sealed partial class ConnectionManager(
-    InstallationFiles files, HostSettings host, Action restart, ILogger<ConnectionManager> logger) : IConnectionManager
+    InstallationFiles files, HostSettings host, TimeProvider time, Action restart, ILogger<ConnectionManager> logger) : IConnectionManager
 {
+    private const string Section = "connection";
+
     private const int DefaultPort = 1433;
     private const int ConnectTimeoutSeconds = 5;
     private const string NotReachable = "Il database non è raggiungibile con l'account di questo sito, oppure il certificato del server non è attendibile. I dettagli sono nei log del server.";
@@ -70,6 +75,34 @@ public sealed partial class ConnectionManager(
         return new ConnectionTest(problems, warnings, facts, inUse);
     }
 
+    public async Task RecordAsync(DatabaseTarget target, ICaller caller, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(caller);
+        var from = Current;
+        await using var db = new InventoryDbContext(InventoryDbContext.OptionsFor(ProbeString(new SqlTarget(target.Server, target.Database), host)));
+        await new UnitOfWork(db, caller, InstallationFiles.Identity(host), time).RunAsync(
+            Operation.Administer,
+            async token =>
+            {
+                var value = JsonSerializer.Serialize(new { target.Server, target.Database, From = $"{from.Server} / {from.Database}" });
+                var setting = await db.Settings.AsTracking().SingleOrDefaultAsync(s => s.Section == Section, token);
+                if (setting is null)
+                {
+                    setting = new Setting { Section = Section, Value = value, ChangedBy = caller.Name };
+                    db.Settings.Add(setting);
+                }
+
+                (setting.Value, setting.ChangedBy, setting.ChangedAt) = (value, caller.Name, time.GetUtcNow().UtcDateTime);
+                var installation = await db.Installations.AsTracking().SingleAsync(token);
+                if (installation.MaintenanceMessage == ChangeConnection.MaintenanceMessage)
+                {
+                    (installation.MaintenanceOn, installation.MaintenanceMessage) = (false, null);
+                }
+            },
+            cancellationToken);
+    }
+
     public void Switch(DatabaseTarget target)
     {
         ArgumentNullException.ThrowIfNull(target);
@@ -112,6 +145,7 @@ public sealed partial class ConnectionManager(
         {
             var restored = new ConnectionSettings(previous, null, ConnectionState.Confirmed);
             files.Write(restored);
+            await ReopenAsync(previous, host);
             return restored;
         }
     }
@@ -140,6 +174,24 @@ public sealed partial class ConnectionManager(
         var port = match.Groups["port"].Success ? int.Parse(match.Groups["port"].Value, CultureInfo.InvariantCulture) : DefaultPort;
         return host.AllowedSqlPorts.Contains(port)
             && host.AllowedDnsSuffixes.Any(s => match.Groups["name"].Value.EndsWith("." + s, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The change has failed and the old database is in use again: ends the maintenance started by the change.</summary>
+    private static async Task ReopenAsync(SqlTarget target, HostSettings host)
+    {
+        try
+        {
+            await using var connection = new SqlConnection(ProbeString(target, host));
+            await connection.OpenAsync();
+            await using var command = new SqlCommand(
+                "UPDATE ops.Installation SET MaintenanceOn = 0, MaintenanceMessage = NULL WHERE MaintenanceMessage = @message", connection);
+            command.Parameters.AddWithValue("@message", ChangeConnection.MaintenanceMessage);
+            await command.ExecuteNonQueryAsync();
+        }
+        catch (SqlException)
+        {
+            // It does not answer either. The panel works all the same, and maintenance can be ended from there.
+        }
     }
 
     private static ConnectionTest Refused(string problem) => new([problem], [], null, null);
@@ -175,12 +227,15 @@ public sealed partial class ConnectionManager(
                 ELSE
                     EXEC (N'
                         SELECT 1, InstallationId, RetiredAt, ActivationEpoch,
-                            (SELECT MAX(At) FROM audit.Entry), (SELECT COUNT(*) FROM app.Instrument), (SELECT COUNT(*) FROM app.Calibration),
+                            -- The change of database writes in both: only the entries about the data tell which one is newer.
+                            (SELECT MAX(At) FROM audit.Entry WHERE Entity <> ''Installation'' AND NOT (Entity = ''Setting'' AND EntityId = N''connection'')),
+                            (SELECT COUNT(*) FROM app.Instrument), (SELECT COUNT(*) FROM app.Calibration),
                             (SELECT STRING_AGG(MigrationId, '','') FROM ops.MigrationHistory),
                             CAST(CONNECTIONPROPERTY(''auth_scheme'') AS nvarchar(40)),
                             HAS_PERMS_BY_NAME(''app.Instrument'', ''OBJECT'', ''INSERT'') * HAS_PERMS_BY_NAME(''audit.Entry'', ''OBJECT'', ''INSERT'')
                         FROM ops.Installation');
-                """, connection);
+                """, connection)
+            { CommandTimeout = ConnectTimeoutSeconds };
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             if (!await reader.ReadAsync(cancellationToken) || reader.GetInt32(0) == 0 || reader.GetGuid(1) != host.InstallationId)
             {

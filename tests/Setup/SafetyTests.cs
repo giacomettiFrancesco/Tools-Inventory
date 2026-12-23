@@ -1,0 +1,150 @@
+using System.Diagnostics;
+using ToolsInventory.Setup;
+using ToolsInventory.Setup.Steps;
+using Xunit;
+
+namespace ToolsInventory.Tests.Setup;
+
+/// <summary>What Setup refuses to touch, to trust or to run.</summary>
+[Trait("Req", "SEC-18")]
+public sealed class SafetyTests : IDisposable
+{
+    private const string LocalService = "*S-1-5-19";
+    private readonly string _folder = Directory.CreateTempSubdirectory("TI-Test-").FullName;
+
+    public void Dispose()
+    {
+        // Some tests give a folder to another account: first it comes back.
+        Icacls(_folder, "/setowner", "*S-1-5-32-544", "/T", "/C");
+        Icacls(_folder, "/reset", "/T", "/C");
+        Directory.Delete(_folder, recursive: true);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-070")]
+    [Trait("Req", "FR-076")]
+    public void What_is_removed_comes_from_the_journal_and_not_from_the_answers_of_today()
+    {
+        var crashed = Context("vecchia");
+        var journal = new SetupJournal(crashed.JournalPath, crashed.Answers);
+        journal.Started("files");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(crashed.Answers.InstallDirectory).FullName, "a.dll"), "x");
+
+        // The answers now name a folder that belongs to somebody else.
+        var today = Context("cliente");
+        var precious = Path.Combine(Directory.CreateDirectory(today.Answers.InstallDirectory).FullName, "contratto.docx");
+        File.WriteAllText(precious, "x");
+        using var log = new StringWriter();
+
+        Assert.True(Program.NewEngine(today, "", log).UndoRecorded());
+
+        Assert.True(File.Exists(precious));
+        Assert.False(Directory.Exists(crashed.Answers.InstallDirectory));
+        Assert.Contains("Le risposte sono diverse", log.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-11")]
+    public void A_folder_prepared_by_somebody_else_is_refused_before_and_during_the_installation()
+    {
+        var context = Context("programma");
+        Directory.CreateDirectory(context.Answers.DataDirectory);
+        Icacls(context.Answers.DataDirectory, "/setowner", LocalService);
+
+        Assert.Contains("appartiene a", Assert.Single(new DataFolderStep(context).Check()), StringComparison.Ordinal);
+        // Also if the folder appears after the checks.
+        var journal = new SetupJournal(context.JournalPath, context.Answers);
+        Assert.Throws<InvalidOperationException>(() => journal.Started("files"));
+        Assert.False(File.Exists(context.JournalPath));
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-11")]
+    public void A_folder_that_is_a_link_to_another_one_is_refused()
+    {
+        var context = Context("programma");
+        var real = Directory.CreateDirectory(Path.Combine(_folder, "vera")).FullName;
+        Directory.CreateSymbolicLink(context.Answers.InstallDirectory, real);
+        Assert.Contains("collegamento", Assert.Single(new FilesStep(context).Check()), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [Trait("Req", "SEC-11")]
+    [InlineData("/setowner", LocalService)]
+    [InlineData("/grant", LocalService + ":(OI)(CI)M")]
+    public void A_journal_that_others_could_have_written_is_not_obeyed(string action, string value)
+    {
+        var context = Context("programma");
+        new SetupJournal(context.JournalPath, context.Answers).Started("files");
+        Icacls(Path.GetDirectoryName(context.JournalPath)!, action, value);
+        var error = Assert.Throws<InvalidDataException>(() => Program.NewEngine(context, "", TextWriter.Null));
+        Assert.Contains("può essere stato modificato", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [Trait("Req", "FR-070")]
+    [InlineData("")]
+    [InlineData("{\"Steps\":[\"fil")]
+    public void A_damaged_journal_stops_with_an_explanation(string content)
+    {
+        var context = Context("programma");
+        new SetupJournal(context.JournalPath, context.Answers).Started("files");
+        File.WriteAllText(context.JournalPath, content);
+        var error = Assert.Throws<InvalidDataException>(() => new SetupJournal(context.JournalPath));
+        Assert.Contains("danneggiato", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-070")]
+    public void A_missing_hosting_bundle_is_reported_also_without_iis_and_only_microsoft_can_provide_it()
+    {
+        // An empty Program Files is a server where nothing has been installed yet.
+        var empty = Directory.CreateDirectory(Path.Combine(_folder, "vuota")).FullName;
+        var step = new HostingBundleStep(_folder, empty);
+        Assert.Contains("manca ASP.NET Core 10 Hosting Bundle", Assert.Single(step.Check()), StringComparison.Ordinal);
+
+        File.WriteAllText(Path.Combine(_folder, "dotnet-hosting-10.0.99-win.exe"), "not a program");
+        Assert.Contains("non è firmato da Microsoft", Assert.Single(step.Check()), StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(step.Apply);
+    }
+
+    [Fact]
+    public void The_signature_of_microsoft_is_recognised_and_an_altered_file_is_not()
+    {
+        var original = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet", "dotnet.exe");
+        Assert.True(HostingBundleStep.IsSignedByMicrosoft(original));
+
+        // Also with a name that a shell would interpret.
+        var altered = Path.Combine(_folder, "it's $(altered) & [1].exe");
+        var bytes = File.ReadAllBytes(original);
+        bytes[bytes.Length / 2] ^= 0xFF;
+        File.WriteAllBytes(altered, bytes);
+        Assert.False(HostingBundleStep.IsSignedByMicrosoft(altered));
+    }
+
+    private SetupContext Context(string install) => new(
+        new SetupAnswers
+        {
+            SiteHost = "strumenti.example.invalid",
+            SiteName = "TI-Test-safety",
+            CertificateThumbprint = new string('A', 40),
+            WebAccount = @"EXAMPLE\web$",
+            JobsAccount = @"EXAMPLE\jobs$",
+            AdministratorsGroup = @"EXAMPLE\Amministratori",
+            SqlServer = "sql.example.invalid",
+            InstallDirectory = Path.Combine(_folder, install),
+            DataDirectory = Path.Combine(_folder, "dati"),
+        },
+        new Payload(new PayloadManifest("1.0.0", new Dictionary<string, string>()), () => Stream.Null));
+
+    private static void Icacls(params string[] arguments)
+    {
+        using var process = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "icacls.exe"), arguments)
+        {
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+        })!;
+        process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+    }
+}

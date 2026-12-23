@@ -44,9 +44,12 @@ public static partial class InstallationScript
         var script = new StringBuilder();
         script.AppendLine("-- Tools Inventory: creates database, schema, accounts and permissions.");
         script.AppendLine("-- Run it with sqlcmd or Management Studio as a member of sysadmin, or with the rights to create");
-        script.AppendLine("-- databases and logins. It can be repeated. It never deletes anything.");
+        script.AppendLine("-- databases and logins. It can be repeated. It never deletes any data.");
         script.AppendLine("SET NOCOUNT ON;").AppendLine("GO");
         script.AppendLine(CultureInfo.InvariantCulture, $"IF DB_ID({Text(options.Database)}) IS NULL CREATE DATABASE {Name(options.Database)};").AppendLine("GO");
+        // Without row versions every reader would wait for every writer. Setup verifies it afterwards.
+        script.AppendLine(CultureInfo.InvariantCulture,
+            $"IF EXISTS (SELECT 1 FROM sys.databases WHERE name = {Text(options.Database)} AND is_read_committed_snapshot_on = 0) ALTER DATABASE {Name(options.Database)} SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;").AppendLine("GO");
         string[] logins = options.SetupLogin is null ? [options.WebLogin, options.JobsLogin] : [options.WebLogin, options.JobsLogin, options.SetupLogin];
         foreach (var login in logins)
         {
@@ -64,6 +67,18 @@ public static partial class InstallationScript
             script.AppendLine(CultureInfo.InvariantCulture, $"ALTER ROLE {role} ADD MEMBER {Name(login)};").AppendLine("GO");
         }
 
+        // After a correction of the answers the accounts of the first attempt must not keep their rights.
+        script.AppendLine(CultureInfo.InvariantCulture,
+            $"""
+            DECLARE @remove nvarchar(max) = N'';
+            SELECT @remove += N'ALTER ROLE ' + QUOTENAME(r.name) + N' DROP MEMBER ' + QUOTENAME(u.name) + N';'
+            FROM sys.database_role_members m
+                JOIN sys.database_principals r ON r.principal_id = m.role_principal_id
+                JOIN sys.database_principals u ON u.principal_id = m.member_principal_id
+            WHERE (r.name = N'ti_web' AND u.name <> {Text(options.WebLogin)}) OR (r.name = N'ti_jobs' AND u.name <> {Text(options.JobsLogin)});
+            EXEC (@remove);
+            """).AppendLine("GO");
+
         if (options.SetupLogin is { } setup)
         {
             script.AppendLine(CultureInfo.InvariantCulture, $"IF USER_ID({Text(setup)}) IS NULL AND ISNULL(IS_SRVROLEMEMBER('sysadmin', {Text(setup)}), 0) = 0 CREATE USER {Name(setup)} FOR LOGIN {Name(setup)};");
@@ -75,6 +90,8 @@ public static partial class InstallationScript
             IF NOT EXISTS (SELECT 1 FROM ops.Installation)
                 INSERT INTO ops.Installation (Id, InstallationId, IsTestCopy, ActiveHost, ActivationEpoch, MaintenanceOn)
                 VALUES (1, '{options.InstallationId:D}', {(options.IsTestCopy ? 1 : 0)}, {Text(options.ActiveHost)}, 1, 0);
+            UPDATE ops.Installation SET IsTestCopy = {(options.IsTestCopy ? 1 : 0)}
+            WHERE InstallationId = '{options.InstallationId:D}' AND NOT EXISTS (SELECT 1 FROM audit.Entry);
             """).AppendLine("GO");
         return script.ToString().ReplaceLineEndings("\r\n");
     }

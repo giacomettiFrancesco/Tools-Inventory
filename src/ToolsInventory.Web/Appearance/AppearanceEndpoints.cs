@@ -31,15 +31,18 @@ public static class AppearanceEndpoints
             context.Response.Headers.CacheControl = ForEver;
             return Results.Text(ThemeCss.Build(snapshot.Values), "text/css; charset=utf-8");
         });
-        group.MapGet("/immagini/{id:int}", async (int id, HttpContext context, IAppearanceStore store, CancellationToken token) =>
+        group.MapGet("/immagini/{id:int}", async (int id, HttpContext context, IAppearanceStore store, ICaller caller, CancellationToken token) =>
         {
-            var image = await store.ReadImageAsync(id, token);
+            var published = await store.IsPublishedImageAsync(id, token);
+            var own = !published && Permissions.Allows(caller.Roles, Operation.Administer)
+                && (await store.ReadDraftAsync(caller.Sid, token))?.Images.Values.Contains(id) == true;
+            var image = published || own ? await store.ReadImageAsync(id, token) : null;
             if (image is null)
             {
                 return Results.NotFound();
             }
 
-            context.Response.Headers.CacheControl = ForEver;
+            context.Response.Headers.CacheControl = published ? ForEver : "no-store";
             return Results.Bytes(image.Content, image.Format == LogoFormat.Png ? "image/png" : "image/jpeg");
         });
         group.MapGet("/caratteri/{file}", (string file, HttpContext context) =>
