@@ -181,18 +181,23 @@ public class AdminTests
                 (3, '2027-03-14', 'S-1', N'SIM\anna', 'Administer', 'Setting', N'rules', N'{"Value":"{\"MailOn\":false,\"DueSoonDays\":30}","ChangedBy":"x"}', N'{"Value":"{\"MailOn\":true,\"DueSoonDays\":30}","ChangedBy":"y"}', N'r3'),
                 (4, '2027-03-14', 'S-1', N'SIM\anna', 'Administer', 'RoleMapping', N'2', N'{"Role":"Operator","GroupName":"TI-Vecchi"}', NULL, N'r4'),
                 (5, '2027-03-14', 'S-1', N'SIM\anna', 'SomethingNew', 'Unknown', N'1', N'not json', N'{"Odd":"<b>"}', N'r5'),
-                (6, '2027-03-14', 'S-1', N'SIM\anna', 'Administer', 'Setting', N'mail', N'{"Secret":null}', N'{"Secret":"200 bytes"}', N'r6');
+                (6, '2027-03-14', 'S-1', N'SIM\anna', 'Administer', 'Setting', N'mail', N'{"Secret":null}', N'{"Secret":"200 bytes"}', N'r6'),
+                (7, '2027-03-14', 'S-1', N'SIM\anna', 'Administer', 'Setting', N'documents', NULL, N'{"Section":"documents","Value":"{\"Header\":\"Prova\"}","Secret":null}', N'r7'),
+                (8, '2027-03-14', 'S-1', N'SIM\anna', 'Administer', 'Setting', N'mail', NULL, N'{"Section":"mail","Secret":"90 bytes"}', N'r8'),
+                (9, '2027-03-14', 'S-1', N'SIM\anna', 'ManageInstruments', 'Instrument', N'8', N'{"Serial":null,"Notes":null}', N'{"Serial":"2026-01-05","Notes":"(vuoto)"}', N'r9');
             """);
         var page = await site.GetAsync("amministratore", "/admin/audit");
         var text = System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(page.Body, "<details>.*?</details>|<[^>]+>", " ", System.Text.RegularExpressions.RegexOptions.Singleline), "\\s+", " ");
         Assert.All(
             [
-                "Gestione degli strumenti Strumento 7 Condizione: da In uso a In prestito Prima scadenza: da vuoto a 01/05/2027 Soggetto a taratura: da sì a no",
+                "Gestione degli strumenti Strumento 7 Condizione: da In uso a In prestito Prima scadenza: da (vuoto) a 01/05/2027 Soggetto a taratura: da sì a no",
                 "Taratura 9 Esito: In tolleranza Decisione: Non idoneo Numero: 12 ", "Impostazioni regole Mail accese: da no a sì ", "Ruolo Operatore Ruolo: da Operatore a eliminato Gruppo: da TI-Vecchi a eliminato",
-                "SomethingNew Unknown 1 ", "Impostazioni posta Password: cambiata",
+                "SomethingNew Unknown 1 ", "Impostazioni posta Password: cambiata", "Impostazioni documenti Sezione: documents Intestazione: Prova ", "Impostazioni posta Sezione: mail Password: impostata", "Matricola: da (vuoto) a 2026-01-05 Note: da (vuoto) a (vuoto)",
             ],
             expected => Assert.Contains(expected, text, StringComparison.Ordinal));
         Assert.DoesNotContain("In scadenza da", text, StringComparison.Ordinal); // It has not changed.
+        Assert.DoesNotContain("tolta", text, StringComparison.Ordinal); // A password that has never been there is not taken away.
+        Assert.Contains("<option value=\"Foo\" selected", (await site.GetAsync("amministratore", "/admin/audit?entity=Foo")).RawBody, StringComparison.Ordinal);
         // The stored data are always there too, and never as markup.
         Assert.All(["ManageInstruments", "not json", "r5"], stored => Assert.Contains(stored, page.Body, StringComparison.Ordinal));
         Assert.DoesNotContain("<b>", page.RawBody, StringComparison.Ordinal);

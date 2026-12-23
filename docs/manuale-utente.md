@@ -116,7 +116,7 @@ Prepara i certificati in PDF: almeno uno, al massimo dieci. La dimensione massim
 
 **Se il numero è stato assegnato a un'altra taratura.** Capita se salvi dopo più di 12 ore, o da una pagina già usata. Non viene salvato nulla e la pagina mostra il numero nuovo: se quello vecchio è scritto nei PDF, correggili prima di riprovare.
 
-**Se compare un errore.** Non è stato salvato nulla. Correggi i campi segnalati e riprova: ciò che hai scritto e i PDF scelti sono ancora lì, anche se è caduta la connessione. Fa eccezione il cambio di numero: controlla che nei PDF non ci sia quello vecchio e sceglili di nuovo.
+**Se compare un errore.** Correggi i campi segnalati e riprova: ciò che hai scritto e i PDF scelti sono ancora lì. Se è caduta la connessione, riprova dalla stessa pagina: se la taratura era già arrivata, non viene registrata due volte. Fa eccezione il cambio di numero: controlla che nei PDF non ci sia quello vecchio e sceglili di nuovo.
 
 ### Perché una taratura non si modifica
 

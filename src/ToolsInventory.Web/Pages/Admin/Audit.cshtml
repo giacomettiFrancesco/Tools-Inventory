@@ -12,6 +12,10 @@
     <div class="col-auto"><label class="form-label" for="entity">Oggetto</label>
         <select class="form-select" id="entity" name="entity">
             <option value="">Tutti</option>
+            @if (Model.Filter.Entity is { Length: > 0 } typed && AuditText.Objects.All(o => o.Name != typed))
+            {
+                <option value="@typed" selected>@typed</option>
+            }
             @foreach (var (name, label) in AuditText.Objects)
             {
                 <option value="@name" selected="@(name == Model.Filter.Entity)">@label</option>
