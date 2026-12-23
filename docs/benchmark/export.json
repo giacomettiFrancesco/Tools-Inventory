@@ -5,7 +5,7 @@
   "measures": [
     {
       "name": "PDF, 1,000 rows, slowest of 3",
-      "value": 1075,
+      "value": 1112,
       "unit": "ms",
       "limit": 10000
     },
@@ -23,13 +23,13 @@
     },
     {
       "name": "XLSX, 10,000 rows, every column, slowest of 3",
-      "value": 1754,
+      "value": 1731,
       "unit": "ms",
       "limit": 10000
     },
     {
       "name": "XLSX, 10,000 rows, every column, size",
-      "value": 1726,
+      "value": 1799,
       "unit": "KB",
       "limit": null
     },
@@ -41,13 +41,13 @@
     },
     {
       "name": "XLSX, instruments with 50,000 calibrations, slowest of 3",
-      "value": 1204,
+      "value": 1502,
       "unit": "ms",
       "limit": 30000
     },
     {
       "name": "XLSX, instruments with 50,000 calibrations, size",
-      "value": 3711,
+      "value": 4350,
       "unit": "KB",
       "limit": null
     },
@@ -59,13 +59,13 @@
     },
     {
       "name": "CSV, 10,000 rows, slowest of 3",
-      "value": 262,
+      "value": 236,
       "unit": "ms",
       "limit": 10000
     },
     {
       "name": "CSV, 10,000 rows, size",
-      "value": 1845,
+      "value": 1918,
       "unit": "KB",
       "limit": null
     },

@@ -5,73 +5,73 @@
   "measures": [
     {
       "name": "page 1 by code, p95",
-      "value": 12.5,
+      "value": 12.9,
       "unit": "ms",
       "limit": null
     },
     {
       "name": "page 60 by code, p95",
-      "value": 40.2,
+      "value": 39.9,
       "unit": "ms",
       "limit": null
     },
     {
       "name": "text search, p95",
-      "value": 43.9,
+      "value": 33.4,
       "unit": "ms",
       "limit": null
     },
     {
       "name": "expired, p95",
-      "value": 44.5,
+      "value": 41.8,
       "unit": "ms",
       "limit": null
     },
     {
       "name": "due soon by due date, p95",
-      "value": 65.1,
+      "value": 63.5,
       "unit": "ms",
       "limit": null
     },
     {
       "name": "department and expired, p95",
-      "value": 12.3,
+      "value": 12.6,
       "unit": "ms",
       "limit": null
     },
     {
       "name": "all by due date, p95",
-      "value": 48.7,
+      "value": 48.3,
       "unit": "ms",
       "limit": null
     },
     {
       "name": "all by responsible, page 40, p95",
-      "value": 45.2,
+      "value": 45.1,
       "unit": "ms",
       "limit": null
     },
     {
       "name": "own instruments, p95",
-      "value": 5.6,
+      "value": 5,
       "unit": "ms",
       "limit": null
     },
     {
       "name": "home page counters, p95",
-      "value": 30,
+      "value": 28.7,
       "unit": "ms",
       "limit": null
     },
     {
       "name": "schedule, p95",
-      "value": 78,
+      "value": 76.6,
       "unit": "ms",
       "limit": null
     },
     {
       "name": "NFR-01, p95 of all requests",
-      "value": 76.6,
+      "value": 74.8,
       "unit": "ms",
       "limit": 500
     }

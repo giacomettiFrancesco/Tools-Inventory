@@ -41,13 +41,13 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 
 **La 1.0** aspetta le prove `hw` del committente, prima di tutto HW-9 (passaggio su una seconda VM).
 
-**Più certificati per taratura:** scritta sul branch `feat/several-documents`, versione 0.8.0 (DEC-074, DEC-075). È il primo dei requisiti emersi dall'analisi del vecchio applicativo.
+**Più certificati per taratura: chiusa** (tag `v0.8.0`), unita in `main` con la pull request n. 8 (DEC-074, DEC-075). È il primo dei requisiti emersi dall'analisi del vecchio applicativo.
 
-**Richieste dell'ufficio:** scritte sul branch `feat/office-requests`, versione 0.9.0. Ricerca libera (DEC-076), prestiti e rintracciabilità (DEC-077), numero progressivo (DEC-078). La CI prova anche un server senza IIS e senza Hosting Bundle.
+**Richieste dell'ufficio: chiuse** (tag `v0.9.0`), unite in `main` con la pull request n. 9. Ricerca libera (DEC-076), prestiti e rintracciabilità (DEC-077), numero progressivo (DEC-078). La CI prova anche un server senza IIS e senza Hosting Bundle: Setup installa tutto da solo.
 
-**Robustezza:** scritta sul branch `feat/resilience`, versione 0.10.0 (DEC-079…081). Il sito riparte da solo dopo arresti, riavvii e interruzioni di SQL Server; una sorveglianza sostituisce il processo che non risponde.
+**Robustezza: chiusa** (tag `v0.10.0`), unita in `main` con la pull request n. 10 (DEC-079…081). Il sito riparte da solo dopo arresti, riavvii e interruzioni di SQL Server; una sorveglianza sostituisce il processo che non risponde.
 
-**Interfaccia:** scritta sul branch `feat/ux`, versione 0.11.0 (DEC-082, DEC-083). Conferma della riassegnazione in blocco, tarature una dopo l'altra, pagine degli elenchi, intervallo dei tipi.
+**Interfaccia: chiusa** (tag `v0.11.0`), unita in `main` con la pull request n. 11 (DEC-082, DEC-083). Conferma della riassegnazione in blocco, tarature una dopo l'altra, pagine degli elenchi, intervallo dei tipi.
 
 **Prossimo passo:** le risposte del committente a D16, D19 e D20 in [DOMANDE.md](DOMANDE.md), prima dell'import definitivo.
 
