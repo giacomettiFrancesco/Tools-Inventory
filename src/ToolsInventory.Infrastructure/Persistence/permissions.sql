@@ -3,6 +3,13 @@
 -- a GRANT on single columns given later: never grant columns of the append-only tables.
 IF DATABASE_PRINCIPAL_ID(N'ti_web') IS NULL CREATE ROLE ti_web;
 IF DATABASE_PRINCIPAL_ID(N'ti_jobs') IS NULL CREATE ROLE ti_jobs;
+IF DATABASE_PRINCIPAL_ID(N'ti_setup') IS NULL CREATE ROLE ti_setup;
+
+-- Whoever runs Setup without other rights: only what the checks read
+GRANT VIEW DEFINITION TO ti_setup;
+GRANT SELECT ON SCHEMA::ops TO ti_setup;
+GRANT SELECT ON audit.Entry TO ti_setup;
+GRANT SELECT ON app.Instrument TO ti_setup;
 
 -- Web site
 GRANT SELECT, INSERT, UPDATE ON SCHEMA::app TO ti_web;

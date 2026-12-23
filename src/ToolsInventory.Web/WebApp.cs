@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Server.IISIntegration;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.EventLog;
 using Serilog;
 using Serilog.Formatting.Compact;
 using ToolsInventory.Application;
@@ -42,10 +43,9 @@ public static class WebApp
             ApplicationName = typeof(WebApp).Assembly.GetName().Name,
         });
 
-        var hostFile = builder.Configuration["HostFile"];
-        if (!string.IsNullOrEmpty(hostFile))
+        if (builder.Configuration["DataDirectory"] is { Length: > 0 } dataDirectory)
         {
-            builder.Configuration.AddJsonFile(hostFile, optional: false, reloadOnChange: false);
+            ReadInstallation(builder.Configuration, new InstallationFiles(dataDirectory));
         }
 
         customise?.Invoke(builder);
@@ -78,10 +78,27 @@ public static class WebApp
         return app;
     }
 
+    /// <summary>Setup only tells the site where its folder is; everything else is in the files inside it.</summary>
+    private static void ReadInstallation(ConfigurationManager configuration, InstallationFiles files)
+    {
+        var host = files.ReadHost();
+        configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Installation:Id"] = host.InstallationId.ToString("D"),
+            ["Installation:Epoch"] = host.ActivationEpoch.ToString(CultureInfo.InvariantCulture),
+            [$"Roles:{AppRole.Administrator}"] = host.AdministratorsGroupSid,
+            [$"ConnectionStrings:{ConnectionName}"] = InstallationFiles.ConnectionString(files.ReadConnection().Current, host),
+            ["Keys:Directory"] = files.KeysDirectory,
+            ["Logs:Directory"] = files.LogsDirectory,
+            ["EventLog:Source"] = host.EventSource,
+        });
+    }
+
     private static void UsePipeline(WebApplication app)
     {
         var italian = CultureInfo.GetCultureInfo("it-IT");
         app.UseMiddleware<SecurityHeadersMiddleware>();
+        app.UseMiddleware<SecurityEventsMiddleware>();
         if (!app.Environment.IsDevelopment())
         {
             app.UseHsts();
@@ -131,6 +148,12 @@ public static class WebApp
                 fileSizeLimitBytes: 100_000_000, rollOnFileSizeLimit: true, retainedFileCountLimit: MaximumLogFiles)
             .CreateLogger();
         builder.Logging.ClearProviders().AddSerilog(logger, dispose: true);
+        if (OperatingSystem.IsWindows() && builder.Configuration["EventLog:Source"] is { Length: > 0 } source)
+        {
+            builder.Logging.AddEventLog(new EventLogSettings { SourceName = source });
+            builder.Logging.AddFilter<EventLogLoggerProvider>(category: null, LogLevel.None);
+            builder.Logging.AddFilter<EventLogLoggerProvider>(SecurityEvents.Category, LogLevel.Information);
+        }
     }
 
     private static void AddSecurity(WebApplicationBuilder builder)
@@ -165,7 +188,7 @@ public static class WebApp
             builder.Services.AddDataProtection()
                 .SetApplicationName("ToolsInventory")
                 .PersistKeysToFileSystem(new DirectoryInfo(directory))
-                .ProtectKeysWithDpapi();
+                .ProtectKeysWithDpapi(protectToLocalMachine: true); // A gMSA has no loaded profile; the folder permissions do the rest.
         }
     }
 

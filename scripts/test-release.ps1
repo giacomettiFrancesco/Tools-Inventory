@@ -1,0 +1,61 @@
+#requires -Version 7.6
+#requires -RunAsAdministrator
+<#
+.SYNOPSIS
+  Installs, verifies and removes the real release file on this machine, with local accounts and invented names.
+  Needs scripts/package.ps1 first, IIS, and the SQL Server instance of TI_TEST_SQL (or TIDEV1). Removes what it creates.
+#>
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot
+$setup = Join-Path $root 'artifacts/release/ToolsInventory.Setup.exe'
+$name = "TI-Test-$([guid]::NewGuid().ToString('N').Substring(0, 12))"
+$work = (New-Item -ItemType Directory (Join-Path ([IO.Path]::GetTempPath()) $name)).FullName
+$sqlServer = $env:TI_TEST_SQL -match '(?i)(?:^|;)\s*(?:Server|Data Source)\s*=\s*([^;]+)' ? $Matches[1].Trim() : '.\TIDEV1'
+$failures = 0
+
+function Assert($text, [bool]$condition, $detail) {
+  if ($condition) { "PASS  $text" } else { "FAIL  $text"; $detail | ForEach-Object { "      $_" }; $script:failures++ }
+}
+function Get-FreePort { $l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $l.Start(); $p = $l.LocalEndpoint.Port; $l.Stop(); $p }
+function Invoke-Sql($statement) {
+  $c = [Data.SqlClient.SqlConnection]::new("Server=$sqlServer;Database=master;Integrated Security=true;Pooling=false;TrustServerCertificate=true"); $c.Open()
+  try { $q = $c.CreateCommand(); $q.CommandText = $statement; $q.ExecuteScalar() } finally { $c.Dispose() }
+}
+
+$certificate = New-SelfSignedCertificate -DnsName localhost -CertStoreLocation Cert:\LocalMachine\My -NotAfter (Get-Date).AddDays(60)
+$answers = [ordered]@{
+  siteHost = 'localhost'; siteName = $name; bindAddress = '127.0.0.1'; httpsPort = Get-FreePort; httpPort = Get-FreePort
+  certificateThumbprint = $certificate.Thumbprint; webAccount = 'ApplicationPoolIdentity'; jobsAccount = 'LocalService'
+  administratorsGroup = 'S-1-5-32-544'; sqlServer = $sqlServer; database = "TI_Test_$([guid]::NewGuid().ToString('N'))"
+  installDirectory = "$work\program"; dataDirectory = "$work\data"; allowUntrustedSqlCertificate = $true; testEnvironment = $true
+}
+$file = "$work\answers.json"; $answers | ConvertTo-Json | Set-Content $file
+$service = [Security.Principal.SecurityIdentifier]::new('S-1-5-19').Translate([Security.Principal.NTAccount]).Value
+$loginExisted = $true
+try {
+  $loginExisted = $null -ne (Invoke-Sql "SELECT name FROM sys.server_principals WHERE name = N'$service'")
+  $sums = Get-Content "$root/artifacts/release/SHA256SUMS" | Where-Object { $_ -match 'Setup\.exe$' }
+  Assert 'the published SHA-256 matches' ($sums.Split(' ')[0] -eq (Get-FileHash $setup -Algorithm SHA256).Hash) $sums
+  $out = & $setup install --answers $file --plan
+  Assert 'the plan changes nothing' ($LASTEXITCODE -eq 0 -and -not (Test-Path "$work\program") -and -not (Test-Path "$work\data")) $out
+  $out = & $setup install --answers $file
+  Assert 'the installation completes and passes its verification' ($LASTEXITCODE -eq 0) $out
+  Assert 'the report has been saved' (Test-Path "$work\data\setup\verify.txt") $out
+  $out = & $setup verify --answers $file
+  Assert 'the verification can be repeated' ($LASTEXITCODE -eq 0) $out
+  $out = & $setup uninstall --answers $file
+  Assert 'the removal leaves no program files or settings' ($LASTEXITCODE -eq 0 -and -not (Test-Path "$work\program") -and -not (Test-Path "$work\data")) $out
+  Assert 'the database is never deleted' ($null -ne (Invoke-Sql "SELECT name FROM sys.databases WHERE name = '$($answers.database)'")) $null
+}
+finally {
+  # One failed clean-up must not prevent the others.
+  $ErrorActionPreference = 'Continue'
+  if (Test-Path "$work\data\setup\journal.json") { & $setup uninstall --answers $file | Out-Null }
+  Invoke-Sql "IF DB_ID('$($answers.database)') IS NOT NULL BEGIN ALTER DATABASE [$($answers.database)] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [$($answers.database)]; END; IF SUSER_ID(N'IIS AppPool\$name') IS NOT NULL DROP LOGIN [IIS AppPool\$name];" | Out-Null
+  if (-not $loginExisted) { Invoke-Sql "IF SUSER_ID(N'$service') IS NOT NULL DROP LOGIN [$service];" | Out-Null }
+  Remove-Item "Cert:\LocalMachine\My\$($certificate.Thumbprint)" -DeleteKey
+  Remove-Item $work -Recurse -Force
+}
+if ($failures) { "$failures release check(s) failed."; exit 1 }
+'All release checks passed.'
+exit 0

@@ -1,14 +1,25 @@
-using System.Net;
-using System.Net.Sockets;
-using System.Security.Principal;
+using System.IO.Compression;
 using System.Text.Json;
 using ToolsInventory.Setup;
 using Xunit;
 
 namespace ToolsInventory.Tests.Setup;
 
-public class SetupEngineTests
+public sealed class SetupEngineTests : IDisposable
 {
+    private readonly string _folder = Directory.CreateTempSubdirectory("TI-Test-").FullName;
+
+    private string JournalPath => Path.Combine(_folder, "setup", "journal.json");
+
+    public void Dispose()
+    {
+        // The journal also removes its folder when nothing is left to undo.
+        if (Directory.Exists(_folder))
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+    }
+
     [Fact]
     [Trait("Req", "FR-070")]
     public void Nothing_is_applied_when_a_check_fails()
@@ -16,10 +27,11 @@ public class SetupEngineTests
         var steps = new[] { new FakeStep("a"), new FakeStep("b") { Problem = "missing" }, new FakeStep("c") { Problem = "wrong" } };
         using var log = new StringWriter();
 
-        Assert.Equal(SetupOutcome.ChecksFailed, new SetupEngine(steps, log).Install(planOnly: false));
+        Assert.Equal(SetupOutcome.ChecksFailed, Engine(steps, log).Install(planOnly: false));
         Assert.All(steps, s => Assert.Empty(s.Calls));
         Assert.Contains("b: missing", log.ToString(), StringComparison.Ordinal);
         Assert.Contains("c: wrong", log.ToString(), StringComparison.Ordinal);
+        Assert.False(File.Exists(JournalPath));
     }
 
     [Fact]
@@ -27,8 +39,9 @@ public class SetupEngineTests
     public void A_plan_changes_nothing()
     {
         var step = new FakeStep("a");
-        Assert.Equal(SetupOutcome.Planned, new SetupEngine([step], TextWriter.Null).Install(planOnly: true));
+        Assert.Equal(SetupOutcome.Planned, Engine([step]).Install(planOnly: true));
         Assert.Empty(step.Calls);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_folder));
     }
 
     [Fact]
@@ -36,23 +49,68 @@ public class SetupEngineTests
     public void A_failure_undoes_the_applied_steps_in_reverse_order()
     {
         var order = new List<string>();
-        var steps = new[]
-        {
-            new FakeStep("a", order), new FakeStep("b", order) { UndoFails = true },
-            new FakeStep("c", order) { ApplyFails = true }, new FakeStep("d", order),
-        };
+        var steps = new[] { new FakeStep("a", order), new FakeStep("b", order), new FakeStep("c", order) { ApplyFails = true }, new FakeStep("d", order) };
 
-        Assert.Equal(SetupOutcome.RollbackIncomplete, new SetupEngine(steps, TextWriter.Null).Install(planOnly: false));
+        Assert.Equal(SetupOutcome.RolledBack, Engine(steps).Install(planOnly: false));
         Assert.Equal(["apply a", "apply b", "apply c", "undo c", "undo b", "undo a"], order);
+        Assert.False(File.Exists(JournalPath));
     }
 
-    private sealed class FakeStep(string name, List<string>? order = null) : ISetupStep
+    [Fact]
+    [Trait("Req", "FR-070")]
+    public void What_could_not_be_undone_stays_in_the_journal()
+    {
+        var steps = new[] { new FakeStep("a"), new FakeStep("b") { UndoFails = true }, new FakeStep("c") { ApplyFails = true } };
+        Assert.Equal(SetupOutcome.RollbackIncomplete, Engine(steps).Install(planOnly: false));
+        Assert.Equal(["b"], new SetupJournal(JournalPath).Steps);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-070")]
+    public void After_a_crash_the_next_run_removes_what_was_left_and_starts_again()
+    {
+        // The journal of a run that died while applying "b".
+        var crashed = new SetupJournal(JournalPath);
+        crashed.Started("a");
+        crashed.Started("b");
+        var order = new List<string>();
+
+        Assert.Equal(SetupOutcome.Completed, Engine([new FakeStep("a", order), new FakeStep("b", order), new FakeStep("c", order)]).Install(planOnly: false));
+        Assert.Equal(["undo b", "undo a", "apply a", "apply b", "apply c"], order);
+        Assert.True(new SetupJournal(JournalPath).IsComplete);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-070")]
+    public void Running_it_again_changes_nothing()
+    {
+        Assert.Equal(SetupOutcome.Completed, Engine([new FakeStep("a")]).Install(planOnly: false));
+        var again = new FakeStep("a");
+        Assert.Equal(SetupOutcome.AlreadyInstalled, Engine([again]).Install(planOnly: false));
+        Assert.Empty(again.Calls);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-076")]
+    public void Without_a_journal_nothing_is_ever_removed()
+    {
+        // The answers may name a folder or a site that Setup has not created.
+        var step = new FakeStep("a");
+        Assert.True(Engine([step]).Undo());
+        Assert.Empty(step.Calls);
+    }
+
+    private SetupEngine Engine(IReadOnlyList<ISetupStep> steps, TextWriter? log = null) =>
+        new(steps, new SetupJournal(JournalPath), log ?? TextWriter.Null);
+
+    private sealed class FakeStep(string id, List<string>? order = null) : ISetupStep
     {
         public List<string> Calls { get; } = order ?? [];
         public string? Problem { get; init; }
         public bool ApplyFails { get; init; }
         public bool UndoFails { get; init; }
-        public string Name => name;
+        public string Id => id;
+        public string Name => id;
 
         public IReadOnlyList<string> Check() => Problem is null ? [] : [Problem];
 
@@ -62,7 +120,7 @@ public class SetupEngineTests
 
         private void Record(string action, bool fails)
         {
-            Calls.Add($"{action} {name}");
+            Calls.Add($"{action} {id}");
             if (fails)
             {
                 throw new InvalidOperationException($"{action} failed");
@@ -71,87 +129,169 @@ public class SetupEngineTests
     }
 }
 
-/// <summary>
-/// Trial 0.11 on the real IIS of this machine. It creates an application pool and a site with a unique name, on the
-/// loopback address, and removes them. It runs only when scripts/verify provides the published application.
-/// </summary>
-public class IisTrialTests
+public class SetupAnswersTests
 {
+    private static readonly SetupAnswers Valid = new()
+    {
+        SiteHost = "strumenti.example.invalid",
+        CertificateThumbprint = new string('A', 40),
+        WebAccount = @"EXAMPLE\web$",
+        JobsAccount = @"EXAMPLE\jobs$",
+        AdministratorsGroup = @"EXAMPLE\Amministratori TI",
+        SqlServer = "sql01.example.invalid,1433",
+    };
+
     [Fact]
     [Trait("Req", "FR-070")]
-    [Trait("Req", "SEC-01")]
-    public async Task Setup_publishes_a_protected_site_and_removes_it()
+    public void Production_answers_are_accepted() => Assert.Empty(Valid.Problems());
+
+    [Theory]
+    [Trait("Req", "FR-070")]
+    [InlineData("siteHost", "10.0.0.1")]
+    [InlineData("siteHost", "a b")]
+    [InlineData("siteName", "x']/evil")]
+    [InlineData("database", "x]; DROP DATABASE y")]
+    [InlineData("sqlServer", "sql;User ID=sa")]
+    [InlineData("webAccount", "ApplicationPoolIdentity")]
+    [InlineData("webAccount", @"EXAMPLE\persona")]
+    [InlineData("jobsAccount", @"EXAMPLE\web$")]
+    [InlineData("administratorsGroup", "")]
+    [InlineData("certificateThumbprint", "abc")]
+    [InlineData("installDirectory", @"C:\")]
+    [InlineData("installDirectory", @"..\x")]
+    [InlineData("installDirectory", @"\\server\share")]
+    [InlineData("dataDirectory", @"C:\Program Files\ToolsInventory\data")]
+    [InlineData("dataDirectory", "C:\\x\" /evil")]
+    public void Unsafe_or_wrong_answers_are_refused(string field, string value)
     {
-        var published = Environment.GetEnvironmentVariable("TI_PUBLISHED_WEB");
-        Assert.SkipWhen(string.IsNullOrEmpty(published), "TI_PUBLISHED_WEB is not set.");
-        var token = TestContext.Current.CancellationToken;
-        var name = $"TI-Test-{Guid.NewGuid():N}"[..20];
-        var work = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), name)).FullName;
+        var json = JsonSerializer.SerializeToNode(Valid, JsonSerializerOptions.Web)!;
+        json[field] = value;
+        var file = Path.GetTempFileName();
         try
         {
-            var hostFile = Path.Combine(work, "host.json");
-            var answers = new SiteAnswers(name, published!, Path.Combine(work, "site"), FreePort(), hostFile);
-            using var log = new StringWriter();
-            var engine = new SetupEngine(Program.StepsFor(answers), log);
-
-            // First with a group the current user is not in, then with one it is in.
-            await WriteHostFileAsync(hostFile, "S-1-5-21-1-2-3-4", token);
-            try
-            {
-                Assert.True(engine.Install(planOnly: false) == SetupOutcome.Completed, log.ToString());
-                Assert.Equal(HttpStatusCode.Unauthorized, await GetAsync(answers.Port, signIn: false, token));
-                Assert.Equal(HttpStatusCode.Forbidden, await GetAsync(answers.Port, signIn: true, token));
-            }
-            finally
-            {
-                Assert.True(engine.Uninstall(), log.ToString());
-            }
-
-            await WriteHostFileAsync(hostFile, CurrentUserGroup(), token);
-            try
-            {
-                Assert.True(engine.Install(planOnly: false) == SetupOutcome.Completed, log.ToString());
-                Assert.Equal(HttpStatusCode.OK, await GetAsync(answers.Port, signIn: true, token));
-            }
-            finally
-            {
-                Assert.True(engine.Uninstall(), log.ToString());
-            }
-
-            Assert.False(Directory.Exists(answers.TargetDirectory));
-            Assert.Equal(SetupOutcome.Planned, engine.Install(planOnly: true)); // The checks would find any leftover.
+            File.WriteAllText(file, json.ToJsonString());
+            Assert.NotEmpty(SetupAnswers.Read(file).Problems());
         }
         finally
         {
-            Directory.Delete(work, recursive: true);
+            File.Delete(file);
         }
     }
 
-    private static async Task WriteHostFileAsync(string path, string administrators, CancellationToken token) =>
-        await File.WriteAllTextAsync(
-            path, JsonSerializer.Serialize(new { Roles = new Dictionary<string, string> { ["Administrator"] = administrators } }), token);
-
-    private static async Task<HttpStatusCode> GetAsync(int port, bool signIn, CancellationToken token)
+    [Fact]
+    [Trait("Req", "SEC-18")]
+    public void A_password_in_the_answers_is_refused()
     {
-        using var handler = new HttpClientHandler { UseDefaultCredentials = signIn, UseProxy = false };
-        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(60) };
-        using var response = await client.GetAsync(new Uri($"http://127.0.0.1:{port}/"), token);
-        return response.StatusCode;
+        var file = Path.GetTempFileName();
+        try
+        {
+            var json = JsonSerializer.SerializeToNode(Valid, JsonSerializerOptions.Web)!;
+            json["sqlPassword"] = "x";
+            File.WriteAllText(file, json.ToJsonString());
+            Assert.Throws<JsonException>(() => SetupAnswers.Read(file));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
     }
 
-    private static string CurrentUserGroup()
+    [Fact]
+    [Trait("Req", "FR-070")]
+    public void The_sample_answers_can_be_read()
     {
-        // Local users group: present in the token of any interactive account, elevated or not.
-        using var identity = WindowsIdentity.GetCurrent();
-        var users = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null).Value;
-        Assert.Contains(identity.Groups!, g => g.Value == users);
-        return users;
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(directory!.FullName, "ToolsInventory.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.Empty(SetupAnswers.Read(Path.Combine(directory.FullName, "deploy", "answers.example.json")).Problems());
+    }
+}
+
+[Trait("Req", "SEC-18")]
+public sealed class PayloadTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("TI-Test-").FullName;
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    [Fact]
+    public void An_intact_package_is_extracted_and_recognised()
+    {
+        var payload = Payload.FromFile(Create(("web/a.dll", "aaa"), ("jobs/b.dll", "bbb")));
+        var target = Path.Combine(_folder, "out");
+
+        Assert.Empty(payload.Problems());
+        payload.ExtractTo(target);
+        Assert.Empty(payload.Differences(target));
+
+        File.AppendAllText(Path.Combine(target, "web", "a.dll"), "x");
+        File.WriteAllText(Path.Combine(target, "web", "new.dll"), "x");
+        File.Delete(Path.Combine(target, "jobs", "b.dll"));
+        Assert.Equal(["jobs/b.dll: missing", "web/new.dll: added", "web/a.dll: altered"], payload.Differences(target));
     }
 
-    private static int FreePort()
+    [Theory]
+    [InlineData("web/a.dll", "altered", "altered")]
+    [InlineData("web/other.dll", "aaa", "not in the manifest")]
+    [InlineData(null, null, "missing")]
+    public void An_altered_package_is_refused(string? name, string? content, string expected)
     {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
+        var path = Create(("web/a.dll", "aaa"));
+        using (var archive = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            if (name is null || name == "web/a.dll")
+            {
+                archive.GetEntry("web/a.dll")!.Delete();
+            }
+
+            if (name is not null)
+            {
+                Write(archive, name, content!);
+            }
+        }
+
+        var payload = Payload.FromFile(path);
+        Assert.Contains(payload.Problems(), p => p.Contains(expected, StringComparison.Ordinal));
+        if (expected != "not in the manifest")
+        {
+            Assert.Throws<InvalidDataException>(() => payload.ExtractTo(Path.Combine(_folder, "out")));
+        }
+    }
+
+    [Theory]
+    [InlineData("../evil.dll")]
+    [InlineData("web/../../evil.dll")]
+    [InlineData("C:/evil.dll")]
+    [InlineData("/evil.dll")]
+    [InlineData("web\\..\\..\\evil.dll")]
+    public void A_path_that_leaves_the_folder_is_refused(string name)
+    {
+        var payload = Payload.FromFile(Create((name, "x")));
+        Assert.Contains(payload.Problems(), p => p.Contains("not allowed", StringComparison.Ordinal));
+        Assert.Throws<InvalidDataException>(() => payload.ExtractTo(Path.Combine(_folder, "out")));
+    }
+
+    private string Create(params (string Name, string Content)[] files)
+    {
+        var path = Path.Combine(_folder, $"{Guid.NewGuid():N}.zip");
+        using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+        var hashes = files.ToDictionary(f => f.Name, f => Convert.ToHexStringLower(
+            System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(f.Content))));
+        Write(archive, Payload.ManifestName, JsonSerializer.Serialize(new PayloadManifest("1.0.0", hashes), JsonSerializerOptions.Web));
+        foreach (var (name, content) in files)
+        {
+            Write(archive, name, content);
+        }
+
+        return path;
+    }
+
+    private static void Write(ZipArchive archive, string name, string content)
+    {
+        using var writer = new StreamWriter(archive.CreateEntry(name).Open());
+        writer.Write(content);
     }
 }

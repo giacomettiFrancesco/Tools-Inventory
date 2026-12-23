@@ -63,6 +63,8 @@ public class ArchitectureTests
         string[] allowed =
         [
             "SchemaInstaller.cs", // Schema, run by Setup.
+            "InstallationScript.cs", // Schema and accounts, run by Setup or by the administrator of SQL Server.
+            "JobRunner.cs", // Its own record of the runs, after the guard.
             "DevDatabase.cs", // Development only.
             "SqlDocumentStore.cs", // Streams the content inside a unit of work and adds its own audit entry.
         ];

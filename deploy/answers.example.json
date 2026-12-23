@@ -1,0 +1,12 @@
+{
+  // Example with invented names. No password is ever needed here: unknown fields are refused.
+  "siteHost": "strumenti.example.invalid",
+  "certificateThumbprint": "0000000000000000000000000000000000000000",
+  "webAccount": "EXAMPLE\\gmsa-ti-web$",
+  "jobsAccount": "EXAMPLE\\gmsa-ti-jobs$",
+  "administratorsGroup": "EXAMPLE\\TI-Amministratori",
+  "sqlServer": "sql01.example.invalid,1433",
+  "database": "ToolsInventory",
+  "installDirectory": "C:\\Program Files\\ToolsInventory",
+  "dataDirectory": "C:\\ProgramData\\ToolsInventory"
+}
