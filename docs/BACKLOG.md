@@ -47,14 +47,10 @@ I punti su Setup sono stati chiusi con la Fase 6 (DEC-062…DEC-069).
 
 **Prima della 1.0:** ripetere la prova di sicurezza e l'analisi del codice su tutto. Le prime due riguardavano le Fasi 1-3.
 
-**Proposte per l'interfaccia.** Per decisione del committente (23/12/2026) si fanno dopo le richieste dell'ufficio. Consigliate: UX-1, UX-3, UX-4, UX-6.
+**Proposte per l'interfaccia.** UX-1, UX-3, UX-4 e UX-6 sono fatte (23/12/2026). Restano da decidere:
 
 | # | Proposta |
 |---|---|
-| UX-1 | Riassegnazione in blocco con un passo di conferma ("143 strumenti da A a B"), senza proporre la persona attuale |
 | UX-2 | Registro modifiche leggibile: nomi italiani e solo i campi cambiati |
-| UX-3 | "Registra e passa al prossimo" per chi registra molte tarature |
-| UX-4 | Paginazione con prima, ultima e numero di pagina, anche sopra la tabella |
 | UX-5 | Finestre strette: meno colonne, così stato e responsabile restano visibili |
-| UX-6 | Nuovo strumento: mostrare subito l'intervallo predefinito del tipo scelto |
 | UX-7 | Conservare il PDF scelto dopo un errore del server |
