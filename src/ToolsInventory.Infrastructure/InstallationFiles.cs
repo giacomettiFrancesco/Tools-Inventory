@@ -1,0 +1,106 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Data.SqlClient;
+using ToolsInventory.Infrastructure.Persistence;
+
+namespace ToolsInventory.Infrastructure;
+
+/// <summary>host.json: written by Setup, read only for the service accounts (Allegato C.1).</summary>
+public sealed record HostSettings
+{
+    public required Guid InstallationId { get; init; }
+    public required int ActivationEpoch { get; init; }
+    public required string AdministratorsGroupSid { get; init; }
+    public required string SiteHost { get; init; }
+    public required string EventSource { get; init; }
+
+    /// <summary>Exception granted only by Setup and always reported: the SQL certificate is not verified (SEC-12).</summary>
+    public bool TrustSqlCertificate { get; init; }
+
+    /// <summary>Local accounts and NTLM instead of gMSA and Kerberos. Never for production.</summary>
+    public bool TestEnvironment { get; init; }
+}
+
+/// <summary>Where the database is. There is never a password: SQL Server is reached with the Windows identity.</summary>
+public sealed record SqlTarget(string Server, string Database);
+
+public enum ConnectionState
+{
+    Confirmed = 1,
+
+    /// <summary>Just changed from the panel: to be confirmed at the next start (PROGETTAZIONE.md §6).</summary>
+    Pending = 2,
+}
+
+/// <summary>connection.json: written by Setup and by the panel.</summary>
+public sealed record ConnectionSettings(SqlTarget Current, SqlTarget? Previous, ConnectionState State);
+
+/// <summary>The local files of an installation: everything else lives in the database.</summary>
+public sealed class InstallationFiles(string dataDirectory)
+{
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    public string DataDirectory { get; } = dataDirectory;
+    public string HostFile => Path.Combine(DataDirectory, "host.json");
+    public string ConnectionFile => Path.Combine(DataDirectory, "connection.json");
+    public string KeysDirectory => Path.Combine(DataDirectory, "keys");
+    public string LogsDirectory => Path.Combine(DataDirectory, "logs");
+
+    public HostSettings ReadHost() => Read<HostSettings>(HostFile);
+
+    public ConnectionSettings ReadConnection() => Read<ConnectionSettings>(ConnectionFile);
+
+    public void Write(HostSettings settings) => Write(HostFile, settings);
+
+    public void Write(ConnectionSettings settings) => Write(ConnectionFile, settings);
+
+    public static string ConnectionString(SqlTarget target, HostSettings host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        return ConnectionString(target, host.TrustSqlCertificate);
+    }
+
+    public static string ConnectionString(SqlTarget target, bool trustCertificate)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        return new SqlConnectionStringBuilder
+        {
+            DataSource = target.Server,
+            InitialCatalog = target.Database,
+            IntegratedSecurity = true,
+            Encrypt = SqlConnectionEncryptOption.Mandatory,
+            TrustServerCertificate = trustCertificate,
+            ApplicationName = "ToolsInventory",
+        }.ConnectionString;
+    }
+
+    public static ServerIdentity Identity(HostSettings host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        return new ServerIdentity(host.InstallationId, Environment.MachineName, host.ActivationEpoch);
+    }
+
+    private static T Read<T>(string path) =>
+        JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json) ?? throw new InvalidDataException($"{path} is empty.");
+
+    // Written beside and then swapped: whoever reads finds the old content or the new one, never half of it.
+    private static void Write<T>(string path, T value)
+    {
+        var temporary = path + ".new";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(value, Json));
+        if (File.Exists(path))
+        {
+            File.Replace(temporary, path, null); // Keeps the permissions of the existing file.
+        }
+        else
+        {
+            File.Move(temporary, path);
+        }
+    }
+}

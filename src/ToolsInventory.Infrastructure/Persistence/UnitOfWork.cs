@@ -24,7 +24,7 @@ public sealed class UnitOfWork(InventoryDbContext db, ICaller caller, ServerIden
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-        await EnsureThisServerMayWriteAsync(operation, cancellationToken);
+        await WriteGuard.EnterAsync(db, server, allowedDuringMaintenance: operation == Operation.Administer, cancellationToken);
         db.Scope = new WriteScope(operation, caller.Sid, caller.Name, caller.RequestId, time.GetUtcNow().UtcDateTime);
         try
         {
@@ -40,33 +40,6 @@ public sealed class UnitOfWork(InventoryDbContext db, ICaller caller, ServerIden
         {
             db.Scope = null;
             db.ChangeTracker.Clear();
-        }
-    }
-
-    /// <summary>
-    /// Reads the installation row and keeps a shared lock on it until the end of the transaction. Whoever activates
-    /// another server or turns maintenance on waits for the writes in progress; later writes see the new value.
-    /// </summary>
-    private async Task EnsureThisServerMayWriteAsync(Operation operation, CancellationToken cancellationToken)
-    {
-        var installation = (await db.Installations
-            .FromSql($"SELECT * FROM ops.Installation WITH (HOLDLOCK)")
-            .ToListAsync(cancellationToken)).SingleOrDefault();
-
-        if (installation is null || installation.RetiredAt is not null || installation.InstallationId != server.InstallationId)
-        {
-            throw new WriteRefusedException(WriteRefusal.WrongDatabase);
-        }
-
-        if (!string.Equals(installation.ActiveHost, server.HostName, StringComparison.OrdinalIgnoreCase)
-            || installation.ActivationEpoch != server.ActivationEpoch)
-        {
-            throw new WriteRefusedException(WriteRefusal.ServerNotActive);
-        }
-
-        if (installation.MaintenanceOn && operation != Operation.Administer)
-        {
-            throw new WriteRefusedException(WriteRefusal.Maintenance, installation.MaintenanceMessage);
         }
     }
 }

@@ -1,0 +1,351 @@
+using System.Diagnostics;
+using System.Net.NetworkInformation;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Security.Cryptography.X509Certificates;
+using System.Xml.Linq;
+using Microsoft.Win32;
+using ToolsInventory.Infrastructure;
+
+namespace ToolsInventory.Setup.Steps;
+
+/// <summary>Everything the customer prepares before Setup (Allegato C.2). It never changes anything.</summary>
+public sealed class PrerequisitesStep(SetupContext context) : ISetupStep
+{
+    private const int WindowsServer2025Build = 26100;
+
+    public string Id => "prerequisites";
+    public string Name => "Prerequisites";
+
+    public IReadOnlyList<string> Check()
+    {
+        var answers = context.Answers;
+        var problems = new List<string>(answers.Problems());
+        problems.AddRange(context.Payload.Problems().Select(p => $"the package is damaged or altered, download it again: {p}"));
+        using (var identity = WindowsIdentity.GetCurrent())
+        {
+            if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
+            {
+                problems.Add("run Setup as a local administrator.");
+            }
+        }
+
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, WindowsServer2025Build))
+        {
+            problems.Add("Windows Server 2025 or later is required.");
+        }
+
+        if (problems.Count > 0)
+        {
+            return problems; // The other checks would only repeat these.
+        }
+
+        var module = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "IIS", "Asp.Net Core Module", "V2", "aspnetcorev2.dll");
+        if (File.Exists(SystemTool.AppCmd) && !File.Exists(module))
+        {
+            problems.Add("install the ASP.NET Core 10 Hosting Bundle, or repair it if IIS was enabled later.");
+        }
+
+        problems.AddRange(CertificateProblems(answers));
+        foreach (var (field, account) in ((string, string)[])
+            [("webAccount", answers.WebAccount), ("jobsAccount", answers.JobsAccount), ("administratorsGroup", answers.AdministratorsGroup)])
+        {
+            if (account is SetupAnswers.PoolIdentity or SetupAnswers.LocalService)
+            {
+                continue;
+            }
+
+            try
+            {
+                SetupContext.SidOf(account);
+            }
+            catch (Exception error) when (error is IdentityNotMappedException or SystemException)
+            {
+                problems.Add($"{field}: {account} was not found. Check the name and that this server is in the domain.");
+            }
+        }
+
+        var busy = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(e => e.Port).ToHashSet();
+        foreach (var port in (int[])[answers.HttpsPort, answers.HttpPort])
+        {
+            // IIS shares its ports among sites by host name, so only custom ports must be free.
+            if (port is not (80 or 443) && busy.Contains(port))
+            {
+                problems.Add($"port {port} is already in use.");
+            }
+        }
+
+        return problems;
+    }
+
+    public void Apply()
+    {
+        // Only checks.
+    }
+
+    public void Undo()
+    {
+        // Only checks.
+    }
+
+    private static IEnumerable<string> CertificateProblems(SetupAnswers answers)
+    {
+        using var certificate = SetupContext.FindCertificate(answers.CertificateThumbprint);
+        if (certificate is null)
+        {
+            yield return "the certificate is not in the computer store (Personal). Import it with its private key.";
+            yield break;
+        }
+
+        if (!certificate.HasPrivateKey)
+        {
+            yield return "the certificate has no private key. Import the PFX file.";
+        }
+
+        if (certificate.NotAfter < DateTime.Now || certificate.NotBefore > DateTime.Now)
+        {
+            yield return $"the certificate is valid only from {certificate.NotBefore:d} to {certificate.NotAfter:d}.";
+        }
+
+        if (!certificate.MatchesHostname(answers.SiteHost))
+        {
+            yield return $"the certificate is not for {answers.SiteHost}.";
+        }
+    }
+}
+
+public sealed class WindowsFeaturesStep : ISetupStep
+{
+    private static readonly (string Component, string Feature)[] Needed =
+    [
+        ("W3SVC", "IIS-WebServer"), ("WindowsAuthentication", "IIS-WindowsAuthentication"), ("HttpRedirect", "IIS-HttpRedirect"),
+    ];
+
+    public string Id => "features";
+    public string Name => Missing() is { Count: > 0 } missing ? $"Enable {string.Join(", ", missing)} (they stay enabled)" : "Windows features already enabled";
+
+    public IReadOnlyList<string> Check() => [];
+
+    public void Apply()
+    {
+        foreach (var feature in Missing())
+        {
+            var (exitCode, output) = SystemTool.Try(SystemTool.Dism, "/Online", "/Enable-Feature", $"/FeatureName:{feature}", "/All", "/NoRestart", "/Quiet");
+            if (exitCode is not (0 or 3010))
+            {
+                throw new InvalidOperationException($"Windows could not enable {feature} (code {exitCode}): {output}");
+            }
+        }
+    }
+
+    public void Undo()
+    {
+        // Other sites may have started to use them: Windows features are left enabled, as stated in the plan.
+    }
+
+    private static List<string> Missing()
+    {
+        using var components = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\InetStp\Components");
+        return [.. Needed.Where(n => components?.GetValue(n.Component) is not 1).Select(n => n.Feature)];
+    }
+}
+
+/// <summary>Program files: read only for the service accounts (SEC-18).</summary>
+public sealed class FilesStep(SetupContext context) : ISetupStep
+{
+    public string Id => "files";
+    public string Name => $"Program files in {context.ReleaseDirectory}";
+
+    public IReadOnlyList<string> Check() => Directory.Exists(context.Answers.InstallDirectory)
+        && Directory.EnumerateFileSystemEntries(context.Answers.InstallDirectory).Any()
+        ? [$"{context.Answers.InstallDirectory} already contains files. Choose another folder or empty it."]
+        : [];
+
+    public void Apply()
+    {
+        const FileSystemRights reading = FileSystemRights.ReadAndExecute | FileSystemRights.Synchronize;
+        var root = Directory.CreateDirectory(context.Answers.InstallDirectory);
+        Permissions.Set(root, (SetupContext.SidOf(context.WebLogin), reading), (SetupContext.SidOf(context.JobsLogin), reading));
+        Directory.CreateDirectory(context.RedirectDirectory);
+        context.Payload.ExtractTo(context.ReleaseDirectory);
+    }
+
+    public void Undo() => Folder.Delete(context.Answers.InstallDirectory);
+}
+
+/// <summary>Local settings, keys and logs, each with the least rights (Allegato C.1).</summary>
+public sealed class DataFolderStep(SetupContext context) : ISetupStep
+{
+    public string Id => "data";
+    public string Name => $"Settings in {context.Answers.DataDirectory}";
+
+    public IReadOnlyList<string> Check() => File.Exists(context.Files.HostFile)
+        ? [$"{context.Files.HostFile} already exists: another installation uses this folder."]
+        : [];
+
+    public void Apply()
+    {
+        const FileSystemRights reading = FileSystemRights.Read | FileSystemRights.Synchronize;
+        const FileSystemRights writing = FileSystemRights.Modify | FileSystemRights.Synchronize;
+        var (web, jobs) = (SetupContext.SidOf(context.WebLogin), SetupContext.SidOf(context.JobsLogin));
+        var answers = context.Answers;
+
+        // The folder itself is closed: each account gets only the files and folders it needs.
+        Permissions.Set(Directory.CreateDirectory(answers.DataDirectory));
+        context.Files.Write(new HostSettings
+        {
+            InstallationId = context.InstallationId,
+            ActivationEpoch = 1,
+            AdministratorsGroupSid = SetupContext.SidOf(answers.AdministratorsGroup).Value,
+            SiteHost = answers.SiteHost,
+            EventSource = answers.SiteName,
+            TrustSqlCertificate = answers.AllowUntrustedSqlCertificate,
+            TestEnvironment = answers.TestEnvironment,
+        });
+        context.Files.Write(new ConnectionSettings(answers.Sql, null, ConnectionState.Confirmed));
+        Permissions.Set(new FileInfo(context.Files.HostFile), (web, reading), (jobs, reading));
+        Permissions.Set(new FileInfo(context.Files.ConnectionFile), (web, writing), (jobs, reading));
+        Permissions.Set(Directory.CreateDirectory(context.Files.KeysDirectory), (web, writing));
+        Permissions.Set(Directory.CreateDirectory(context.Files.LogsDirectory), (web, writing), (jobs, writing));
+    }
+
+    public void Undo()
+    {
+        // The journal is in the same folder and is still needed: it goes away by itself with the last step.
+        File.Delete(context.Files.HostFile);
+        File.Delete(context.Files.ConnectionFile);
+        Folder.Delete(context.Files.KeysDirectory);
+        Folder.Delete(context.Files.LogsDirectory);
+    }
+}
+
+/// <summary>The source of the security events in the Windows event log (SEC-10).</summary>
+public sealed class EventSourceStep(SetupContext context) : ISetupStep
+{
+    public string Id => "events";
+    public string Name => $"Event log source {context.Answers.SiteName}";
+
+    public IReadOnlyList<string> Check() =>
+        EventLog.SourceExists(context.Answers.SiteName) ? [$"an event source named {context.Answers.SiteName} already exists."] : [];
+
+    public void Apply() => EventLog.CreateEventSource(new EventSourceCreationData(context.Answers.SiteName, "Application"));
+
+    public void Undo()
+    {
+        if (EventLog.SourceExists(context.Answers.SiteName))
+        {
+            EventLog.DeleteEventSource(context.Answers.SiteName);
+        }
+    }
+}
+
+/// <summary>The jobs, every 15 minutes (brief §4).</summary>
+public sealed class ScheduledTaskStep(SetupContext context) : ISetupStep
+{
+    public string Id => "task";
+    public string Name => $"Scheduled task {context.TaskName}";
+
+    public IReadOnlyList<string> Check() => Exists() ? [$"a scheduled task named {context.TaskName} already exists."] : [];
+
+    public void Apply()
+    {
+        // The definition contains no secret: a gMSA has no password to write down.
+        var file = Path.GetTempFileName();
+        try
+        {
+            Definition().Save(file);
+            SystemTool.Run(SystemTool.TaskScheduler, "/Create", "/TN", context.TaskName, "/XML", file);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    public void Undo()
+    {
+        if (Exists())
+        {
+            SystemTool.Try(SystemTool.TaskScheduler, "/End", "/TN", context.TaskName);
+            SystemTool.Run(SystemTool.TaskScheduler, "/Delete", "/TN", context.TaskName, "/F");
+        }
+    }
+
+    private bool Exists() => SystemTool.Try(SystemTool.TaskScheduler, "/Query", "/TN", context.TaskName).ExitCode == 0;
+
+    private XDocument Definition()
+    {
+        XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+        var local = context.Answers.JobsAccount == SetupAnswers.LocalService;
+        return new XDocument(new XElement(ns + "Task", new XAttribute("version", "1.4"),
+            new XElement(ns + "Triggers", new XElement(ns + "TimeTrigger",
+                new XElement(ns + "Repetition", new XElement(ns + "Interval", "PT15M")),
+                new XElement(ns + "StartBoundary", "2026-01-01T00:00:00"),
+                new XElement(ns + "Enabled", "true"))),
+            new XElement(ns + "Principals", new XElement(ns + "Principal", new XAttribute("id", "Jobs"),
+                new XElement(ns + "UserId", SetupContext.SidOf(context.JobsLogin).Value),
+                // "Password" is how the scheduler names a gMSA; Windows supplies the credentials.
+                local ? null : new XElement(ns + "LogonType", "Password"),
+                new XElement(ns + "RunLevel", "LeastPrivilege"))),
+            new XElement(ns + "Settings",
+                new XElement(ns + "MultipleInstancesPolicy", "IgnoreNew"),
+                new XElement(ns + "DisallowStartIfOnBatteries", "false"),
+                new XElement(ns + "StopIfGoingOnBatteries", "false"),
+                new XElement(ns + "StartWhenAvailable", "true"),
+                new XElement(ns + "ExecutionTimeLimit", "PT2H"),
+                new XElement(ns + "Enabled", "true")),
+            new XElement(ns + "Actions", new XAttribute("Context", "Jobs"), new XElement(ns + "Exec",
+                new XElement(ns + "Command", context.JobsExecutable),
+                new XElement(ns + "Arguments", $"run --data \"{context.Answers.DataDirectory}\"")))));
+    }
+}
+
+/// <summary>The entry among the installed programs.</summary>
+public sealed class InstalledProgramStep(SetupContext context) : ISetupStep
+{
+    public string Id => "program";
+    public string Name => "Entry among the installed programs";
+    private string Key => $@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{context.Answers.SiteName}";
+
+    public IReadOnlyList<string> Check()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(Key);
+        return key is null ? [] : [$"{context.Answers.SiteName} is already among the installed programs."];
+    }
+
+    public void Apply()
+    {
+        using var key = Registry.LocalMachine.CreateSubKey(Key);
+        key.SetValue("DisplayName", context.Answers.SiteName == "ToolsInventory" ? "Tools Inventory" : $"Tools Inventory ({context.Answers.SiteName})");
+        key.SetValue("DisplayVersion", context.Payload.Version);
+        key.SetValue("InstallLocation", context.Answers.InstallDirectory);
+        key.SetValue("URLInfoAbout", context.SiteUrl);
+        key.SetValue("NoModify", 1, RegistryValueKind.DWord);
+        key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+        // Removal from here comes with "uninstall" (FR-076): until then Windows must not offer it.
+        key.SetValue("NoRemove", 1, RegistryValueKind.DWord);
+        key.SetValue("UninstallString", "");
+    }
+
+    public void Undo() => Registry.LocalMachine.DeleteSubKeyTree(Key, throwOnMissingSubKey: false);
+}
+
+internal static class Folder
+{
+    /// <summary>Antivirus and indexing can hold a file for a moment after its process has ended.</summary>
+    public static void Delete(string path)
+    {
+        for (var attempt = 1; Directory.Exists(path); attempt++)
+        {
+            try
+            {
+                Directory.Delete(path, recursive: true);
+            }
+            catch (Exception error) when (attempt < 20 && error is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(250);
+            }
+        }
+    }
+}
