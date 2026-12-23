@@ -18,13 +18,20 @@ public sealed class AvailabilityMiddleware(RequestDelegate next, IInstallationMo
         if (!AlwaysOpen.Any(path => context.Request.Path.StartsWithSegments(path)))
         {
             var status = await monitor.GetAsync(context.RequestAborted);
+            var administrator = context.User.HasClaim(AppClaims.Role, nameof(AppRole.Administrator));
+            if (!status.DatabaseAvailable && !administrator)
+            {
+                // Without asking the database again: everybody would wait for its time-out, one after the other.
+                throw new DatabaseUnavailableException("The last reading of the installation status has failed.");
+            }
+
             // First the maintenance: during a move the database is also closed, and "server not active" would mislead.
             if (status.MaintenanceOn)
             {
                 throw new WriteRefusedException(WriteRefusal.Maintenance, status.MaintenanceMessage);
             }
 
-            if (!status.IsActiveServer && !context.User.HasClaim(AppClaims.Role, nameof(AppRole.Administrator)))
+            if (!status.IsActiveServer && !administrator)
             {
                 throw new WriteRefusedException(WriteRefusal.ServerNotActive);
             }

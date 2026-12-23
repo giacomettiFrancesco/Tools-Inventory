@@ -21,6 +21,9 @@ public sealed partial class InstallationMonitor(MonitorOptions options, TimeProv
 {
     private const int ConnectTimeoutSeconds = 3;
     private static readonly TimeSpan Validity = TimeSpan.FromSeconds(10);
+
+    /// <summary>While the database is away the site is closed: it must open again soon after it is back.</summary>
+    private static readonly TimeSpan ValidityOfFailure = TimeSpan.FromSeconds(3);
     private readonly SemaphoreSlim _reading = new(1, 1);
     private InstallationStatus _status = new(false, true, false, null, new RoleMap(
         new Dictionary<AppRole, string> { [AppRole.Administrator] = options.AdministratorsGroupSid }));
@@ -58,7 +61,7 @@ public sealed partial class InstallationMonitor(MonitorOptions options, TimeProv
 
     public void Dispose() => _reading.Dispose();
 
-    private bool IsFresh => _readGeneration == Volatile.Read(ref _generation) && time.GetElapsedTime(_readAt) < Validity;
+    private bool IsFresh => _readGeneration == Volatile.Read(ref _generation) && time.GetElapsedTime(_readAt) < (_status.DatabaseAvailable ? Validity : ValidityOfFailure);
 
     private async Task<InstallationStatus> ReadAsync(CancellationToken cancellationToken)
     {

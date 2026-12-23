@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -46,6 +47,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<AppearanceImage> AppearanceImages => Set<AppearanceImage>();
     public DbSet<UserPreference> UserPreferences => Set<UserPreference>();
 
+    private const int MaximumConnectSeconds = 8;
+
     /// <summary>Set by <see cref="UnitOfWork"/> while a guarded transaction is open.</summary>
     internal WriteScope? Scope { get; set; }
 
@@ -60,10 +63,20 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder
-            .UseSqlServer(connectionString, sql => sql.UseCompatibilityLevel(150).MigrationsHistoryTable(MigrationsTable, "ops"))
+            .UseSqlServer(Patient(connectionString), sql => sql.UseCompatibilityLevel(150).MigrationsHistoryTable(MigrationsTable, "ops"))
             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking);
     }
 
+    /// <summary>
+    /// A short interruption is waited for by the driver, for a few seconds. A long one ends as soon as SQL Server is back: by
+    /// default the driver would go on repeating the last error, for up to a minute, without even trying.
+    /// </summary>
+    private static string Patient(string connectionString)
+    {
+        var settings = new SqlConnectionStringBuilder(connectionString) { ConnectRetryCount = 2, ConnectRetryInterval = 2, PoolBlockingPeriod = PoolBlockingPeriod.NeverBlock };
+        settings.ConnectTimeout = Math.Min(settings.ConnectTimeout, MaximumConnectSeconds);
+        return settings.ConnectionString;
+    }
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         PrepareToSave();

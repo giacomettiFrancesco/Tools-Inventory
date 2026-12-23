@@ -18,6 +18,12 @@
         "resolved": "0.20.6",
         "contentHash": "noyfdMfVxyWpM6xUDmlW6gUvZ5ci24z7Qoy15JvynTQfZV5vTD2NEdsnT5Gy4ngViwgdIp5iRjRy10jAKXFAgw=="
       },
+      "System.Diagnostics.EventLog": {
+        "type": "Direct",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "GXiV+e8OfUV0IKyZc103jnnL4UR3t8c1iTopRLO5/vrtI7SvtsdLhLwz94GU7fDT1Z+t9slpfqmj8PDunjUTeA=="
+      },
       "Azure.Core": {
         "type": "Transitive",
         "resolved": "1.50.0",
@@ -316,7 +322,7 @@
       "toolsinventory.application": {
         "type": "Project",
         "dependencies": {
-          "ToolsInventory.Domain": "[0.3.0, )"
+          "ToolsInventory.Domain": "[0.9.0, )"
         }
       },
       "toolsinventory.domain": {
@@ -334,7 +340,7 @@
           "Microsoft.Identity.Client.NativeInterop": "[0.20.6, )",
           "SkiaSharp": "[4.159.0, )",
           "System.DirectoryServices.Protocols": "[10.0.16, )",
-          "ToolsInventory.Application": "[0.3.0, )"
+          "ToolsInventory.Application": "[0.9.0, )"
         }
       },
       "DocumentFormat.OpenXml": {
@@ -440,12 +446,6 @@
           "System.Diagnostics.EventLog": "10.0.16",
           "System.Security.Cryptography.ProtectedData": "10.0.16"
         }
-      },
-      "System.Diagnostics.EventLog": {
-        "type": "CentralTransitive",
-        "requested": "[10.0.16, )",
-        "resolved": "10.0.16",
-        "contentHash": "GXiV+e8OfUV0IKyZc103jnnL4UR3t8c1iTopRLO5/vrtI7SvtsdLhLwz94GU7fDT1Z+t9slpfqmj8PDunjUTeA=="
       },
       "System.DirectoryServices.Protocols": {
         "type": "CentralTransitive",

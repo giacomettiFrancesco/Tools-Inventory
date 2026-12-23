@@ -49,6 +49,9 @@ public sealed class ServerMover(TextWriter log)
             part.Undo();
         }
 
+        // A new version may need more of Windows than the one that installed this server.
+        new WindowsFeaturesStep().Apply();
+        new WebServiceRecoveryStep().Apply();
         Stage?.Invoke("removed");
         log.WriteLine($"[eseguo] Programma {to.Payload.Version}, impostazioni e permessi");
         new FilesStep(to).Ensure();

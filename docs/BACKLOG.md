@@ -43,15 +43,7 @@ Quattro analisi sulle Fasi 1-3 (codice, interfaccia, sicurezza, manuali). I dife
 
 I punti su Setup sono stati chiusi con la Fase 6 (DEC-062…DEC-069).
 
-**Robustezza, richiesta dal committente il 23/12/2026, prima dell'interfaccia:** il sito deve ripartire sempre da solo.
-
-| # | Da fare |
-|---|---|
-| R-1 | IIS non deve lasciare spento il pool dopo arresti ripetuti (oggi vale il valore predefinito: 5 in 5 minuti) |
-| R-2 | Sito già avviato dopo un riavvio del server, prima del primo utente |
-| R-3 | Nuovo tentativo dopo un'interruzione breve di SQL Server, senza ripetere una scrittura già riuscita |
-| R-4 | Controllo periodico che riavvia il sito bloccato e lascia traccia nel Registro eventi |
-| R-5 | Prove di guasto: processo ucciso, SQL spento e riacceso, avvio prima di SQL, disco pieno, riavvio vero della macchina |
+**Robustezza**, chiesta dal committente il 23/12/2026: fatta (DEC-079…081). Hanno una prova automatica: arresti ripetuti, avvio senza visitatori, processo bloccato, SQL Server chiuso, spento o interrotto, avvio prima del database. Restano il riavvio vero della macchina (HW-11) e il disco pieno, che qui non si può provocare senza rischi per il resto.
 
 **Prima della 1.0:** ripetere la prova di sicurezza e l'analisi del codice su tutto. Le prime due riguardavano le Fasi 1-3.
 

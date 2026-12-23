@@ -115,6 +115,7 @@ public sealed class WindowsFeaturesStep : ISetupStep
     private static readonly (string Component, string Feature)[] Needed =
     [
         ("W3SVC", "IIS-WebServer"), ("WindowsAuthentication", "IIS-WindowsAuthentication"), ("HttpRedirect", "IIS-HttpRedirect"),
+        ("AppWarmUp", "IIS-ApplicationInit"),
     ];
 
     public string Id => "features";
@@ -139,10 +140,47 @@ public sealed class WindowsFeaturesStep : ISetupStep
         // Other sites may have started to use them: Windows features are left enabled, as stated in the plan.
     }
 
-    private static List<string> Missing()
+    public static List<string> Missing()
     {
         using var components = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\InetStp\Components");
         return [.. Needed.Where(n => components?.GetValue(n.Component) is not 1).Select(n => n.Feature)];
+    }
+}
+
+/// <summary>
+/// If the web service of Windows dies, by default nothing starts it again: the one below it, WAS, comes back alone and no site
+/// answers. What an administrator has already decided is respected.
+/// </summary>
+public sealed class WebServiceRecoveryStep : ISetupStep
+{
+    private const string Service = "W3SVC";
+
+    public string Id => "recovery";
+    public string Name => IsSet ? "Servizio web di Windows: ripartenza automatica già attiva" : "Ripartenza automatica del servizio web di Windows dopo un arresto anomalo (resta attiva)";
+
+    public static bool IsSet
+    {
+        get
+        {
+            // Four numbers of four bytes come first; the third one is how many actions there are.
+            using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{Service}");
+            return key?.GetValue("FailureActions") is byte[] { Length: > 16 } actions && BitConverter.ToInt32(actions, 12) > 0;
+        }
+    }
+
+    public IReadOnlyList<string> Check() => [];
+
+    public void Apply()
+    {
+        if (!IsSet)
+        {
+            SystemTool.Run(SystemTool.Services, "failure", Service, "reset=", "86400", "actions=", "restart/5000/restart/30000/restart/60000");
+        }
+    }
+
+    public void Undo()
+    {
+        // It is good for every site of the server: it stays, as stated in the plan.
     }
 }
 
@@ -152,7 +190,9 @@ public sealed class FilesStep(SetupContext context) : ISetupStep
     public string Id => "files";
     public string Name => $"Programma in {context.ReleaseDirectory}";
 
-    public IReadOnlyList<string> Check() => Folder.ProblemsOf(context.Answers.InstallDirectory);
+    public IReadOnlyList<string> Check() => Permissions.ProblemAbove(new DirectoryInfo(context.Answers.InstallDirectory)) is { } above
+        ? [above]
+        : Folder.ProblemsOf(context.Answers.InstallDirectory);
 
     public void Apply()
     {
@@ -287,11 +327,14 @@ public sealed class EventSourceStep(SetupContext context) : ISetupStep
     }
 }
 
-/// <summary>The jobs, every 15 minutes (brief §4), and the two commands of the import, started only by hand (DEC-008).</summary>
+/// <summary>
+/// The jobs, every 15 minutes (brief §4), the two commands of the import, started only by hand (DEC-008), and the control that
+/// the site answers, every five minutes.
+/// </summary>
 public sealed class ScheduledTaskStep(SetupContext context) : ISetupStep
 {
     public string Id => "task";
-    public string Name => $"Attività pianificata {context.TaskName}, e quelle a richiesta per l'import";
+    public string Name => $"Attività pianificata {context.TaskName}, quella che controlla il sito e quelle a richiesta per l'import";
 
     public IReadOnlyList<string> Check() => [.. SetupContext.JobCommands.Select(context.TaskNameOf).Where(Exists).Select(t => $"esiste già l'attività pianificata {t}.")];
 
@@ -336,28 +379,33 @@ public sealed class ScheduledTaskStep(SetupContext context) : ISetupStep
     private XDocument Definition(string command)
     {
         XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+        var watch = command == SetupContext.WatchCommand;
         var local = context.Answers.JobsAccount == SetupAnswers.LocalService;
+        var every = watch ? "PT5M" : command == SetupContext.ScheduledCommand ? "PT15M" : null;
         return new XDocument(new XElement(ns + "Task", new XAttribute("version", "1.4"),
-            new XElement(ns + "Triggers", command != SetupContext.ScheduledCommand ? null : new XElement(ns + "TimeTrigger",
-                new XElement(ns + "Repetition", new XElement(ns + "Interval", "PT15M")),
+            new XElement(ns + "Triggers", every is null ? null : new XElement(ns + "TimeTrigger",
+                new XElement(ns + "Repetition", new XElement(ns + "Interval", every)),
                 new XElement(ns + "StartBoundary", "2026-01-01T00:00:00"),
                 new XElement(ns + "Enabled", "true"))),
             new XElement(ns + "Principals", new XElement(ns + "Principal", new XAttribute("id", "Jobs"),
-                new XElement(ns + "UserId", SetupContext.SidOf(context.JobsLogin).Value),
+                // Only SYSTEM can replace the process of another account. It does nothing else, and reads nothing that the site can write.
+                new XElement(ns + "UserId", watch ? "S-1-5-18" : SetupContext.SidOf(context.JobsLogin).Value),
                 // "Password" is how the scheduler names a gMSA; Windows supplies the credentials.
-                local ? null : new XElement(ns + "LogonType", "Password"),
-                new XElement(ns + "RunLevel", "LeastPrivilege"))),
+                local || watch ? null : new XElement(ns + "LogonType", "Password"),
+                new XElement(ns + "RunLevel", watch ? "HighestAvailable" : "LeastPrivilege"))),
             new XElement(ns + "Settings",
                 new XElement(ns + "MultipleInstancesPolicy", "IgnoreNew"),
                 new XElement(ns + "DisallowStartIfOnBatteries", "false"),
                 new XElement(ns + "StopIfGoingOnBatteries", "false"),
                 new XElement(ns + "StartWhenAvailable", "true"),
                 // The documents of many years take their time.
-                new XElement(ns + "ExecutionTimeLimit", command == SetupContext.ScheduledCommand ? "PT2H" : "PT24H"),
+                new XElement(ns + "ExecutionTimeLimit", watch ? "PT4M" : command == SetupContext.ScheduledCommand ? "PT2H" : "PT24H"),
                 new XElement(ns + "Enabled", "true")),
             new XElement(ns + "Actions", new XAttribute("Context", "Jobs"), new XElement(ns + "Exec",
                 new XElement(ns + "Command", context.JobsExecutable),
-                new XElement(ns + "Arguments", $"{command} --data \"{context.Answers.DataDirectory}\"")))));
+                new XElement(ns + "Arguments", watch
+                    ? $"{command} --site \"{context.Answers.SiteName}\" --url {context.SiteUrl} --server {LocalAddress.Of(context.Answers)}"
+                    : $"{command} --data \"{context.Answers.DataDirectory}\"")))));
     }
 }
 

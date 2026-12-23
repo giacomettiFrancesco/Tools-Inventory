@@ -37,9 +37,10 @@ public sealed class SetupContext(SetupAnswers answers, Payload payload)
     public string RedirectSiteName => $"{Answers.SiteName}-http";
     /// <summary>The only command with a timetable.</summary>
     public const string ScheduledCommand = "run";
+    public const string WatchCommand = "watch";
 
     /// <summary>Commands of the jobs, one task each.</summary>
-    public static IReadOnlyList<string> JobCommands { get; } = [ScheduledCommand, "import-trial", "import"];
+    public static IReadOnlyList<string> JobCommands { get; } = [ScheduledCommand, "import-trial", "import", WatchCommand];
 
     public string TaskName => TaskNameOf(ScheduledCommand);
 
@@ -74,6 +75,7 @@ internal static class SystemTool
     public static readonly string AppCmd = Path.Combine(Environment.SystemDirectory, "inetsrv", "appcmd.exe");
     public static readonly string Netsh = Path.Combine(Environment.SystemDirectory, "netsh.exe");
     public static readonly string TaskScheduler = Path.Combine(Environment.SystemDirectory, "schtasks.exe");
+    public static readonly string Services = Path.Combine(Environment.SystemDirectory, "sc.exe");
     public static readonly string Dism = Path.Combine(Environment.SystemDirectory, "dism.exe");
 
     public static (int ExitCode, string Output) Try(string tool, params string[] arguments)

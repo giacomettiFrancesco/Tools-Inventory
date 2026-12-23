@@ -222,6 +222,7 @@ public static class Program
         new PrerequisitesStep(context),
         new WindowsFeaturesStep(),
         new HostingBundleStep(),
+        new WebServiceRecoveryStep(),
         new AppPoolStep(context),
         new FilesStep(context),
         database ?? new DatabaseStep(context, scriptDirectory),

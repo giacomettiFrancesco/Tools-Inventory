@@ -12,6 +12,7 @@ Per il reparto ICT. Versione 0.7 del programma. Tutti i nomi sono inventati: sos
 | Reindirizzamento | IIS, sito `ToolsInventory-http` | Manda dalla porta 80 a HTTPS |
 | Processi | Utilità di pianificazione, `\ToolsInventory\run` | Ogni 15 minuti |
 | Import dello storico | Utilità di pianificazione, `\ToolsInventory\import-trial` e `\ToolsInventory\import` | Solo a richiesta (§17) |
+| Sorveglianza del sito | Utilità di pianificazione, `\ToolsInventory\watch` | Ogni 5 minuti, con l'account di sistema (§8) |
 | Programma | `C:\Program Files\ToolsInventory\releases\<versione>` | Sola lettura per gli account di servizio |
 | Impostazioni e log | `C:\ProgramData\ToolsInventory` | Vedi sotto |
 | Dati | Database su un'istanza SQL Server esistente | Strumenti, tarature, PDF, ruoli, impostazioni, registro modifiche, coda delle mail |
@@ -199,6 +200,7 @@ Il rapporto resta in `C:\ProgramData\ToolsInventory\setup\verify.txt`. Prima di 
 | L'attività pianificata lavora sul database | Controlla che sia attiva, l'ultimo risultato e il diritto di accesso come processo batch del gMSA |
 | Eventi di sicurezza nel Registro eventi | Manca l'origine `ToolsInventory`. La ricrea `configure` |
 | Il sito raggiunge il server di posta | Passa anche se la posta non è configurata. Altrimenti guarda **Panoramica** e **Invii** |
+| Il sito riparte da solo | Dice che cosa manca. Esegui `configure` senza file di risposte: rimette pool, sorveglianza e ripristino del servizio web come devono essere |
 
 La verifica lavora dal server stesso. Prova sempre anche dal PC di un utente: solo da lì si controllano DNS, SPN del sito e fiducia nel certificato `[DA VERIFICARE]`.
 
@@ -313,6 +315,26 @@ SELECT TOP (20) Command, StartedAt, EndedAt, Succeeded FROM ops.JobRun ORDER BY 
 ```
 
 Gli orari sono in UTC. `run` è l'esecuzione intera, `sync-people` l'allineamento, `reminders` i promemoria. Il motivo di un errore non viene registrato.
+
+### Che cosa riparte da solo
+
+| Che cosa succede | Che cosa fa il programma |
+|---|---|
+| Il server si riavvia | Il sito parte con Windows, prima del primo utente. L'attività pianificata recupera l'esecuzione saltata |
+| Il processo del sito si arresta | Riparte subito, anche se succede molte volte di seguito |
+| Il sito è attivo ma non risponde | L'attività `watch` lo prova ogni 5 minuti. Dopo tre tentativi a vuoto termina il processo, Windows ne avvia uno nuovo e resta l'evento 4011 |
+| Il servizio web di Windows si arresta | Windows lo riavvia, con le impostazioni di ripristino che Setup aggiunge se mancano |
+| SQL Server si ferma | Le pagine dicono subito "Servizio non disponibile", il pannello resta aperto. Entro qualche secondo dal ritorno di SQL Server riprende tutto, senza riavvii |
+| SQL Server si interrompe per pochi secondi | Chi consulta di solito non se ne accorge. Un salvataggio interrotto non lascia dati a metà |
+| Active Directory o la posta non rispondono | Il resto funziona. Le mail aspettano in coda |
+
+Ogni notte alle 4:00 IIS sostituisce il processo del sito; il nuovo risponde prima che il vecchio si chiuda.
+
+**Un evento 4011 va sempre capito**, anche se il sito ha ripreso: guarda i log di quell'ora. Per fermare apposta il sito ferma il pool o il sito in IIS: la sorveglianza lo lascia fermo. Se dopo l'evento il sito non riprende, la causa non è il processo: controlla certificato, binding e servizio `W3SVC`. Se vuoi solo impedire le modifiche usa la manutenzione (§12).
+
+La stessa attività elimina i log di IIS di questo sito dopo 30 giorni: IIS non lo fa mai, e col tempo riempirebbero il disco.
+
+Restano fuori i guasti che fermano l'intero server o SQL Server: per quelli valgono le copie (§9) e il passaggio a un altro server (§16).
 
 ### Registro eventi
 
