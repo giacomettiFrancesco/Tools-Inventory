@@ -1,0 +1,58 @@
+@page "/admin/audit"
+@model ToolsInventory.Web.Pages.Admin.AuditModel
+@{
+    ViewData["Title"] = "Registro modifiche";
+}
+<h1>Registro modifiche</h1>
+<partial name="_AdminMenu" />
+<form method="get" class="row g-3 mb-4">
+    <div class="col-auto"><label class="form-label" for="from">Dal</label><input class="form-control" type="date" id="from" name="from" value="@Model.Filter.From?.ToString("yyyy-MM-dd")" /></div>
+    <div class="col-auto"><label class="form-label" for="to">Al</label><input class="form-control" type="date" id="to" name="to" value="@Model.Filter.To?.ToString("yyyy-MM-dd")" /></div>
+    <div class="col-auto"><label class="form-label" for="actor">Autore</label><input class="form-control" id="actor" name="actor" value="@Model.Filter.Actor" maxlength="200" /></div>
+    <div class="col-auto"><label class="form-label" for="entity">Oggetto</label><input class="form-control" id="entity" name="entity" value="@Model.Filter.Entity" maxlength="50" /></div>
+    <div class="col-auto"><label class="form-label" for="entityId">Numero</label><input class="form-control" id="entityId" name="entityId" value="@Model.Filter.EntityId" maxlength="100" /></div>
+    <div class="col-auto align-self-end"><button class="btn btn-primary" type="submit">Filtra</button> <a class="btn btn-outline-secondary" href="/admin/audit">Azzera</a></div>
+</form>
+@if (Model.Problem is { } problem)
+{
+    <p class="alert alert-danger" role="alert">@problem</p>
+}
+else if (Model.Result.Total == 0)
+{
+    <p>Nessuna modifica trovata.</p>
+}
+else
+{
+    <p>@Model.Result.Total modifiche, pagina @Model.Result.Number di @Model.Result.Count</p>
+    <div class="table-responsive">
+        <table class="table table-sm">
+            <thead><tr><th scope="col">Quando</th><th scope="col">Autore</th><th scope="col">Operazione</th><th scope="col">Oggetto</th><th scope="col">Prima</th><th scope="col">Dopo</th><th scope="col">Riferimento</th></tr></thead>
+            <tbody>
+                @foreach (var row in Model.Result.Items)
+                {
+                    <tr>
+                        <td>@ConnessioneModel.Local(row.At)</td>
+                        <td>@row.Actor</td>
+                        <td>@row.Operation</td>
+                        <td>@row.Entity @row.EntityId</td>
+                        <td><code>@row.Before</code></td>
+                        <td><code>@row.After</code></td>
+                        <td><small>@row.RequestId</small></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <nav aria-label="Pagine">
+        <ul class="pagination">
+            @if (Model.Result.Number > 1)
+            {
+                <li class="page-item"><a class="page-link" href="@Model.LinkTo(Model.Result.Number - 1)">Precedente</a></li>
+            }
+            @if (Model.Result.Number < Model.Result.Count)
+            {
+                <li class="page-item"><a class="page-link" href="@Model.LinkTo(Model.Result.Number + 1)">Successiva</a></li>
+            }
+        </ul>
+    </nav>
+}

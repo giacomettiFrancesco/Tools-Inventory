@@ -35,5 +35,8 @@ public sealed class WriteRefusedException(WriteRefusal reason, string? message =
     public string? UserMessage { get; } = message;
 }
 
+/// <summary>Active Directory does not answer.</summary>
+public sealed class DirectoryUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
+
 /// <summary>The database is not configured or cannot be reached.</summary>
 public sealed class DatabaseUnavailableException(string message) : Exception(message);

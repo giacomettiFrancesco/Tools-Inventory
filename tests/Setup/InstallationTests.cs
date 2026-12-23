@@ -235,7 +235,7 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
     {
         RequirePackage();
         var files = _context.Files;
-        foreach (var path in (string[])[files.HostFile, files.ConnectionFile, files.KeysDirectory, files.LogsDirectory, _context.JournalPath])
+        foreach (var path in (string[])[files.HostFile, files.ConnectionDirectory, files.ConnectionFile, files.KeysDirectory, files.LogsDirectory, _context.JournalPath])
         {
             FileSystemSecurity security = Directory.Exists(path) ? new DirectoryInfo(path).GetAccessControl() : new FileInfo(path).GetAccessControl();
             var accounts = security.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
@@ -311,6 +311,75 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         // The certificate is only looked up, so a wrong thumbprint is the same as a missing certificate.
         var without = new SetupContext(_context.Answers with { CertificateThumbprint = new string('0', 40) }, _context.Payload);
         Assert.Contains(await new Verification(without).RunAsync(Token), r => r is { Id: "certificate", Status: CheckStatus.Failed });
+    }
+
+    [Fact]
+    [Trait("Req", "FR-064")]
+    public async Task The_database_can_be_changed_from_the_panel_and_changed_back()
+    {
+        RequirePackage();
+        var original = _context.Answers.Sql;
+        var copy = TestData.TestDatabase.NewName();
+        var backup = Path.Combine(await Installation.SqlAsync<string>("master", "SELECT CAST(SERVERPROPERTY('InstanceDefaultBackupPath') AS nvarchar(400))"), $"{copy}.bak");
+        try
+        {
+            // What "move-database" will do: a copy of the same installation under another name.
+            await Installation.ExecuteAsync("master",
+                $"""
+                BACKUP DATABASE [{original.Database}] TO DISK = N'{backup}' WITH COPY_ONLY, INIT;
+                DECLARE @folder nvarchar(400) = CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS nvarchar(400));
+                DECLARE @data nvarchar(500) = @folder + N'{copy}.mdf', @log nvarchar(500) = @folder + N'{copy}.ldf';
+                RESTORE DATABASE [{copy}] FROM DISK = N'{backup}' WITH MOVE N'{original.Database}' TO @data, MOVE N'{original.Database}_log' TO @log;
+                """);
+
+            await ChangeDatabaseAsync(copy);
+            Assert.Equal(copy, _context.Files.ReadConnection().Current.Database);
+            await ChangeDatabaseAsync(original.Database);
+            Assert.Equal(new ConnectionSettings(original, new SqlTarget(original.Server, copy), ConnectionState.Confirmed), _context.Files.ReadConnection());
+        }
+        finally
+        {
+            _context.Files.Write(new ConnectionSettings(original, null, ConnectionState.Confirmed));
+            await Installation.ExecuteAsync("master",
+                $"IF DB_ID(N'{copy}') IS NOT NULL BEGIN ALTER DATABASE [{copy}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{copy}]; END;");
+            File.Delete(backup);
+        }
+    }
+
+    private async Task ChangeDatabaseAsync(string database)
+    {
+        await new Verification(_context).WaitForSiteAsync(Token);
+        using var client = Client(signIn: true);
+        var page = new Uri(new Uri(_context.SiteUrl), "/admin/connessione");
+        using var form = await client.GetAsync(page, Token);
+        form.EnsureSuccessStatusCode();
+        var cookie = Assert.Single(form.Headers.GetValues("Set-Cookie"));
+        Assert.StartsWith("__Host-", cookie, StringComparison.Ordinal);
+        Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
+        var token = System.Text.RegularExpressions.Regex.Match(
+            await form.Content.ReadAsStringAsync(Token), "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, page + "?handler=Change")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["Server"] = _context.Answers.SqlServer,
+                ["Database"] = database,
+                ["__RequestVerificationToken"] = token,
+            }),
+        };
+        request.Headers.Add("Cookie", cookie.Split(';')[0]);
+        using var response = await client.SendAsync(request, Token);
+        Assert.Contains("si riavvia", await response.Content.ReadAsStringAsync(Token), StringComparison.Ordinal);
+
+        // The application stops by itself, IIS starts it again and the new connection is confirmed.
+        var limit = Stopwatch.StartNew();
+        while (_context.Files.ReadConnection() is not { State: ConnectionState.Confirmed } settings || settings.Current.Database != database)
+        {
+            Assert.True(limit.Elapsed < TimeSpan.FromSeconds(60), "The new connection was not confirmed within a minute.");
+            await Task.Delay(500, Token);
+            await new Verification(_context).WaitForSiteAsync(Token);
+        }
     }
 
     [Fact]

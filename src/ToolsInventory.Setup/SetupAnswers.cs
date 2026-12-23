@@ -44,10 +44,19 @@ public sealed partial record SetupAnswers
     public string InstallDirectory { get; init; } = @"C:\Program Files\ToolsInventory";
     public string DataDirectory { get; init; } = @"C:\ProgramData\ToolsInventory";
     public bool AllowUntrustedSqlCertificate { get; init; }
+
+    /// <summary>DNS suffixes of the servers that the panel may use. By default, those of the SQL server and of the site.</summary>
+    public IReadOnlyList<string>? AllowedDnsSuffixes { get; init; }
+    public IReadOnlyList<int> AllowedSqlPorts { get; init; } = [1433];
     public bool TestEnvironment { get; init; }
 
     [JsonIgnore]
     public SqlTarget Sql => new(SqlServer, Database);
+
+    [JsonIgnore]
+    public IReadOnlyList<string> DefaultDnsSuffixes =>
+        [.. new[] { SqlServer.Split(',', '\\')[0], SiteHost }.Where(h => h.Contains('.', StringComparison.Ordinal))
+            .Select(h => h[(h.IndexOf('.', StringComparison.Ordinal) + 1)..]).Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
 
     public static SetupAnswers Read(string path) =>
         JsonSerializer.Deserialize<SetupAnswers>(File.ReadAllText(path), Json)
@@ -73,6 +82,8 @@ public sealed partial record SetupAnswers
         Require(GroupPattern().IsMatch(AdministratorsGroup ?? ""), "administratorsGroup: serve DOMINIO\\gruppo oppure un SID.");
         Require(SqlServerPattern().IsMatch(SqlServer ?? ""), "sqlServer: scrivi server, server,porta oppure server\\istanza.");
         Require(InstallationScript.IsValidDatabaseName(Database), "database: solo lettere, cifre e trattini bassi, iniziando con una lettera.");
+        Require((AllowedDnsSuffixes ?? []).All(HostPattern().IsMatch) && AllowedSqlPorts.All(p => p is > 0 and <= 65535),
+            "allowedDnsSuffixes e allowedSqlPorts: suffissi DNS senza punto iniziale e porte valide.");
         Require(IsUsableFolder(InstallDirectory) && IsUsableFolder(DataDirectory), "installDirectory e dataDirectory: percorsi completi di cartelle locali, non di un disco.");
         if (problems.Count == 0)
         {

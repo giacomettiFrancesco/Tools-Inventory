@@ -1,0 +1,21 @@
+@page "/admin/manutenzione"
+@model ToolsInventory.Web.Pages.Admin.ManutenzioneModel
+@{
+    ViewData["Title"] = "Manutenzione";
+}
+<h1>Manutenzione</h1>
+<partial name="_AdminMenu" />
+<p>Con la manutenzione attiva nessuno può leggere o scrivere, nessuna mail parte e resta aperto solo questo pannello.</p>
+<p>Ora è <strong>@(Model.IsOn ? "attiva" : "spenta")</strong>.</p>
+<form method="post">
+    @if (!Model.IsOn)
+    {
+        <div class="mb-3">
+            <label class="form-label" asp-for="Message">Messaggio per gli utenti, facoltativo</label>
+            <input class="form-control" asp-for="Message" maxlength="500" />
+            <span class="text-danger" asp-validation-for="Message"></span>
+        </div>
+    }
+    <input type="hidden" name="on" value="@((!Model.IsOn).ToString().ToLowerInvariant())" />
+    <button class="btn @(Model.IsOn ? "btn-primary" : "btn-danger")" type="submit">@(Model.IsOn ? "Termina la manutenzione" : "Attiva la manutenzione")</button>
+</form>

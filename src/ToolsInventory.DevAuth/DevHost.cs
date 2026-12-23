@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using ToolsInventory.Application;
+using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Web;
 
@@ -28,13 +29,11 @@ public static class DevHost
                 builder.Configuration[WebApp.AuthenticationModeKey] = Mode;
                 builder.Configuration["Installation:Id"] = DevDatabase.InstallationId.ToString();
                 builder.Configuration["Installation:Epoch"] = DevDatabase.Epoch.ToString(CultureInfo.InvariantCulture);
-                foreach (var role in Enum.GetValues<AppRole>())
-                {
-                    builder.Configuration[$"Roles:{role}"] = SimulatedDirectory.GroupSid(role);
-                }
+                builder.Configuration[$"Roles:{AppRole.Administrator}"] = SimulatedDirectory.GroupSid(AppRole.Administrator);
 
                 builder.Services.AddSingleton<SimulatedDirectory>();
                 builder.Services.AddSingleton<IPeopleDirectory>(s => s.GetRequiredService<SimulatedDirectory>());
+                builder.Services.AddSingleton<IGroupDirectory>(s => s.GetRequiredService<SimulatedDirectory>());
                 builder.Services.AddAuthentication(SimulatedAuthenticationHandler.SchemeName)
                     .AddScheme<AuthenticationSchemeOptions, SimulatedAuthenticationHandler>(
                         SimulatedAuthenticationHandler.SchemeName, null);

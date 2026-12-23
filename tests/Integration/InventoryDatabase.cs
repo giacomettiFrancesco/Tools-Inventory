@@ -53,6 +53,14 @@ public sealed class InventoryDatabase : IAsyncDisposable
             VALUES (1, {Server.InstallationId}, 1, {Server.HostName}, {Server.ActivationEpoch}, 0);
             """,
             cancellationToken);
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            INSERT INTO app.RoleMapping (Role, GroupSid, GroupName) VALUES
+                (1, 'S-1-5-21-1000000001-1000000002-1000000003-2001', N'TI-Lettori'),
+                (2, 'S-1-5-21-1000000001-1000000002-1000000003-2002', N'TI-Operatori'),
+                (3, 'S-1-5-21-1000000001-1000000002-1000000003-2003', N'TI-Gestori');
+            """,
+            cancellationToken);
         await db.Database.ExecuteSqlAsync($"ALTER SEQUENCE app.Ids RESTART WITH 1000001;", cancellationToken);
         if (data is not null)
         {

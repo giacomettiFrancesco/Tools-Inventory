@@ -13,6 +13,14 @@ public sealed record HostSettings
     public required string AdministratorsGroupSid { get; init; }
     public required string SiteHost { get; init; }
     public required string EventSource { get; init; }
+    public required string CertificateThumbprint { get; init; }
+
+    /// <summary>The server chosen with Setup: always allowed.</summary>
+    public required string SqlServer { get; init; }
+
+    /// <summary>Other destinations the panel may use (SEC-16).</summary>
+    public IReadOnlyList<string> AllowedDnsSuffixes { get; init; } = [];
+    public IReadOnlyList<int> AllowedSqlPorts { get; init; } = [];
 
     /// <summary>Exception granted only by Setup and always reported: the SQL certificate is not verified (SEC-12).</summary>
     public bool TrustSqlCertificate { get; init; }
@@ -48,7 +56,9 @@ public sealed class InstallationFiles(string dataDirectory)
 
     public string DataDirectory { get; } = dataDirectory;
     public string HostFile => Path.Combine(DataDirectory, "host.json");
-    public string ConnectionFile => Path.Combine(DataDirectory, "connection.json");
+    /// <summary>The only folder with settings that the site can change.</summary>
+    public string ConnectionDirectory => Path.Combine(DataDirectory, "connection");
+    public string ConnectionFile => Path.Combine(ConnectionDirectory, "connection.json");
     public string KeysDirectory => Path.Combine(DataDirectory, "keys");
     public string LogsDirectory => Path.Combine(DataDirectory, "logs");
 
@@ -94,13 +104,7 @@ public sealed class InstallationFiles(string dataDirectory)
     {
         var temporary = path + ".new";
         File.WriteAllText(temporary, JsonSerializer.Serialize(value, Json));
-        if (File.Exists(path))
-        {
-            File.Replace(temporary, path, null); // Keeps the permissions of the existing file.
-        }
-        else
-        {
-            File.Move(temporary, path);
-        }
+        File.Move(temporary, path, overwrite: true); // The permissions are those of the folder.
+
     }
 }

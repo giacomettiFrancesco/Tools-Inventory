@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ToolsInventory.Application.Security;
 using ToolsInventory.Infrastructure.Persistence;
 
 namespace ToolsInventory.DevAuth;
@@ -20,5 +21,14 @@ public static class DevDatabase
                 VALUES (1, {InstallationId}, 1, {Environment.MachineName}, {Epoch}, 0);
             """,
             cancellationToken);
+        foreach (var role in (AppRole[])[AppRole.Reader, AppRole.Operator, AppRole.Manager])
+        {
+            await db.Database.ExecuteSqlAsync(
+                $"""
+                IF NOT EXISTS (SELECT 1 FROM app.RoleMapping WHERE Role = {(int)role})
+                    INSERT INTO app.RoleMapping (Role, GroupSid, GroupName) VALUES ({(int)role}, {SimulatedDirectory.GroupSid(role)}, {SimulatedDirectory.GroupName(role)});
+                """,
+                cancellationToken);
+        }
     }
 }

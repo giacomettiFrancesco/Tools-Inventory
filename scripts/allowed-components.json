@@ -43,6 +43,7 @@
     { "id": "Serilog.Extensions.Logging", "line": "10.0" },
     { "id": "Serilog.Formatting.Compact", "line": "3" },
     { "id": "Serilog.Sinks.File", "line": "8" },
+    { "id": "System.Security.Principal.Windows", "line": "5.0" },
     { "id": "SkiaSharp", "line": "4" },
     { "id": "SkiaSharp.NativeAssets.*", "line": "4" }
   ],

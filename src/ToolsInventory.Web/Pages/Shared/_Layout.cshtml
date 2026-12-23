@@ -1,3 +1,5 @@
+@using ToolsInventory.Application.Security
+@using ToolsInventory.Web.Security
 <!DOCTYPE html>
 <html lang="it">
 <head>
@@ -6,7 +8,21 @@
     <title>@ViewData["Title"] - Tools Inventory</title>
 </head>
 <body>
-    <main>
+    <a class="visually-hidden-focusable" href="#contenuto">Vai al contenuto</a>
+    <header>
+        <nav aria-label="Menu principale">
+            <a href="/">Tools Inventory</a>
+            @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Manager)))
+            {
+                <a href="/elenchi/reparti">Reparti</a>
+            }
+            @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Administrator)))
+            {
+                <a href="/admin">Amministrazione</a>
+            }
+        </nav>
+    </header>
+    <main id="contenuto">
         @RenderBody()
     </main>
 </body>

@@ -1,0 +1,15 @@
+<nav aria-label="Amministrazione">
+    <ul class="nav nav-tabs mb-4">
+        @foreach (var (path, title) in new[]
+        {
+            ("/admin", "Panoramica"), ("/admin/connessione", "Database"), ("/admin/ruoli", "Ruoli"),
+            ("/admin/manutenzione", "Manutenzione"), ("/admin/audit", "Registro modifiche"),
+        })
+        {
+            var current = string.Equals(ViewContext.HttpContext.Request.Path.Value?.TrimEnd('/'), path, StringComparison.OrdinalIgnoreCase);
+            <li class="nav-item">
+                <a class="nav-link @(current ? "active" : null)" href="@path" aria-current="@(current ? "page" : null)">@title</a>
+            </li>
+        }
+    </ul>
+</nav>

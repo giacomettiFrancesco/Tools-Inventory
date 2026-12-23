@@ -201,12 +201,16 @@ public sealed class DataFolderStep(SetupContext context) : ISetupStep
             AdministratorsGroupSid = SetupContext.SidOf(answers.AdministratorsGroup).Value,
             SiteHost = answers.SiteHost,
             EventSource = answers.SiteName,
+            CertificateThumbprint = answers.CertificateThumbprint,
+            SqlServer = answers.SqlServer,
+            AllowedDnsSuffixes = answers.AllowedDnsSuffixes ?? answers.DefaultDnsSuffixes,
+            AllowedSqlPorts = answers.AllowedSqlPorts,
             TrustSqlCertificate = answers.AllowUntrustedSqlCertificate,
             TestEnvironment = answers.TestEnvironment,
         });
+        Permissions.Set(Directory.CreateDirectory(context.Files.ConnectionDirectory), (web, writing), (jobs, reading));
         context.Files.Write(new ConnectionSettings(answers.Sql, null, ConnectionState.Confirmed));
         Permissions.Set(new FileInfo(context.Files.HostFile), (web, reading), (jobs, reading));
-        Permissions.Set(new FileInfo(context.Files.ConnectionFile), (web, writing), (jobs, reading));
         Permissions.Set(Directory.CreateDirectory(context.Files.KeysDirectory), (web, writing));
         Permissions.Set(Directory.CreateDirectory(context.Files.LogsDirectory), (web, writing), (jobs, writing));
     }
@@ -215,7 +219,7 @@ public sealed class DataFolderStep(SetupContext context) : ISetupStep
     {
         // The journal is in the same folder and is still needed: it goes away by itself with the last step.
         File.Delete(context.Files.HostFile);
-        File.Delete(context.Files.ConnectionFile);
+        Folder.Delete(context.Files.ConnectionDirectory);
         Folder.Delete(context.Files.KeysDirectory);
         Folder.Delete(context.Files.LogsDirectory);
     }

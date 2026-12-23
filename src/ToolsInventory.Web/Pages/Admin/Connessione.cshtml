@@ -1,0 +1,62 @@
+@page "/admin/connessione"
+@model ToolsInventory.Web.Pages.Admin.ConnessioneModel
+@{
+    ViewData["Title"] = "Database";
+}
+<h1>Database</h1>
+<partial name="_AdminMenu" />
+@if (Model.Restarting)
+{
+    <div class="alert alert-info" role="status">
+        <p>L'applicativo si riavvia con il nuovo database. Se entro un minuto non risponde, torna da solo a quello precedente.</p>
+        <p class="mb-0"><a href="/admin">Apri la panoramica</a> tra qualche secondo per vedere l'esito.</p>
+    </div>
+    return;
+}
+<p>In uso: <strong>@Model.Current.Database</strong> su <strong>@Model.Current.Server</strong></p>
+<p>Da qui si passa a un database già spostato altrove. Per spostare i dati serve Setup.</p>
+<form method="post" asp-page-handler="Test">
+    <div class="mb-3">
+        <label class="form-label" asp-for="Server">Server, con la porta se non è 1433</label>
+        <input class="form-control" asp-for="Server" maxlength="260" required autocomplete="off" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label" asp-for="Database">Database</label>
+        <input class="form-control" asp-for="Database" maxlength="100" required autocomplete="off" />
+    </div>
+    <button class="btn btn-primary" type="submit">Prova</button>
+</form>
+@if (Model.Result is { } result)
+{
+    <section class="mt-4" aria-live="polite">
+        <h2>Esito della prova</h2>
+        @foreach (var problem in result.Problems)
+        {
+            <p class="alert alert-danger">@problem</p>
+        }
+        @foreach (var warning in result.Warnings)
+        {
+            <p class="alert alert-warning">@warning</p>
+        }
+        @if (result.Target is { } target)
+        {
+            <table class="table">
+                <thead><tr><th scope="col"></th><th scope="col">In uso</th><th scope="col">Nuovo</th></tr></thead>
+                <tbody>
+                    <tr><th scope="row">Database</th><td>@Model.Current.Database su @Model.Current.Server</td><td>@Model.Database su @Model.Server</td></tr>
+                    <tr><th scope="row">Ultima modifica registrata</th><td>@ConnessioneModel.Local(result.Current?.LastAuditEntry)</td><td>@ConnessioneModel.Local(target.LastAuditEntry)</td></tr>
+                    <tr><th scope="row">Strumenti</th><td>@result.Current?.Instruments</td><td>@target.Instruments</td></tr>
+                    <tr><th scope="row">Tarature</th><td>@result.Current?.Calibrations</td><td>@target.Calibrations</td></tr>
+                </tbody>
+            </table>
+        }
+        @if (result.Accepted)
+        {
+            <form method="post" asp-page-handler="Change">
+                <input type="hidden" asp-for="Server" id="confirm-server" />
+                <input type="hidden" asp-for="Database" id="confirm-database" />
+                <button class="btn btn-danger" type="submit">Usa il nuovo database e riavvia</button>
+            </form>
+        }
+    </section>
+}

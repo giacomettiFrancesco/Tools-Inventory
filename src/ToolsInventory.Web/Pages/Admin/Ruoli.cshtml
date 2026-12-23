@@ -1,0 +1,67 @@
+@page "/admin/ruoli"
+@model ToolsInventory.Web.Pages.Admin.RuoliModel
+@{
+    ViewData["Title"] = "Ruoli";
+}
+<h1>Ruoli</h1>
+<partial name="_AdminMenu" />
+<p>Ogni ruolo corrisponde a un gruppo di Active Directory. Un cambio di gruppo vale dal successivo accesso a Windows della persona.</p>
+@if (Model.Problem is { } problem)
+{
+    <p class="alert alert-danger" role="alert">@problem</p>
+}
+<table class="table">
+    <thead><tr><th scope="col">Ruolo</th><th scope="col">Gruppo</th><th scope="col"><span class="visually-hidden">Azioni</span></th></tr></thead>
+    <tbody>
+        @foreach (var item in Model.Roles)
+        {
+            <tr>
+                <th scope="row">@RuoliModel.Label(item.Role)</th>
+                <td>@(item.Group is null ? "Nessuno: il ruolo non è assegnato" : item.Group.Name) @if (item.Group is not null) { <small class="text-body-secondary">@item.Group.Sid</small> }</td>
+                <td>
+                    <a class="btn btn-outline-primary btn-sm" asp-page="/Admin/Ruoli" asp-route-role="@item.Role">Cambia</a>
+                    @if (item.Group is not null)
+                    {
+                        <form method="post" asp-page-handler="Clear" class="d-inline">
+                            <input type="hidden" name="role" value="@item.Role" />
+                            <button class="btn btn-outline-danger btn-sm" type="submit">Togli</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+        <tr><th scope="row">Amministratore</th><td colspan="2">@Model.AdministratorsSid <small class="text-body-secondary">si cambia solo con Setup</small></td></tr>
+    </tbody>
+</table>
+@if (Model.Role is { } role)
+{
+    <h2>Gruppo per il ruolo @RuoliModel.Label(role)</h2>
+    <form method="get" class="mb-3">
+        <input type="hidden" name="role" value="@role" />
+        <label class="form-label" for="text">Cerca il gruppo in Active Directory</label>
+        <div class="input-group">
+            <input class="form-control" id="text" name="text" value="@Model.Text" minlength="3" maxlength="64" required />
+            <button class="btn btn-primary" type="submit">Cerca</button>
+        </div>
+    </form>
+    @if (Model.Found is { } found)
+    {
+        if (found.Count == 0)
+        {
+            <p>Nessun gruppo trovato.</p>
+        }
+        <ul class="list-group">
+            @foreach (var group in found)
+            {
+                <li class="list-group-item">
+                    <form method="post" asp-page-handler="Set">
+                        <input type="hidden" name="role" value="@role" />
+                        <input type="hidden" name="sid" value="@group.Sid" />
+                        @group.Name <small class="text-body-secondary">@group.Sid</small>
+                        <button class="btn btn-sm btn-primary" type="submit">Assegna</button>
+                    </form>
+                </li>
+            }
+        </ul>
+    }
+}

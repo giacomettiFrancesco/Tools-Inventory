@@ -3,6 +3,8 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
+    <!-- Linux does not know the packages included in Windows Forms: pruning them would give a different lock file. -->
+    <RestoreEnablePackagePruning>false</RestoreEnablePackagePruning>
     <!-- Needed by the generated code of one Windows call (FreeConsole). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <UsesSqlClient>true</UsesSqlClient>

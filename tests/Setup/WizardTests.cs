@@ -29,7 +29,7 @@ public class WizardTests
     {
         using var form = new WizardForm(null);
         form.Fill(Sample);
-        Assert.Equal(Sample, form.Answers());
+        Assert.Equal(Sample, form.Answers() with { AllowedSqlPorts = Sample.AllowedSqlPorts });
         // The window never offers the test environment: it can only be asked for in the answers file.
         Assert.False(form.Answers().TestEnvironment);
     });

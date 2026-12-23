@@ -26,6 +26,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<Location> Locations => Set<Location>();
     public DbSet<Installation> Installations => Set<Installation>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+    public DbSet<RoleMapping> RoleMappings => Set<RoleMapping>();
+    public DbSet<JobRun> JobRuns => Set<JobRun>();
 
     /// <summary>Set by <see cref="UnitOfWork"/> while a guarded transaction is open.</summary>
     internal WriteScope? Scope { get; set; }

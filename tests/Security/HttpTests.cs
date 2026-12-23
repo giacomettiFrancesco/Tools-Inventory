@@ -1,12 +1,9 @@
 using System.Net;
 using System.Text.RegularExpressions;
-using Microsoft.AspNetCore.Antiforgery;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using ToolsInventory.DevAuth;
 using ToolsInventory.Tests.Integration;
 using ToolsInventory.Web.Security;
@@ -153,8 +150,8 @@ public partial class HttpTests(RunningApp running) : IClassFixture<RunningApp>
         Assert.Matches("<code>.+</code>", html);
         Assert.All(["Exception", "127.0.0.1", "utente", "segreta", " at ", "SqlClient"],
             detail => Assert.DoesNotContain(detail, html, StringComparison.Ordinal));
-        // The home page does not need the database.
-        using var home = Request(HttpMethod.Get, "gestore", "/");
+        // The home page does not need the database, and administrators are known without it.
+        using var home = Request(HttpMethod.Get, "amministratore", "/");
         using var homeResponse = await broken.GetTestClient().SendAsync(home, Token);
         Assert.Equal(HttpStatusCode.OK, homeResponse.StatusCode);
         Assert.Equal((503, "Unhealthy"), await HealthAsync(broken, "/health/ready", "127.0.0.1"));
@@ -192,12 +189,8 @@ public partial class HttpTests(RunningApp running) : IClassFixture<RunningApp>
 
     private async Task<Form> IssueTokenAsync(string user)
     {
-        await using var scope = running.App.Services.CreateAsyncScope();
-        var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
-        context.Request.Headers[SimulatedAuthenticationHandler.HeaderName] = user;
-        context.User = (await context.AuthenticateAsync()).Principal!;
-        var tokens = scope.ServiceProvider.GetRequiredService<IAntiforgery>().GetTokens(context);
-        return new Form($"ti-antiforgery={tokens.CookieToken}", tokens.RequestToken!);
+        var (cookie, token) = await Forgery.IssueAsync(running.App.Services, user);
+        return new Form(cookie, token);
     }
 
     private async Task<Form> OpenFormAsync(string user, WebApplication? app = null)
