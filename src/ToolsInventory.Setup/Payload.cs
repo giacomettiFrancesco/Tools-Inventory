@@ -34,10 +34,10 @@ public sealed class Payload(PayloadManifest manifest, Func<Stream> open)
     {
         using var stream = open();
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
-        var entry = archive.GetEntry(ManifestName) ?? throw new InvalidDataException("The package has no manifest.");
+        var entry = archive.GetEntry(ManifestName) ?? throw new InvalidDataException("Il pacchetto non contiene l'elenco dei file.");
         using var content = entry.Open();
         var manifest = JsonSerializer.Deserialize<PayloadManifest>(content, JsonSerializerOptions.Web)
-            ?? throw new InvalidDataException("The manifest is empty.");
+            ?? throw new InvalidDataException("L'elenco dei file è vuoto.");
         return new Payload(manifest, open);
     }
 
@@ -51,10 +51,10 @@ public sealed class Payload(PayloadManifest manifest, Func<Stream> open)
             var found = archive.Entries.Where(e => e.FullName != ManifestName && !e.FullName.EndsWith('/')).ToDictionary(e => e.FullName);
             return
             [
-                .. manifest.Files.Keys.Where(name => !IsSafe(name)).Select(name => $"{name}: path not allowed."),
-                .. manifest.Files.Keys.Except(found.Keys).Select(name => $"{name}: missing."),
-                .. found.Keys.Except(manifest.Files.Keys).Select(name => $"{name}: not in the manifest."),
-                .. manifest.Files.Where(f => found.TryGetValue(f.Key, out var entry) && Hash(entry.Open()) != f.Value).Select(f => $"{f.Key}: altered."),
+                .. manifest.Files.Keys.Where(name => !IsSafe(name)).Select(name => $"{name}: percorso non ammesso."),
+                .. manifest.Files.Keys.Except(found.Keys).Select(name => $"{name}: manca."),
+                .. found.Keys.Except(manifest.Files.Keys).Select(name => $"{name}: non previsto."),
+                .. manifest.Files.Where(f => found.TryGetValue(f.Key, out var entry) && Hash(entry.Open()) != f.Value).Select(f => $"{f.Key}: modificato."),
             ];
         }
         catch (InvalidDataException error)
@@ -72,7 +72,7 @@ public sealed class Payload(PayloadManifest manifest, Func<Stream> open)
             var entry = archive.GetEntry(name);
             if (!IsSafe(name) || entry is null)
             {
-                throw new InvalidDataException($"The package is not valid: {name}.");
+                throw new InvalidDataException($"Il pacchetto non è valido: {name}.");
             }
 
             var path = Path.Combine(directory, name);
@@ -80,7 +80,7 @@ public sealed class Payload(PayloadManifest manifest, Func<Stream> open)
             entry.ExtractToFile(path);
             if (Hash(File.OpenRead(path)) != hash)
             {
-                throw new InvalidDataException($"The package has been altered: {name}.");
+                throw new InvalidDataException($"Il pacchetto è stato modificato: {name}.");
             }
         }
 
@@ -95,10 +95,10 @@ public sealed class Payload(PayloadManifest manifest, Func<Stream> open)
             .Where(f => f != ManifestName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return
         [
-            .. manifest.Files.Keys.Where(f => !installed.Contains(f)).Select(f => $"{f}: missing"),
-            .. installed.Where(f => !manifest.Files.Keys.Contains(f, StringComparer.OrdinalIgnoreCase)).Select(f => $"{f}: added"),
+            .. manifest.Files.Keys.Where(f => !installed.Contains(f)).Select(f => $"{f}: manca"),
+            .. installed.Where(f => !manifest.Files.Keys.Contains(f, StringComparer.OrdinalIgnoreCase)).Select(f => $"{f}: aggiunto"),
             .. manifest.Files.Where(f => installed.Contains(f.Key) && Hash(File.OpenRead(Path.Combine(directory, f.Key))) != f.Value)
-                .Select(f => $"{f.Key}: altered"),
+                .Select(f => $"{f.Key}: modificato"),
         ];
     }
 

@@ -230,13 +230,13 @@ public sealed class PayloadTests : IDisposable
         File.AppendAllText(Path.Combine(target, "web", "a.dll"), "x");
         File.WriteAllText(Path.Combine(target, "web", "new.dll"), "x");
         File.Delete(Path.Combine(target, "jobs", "b.dll"));
-        Assert.Equal(["jobs/b.dll: missing", "web/new.dll: added", "web/a.dll: altered"], payload.Differences(target));
+        Assert.Equal(["jobs/b.dll: manca", "web/new.dll: aggiunto", "web/a.dll: modificato"], payload.Differences(target));
     }
 
     [Theory]
-    [InlineData("web/a.dll", "altered", "altered")]
-    [InlineData("web/other.dll", "aaa", "not in the manifest")]
-    [InlineData(null, null, "missing")]
+    [InlineData("web/a.dll", "altered", "modificato")]
+    [InlineData("web/other.dll", "aaa", "non previsto")]
+    [InlineData(null, null, "manca")]
     public void An_altered_package_is_refused(string? name, string? content, string expected)
     {
         var path = Create(("web/a.dll", "aaa"));
@@ -255,7 +255,7 @@ public sealed class PayloadTests : IDisposable
 
         var payload = Payload.FromFile(path);
         Assert.Contains(payload.Problems(), p => p.Contains(expected, StringComparison.Ordinal));
-        if (expected != "not in the manifest")
+        if (expected != "non previsto")
         {
             Assert.Throws<InvalidDataException>(() => payload.ExtractTo(Path.Combine(_folder, "out")));
         }
@@ -270,7 +270,7 @@ public sealed class PayloadTests : IDisposable
     public void A_path_that_leaves_the_folder_is_refused(string name)
     {
         var payload = Payload.FromFile(Create((name, "x")));
-        Assert.Contains(payload.Problems(), p => p.Contains("not allowed", StringComparison.Ordinal));
+        Assert.Contains(payload.Problems(), p => p.Contains("non ammesso", StringComparison.Ordinal));
         Assert.Throws<InvalidDataException>(() => payload.ExtractTo(Path.Combine(_folder, "out")));
     }
 

@@ -8,18 +8,27 @@ namespace ToolsInventory.Setup;
 /// </summary>
 public static class Program
 {
+    internal const string NoPackage = "Questa copia non contiene l'applicativo. Crea il pacchetto con scripts/package.ps1.";
+
     private const string Usage =
         """
-        Usage: ToolsInventory.Setup.exe <command> --answers <file> [--plan]
-          install     checks everything, installs, verifies
-          verify      checks an existing installation and writes a report
-          uninstall   removes everything from this server; never touches the database
-          --plan      with install: shows what would be done, changes nothing
+        Uso: ToolsInventory.Setup.exe                                    procedura guidata
+             ToolsInventory.Setup.exe <comando> --answers <file> [--plan]
+          install     controlla tutto, installa, verifica
+          verify      controlla un'installazione esistente e scrive il rapporto
+          uninstall   rimuove tutto da questo server; non tocca mai il database
+          --plan      con install: mostra cosa farebbe, senza modificare nulla
         """;
 
-    public static async Task<int> Main(string[] args)
+    public static int Main(string[] args)
     {
         ArgumentNullException.ThrowIfNull(args);
+        // The windows are loaded only here: on Server Core the silent mode never touches them.
+        return args.Length == 0 ? Wizard.WizardForm.RunGuided() : RunSilentAsync(args).GetAwaiter().GetResult();
+    }
+
+    private static async Task<int> RunSilentAsync(string[] args)
+    {
         // --package is for tests and development builds, which have no embedded package.
         if (args is not [("install" or "verify" or "uninstall") and var command, "--answers", var path, .. var rest]
             || rest is not ([] or ["--plan"] or ["--package", _]))
@@ -43,7 +52,7 @@ public static class Program
 
         if (payload is null)
         {
-            await Console.Error.WriteLineAsync("This build contains no application. Create the package with scripts/package.ps1.");
+            await Console.Error.WriteLineAsync(NoPackage);
             return 2;
         }
 
@@ -97,11 +106,11 @@ public static class Program
         };
     }
 
-    private static async Task<int> VerifyAsync(SetupContext context)
+    internal static async Task<int> VerifyAsync(SetupContext context, TextWriter? log = null)
     {
         var results = await new Verification(context).RunAsync(CancellationToken.None);
         var report = Verification.Report(results, DateTimeOffset.Now);
-        Console.WriteLine(report);
+        await (log ?? Console.Out).WriteLineAsync(report);
         if (Directory.Exists(Path.GetDirectoryName(context.ReportPath)))
         {
             await File.WriteAllTextAsync(context.ReportPath, report);

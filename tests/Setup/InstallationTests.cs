@@ -257,7 +257,7 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         // Same names, another data folder: everything that already exists is reported together.
         var other = new SetupContext(_context.Answers with { DataDirectory = _context.Answers.DataDirectory + "2" }, _context.Payload);
         Assert.Equal(SetupOutcome.ChecksFailed, Program.NewEngine(other, "", log).Install(planOnly: false));
-        Assert.All(["application pool", "web site", "event source", "scheduled task", "already contains files", "has a certificate"],
+        Assert.All(["pool di applicazioni", "il sito", "Registro eventi", "attività pianificata", "contiene già dei file", "ha già un certificato"],
             text => Assert.Contains(text, log.ToString(), StringComparison.Ordinal));
         Assert.False(Directory.Exists(other.Answers.DataDirectory));
     }
@@ -320,7 +320,7 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         RequirePackage();
         var strict = installation.NewContext("TI-Test-strict", a => a with { AllowUntrustedSqlCertificate = false });
         var problem = Assert.Single(new DatabaseStep(strict, "").Check());
-        Assert.Contains("not trusted", problem, StringComparison.Ordinal);
+        Assert.Contains("non è attendibile", problem, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -357,7 +357,7 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
             // Once it has been used it belongs to an installation, and Setup keeps away from it.
             await Installation.ExecuteAsync(context.Answers.Database,
                 "INSERT INTO audit.Entry (Id, At, ActorSid, ActorName, Operation, Entity, EntityId, RequestId) VALUES (1, SYSUTCDATETIME(), 'S', N'x', 'x', 'x', N'1', N'1');");
-            Assert.Contains("already belongs", Assert.Single(new DatabaseStep(second, folder.FullName).Check()), StringComparison.Ordinal);
+            Assert.Contains("appartiene già", Assert.Single(new DatabaseStep(second, folder.FullName).Check()), StringComparison.Ordinal);
         }
         finally
         {
@@ -378,7 +378,7 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         try
         {
             await Installation.ExecuteAsync(context.Answers.Database, "CREATE TABLE dbo.Fatture (Id int);");
-            Assert.Contains("other tables", Assert.Single(new DatabaseStep(context, "").Check()), StringComparison.Ordinal);
+            Assert.Contains("altre tabelle", Assert.Single(new DatabaseStep(context, "").Check()), StringComparison.Ordinal);
         }
         finally
         {

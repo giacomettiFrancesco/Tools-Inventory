@@ -40,18 +40,18 @@ public sealed class Verification(SetupContext context)
     {
         (string Id, string Name, Func<CancellationToken, Task<(CheckStatus, string)>> Check)[] checks =
         [
-            ("files", "Program files are the released ones", _ => Task.FromResult(Files())),
-            ("permissions", "Service accounts cannot change programs and server settings", _ => Task.FromResult(WritePermissions())),
-            ("certificate", "Certificate of the site", _ => Task.FromResult(Certificate())),
-            ("site", "HTTPS site refuses anonymous access", SiteAsync),
-            ("redirect", "HTTP is redirected to HTTPS", RedirectAsync),
-            ("signin", "Windows sign-in accepts only Kerberos", _ => Task.FromResult(SignIn())),
-            ("group", "Administrators group", _ => Task.FromResult(Group())),
-            ("database", "The site reaches its database", DatabaseFromSiteAsync),
-            ("schema", "Database, schema and roles of the accounts", SchemaAsync),
-            ("sqltls", "Encrypted connection to SQL Server", _ => Task.FromResult(SqlEncryption())),
-            ("jobs", "The scheduled task runs and writes to the database", JobsAsync),
-            ("events", "Security events reach the Windows event log", _ => Task.FromResult(Events())),
+            ("files", "File del programma integri", _ => Task.FromResult(Files())),
+            ("permissions", "Programma e impostazioni non modificabili dagli account di servizio", _ => Task.FromResult(WritePermissions())),
+            ("certificate", "Certificato del sito", _ => Task.FromResult(Certificate())),
+            ("site", "Sito in HTTPS, accesso anonimo rifiutato", SiteAsync),
+            ("redirect", "HTTP reindirizzato a HTTPS", RedirectAsync),
+            ("signin", "Accesso Windows solo con Kerberos", _ => Task.FromResult(SignIn())),
+            ("group", "Gruppo degli amministratori", _ => Task.FromResult(Group())),
+            ("database", "Il sito raggiunge il database", DatabaseFromSiteAsync),
+            ("schema", "Database, schema e ruoli degli account", SchemaAsync),
+            ("sqltls", "Connessione cifrata a SQL Server", _ => Task.FromResult(SqlEncryption())),
+            ("jobs", "L'attività pianificata lavora sul database", JobsAsync),
+            ("events", "Eventi di sicurezza nel Registro eventi", _ => Task.FromResult(Events())),
         ];
 
         await WaitForSiteAsync(cancellationToken);
@@ -110,26 +110,33 @@ public sealed class Verification(SetupContext context)
     {
         ArgumentNullException.ThrowIfNull(results);
         var text = new StringBuilder();
-        text.AppendLine(CultureInfo.InvariantCulture, $"Tools Inventory, verification of {now:yyyy-MM-dd HH:mm:ss zzz}");
+        text.AppendLine(CultureInfo.InvariantCulture, $"Tools Inventory, verifica del {now:dd/MM/yyyy HH:mm:ss zzz}");
         foreach (var result in results)
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"[{result.Status.ToString().ToUpperInvariant(),-7}] {result.Name}: {result.Detail}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"[{Label(result.Status),-10}] {result.Name}: {result.Detail}");
         }
 
         return text.ToString();
     }
 
+    public static string Label(CheckStatus status) => status switch
+    {
+        CheckStatus.Passed => "OK",
+        CheckStatus.Warning => "ATTENZIONE",
+        _ => "ERRORE",
+    };
+
     private (CheckStatus, string) Files()
     {
         if (!Directory.Exists(context.ReleaseDirectory))
         {
-            return (CheckStatus.Failed, $"{context.ReleaseDirectory} is missing. Run Setup again.");
+            return (CheckStatus.Failed, $"{context.ReleaseDirectory} non esiste. Esegui di nuovo Setup.");
         }
 
         var differences = context.Payload.Differences(context.ReleaseDirectory);
         return differences.Count == 0
-            ? (CheckStatus.Passed, $"version {context.Payload.Version}.")
-            : (CheckStatus.Failed, $"{differences.Count} differences, for example {differences[0]}. Find out who changed them, then install again.");
+            ? (CheckStatus.Passed, $"versione {context.Payload.Version}.")
+            : (CheckStatus.Failed, $"{differences.Count} differenze, per esempio {differences[0]}. Scopri chi le ha fatte, poi reinstalla.");
     }
 
     private (CheckStatus, string) WritePermissions()
@@ -137,8 +144,8 @@ public sealed class Verification(SetupContext context)
         var writers = Permissions.WritersOf(new DirectoryInfo(_answers.InstallDirectory))
             .Concat(Permissions.WritersOf(new FileInfo(context.Files.HostFile))).Distinct().ToList();
         return writers.Count == 0
-            ? (CheckStatus.Passed, "only system and administrators can.")
-            : (CheckStatus.Failed, $"these accounts can write: {string.Join(", ", writers)}. Remove their rights.");
+            ? (CheckStatus.Passed, "possono solo il sistema e gli amministratori.")
+            : (CheckStatus.Failed, $"possono scrivere: {string.Join(", ", writers)}. Togli i loro diritti.");
     }
 
     private (CheckStatus, string) Certificate()
@@ -146,18 +153,18 @@ public sealed class Verification(SetupContext context)
         using var certificate = SetupContext.FindCertificate(_answers.CertificateThumbprint);
         if (certificate is null || !certificate.HasPrivateKey)
         {
-            return (CheckStatus.Failed, "it is not in the computer store with its private key. Import it again.");
+            return (CheckStatus.Failed, "non è nell'archivio del computer con la chiave privata. Importalo di nuovo.");
         }
 
         if (!certificate.MatchesHostname(_answers.SiteHost))
         {
-            return (CheckStatus.Failed, $"it is not for {_answers.SiteHost}.");
+            return (CheckStatus.Failed, $"non è per {_answers.SiteHost}.");
         }
 
         var days = (certificate.NotAfter - DateTime.Now).Days;
-        var expiry = string.Create(CultureInfo.InvariantCulture, $"it expires on {certificate.NotAfter:yyyy-MM-dd}.");
-        return certificate.NotAfter < DateTime.Now ? (CheckStatus.Failed, expiry + " Renew it.")
-            : days < CertificateWarningDays ? (CheckStatus.Warning, expiry + " Renew it soon.")
+        var expiry = string.Create(CultureInfo.InvariantCulture, $"scade il {certificate.NotAfter:dd/MM/yyyy}.");
+        return certificate.NotAfter < DateTime.Now ? (CheckStatus.Failed, expiry + " Rinnovalo.")
+            : days < CertificateWarningDays ? (CheckStatus.Warning, expiry + " Rinnovalo presto.")
             : (CheckStatus.Passed, expiry);
     }
 
@@ -167,9 +174,9 @@ public sealed class Verification(SetupContext context)
         using var response = await client.GetAsync(new Uri(context.SiteUrl + "/"), cancellationToken);
         var schemes = response.Headers.WwwAuthenticate.Select(h => h.Scheme).ToList();
         return response.StatusCode != HttpStatusCode.Unauthorized
-            ? (CheckStatus.Failed, $"it answered {(int)response.StatusCode} instead of 401. Check the authentication settings in IIS and the logs in {context.Files.LogsDirectory}.")
+            ? (CheckStatus.Failed, $"ha risposto {(int)response.StatusCode} invece di 401. Controlla l'autenticazione in IIS e i log in {context.Files.LogsDirectory}.")
             : schemes.Contains("NTLM", StringComparer.OrdinalIgnoreCase) || !schemes.Contains("Negotiate", StringComparer.OrdinalIgnoreCase)
-                ? (CheckStatus.Failed, $"it offers {string.Join(", ", schemes)}. Only Negotiate is expected.")
+                ? (CheckStatus.Failed, $"propone {string.Join(", ", schemes)}. È previsto solo Negotiate.")
                 : (CheckStatus.Passed, context.SiteUrl);
     }
 
@@ -179,8 +186,8 @@ public sealed class Verification(SetupContext context)
         var port = _answers.HttpPort == 80 ? "" : $":{_answers.HttpPort}";
         using var response = await client.GetAsync(new Uri($"http://{_answers.SiteHost}{port}/x"), cancellationToken);
         return response.StatusCode == HttpStatusCode.MovedPermanently && response.Headers.Location is { Scheme: "https" } location
-            ? (CheckStatus.Passed, $"to {location}.")
-            : (CheckStatus.Failed, $"it answered {(int)response.StatusCode}. Check the site {context.RedirectSiteName} in IIS.");
+            ? (CheckStatus.Passed, $"verso {location}.")
+            : (CheckStatus.Failed, $"ha risposto {(int)response.StatusCode}. Controlla il sito {context.RedirectSiteName} in IIS.");
     }
 
     private (CheckStatus, string) SignIn()
@@ -188,19 +195,19 @@ public sealed class Verification(SetupContext context)
         var (_, configuration) = SystemTool.Try(SystemTool.AppCmd, "list", "config", _answers.SiteName, $"{Iis.Authentication}windowsAuthentication");
         if (!configuration.Contains("tokenChecking=\"Require\"", StringComparison.OrdinalIgnoreCase))
         {
-            return (CheckStatus.Failed, "Extended Protection is not required. Set it to Required in IIS.");
+            return (CheckStatus.Failed, "la Protezione estesa non è obbligatoria. Impostala su Obbligatoria in IIS.");
         }
 
         if (_answers.TestEnvironment)
         {
-            return (CheckStatus.Warning, "test environment: local accounts are accepted. Never use it in production.");
+            return (CheckStatus.Warning, "ambiente di prova: sono accettati account locali. Mai in produzione.");
         }
 
         return configuration.Contains("value=\"Negotiate:Kerberos\"", StringComparison.OrdinalIgnoreCase)
             && !configuration.Contains("value=\"Negotiate\"", StringComparison.OrdinalIgnoreCase)
             && !configuration.Contains("value=\"NTLM\"", StringComparison.OrdinalIgnoreCase)
-            ? (CheckStatus.Passed, "try it from a user's PC too: the service name (SPN) can only be proved from there.")
-            : (CheckStatus.Failed, "other providers are enabled. Leave only Negotiate:Kerberos.");
+            ? (CheckStatus.Passed, "prova anche dal PC di un utente: il nome di servizio (SPN) si verifica solo da lì.")
+            : (CheckStatus.Failed, "sono attivi altri provider. Lascia solo Negotiate:Kerberos.");
     }
 
     private (CheckStatus, string) Group()
@@ -208,7 +215,7 @@ public sealed class Verification(SetupContext context)
         var sid = context.Files.ReadHost().AdministratorsGroupSid;
         return sid == SetupContext.SidOf(_answers.AdministratorsGroup).Value
             ? (CheckStatus.Passed, $"{_answers.AdministratorsGroup} ({sid}).")
-            : (CheckStatus.Failed, $"host.json names {sid}, the answers {_answers.AdministratorsGroup}. Find out who changed it.");
+            : (CheckStatus.Failed, $"host.json indica {sid}, le risposte {_answers.AdministratorsGroup}. Scopri chi l'ha cambiato.");
     }
 
     private async Task<(CheckStatus, string)> DatabaseFromSiteAsync(CancellationToken cancellationToken)
@@ -216,9 +223,9 @@ public sealed class Verification(SetupContext context)
         using var client = NewClient(_answers.HttpsPort);
         using var response = await client.GetAsync(new Uri(context.SiteUrl + "/health/ready"), cancellationToken);
         return response.IsSuccessStatusCode
-            ? (CheckStatus.Passed, $"as {context.WebLogin}.")
-            : (CheckStatus.Failed, $"it answered {(int)response.StatusCode}. The reason is in {context.Files.LogsDirectory}. "
-                + "Usual causes: login of the account, service name (SPN) or certificate of SQL Server.");
+            ? (CheckStatus.Passed, $"con l'account {context.WebLogin}.")
+            : (CheckStatus.Failed, $"ha risposto {(int)response.StatusCode}. Il motivo è in {context.Files.LogsDirectory}. "
+                + "Cause frequenti: accesso dell'account, nome di servizio (SPN) o certificato di SQL Server.");
     }
 
     private async Task<(CheckStatus, string)> SchemaAsync(CancellationToken cancellationToken)
@@ -254,45 +261,45 @@ public sealed class Verification(SetupContext context)
         var problems = new List<string>();
         if (reader.GetInt32(0) != 1)
         {
-            problems.Add("the database does not name this server as the active one");
+            problems.Add("per il database il server attivo è un altro");
         }
 
         if (InstallationScript.Migrations().Except(applied).Any())
         {
-            problems.Add("the schema is older than the program");
+            problems.Add("lo schema è più vecchio del programma");
         }
 
         if (reader.GetInt32(2) != 2)
         {
-            problems.Add($"{context.WebLogin} and {context.JobsLogin} must belong to the roles ti_web and ti_jobs");
+            problems.Add($"{context.WebLogin} e {context.JobsLogin} devono stare nei ruoli ti_web e ti_jobs");
         }
 
         if (reader.GetInt32(3) != 4 || reader.GetInt32(4) > 0)
         {
-            problems.Add("the audit log or the calibrations can be changed by the application accounts");
+            problems.Add("gli account dell'applicativo possono modificare audit o tarature");
         }
 
         return problems.Count == 0
-            ? (CheckStatus.Passed, $"{_answers.Database} on {_answers.SqlServer}.")
-            : (CheckStatus.Failed, string.Join("; ", problems) + $". Run {DatabaseStep.ScriptName} again.");
+            ? (CheckStatus.Passed, $"{_answers.Database} su {_answers.SqlServer}.")
+            : (CheckStatus.Failed, string.Join("; ", problems) + $". Esegui di nuovo {DatabaseStep.ScriptName}.");
     }
 
     private (CheckStatus, string) SqlEncryption() => context.Files.ReadHost().TrustSqlCertificate
-        ? (CheckStatus.Warning, "encrypted, but the certificate of SQL Server is not verified, by your choice. Install one issued by the company CA.")
-        : (CheckStatus.Passed, "with a verified certificate.");
+        ? (CheckStatus.Warning, "cifrata, ma il certificato di SQL Server non è verificato, per tua scelta. Installane uno della CA aziendale.")
+        : (CheckStatus.Passed, "con certificato verificato.");
 
     private async Task<(CheckStatus, string)> JobsAsync(CancellationToken cancellationToken)
     {
         var (found, definition) = SystemTool.Try(SystemTool.TaskScheduler, "/Query", "/TN", context.TaskName, "/XML");
         if (found != 0)
         {
-            return (CheckStatus.Failed, $"the task {context.TaskName} does not exist. Run Setup again.");
+            return (CheckStatus.Failed, $"l'attività {context.TaskName} non esiste. Esegui di nuovo Setup.");
         }
 
         XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
         if (XDocument.Parse(definition).Root?.Element(ns + "Settings")?.Element(ns + "Enabled")?.Value == "false")
         {
-            return (CheckStatus.Failed, $"the task {context.TaskName} is disabled. Enable it in the Task Scheduler.");
+            return (CheckStatus.Failed, $"l'attività {context.TaskName} è disattivata. Attivala nell'Utilità di pianificazione.");
         }
 
         await using var connection = await OpenDatabaseAsync(context.Files.ReadHost(), cancellationToken);
@@ -300,7 +307,7 @@ public sealed class Verification(SetupContext context)
         var (exitCode, output) = SystemTool.Try(SystemTool.TaskScheduler, "/Run", "/TN", context.TaskName);
         if (exitCode != 0)
         {
-            return (CheckStatus.Failed, $"the task {context.TaskName} cannot be started: {output}");
+            return (CheckStatus.Failed, $"l'attività {context.TaskName} non si avvia: {output}");
         }
 
         var limit = Stopwatch.StartNew();
@@ -309,19 +316,19 @@ public sealed class Verification(SetupContext context)
             var last = await LastRunAsync(connection, cancellationToken);
             if (last > before)
             {
-                return (CheckStatus.Passed, $"as {context.JobsLogin}.");
+                return (CheckStatus.Passed, $"con l'account {context.JobsLogin}.");
             }
 
             await Task.Delay(200, cancellationToken);
         }
 
-        return (CheckStatus.Failed, $"no completed run within {JobTimeout.TotalSeconds:0} seconds. "
-            + $"Look at the history of {context.TaskName} and at the rights of {context.JobsLogin} to log on as a batch job.");
+        return (CheckStatus.Failed, $"nessuna esecuzione completata in {JobTimeout.TotalSeconds:0} secondi. "
+            + $"Guarda la cronologia di {context.TaskName} e il diritto di {context.JobsLogin} di accedere come processo batch.");
     }
 
     private (CheckStatus, string) Events() => EventLog.SourceExists(_answers.SiteName)
-        ? (CheckStatus.Passed, $"Application log, source {_answers.SiteName}.")
-        : (CheckStatus.Failed, $"the source {_answers.SiteName} does not exist. Run Setup again.");
+        ? (CheckStatus.Passed, $"registro Applicazione, origine {_answers.SiteName}.")
+        : (CheckStatus.Failed, $"l'origine {_answers.SiteName} non esiste. Esegui di nuovo Setup.");
 
     private static async Task<int> LastRunAsync(SqlConnection connection, CancellationToken cancellationToken)
     {

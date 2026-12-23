@@ -28,7 +28,7 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
     }
 
     public string Id => "database";
-    public string Name => $"Database {_answers.Database} on {_answers.SqlServer}";
+    public string Name => $"Database {_answers.Database} su {_answers.SqlServer}";
 
     public IReadOnlyList<string> Check()
     {
@@ -72,22 +72,22 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
     {
         if (Scalar<int>(connection, "SELECT CAST(SERVERPROPERTY('ProductMajorVersion') AS int)") < SqlServer2019)
         {
-            return ["SQL Server 2019 or later is required. SQL Server 2016 and 2017 are out of support or close to it."];
+            return ["serve SQL Server 2019 o successivo: 2016 e 2017 sono fuori supporto o quasi."];
         }
 
         switch (Find(connection, out var installation))
         {
             case Found.AnotherInstallation:
-                return ["the database already belongs to an installation. Connecting to it comes with the \"attach\" command."];
+                return ["il database appartiene già a un'installazione. Il collegamento a un'installazione esistente non è ancora disponibile in questa versione."];
             case Found.OtherTables:
-                return ["the database contains other tables. Choose another name."];
+                return ["il database contiene altre tabelle. Scegli un altro nome."];
             case Found.PreparedForThisServer:
                 context.InstallationId = installation;
                 return [];
             case var found when assumeNoRights || !CanCreate(connection, found):
                 var file = Path.Combine(scriptDirectory, ScriptName);
                 File.WriteAllText(file, Script(WindowsIdentity.GetCurrent().Name));
-                return [$"your account cannot create databases and logins. Ask the SQL Server administrator to run {file}, then start Setup again."];
+                return [$"il tuo utente non può creare database e accessi. Chiedi a chi gestisce SQL Server di eseguire {file}, poi riavvia Setup."];
             default:
                 return [];
         }
@@ -169,8 +169,8 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
 
     private static string Explain(SqlException error) => error.Number switch
     {
-        -2146893019 => "the certificate of SQL Server is not trusted. Install one issued by the company CA, or accept the risk with allowUntrustedSqlCertificate.",
-        18456 or 18452 => "SQL Server refused your account.",
-        _ => "SQL Server cannot be reached. Check name, port, firewall and that TCP/IP is enabled.",
+        -2146893019 => "il certificato di SQL Server non è attendibile. Installane uno della CA aziendale, oppure accetta il rischio con allowUntrustedSqlCertificate.",
+        18456 or 18452 => "SQL Server ha rifiutato il tuo utente.",
+        _ => "SQL Server non è raggiungibile. Controlla nome, porta, firewall e che TCP/IP sia attivo.",
     };
 }

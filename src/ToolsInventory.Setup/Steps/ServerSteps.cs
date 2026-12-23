@@ -16,24 +16,24 @@ public sealed class PrerequisitesStep(SetupContext context) : ISetupStep
     private const int WindowsServer2025Build = 26100;
 
     public string Id => "prerequisites";
-    public string Name => "Prerequisites";
+    public string Name => "Prerequisiti";
 
     public IReadOnlyList<string> Check()
     {
         var answers = context.Answers;
         var problems = new List<string>(answers.Problems());
-        problems.AddRange(context.Payload.Problems().Select(p => $"the package is damaged or altered, download it again: {p}"));
+        problems.AddRange(context.Payload.Problems().Select(p => $"il pacchetto è danneggiato o modificato, scaricalo di nuovo: {p}"));
         using (var identity = WindowsIdentity.GetCurrent())
         {
             if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
             {
-                problems.Add("run Setup as a local administrator.");
+                problems.Add("avvia Setup come amministratore del server.");
             }
         }
 
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, WindowsServer2025Build))
         {
-            problems.Add("Windows Server 2025 or later is required.");
+            problems.Add("serve Windows Server 2025 o successivo.");
         }
 
         if (problems.Count > 0)
@@ -45,7 +45,7 @@ public sealed class PrerequisitesStep(SetupContext context) : ISetupStep
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "IIS", "Asp.Net Core Module", "V2", "aspnetcorev2.dll");
         if (File.Exists(SystemTool.AppCmd) && !File.Exists(module))
         {
-            problems.Add("install the ASP.NET Core 10 Hosting Bundle, or repair it if IIS was enabled later.");
+            problems.Add("installa ASP.NET Core 10 Hosting Bundle, oppure riparalo se IIS è stato attivato dopo.");
         }
 
         problems.AddRange(CertificateProblems(answers));
@@ -63,7 +63,7 @@ public sealed class PrerequisitesStep(SetupContext context) : ISetupStep
             }
             catch (Exception error) when (error is IdentityNotMappedException or SystemException)
             {
-                problems.Add($"{field}: {account} was not found. Check the name and that this server is in the domain.");
+                problems.Add($"{field}: {account} non trovato. Controlla il nome e che il server sia in dominio.");
             }
         }
 
@@ -73,7 +73,7 @@ public sealed class PrerequisitesStep(SetupContext context) : ISetupStep
             // IIS shares its ports among sites by host name, so only custom ports must be free.
             if (port is not (80 or 443) && busy.Contains(port))
             {
-                problems.Add($"port {port} is already in use.");
+                problems.Add($"la porta {port} è già in uso.");
             }
         }
 
@@ -95,23 +95,23 @@ public sealed class PrerequisitesStep(SetupContext context) : ISetupStep
         using var certificate = SetupContext.FindCertificate(answers.CertificateThumbprint);
         if (certificate is null)
         {
-            yield return "the certificate is not in the computer store (Personal). Import it with its private key.";
+            yield return "il certificato non è nell'archivio del computer (Personale). Importalo con la chiave privata.";
             yield break;
         }
 
         if (!certificate.HasPrivateKey)
         {
-            yield return "the certificate has no private key. Import the PFX file.";
+            yield return "il certificato non ha la chiave privata. Importa il file PFX.";
         }
 
         if (certificate.NotAfter < DateTime.Now || certificate.NotBefore > DateTime.Now)
         {
-            yield return $"the certificate is valid only from {certificate.NotBefore:d} to {certificate.NotAfter:d}.";
+            yield return $"il certificato vale solo dal {certificate.NotBefore:d} al {certificate.NotAfter:d}.";
         }
 
         if (!certificate.MatchesHostname(answers.SiteHost))
         {
-            yield return $"the certificate is not for {answers.SiteHost}.";
+            yield return $"il certificato non è per {answers.SiteHost}.";
         }
     }
 }
@@ -124,7 +124,7 @@ public sealed class WindowsFeaturesStep : ISetupStep
     ];
 
     public string Id => "features";
-    public string Name => Missing() is { Count: > 0 } missing ? $"Enable {string.Join(", ", missing)} (they stay enabled)" : "Windows features already enabled";
+    public string Name => Missing() is { Count: > 0 } missing ? $"Attivazione di {string.Join(", ", missing)} (restano attive)" : "Funzionalità di Windows già attive";
 
     public IReadOnlyList<string> Check() => [];
 
@@ -135,7 +135,7 @@ public sealed class WindowsFeaturesStep : ISetupStep
             var (exitCode, output) = SystemTool.Try(SystemTool.Dism, "/Online", "/Enable-Feature", $"/FeatureName:{feature}", "/All", "/NoRestart", "/Quiet");
             if (exitCode is not (0 or 3010))
             {
-                throw new InvalidOperationException($"Windows could not enable {feature} (code {exitCode}): {output}");
+                throw new InvalidOperationException($"Windows non ha attivato {feature} (codice {exitCode}): {output}");
             }
         }
     }
@@ -156,11 +156,11 @@ public sealed class WindowsFeaturesStep : ISetupStep
 public sealed class FilesStep(SetupContext context) : ISetupStep
 {
     public string Id => "files";
-    public string Name => $"Program files in {context.ReleaseDirectory}";
+    public string Name => $"Programma in {context.ReleaseDirectory}";
 
     public IReadOnlyList<string> Check() => Directory.Exists(context.Answers.InstallDirectory)
         && Directory.EnumerateFileSystemEntries(context.Answers.InstallDirectory).Any()
-        ? [$"{context.Answers.InstallDirectory} already contains files. Choose another folder or empty it."]
+        ? [$"{context.Answers.InstallDirectory} contiene già dei file. Scegli un'altra cartella o svuotala."]
         : [];
 
     public void Apply()
@@ -179,10 +179,10 @@ public sealed class FilesStep(SetupContext context) : ISetupStep
 public sealed class DataFolderStep(SetupContext context) : ISetupStep
 {
     public string Id => "data";
-    public string Name => $"Settings in {context.Answers.DataDirectory}";
+    public string Name => $"Impostazioni in {context.Answers.DataDirectory}";
 
     public IReadOnlyList<string> Check() => File.Exists(context.Files.HostFile)
-        ? [$"{context.Files.HostFile} already exists: another installation uses this folder."]
+        ? [$"{context.Files.HostFile} esiste già: la cartella è usata da un'altra installazione."]
         : [];
 
     public void Apply()
@@ -225,10 +225,10 @@ public sealed class DataFolderStep(SetupContext context) : ISetupStep
 public sealed class EventSourceStep(SetupContext context) : ISetupStep
 {
     public string Id => "events";
-    public string Name => $"Event log source {context.Answers.SiteName}";
+    public string Name => $"Origine {context.Answers.SiteName} nel Registro eventi";
 
     public IReadOnlyList<string> Check() =>
-        EventLog.SourceExists(context.Answers.SiteName) ? [$"an event source named {context.Answers.SiteName} already exists."] : [];
+        EventLog.SourceExists(context.Answers.SiteName) ? [$"nel Registro eventi esiste già l'origine {context.Answers.SiteName}."] : [];
 
     public void Apply() => EventLog.CreateEventSource(new EventSourceCreationData(context.Answers.SiteName, "Application"));
 
@@ -245,9 +245,9 @@ public sealed class EventSourceStep(SetupContext context) : ISetupStep
 public sealed class ScheduledTaskStep(SetupContext context) : ISetupStep
 {
     public string Id => "task";
-    public string Name => $"Scheduled task {context.TaskName}";
+    public string Name => $"Attività pianificata {context.TaskName}";
 
-    public IReadOnlyList<string> Check() => Exists() ? [$"a scheduled task named {context.TaskName} already exists."] : [];
+    public IReadOnlyList<string> Check() => Exists() ? [$"esiste già l'attività pianificata {context.TaskName}."] : [];
 
     public void Apply()
     {
@@ -310,13 +310,13 @@ public sealed class ScheduledTaskStep(SetupContext context) : ISetupStep
 public sealed class InstalledProgramStep(SetupContext context) : ISetupStep
 {
     public string Id => "program";
-    public string Name => "Entry among the installed programs";
+    public string Name => "Voce tra i programmi installati";
     private string Key => $@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{context.Answers.SiteName}";
 
     public IReadOnlyList<string> Check()
     {
         using var key = Registry.LocalMachine.OpenSubKey(Key);
-        return key is null ? [] : [$"{context.Answers.SiteName} is already among the installed programs."];
+        return key is null ? [] : [$"{context.Answers.SiteName} è già tra i programmi installati."];
     }
 
     public void Apply()

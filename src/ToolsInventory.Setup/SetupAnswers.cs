@@ -22,6 +22,8 @@ public sealed partial record SetupAnswers
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNameCaseInsensitive = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true,
         ReadCommentHandling = JsonCommentHandling.Skip,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
@@ -51,29 +53,31 @@ public sealed partial record SetupAnswers
         JsonSerializer.Deserialize<SetupAnswers>(File.ReadAllText(path), Json)
         ?? throw new InvalidDataException("The answers file is empty.");
 
+    public void Write(string path) => File.WriteAllText(path, JsonSerializer.Serialize(this, Json));
+
     /// <summary>
     /// These values end up in IIS configuration paths, command lines and SQL: only harmless characters are accepted.
     /// </summary>
     public IReadOnlyList<string> Problems()
     {
         var problems = new List<string>();
-        Require(SiteNamePattern().IsMatch(SiteName ?? ""), "siteName may contain only letters, digits and hyphens (50 at most).");
+        Require(SiteNamePattern().IsMatch(SiteName ?? ""), "siteName: solo lettere, cifre e trattini, al massimo 50.");
         Require(HostPattern().IsMatch(SiteHost ?? "") && !IPAddress.TryParse(SiteHost, out _),
-            "siteHost must be a DNS name: Kerberos does not work with an IP address.");
-        Require(BindAddress == "*" || IPAddress.TryParse(BindAddress, out _), "bindAddress must be * or an IP address.");
-        Require(HttpsPort is > 0 and <= 65535 && HttpPort is > 0 and <= 65535 && HttpsPort != HttpPort, "httpsPort and httpPort must be different valid ports.");
-        Require(ThumbprintPattern().IsMatch(CertificateThumbprint ?? ""), "certificateThumbprint must have 40 hexadecimal digits.");
-        Require(IsServiceAccount(WebAccount, PoolIdentity), "webAccount must be a gMSA, written as DOMAIN\\name$.");
-        Require(IsServiceAccount(JobsAccount, LocalService), "jobsAccount must be a gMSA, written as DOMAIN\\name$.");
-        Require(!string.Equals(WebAccount, JobsAccount, StringComparison.OrdinalIgnoreCase), "webAccount and jobsAccount must be different accounts.");
-        Require(GroupPattern().IsMatch(AdministratorsGroup ?? ""), "administratorsGroup must be DOMAIN\\group or a SID.");
-        Require(SqlServerPattern().IsMatch(SqlServer ?? ""), "sqlServer must be host, host,port or host\\instance.");
-        Require(InstallationScript.IsValidDatabaseName(Database), "database may contain only letters, digits and underscores, starting with a letter.");
-        Require(IsUsableFolder(InstallDirectory) && IsUsableFolder(DataDirectory), "installDirectory and dataDirectory must be full paths of folders, not of a drive.");
+            "siteHost: serve un nome DNS, perché Kerberos non funziona con un indirizzo IP.");
+        Require(BindAddress == "*" || IPAddress.TryParse(BindAddress, out _), "bindAddress: * oppure un indirizzo IP.");
+        Require(HttpsPort is > 0 and <= 65535 && HttpPort is > 0 and <= 65535 && HttpsPort != HttpPort, "httpsPort e httpPort: due porte valide e diverse.");
+        Require(ThumbprintPattern().IsMatch(CertificateThumbprint ?? ""), "certificateThumbprint: servono 40 cifre esadecimali. Scegli il certificato del sito.");
+        Require(IsServiceAccount(WebAccount, PoolIdentity), "webAccount: serve un gMSA, scritto DOMINIO\\nome$.");
+        Require(IsServiceAccount(JobsAccount, LocalService), "jobsAccount: serve un gMSA, scritto DOMINIO\\nome$.");
+        Require(!string.Equals(WebAccount, JobsAccount, StringComparison.OrdinalIgnoreCase), "webAccount e jobsAccount: servono due account diversi.");
+        Require(GroupPattern().IsMatch(AdministratorsGroup ?? ""), "administratorsGroup: serve DOMINIO\\gruppo oppure un SID.");
+        Require(SqlServerPattern().IsMatch(SqlServer ?? ""), "sqlServer: scrivi server, server,porta oppure server\\istanza.");
+        Require(InstallationScript.IsValidDatabaseName(Database), "database: solo lettere, cifre e trattini bassi, iniziando con una lettera.");
+        Require(IsUsableFolder(InstallDirectory) && IsUsableFolder(DataDirectory), "installDirectory e dataDirectory: percorsi completi di cartelle locali, non di un disco.");
         if (problems.Count == 0)
         {
             Require(!Contains(InstallDirectory, DataDirectory) && !Contains(DataDirectory, InstallDirectory),
-                "installDirectory and dataDirectory must not be inside each other.");
+                "installDirectory e dataDirectory: una cartella non può stare dentro l'altra.");
         }
 
         return problems;

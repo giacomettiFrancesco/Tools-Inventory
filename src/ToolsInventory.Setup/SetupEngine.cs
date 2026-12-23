@@ -87,13 +87,13 @@ public sealed class SetupEngine(IReadOnlyList<ISetupStep> steps, SetupJournal jo
     {
         if (journal.IsComplete)
         {
-            log.WriteLine("Already installed on this server: nothing to do.");
+            log.WriteLine("Già installato su questo server: nulla da fare.");
             return SetupOutcome.AlreadyInstalled;
         }
 
         if (journal.Steps.Count > 0)
         {
-            log.WriteLine("A previous run was interrupted. What it left behind has to be removed first.");
+            log.WriteLine("Un'esecuzione precedente si è interrotta: prima va rimosso ciò che ha lasciato.");
             if (planOnly)
             {
                 return SetupOutcome.ChecksFailed;
@@ -108,7 +108,7 @@ public sealed class SetupEngine(IReadOnlyList<ISetupStep> steps, SetupJournal jo
         var problems = steps.SelectMany(step => step.Check().Select(problem => $"{step.Name}: {problem}")).ToList();
         foreach (var problem in problems)
         {
-            log.WriteLine($"[check] {problem}");
+            log.WriteLine($"[controllo] {problem}");
         }
 
         if (problems.Count > 0)
@@ -120,7 +120,7 @@ public sealed class SetupEngine(IReadOnlyList<ISetupStep> steps, SetupJournal jo
         {
             foreach (var step in steps)
             {
-                log.WriteLine($"[plan] {step.Name}");
+                log.WriteLine($"[previsto] {step.Name}");
             }
 
             return SetupOutcome.Planned;
@@ -128,7 +128,7 @@ public sealed class SetupEngine(IReadOnlyList<ISetupStep> steps, SetupJournal jo
 
         foreach (var step in steps)
         {
-            log.WriteLine($"[apply] {step.Name}");
+            log.WriteLine($"[eseguo] {step.Name}");
             try
             {
                 journal.Started(step.Id);
@@ -138,7 +138,7 @@ public sealed class SetupEngine(IReadOnlyList<ISetupStep> steps, SetupJournal jo
             catch (Exception error)
 #pragma warning restore CA1031
             {
-                log.WriteLine($"[error] {step.Name}: {error.Message}");
+                log.WriteLine($"[errore] {step.Name}: {error.Message}");
                 return Undo() ? SetupOutcome.RolledBack : SetupOutcome.RollbackIncomplete;
             }
         }
@@ -156,12 +156,12 @@ public sealed class SetupEngine(IReadOnlyList<ISetupStep> steps, SetupJournal jo
             var step = steps.FirstOrDefault(s => s.Id == id);
             if (step is null)
             {
-                log.WriteLine($"[error] Step {id} is unknown to this version of Setup.");
+                log.WriteLine($"[errore] Il passo {id} non è noto a questa versione di Setup.");
                 complete = false;
                 continue;
             }
 
-            log.WriteLine($"[undo] {step.Name}");
+            log.WriteLine($"[annullo] {step.Name}");
             try
             {
                 step.Undo();
@@ -172,7 +172,7 @@ public sealed class SetupEngine(IReadOnlyList<ISetupStep> steps, SetupJournal jo
 #pragma warning restore CA1031
             {
                 complete = false;
-                log.WriteLine($"[error] {step.Name}: {error.Message}");
+                log.WriteLine($"[errore] {step.Name}: {error.Message}");
             }
         }
 

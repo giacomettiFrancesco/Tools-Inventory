@@ -38,9 +38,9 @@ public sealed class AppPoolStep(SetupContext context) : ISetupStep
     private readonly string _name = context.Answers.SiteName;
 
     public string Id => "pool";
-    public string Name => $"Application pool {_name}, running as {context.WebLogin}";
+    public string Name => $"Pool di applicazioni {_name}, con l'account {context.WebLogin}";
 
-    public IReadOnlyList<string> Check() => Iis.PoolExists(_name) ? [$"an application pool named {_name} already exists."] : [];
+    public IReadOnlyList<string> Check() => Iis.PoolExists(_name) ? [$"esiste già il pool di applicazioni {_name}."] : [];
 
     public void Apply()
     {
@@ -75,7 +75,7 @@ public sealed class AppPoolStep(SetupContext context) : ISetupStep
         {
             if (limit.Elapsed > TimeSpan.FromSeconds(60))
             {
-                throw new TimeoutException($"The worker process of {_name} did not stop within 60 seconds.");
+                throw new TimeoutException($"Il processo di {_name} non si è fermato entro 60 secondi.");
             }
 
             Thread.Sleep(250);
@@ -91,9 +91,9 @@ public sealed class CertificateBindingStep(SetupContext context) : ISetupStep
     private readonly string _endpoint = $"hostnameport={context.Answers.SiteHost}:{context.Answers.HttpsPort}";
 
     public string Id => "certificate";
-    public string Name => $"Certificate for {context.Answers.SiteHost}:{context.Answers.HttpsPort}";
+    public string Name => $"Certificato per {context.Answers.SiteHost}:{context.Answers.HttpsPort}";
 
-    public IReadOnlyList<string> Check() => Exists() ? [$"{context.Answers.SiteHost}:{context.Answers.HttpsPort} already has a certificate."] : [];
+    public IReadOnlyList<string> Check() => Exists() ? [$"{context.Answers.SiteHost}:{context.Answers.HttpsPort} ha già un certificato assegnato."] : [];
 
     public void Apply() => SystemTool.Run(SystemTool.Netsh, "http", "add", "sslcert", _endpoint,
         $"certhash={context.Answers.CertificateThumbprint}", $"appid={ApplicationId}", "certstorename=MY");
@@ -117,9 +117,9 @@ public sealed class WebSiteStep(SetupContext context) : ISetupStep
     private readonly SetupAnswers _answers = context.Answers;
 
     public string Id => "site";
-    public string Name => $"Web site {context.SiteUrl}";
+    public string Name => $"Sito {context.SiteUrl}";
 
-    public IReadOnlyList<string> Check() => Iis.SiteExists(_answers.SiteName) ? [$"a web site named {_answers.SiteName} already exists."] : [];
+    public IReadOnlyList<string> Check() => Iis.SiteExists(_answers.SiteName) ? [$"esiste già il sito {_answers.SiteName}."] : [];
 
     public void Apply()
     {
@@ -162,10 +162,10 @@ public sealed class RedirectSiteStep(SetupContext context) : ISetupStep
     private const string Redirect = "-section:system.webServer/httpRedirect";
 
     public string Id => "redirect";
-    public string Name => $"Redirect from HTTP port {context.Answers.HttpPort} to HTTPS";
+    public string Name => $"Reindirizzamento dalla porta HTTP {context.Answers.HttpPort} a HTTPS";
 
     public IReadOnlyList<string> Check() =>
-        Iis.SiteExists(context.RedirectSiteName) ? [$"a web site named {context.RedirectSiteName} already exists."] : [];
+        Iis.SiteExists(context.RedirectSiteName) ? [$"esiste già il sito {context.RedirectSiteName}."] : [];
 
     public void Apply()
     {

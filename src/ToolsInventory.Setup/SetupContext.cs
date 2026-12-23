@@ -70,7 +70,7 @@ internal static class SystemTool
             start.ArgumentList.Add(argument);
         }
 
-        using var process = Process.Start(start) ?? throw new InvalidOperationException($"{tool} did not start.");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException($"{tool} non si è avviato.");
         // Both read at the same time: a full error pipe would otherwise block the tool for ever.
         var error = process.StandardError.ReadToEndAsync();
         var output = process.StandardOutput.ReadToEnd();
@@ -83,7 +83,7 @@ internal static class SystemTool
         var (exitCode, output) = Try(tool, arguments);
         if (exitCode != 0)
         {
-            throw new InvalidOperationException($"{Path.GetFileName(tool)} failed with code {exitCode}: {output}");
+            throw new InvalidOperationException($"{Path.GetFileName(tool)} ha dato errore {exitCode}: {output}");
         }
     }
 }
