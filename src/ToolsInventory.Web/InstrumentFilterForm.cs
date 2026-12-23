@@ -12,7 +12,11 @@ namespace ToolsInventory.Web;
 /// <param name="Path">Page of the form.</param>
 public sealed record InstrumentFilterForm(
     InstrumentFilter Filter, IReadOnlyList<(string Name, string Label, IReadOnlyList<LookupItem> Options, IReadOnlyList<int> Selected)> Lists,
-    IReadOnlyList<ResponsibleSummary> People, bool WithStatus, string Path);
+    IReadOnlyList<ResponsibleSummary> People, bool WithStatus, string Path)
+{
+    /// <summary>What the page shows besides the filters, such as the month or the order: filtering again keeps it.</summary>
+    public IReadOnlyList<(string Name, string? Value)> Kept { get; init; } = [];
+}
 
 /// <summary>What the browser sends. The names are those of the address. A list left on "all" arrives as an empty value.</summary>
 public sealed record InstrumentFilterQuery

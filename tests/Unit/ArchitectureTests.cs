@@ -55,6 +55,17 @@ public class ArchitectureTests
         }
     }
 
+    /// <summary>With a plain "action" the framework does not add the antiforgery token, and the browser gets a refusal.</summary>
+    [Fact]
+    [Trait("Req", "SEC-04")]
+    public void Every_form_that_changes_something_carries_its_token()
+    {
+        var pages = Directory.GetFiles(Path.Combine(RepositoryRoot(), "src", "ToolsInventory.Web", "Pages"), "*.cshtml", SearchOption.AllDirectories);
+        var forms = pages.SelectMany(p => Regex.Matches(File.ReadAllText(p), "<form[^>]*method=\"post\"[^>]*>").Select(m => (Page: Path.GetFileName(p), Tag: m.Value))).ToList();
+        Assert.True(forms.Count > 10);
+        Assert.DoesNotContain(forms, f => Regex.IsMatch(f.Tag, "\\saction="));
+    }
+
     /// <summary>These calls bypass guard and audit. Each exception must be justified here.</summary>
     [Fact]
     [Trait("Req", "FR-061")]

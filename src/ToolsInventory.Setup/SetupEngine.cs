@@ -51,7 +51,14 @@ public sealed class SetupEngine(IReadOnlyList<ISetupStep> steps, SetupJournal jo
             log.WriteLine("Un'esecuzione precedente si è interrotta: prima va rimosso ciò che ha lasciato.");
             if (planOnly)
             {
-                return SetupOutcome.ChecksFailed;
+                // The checks would find those remains and call them problems: they are made after the cleaning.
+                foreach (var name in journal.Steps.Reverse().Select(id => (recorded ?? steps).FirstOrDefault(s => s.Id == id)?.Name ?? id))
+                {
+                    log.WriteLine($"[previsto] Rimozione: {name}");
+                }
+
+                log.WriteLine("[previsto] Poi i controlli e una nuova installazione.");
+                return SetupOutcome.Planned;
             }
 
             if (!UndoRecorded())

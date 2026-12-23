@@ -17,6 +17,18 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
         InstrumentFilter filter, InstrumentSort sort, bool descending, int page, DateOnly today, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(filter);
+        if (filter.ResponsibleSid is { } sid)
+        {
+            // First who, then what: filtering by SID, SQL Server would work out the last calibration of every instrument.
+            var person = await db.People.Where(p => p.Sid == sid).Select(p => (int?)p.Id).SingleOrDefaultAsync(cancellationToken);
+            if (person is null)
+            {
+                return new PageOf<InstrumentListItem>([], 0, 1, SearchInstruments.PageSize);
+            }
+
+            filter = filter with { ResponsibleSid = null, Responsible = [person.Value] };
+        }
+
         var window = await PanelSettingsStore.DueSoonDaysAsync(db, cancellationToken);
         var status = ParameterSwap.Compose(InstrumentQueries.Facts, StatusRule.Status(today, window));
         var query = Apply(db.WithFacts(), filter, status);
@@ -110,11 +122,6 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
             query = query.Where(r => filter.Locations.Contains(r.Instrument.LocationId));
         }
 
-        if (filter.ResponsibleSid is not null)
-        {
-            query = query.Where(r => r.ResponsibleSid == filter.ResponsibleSid);
-        }
-
         if (filter.Responsible.Count > 0)
         {
             var nobody = filter.Responsible.Contains(InstrumentFilter.Nobody);
@@ -141,7 +148,7 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
         return query;
     }
 
-    private static IQueryable<InstrumentRow> Order(
+    internal static IQueryable<InstrumentRow> Order(
         IQueryable<InstrumentRow> query, InstrumentSort sort, bool descending, Expression<Func<InstrumentRow, InstrumentStatus>> status)
     {
         var ordered = sort switch
@@ -187,14 +194,14 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
 
 public sealed class LookupStore(InventoryDbContext db) : ILookupStore
 {
-    public async Task<IReadOnlyList<LookupItem>> ListAsync(LookupKind kind, CancellationToken cancellationToken) => kind switch
+    public async Task<IReadOnlyList<LookupItem>> ListAsync(LookupKind kind, bool withUses, CancellationToken cancellationToken) => kind switch
     {
         LookupKind.Type => await db.InstrumentTypes.OrderBy(t => t.Name)
-            .Select(t => new LookupItem(t.Id, t.Name, t.IsActive, t.DefaultIntervalMonths, db.Instruments.Count(i => i.TypeId == t.Id))).ToListAsync(cancellationToken),
+            .Select(t => new LookupItem(t.Id, t.Name, t.IsActive, t.DefaultIntervalMonths, withUses ? db.Instruments.Count(i => i.TypeId == t.Id) : 0)).ToListAsync(cancellationToken),
         LookupKind.Department => await db.Departments.OrderBy(d => d.Name)
-            .Select(d => new LookupItem(d.Id, d.Name, d.IsActive, null, db.Instruments.Count(i => i.DepartmentId == d.Id))).ToListAsync(cancellationToken),
+            .Select(d => new LookupItem(d.Id, d.Name, d.IsActive, null, withUses ? db.Instruments.Count(i => i.DepartmentId == d.Id) : 0)).ToListAsync(cancellationToken),
         _ => await db.Locations.OrderBy(l => l.Name)
-            .Select(l => new LookupItem(l.Id, l.Name, l.IsActive, null, db.Instruments.Count(i => i.LocationId == l.Id))).ToListAsync(cancellationToken),
+            .Select(l => new LookupItem(l.Id, l.Name, l.IsActive, null, withUses ? db.Instruments.Count(i => i.LocationId == l.Id) : 0)).ToListAsync(cancellationToken),
     };
 
     public void Add(LookupKind kind, string name, int? defaultIntervalMonths)

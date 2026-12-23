@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using ToolsInventory.Application.Administration;
+using ToolsInventory.Application.Export;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Domain.Instruments;
 
@@ -30,6 +31,9 @@ public sealed class ScadenziarioModel(ReadSchedule schedule, SearchInstruments s
     public DateOnly? Month { get; private set; }
 
     public PageOf<InstrumentListItem> Result { get; private set; } = new([], 0, 1, 1);
+
+    /// <summary>The list as it is shown, with the due date first.</summary>
+    public ExportDefinition Export { get; private set; } = new();
 
     public string Heading => Month is { } month ? $"Scadenze di {Name(month)}" : View switch
     {
@@ -62,7 +66,14 @@ public sealed class ScadenziarioModel(ReadSchedule schedule, SearchInstruments s
                 },
             };
         Result = await search.ExecuteAsync(shown, InstrumentSort.DueDate, false, pagina, cancellationToken);
-        Form = await filters.FormAsync(filter, withStatus: false, "/scadenziario", cancellationToken);
+        Export = ExportDefinition.From($"Scadenziario: {Heading.ToLowerInvariant()}", shown, InstrumentSort.DueDate, false) with
+        {
+            Columns = [FieldCatalog.DueDate, FieldCatalog.Status, .. FieldCatalog.DefaultColumns.Where(c => c is not (FieldCatalog.DueDate or FieldCatalog.Status))],
+        };
+        Form = (await filters.FormAsync(filter, withStatus: false, "/scadenziario", cancellationToken)) with
+        {
+            Kept = [("vista", View == ScheduleView.Tutti ? null : View.ToString()), ("mese", Month?.ToString("yyyy-MM", CultureInfo.InvariantCulture))],
+        };
         return Page();
     }
 

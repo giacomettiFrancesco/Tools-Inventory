@@ -14,7 +14,7 @@ public sealed class ResponsabileModel(OpenInstrument open, SearchPeople search, 
 
     public PersonSearch Search { get; private set; } = new("Assegna", []);
 
-    public async Task<IActionResult> OnGetAsync(int id, string? persona, CancellationToken cancellationToken)
+    public async Task<IActionResult> OnGetAsync(int id, [FromQuery] string? persona, CancellationToken cancellationToken)
     {
         save.EnsureAllowed();
         Search = await Search.RunAsync(search, persona, cancellationToken);
@@ -27,7 +27,7 @@ public sealed class ResponsabileModel(OpenInstrument open, SearchPeople search, 
         try
         {
             await assign.OneAsync(id, sid, cancellationToken);
-            return RedirectToPage("/Strumenti/Scheda", new { id });
+            return RedirectToPage("/Strumenti/Scheda", new { id, salvato = SavedChange.Responsabile });
         }
         catch (BusinessRuleException error)
         {

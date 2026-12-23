@@ -10,11 +10,19 @@ public sealed class PreferenzeModel(ChooseTheme choose, PageAppearance appearanc
 {
     public ThemeMode? Own { get; private set; }
 
-    public async Task OnGetAsync(CancellationToken cancellationToken) => Own = await appearance.OwnThemeAsync(cancellationToken);
+    public bool Saved { get; private set; }
+
+    public async Task OnGetAsync(bool salvato, CancellationToken cancellationToken) =>
+        (Saved, Own) = (salvato, await appearance.OwnThemeAsync(cancellationToken));
 
     public async Task<IActionResult> OnPostAsync(ThemeMode theme, CancellationToken cancellationToken)
     {
+        if (!ModelState.IsValid || !Enum.IsDefined(theme))
+        {
+            return BadRequest();
+        }
+
         await choose.ExecuteAsync(theme, cancellationToken);
-        return RedirectToPage();
+        return RedirectToPage(new { salvato = true });
     }
 }

@@ -7,6 +7,7 @@
   <ItemGroup>
     <PackageReference Include="Deque.AxeCore.Playwright" />
     <PackageReference Include="Microsoft.Playwright" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
   <ItemGroup>

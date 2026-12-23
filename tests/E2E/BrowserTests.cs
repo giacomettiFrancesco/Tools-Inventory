@@ -86,7 +86,7 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
     private static readonly (string User, string Path)[] Pages =
     [
         ("lettore", "/"), ("lettore", "/preferenze"), ("lettore", "/inesistente"), ("lettore", "/admin"),
-        ("lettore", "/strumenti"), ("lettore", "/strumenti?stato=Expired&ordine=DueDate"), ("lettore", "/strumenti?testo=nessuno"), ("lettore", "/strumenti/7"),
+        ("lettore", "/strumenti"), ("lettore", "/strumenti?stato=Expired&ordine=DueDate"), ("lettore", "/strumenti?testo=nessuno"), ("lettore", "/strumenti/7"), ("lettore", "/strumenti/7?salvato=Taratura"),
         ("gestore", "/"), ("gestore", "/strumenti/7"), ("gestore", "/strumenti/nuovo"), ("gestore", "/strumenti/7/modifica"),
         ("gestore", "/strumenti/7/responsabile?persona=prova"), ("gestore", "/riassegna"), ("gestore", "/riassegna?da=2&persona=prova"),
         ("operatore", "/strumenti/7/taratura"), ("gestore", "/tarature/1/annulla"),
@@ -95,6 +95,8 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         ("amministratore", "/admin/aspetto"), ("amministratore", "/admin/aspetto/anteprima"),
         ("amministratore", "/admin/manutenzione"), ("amministratore", "/admin/audit"),
         ("amministratore", "/admin/regole"), ("amministratore", "/admin/posta"), ("amministratore", "/admin/invii"),
+        ("amministratore", "/admin/documenti"), ("lettore", "/export"), ("gestore", "/export?f0=status&o0=AnyOf&v0=Valid&f1=dueDate&o1=NextDays&f2=interval&o2=Between&v2=1&w2=20&contenuto=InstrumentsAndHistory"),
+        ("gestore", "/export/modelli"),
         ("lettore", "/scadenziario"), ("gestore", "/scadenziario?mese=2027-04"),
     ];
 
@@ -153,7 +155,7 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
 
             if (Environment.GetEnvironmentVariable("TI_SCREENSHOTS") is { Length: > 0 } folder && group.Key is "gestore" or "amministratore")
             {
-                foreach (var (path, name) in group.Key == "amministratore" ? [("/admin/regole", "regole"), ("/admin/posta", "posta"), ("/admin/invii", "invii"), ("/admin", "admin")] : new[] { ("/strumenti", "elenco"), ("/strumenti/7", "scheda"), ("/strumenti/7/modifica", "modifica"), ("/elenchi/tipi", "tipi"), ("/", "miei"), ("/strumenti/7/taratura", "taratura"), ("/riassegna?da=2&persona=prova", "riassegna"), ("/scadenziario", "scadenziario") })
+                foreach (var (path, name) in group.Key == "amministratore" ? [("/admin/regole", "regole"), ("/admin/posta", "posta"), ("/admin/invii", "invii"), ("/admin", "admin")] : new[] { ("/strumenti", "elenco"), ("/strumenti/7", "scheda"), ("/strumenti/7/modifica", "modifica"), ("/elenchi/tipi", "tipi"), ("/", "miei"), ("/strumenti/7/taratura", "taratura"), ("/riassegna?da=2&persona=prova", "riassegna"), ("/scadenziario", "scadenziario"), ("/export?f0=status&o0=AnyOf&v0=Valid&f1=dueDate&o1=NextDays&n1=90", "export"), ("/export/modelli", "modelli") })
                 {
                     await page.GotoAsync(path);
                     await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"{name}-{scheme}.png"), FullPage = true });
@@ -175,6 +177,7 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
             await page.CheckAsync("#theme-Dark");
             await page.ClickAsync("text=Salva");
             await page.WaitForSelectorAsync("html[data-bs-theme=dark]", new() { State = WaitForSelectorState.Attached });
+            Assert.Contains("Salvato", await page.InnerTextAsync("main [role=status]"), StringComparison.Ordinal);
         }
 
         await using var second = await running.SignInAsync("operatore", ColorScheme.Light);
@@ -187,6 +190,93 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await other.CheckAsync("#theme-System");
         await other.ClickAsync("text=Salva");
         await other.WaitForSelectorAsync("html[data-bs-theme=light]", new() { State = WaitForSelectorState.Attached });
+    }
+
+    [Theory]
+    [Trait("Req", "FR-041")]
+    [Trait("Req", "FR-042")]
+    [InlineData("/strumenti?ordine=DueDate", "Excel", ".xlsx")]
+    [InlineData("/strumenti", "PDF", ".pdf")]
+    [InlineData("/scadenziario", "CSV", ".csv")]
+    [InlineData("/strumenti/7", "Scheda in PDF", ".pdf")]
+    public async Task The_buttons_of_the_pages_really_give_a_file(string path, string button, string extension)
+    {
+        await using var context = await running.SignInAsync("operatore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(path);
+        var download = await page.RunAndWaitForDownloadAsync(() => page.GetByRole(AriaRole.Button, new() { Name = button, Exact = true }).ClickAsync());
+        Assert.EndsWith(extension, download.SuggestedFilename, StringComparison.Ordinal);
+        Assert.True(new FileInfo(await download.PathAsync()).Length > 1_000);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-044")]
+    public async Task A_value_no_longer_in_its_list_is_not_lost_and_the_file_agrees_with_the_preview()
+    {
+        await using var context = await running.SignInAsync("lettore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/export?f0=responsible&o0=AnyOf&v0=999");
+        Assert.True(await page.IsVisibleAsync("text=Nessuno strumento corrisponde"));
+        await page.ClickAsync("text=Aggiorna l'anteprima");
+        await page.WaitForURLAsync("**v0=999*");
+        await page.ClickAsync("button[value=Csv]");
+        Assert.True(await page.IsVisibleAsync("text=non c'è nulla da esportare"));
+
+        // With a condition to be completed nothing is exported either: it would be more than what the page announces.
+        await page.GotoAsync("/export?f0=code&o0=Is");
+        await page.ClickAsync("button[value=Csv]");
+        Assert.True(await page.IsVisibleAsync("text=C'è una condizione da completare"));
+        await page.GotoAsync("/export");
+        Assert.NotNull(await page.GetByLabel("Contenuto").GetAttributeAsync("name"));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-044")]
+    [Trait("Req", "FR-043")]
+    public async Task An_export_is_built_step_by_step_and_keeps_the_rows_chosen_on_every_page()
+    {
+        await using var context = await running.SignInAsync("lettore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/export");
+        await page.SelectOptionAsync("#aggiungi", "interval");
+        await page.ClickAsync("button[value=aggiungi]");
+        Assert.True(await page.IsVisibleAsync("text=Da completare"));
+        await page.SelectOptionAsync("#o0", "Greater");
+        Assert.False(await page.IsVisibleAsync("#w0")); // Only "between" has a second value.
+        await page.FillAsync("#v0", "3");
+        await page.ClickAsync("text=Aggiorna l'anteprima");
+        await page.WaitForURLAsync("**v0=3*");
+
+        // One row here, one on the next page, then only those two in the file.
+        await page.CheckAsync("tbody tr:nth-child(1) input");
+        var first = await page.Locator("tbody tr:nth-child(1) td:nth-child(2)").InnerTextAsync();
+        await page.ClickAsync("text=Successiva");
+        await page.WaitForURLAsync("**pagina=2*");
+        await page.CheckAsync("tbody tr:nth-child(2) input");
+        var second = await page.Locator("tbody tr:nth-child(2) td:nth-child(2)").InnerTextAsync();
+        Assert.Equal("Solo le 2 righe scelte", await page.InnerTextAsync("[data-chosen-text]"));
+
+        // Another content is still about the same rows.
+        await page.SelectOptionAsync("#contenuto-file", "InstrumentsAndHistory");
+        await page.ClickAsync("text=Aggiorna l'anteprima");
+        await page.WaitForURLAsync("**contenuto=InstrumentsAndHistory*");
+        Assert.Equal("Solo le 2 righe scelte", await page.InnerTextAsync("[data-chosen-text]"));
+        await page.SelectOptionAsync("#contenuto-file", "Instruments");
+
+        // The code goes after the description, without reloading.
+        await page.ClickAsync("button[value=giu-code]");
+        var download = await page.RunAndWaitForDownloadAsync(() => page.ClickAsync("button[value=Csv]"));
+        Assert.EndsWith(".csv", download.SuggestedFilename, StringComparison.Ordinal);
+        var lines = (await File.ReadAllLinesAsync(await download.PathAsync(), Token)).SkipWhile(l => l.Length > 0).Skip(1).ToList();
+        Assert.StartsWith("Descrizione;Codice;", lines[0], StringComparison.Ordinal);
+        Assert.Equal([first, second], lines.Skip(1).Select(l => l.Split(';')[1]));
+
+        await page.FillAsync("#modello", "Intervalli lunghi");
+        await page.ClickAsync("button[value=salva]");
+        await page.WaitForURLAsync("**salvato=true*");
+        await page.GotoAsync("/export/modelli");
+        await page.ClickAsync("text=Intervalli lunghi");
+        Assert.Equal("3", await page.InputValueAsync("#v0"));
     }
 
     [Theory]
@@ -209,6 +299,29 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
     }
 
     [Fact]
+    [Trait("Req", "FR-001")]
+    [Trait("Req", "FR-030")]
+    public async Task Filtering_again_keeps_the_month_and_the_card_leads_back_to_the_same_list()
+    {
+        await using var context = await running.SignInAsync("lettore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/scadenziario");
+        await page.Locator(".ti-months td a").First.ClickAsync();
+        await page.WaitForURLAsync("**mese=*");
+        var month = await page.InnerTextAsync("main h2 >> nth=1");
+        await page.FillAsync("#testo", "STR");
+        await page.ClickAsync("text=Filtra");
+        await page.WaitForURLAsync("**testo=STR*");
+        Assert.Equal(month, await page.InnerTextAsync("main h2 >> nth=1"));
+
+        var list = page.Url;
+        await page.Locator("tbody a[href^='/strumenti/']").First.ClickAsync();
+        await page.WaitForURLAsync("**/strumenti/*");
+        await page.ClickAsync("text=Torna all'elenco");
+        await page.WaitForURLAsync(list);
+    }
+
+    [Fact]
     [Trait("Req", "FR-002")]
     public async Task A_box_that_is_not_ticked_is_saved_as_no()
     {
@@ -221,7 +334,7 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
             await page.SetCheckedAsync("#SubjectToCalibration", ticked);
             await page.FillAsync("#IntervalMonths", "12");
             await page.ClickAsync("main button[type=submit]");
-            await page.WaitForURLAsync("**/strumenti/9");
+            await page.WaitForURLAsync("**/strumenti/9?salvato=Dati");
             Assert.Equal(expected, await page.Locator("tr", new() { HasText = "Soggetto a taratura" }).Locator("td").InnerTextAsync());
         }
     }
@@ -240,6 +353,10 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         Assert.False(await page.IsVisibleAsync("#Confirmed"));
         await page.CheckAsync("#Suitable-True");
         await page.CheckAsync("#Confirmed"); // It appears only for a contradiction.
+        await page.SetInputFilesAsync("#Document", pdf);
+        await page.ClickAsync("main button[type=submit]");
+        // The missing notes are asked before sending, so the PDF does not have to be chosen again.
+        Assert.True(await page.EvaluateAsync<bool>("document.activeElement.id === 'Notes' && document.getElementById('Document').files.length === 1"));
         await page.FillAsync("#Notes", "Usato solo oltre 10 mm");
 
         await page.SetInputFilesAsync("#Document", new FilePayload { Name = "grande.pdf", MimeType = "application/pdf", Buffer = new byte[26 * 1024 * 1024] });
@@ -248,14 +365,16 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
 
         await page.SetInputFilesAsync("#Document", pdf);
         await page.ClickAsync("main button[type=submit]");
-        await page.WaitForURLAsync("**/strumenti/11");
+        await page.WaitForURLAsync("**/strumenti/11?salvato=Taratura");
+        Assert.Contains("Taratura registrata. Ora lo stato è", await page.InnerTextAsync("main [role=status]"), StringComparison.Ordinal);
         var row = page.Locator("tr", new() { HasText = "Usato solo oltre 10 mm" });
         Assert.Contains("Fuori tolleranza", await row.InnerTextAsync(), StringComparison.Ordinal);
 
         await row.GetByRole(AriaRole.Link, new() { Name = "Annulla la taratura" }).ClickAsync();
         await page.FillAsync("#reason", "Prova");
         await page.ClickAsync("main button[type=submit]");
-        await page.WaitForURLAsync("**/strumenti/11");
+        await page.WaitForURLAsync("**/strumenti/11?salvato=Annullo");
+        Assert.Contains("Taratura annullata.", await page.InnerTextAsync("main [role=status]"), StringComparison.Ordinal);
         Assert.Contains("Annullata", await row.InnerTextAsync(), StringComparison.Ordinal);
         Assert.Empty(await ViolationsAsync(page));
     }
@@ -279,7 +398,7 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await page.SetInputFilesAsync("#Document", new FilePayload { Name = "certificato.pdf", MimeType = "application/pdf", Buffer = "%PDF-1.4\n%%EOF"u8.ToArray() });
         Assert.DoesNotContain("supera il limite", await page.InnerTextAsync("#Document-help"), StringComparison.Ordinal);
         await page.ClickAsync("main button[type=submit]");
-        await page.WaitForURLAsync("**/strumenti/12");
+        await page.WaitForURLAsync("**/strumenti/12?salvato=Taratura");
 
         await page.EvaluateAsync("history.back()");
         await page.WaitForFunctionAsync("used => document.querySelector('input[name=RequestId]') && document.querySelector('input[name=RequestId]').value !== used", used);

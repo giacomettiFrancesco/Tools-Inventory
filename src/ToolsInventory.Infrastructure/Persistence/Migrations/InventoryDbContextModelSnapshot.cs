@@ -238,11 +238,13 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Range")
                         .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
+                        .HasColumnType("nvarchar(200)")
+                        .UseCollation("Latin1_General_100_CI_AS");
 
                     b.Property<string>("Resolution")
                         .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_CI_AS");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -463,10 +465,6 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(184)");
 
-                    b.Property<DateTime>("SyncedAt")
-                        .HasPrecision(0)
-                        .HasColumnType("datetime2(0)");
-
                     b.HasKey("Id");
 
                     b.HasIndex("ObjectGuid")
@@ -604,6 +602,66 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     b.HasKey("Sid");
 
                     b.ToTable("UserPreference", "app");
+                });
+
+            modelBuilder.Entity("ToolsInventory.Infrastructure.Export.ExportTemplateRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseHiLo(b.Property<int>("Id"), "Ids", "app");
+
+                    b.Property<string>("Definition")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsShared")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("OwnerName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("OwnerSid")
+                        .IsRequired()
+                        .HasMaxLength(184)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(184)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime>("SavedAt")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ExportTemplate_Shared")
+                        .HasFilter("[IsShared] = 1");
+
+                    b.HasIndex("OwnerSid", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ExportTemplate_Own")
+                        .HasFilter("[IsShared] = 0");
+
+                    b.ToTable("ExportTemplate", "app", t =>
+                        {
+                            t.HasCheckConstraint("CK_ExportTemplate_Definition", "ISJSON([Definition]) = 1");
+                        });
                 });
 
             modelBuilder.Entity("ToolsInventory.Infrastructure.Persistence.AuditEntry", b =>

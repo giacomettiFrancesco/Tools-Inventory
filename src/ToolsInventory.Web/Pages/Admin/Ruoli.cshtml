@@ -10,6 +10,10 @@
 {
     <p class="alert alert-danger" role="alert">@problem</p>
 }
+else if (Model.Saved)
+{
+    <p class="alert alert-success" role="status">Salvato.</p>
+}
 <table class="table">
     <thead><tr><th scope="col">Ruolo</th><th scope="col">Gruppo</th><th scope="col"><span class="visually-hidden">Azioni</span></th></tr></thead>
     <tbody>
@@ -22,10 +26,13 @@
                     <a class="btn btn-outline-primary btn-sm" asp-page="/Admin/Ruoli" asp-route-role="@item.Role">Cambia</a>
                     @if (item.Group is not null)
                     {
-                        <form method="post" asp-page-handler="Clear" class="d-inline">
-                            <input type="hidden" name="role" value="@item.Role" />
-                            <button class="btn btn-outline-danger btn-sm" type="submit">Togli</button>
-                        </form>
+                        <details class="d-inline-block align-top ms-2">
+                            <summary>Togli</summary>
+                            <form method="post" asp-page-handler="Clear" class="mt-2">
+                                <input type="hidden" name="role" value="@item.Role" />
+                                <button class="btn btn-danger btn-sm" type="submit">Togli il ruolo @RuoliModel.Label(item.Role) a tutto il gruppo</button>
+                            </form>
+                        </details>
                     }
                 </td>
             </tr>
@@ -54,11 +61,11 @@
             @foreach (var group in found)
             {
                 <li class="list-group-item">
-                    <form method="post" asp-page-handler="Set">
+                    <form method="post" asp-page-handler="Set" class="d-flex flex-wrap align-items-center gap-3">
                         <input type="hidden" name="role" value="@role" />
                         <input type="hidden" name="sid" value="@group.Sid" />
-                        @group.Name <small class="text-body-secondary">@group.Sid</small>
-                        <button class="btn btn-sm btn-primary" type="submit">Assegna</button>
+                        <span class="me-auto">@group.Name <small class="text-body-secondary">@group.Sid</small></span>
+                        <button class="btn btn-sm btn-primary" type="submit" aria-label="Assegna @group.Name al ruolo @RuoliModel.Label(role)">Assegna</button>
                     </form>
                 </li>
             }

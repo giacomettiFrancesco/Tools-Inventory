@@ -19,7 +19,7 @@ public sealed class RiassegnaModel(ReadAssignments assignments, SearchPeople sea
     /// <summary>How many instruments the last operation has moved.</summary>
     public int? Done { get; private set; }
 
-    public async Task OnGetAsync(int? da, string? persona, int? fatti, CancellationToken cancellationToken)
+    public async Task OnGetAsync([FromQuery] int? da, [FromQuery] string? persona, [FromQuery] int? fatti, CancellationToken cancellationToken)
     {
         save.EnsureAllowed();
         Done = fatti;
@@ -52,6 +52,13 @@ public sealed class RiassegnaModel(ReadAssignments assignments, SearchPeople sea
     {
         People = await assignments.ResponsibleAsync(cancellationToken);
         From = People.FirstOrDefault(p => p.PersonId == from);
-        Search = Search with { Hidden = From is null ? [] : [("da", From.PersonId.ToString(System.Globalization.CultureInfo.InvariantCulture))] };
+        Search = From is null
+            ? Search with { Hidden = [] }
+            : Search with
+            {
+                // One click moves everything: the button says how much.
+                Action = $"Passa {Display.Count(From.Instruments, "strumento", "strumenti")}",
+                Hidden = [("da", From.PersonId.ToString(System.Globalization.CultureInfo.InvariantCulture))],
+            };
     }
 }

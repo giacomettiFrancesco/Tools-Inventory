@@ -42,7 +42,7 @@ public sealed class AspettoModel(
         {
             // With a wrong colour there is nothing to show: its field already says so.
             var valid = Values.Problems().Keys.All(k => !k.EndsWith("Color", StringComparison.Ordinal));
-            var (light, dark) = valid ? (Values.Light, Values.Dark) : (null, null);
+            var (light, dark) = valid ? (Values.LightPalette(), Values.DarkPalette()) : (null, null);
             return
             [
                 new(nameof(Values.PrimaryColor), "Colore principale", Values.PrimaryColor, light?.Link.ToString(), dark?.Link.ToString()),
@@ -62,7 +62,7 @@ public sealed class AspettoModel(
             return BadRequest(); // A choice outside the lists of the page: it cannot come from the page itself.
         }
 
-        var files = remove.ToDictionary(slot => slot, _ => Array.Empty<byte>());
+        var files = remove.Distinct().ToDictionary(slot => slot, _ => Array.Empty<byte>());
         foreach (var file in Request.Form.Files.Where(f => f.Length > 0))
         {
             // Read only up to the limit: a larger file is refused by its size, without keeping it.
@@ -111,7 +111,7 @@ public sealed class AspettoModel(
     private async Task LoadAsync(AppearanceValues? typed, CancellationToken cancellationToken)
     {
         Editor = await open.ExecuteAsync(cancellationToken);
-        Values = typed ?? Editor.Draft.Values;
+        Values = typed?.Clean() ?? Editor.Draft.Values;
         ViewData["Errors"] = Errors;
     }
 }

@@ -32,6 +32,11 @@ public sealed class InviiModel(ReadOutbox outbox, RetryFailedMail retry) : PageM
 
     public async Task<IActionResult> OnPostAsync(int? id, CancellationToken cancellationToken)
     {
+        if (!ModelState.IsValid)
+        {
+            return BadRequest(); // An unreadable number must not mean "all of them".
+        }
+
         try
         {
             return RedirectToPage(new { rimesse = await retry.ExecuteAsync(id, cancellationToken) });

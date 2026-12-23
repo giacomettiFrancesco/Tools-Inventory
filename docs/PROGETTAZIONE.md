@@ -42,7 +42,7 @@ Tre schemi SQL: `app` (dati), `audit` (sola aggiunta), `ops` (installazione, cod
 | `app.InstrumentConditionChange` | `InstrumentId`, `From`, `To`, `Reason`, `ChangedBy`, `ChangedAt` | `Reason` obbligatorio; sola aggiunta |
 | `app.InstrumentType` | `Name`, `DefaultIntervalMonths`, `IsActive` | Nome univoco |
 | `app.Department`, `app.Location` | `Name`, `IsActive` | Nome univoco. Si disattivano, non si eliminano |
-| `app.Person` | `ObjectGuid`, `Sid`, `DisplayName`, `Mail`, `Department`, `AccountState`, `ThemePreference`, `SyncedAt` | `ObjectGuid` e `Sid` univoci (DEC-003) |
+| `app.Person` | `ObjectGuid`, `Sid`, `DisplayName`, `Mail`, `Department`, `AccountState` | `ObjectGuid` e `Sid` univoci (DEC-003) |
 | `app.Assignment` | `InstrumentId`, `PersonId`, `PersonNameSnapshot`, `StartedAt`, `EndedAt`, `AssignedBy` | Indice univoco su `InstrumentId` dove `EndedAt` è nullo: **un solo responsabile attivo, garantito dal database** |
 
 Nella riassegnazione, `EndedAt` del periodo chiuso e `StartedAt` del nuovo sono lo stesso istante: niente buchi né sovrapposizioni (FR-011). FR-012 usa un'unica transazione.
@@ -72,7 +72,7 @@ Indice portante: `Calibration (InstrumentId, Date DESC, Id DESC) INCLUDE (Suitab
 | `app.Setting` | Una riga per sezione (regole, posta, documenti), JSON con tipo e validazione nel codice, `RowVersion`, autore. La password di posta è cifrata in una colonna a parte, fuori dall'audit |
 | `app.RoleMapping` | Ruolo → SID e nome del gruppo AD |
 | `app.Appearance`, `app.AppearanceAsset` | Versioni pubblicate (ultime 10), bozze per autore, immagini |
-| `app.ExportTemplate` | Definizione JSON con versione, proprietario, condiviso sì/no |
+| `app.ExportTemplate` | Definizione JSON, proprietario, condiviso sì/no. Nome unico tra i propri e tra i condivisi |
 | `audit.Entry` | Istante, SID e nome dell'autore, operazione, entità, ID, valori prima e dopo (JSON), identificativo di richiesta |
 
 ### 2.4 Permessi sul database
@@ -245,7 +245,7 @@ FieldDefinition(Key, Etichetta, Tipo, Operatori, Espressione, Formato, Larghezza
 ```
 
 - Dal browser arrivano solo chiavi. Una chiave o un operatore fuori catalogo → 400.
-- I filtri viaggiano nella query string (chiave, operatore, valori). Il testo di ricerca può contenere il nome di un responsabile: nell'indirizzo si usa l'ID, non il nome.
+- I filtri viaggiano nella query string (chiave, operatore, valori), al massimo 8.192 caratteri (`web.config`). Il testo di ricerca può contenere il nome di un responsabile: nell'indirizzo si usa l'ID, non il nome.
 - `contiene` usa `LIKE` con caratteri speciali neutralizzati. Su 5.000 righe è una scansione: ammessa e misurata (DEC-007).
 - La selezione delle righe sta nel `sessionStorage` e si invia solo alla generazione, via POST, come elenco di ID.
 
@@ -297,7 +297,8 @@ interface ISetupStep { Check(); Plan(); Apply(); Undo(); }
 | `/elenchi` | Reparti, ubicazioni, tipi | 1 |
 | `/scadenziario` | Scadute, in scadenza, per mese | 3 |
 | `/export`, `/export/modelli` | Export massivo, modelli | 4 |
-| `/admin/…` | Panoramica, connessione, ruoli, aspetto, manutenzione, audit; regole, posta, invii | 1, 3 |
+| `/export/genera`, `/strumenti/{id}/pdf` | File, solo via POST perché ogni export va in audit | 4 |
+| `/admin/…` | Panoramica, connessione, ruoli, aspetto, manutenzione, audit; regole, posta, invii; documenti | 1, 3, 4 |
 
 ---
 

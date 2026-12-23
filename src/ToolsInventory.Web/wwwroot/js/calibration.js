@@ -11,6 +11,7 @@
   const update = () => {
     const [result, decision] = [chosen("InTolerance"), chosen("Suitable")];
     box.hidden = !result || !decision || result === decision;
+    form.elements.Confirmed.required = form.elements.Notes.required = !box.hidden;
   };
   form.addEventListener("change", update);
   form.addEventListener("submit", (event) => {
@@ -22,6 +23,7 @@
       help.classList.add("text-danger");
       help.dataset.size = "wrong";
       file.classList.add("is-invalid");
+      file.setAttribute("aria-invalid", "true");
       file.focus();
       return;
     }
@@ -36,6 +38,7 @@
       help.textContent = "";
       help.classList.remove("text-danger");
       event.target.classList.remove("is-invalid");
+      event.target.removeAttribute("aria-invalid");
     }
   });
   // Coming back with the browser button must not send again a form already used: the page starts afresh.

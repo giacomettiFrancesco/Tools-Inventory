@@ -8,15 +8,30 @@
     var manager = User.HasClaim(AppClaims.Role, nameof(AppRole.Manager));
     var recorder = manager || User.HasClaim(AppClaims.Role, nameof(AppRole.Operator));
 }
+<p class="mb-2"><a href="/strumenti" data-back-to-list>Torna all'elenco</a></p>
 <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
     <h1 class="mb-0">@item.Code</h1>
-    <span class="me-auto fs-5"><partial name="_Status" model="item.Status" /></span>
+    <span class="fs-5"><partial name="_Status" model="item.Status" /></span>
+    <span class="me-auto fs-5">@(item.DueDate is null ? "" : $"Scadenza {Display.Date(item.DueDate)}")</span>
+    <form method="post" asp-page="/Strumenti/Pdf" asp-route-id="@item.Id">
+        <button class="btn btn-outline-primary" type="submit">Scheda in PDF</button>
+    </form>
     @if (manager)
     {
-        <a class="btn btn-primary" href="/strumenti/@item.Id/modifica">Modifica</a>
+        <a class="btn btn-outline-primary" href="/strumenti/@item.Id/modifica">Modifica</a>
+    }
+    @if (recorder && instrument.Condition != InstrumentCondition.Retired)
+    {
+        <a class="btn btn-primary" href="/strumenti/@item.Id/taratura">Registra taratura</a>
     }
 </div>
 <p class="fs-5">@item.Description</p>
+@if (Model.Done is { } done)
+{
+    <p class="alert alert-success" role="status">
+        @done Ora lo stato è <strong>@Display.Label(item.Status).ToLowerInvariant()</strong>@(item.DueDate is null ? "." : $", prossima scadenza {Display.Date(item.DueDate)}.")
+    </p>
+}
 <div class="row g-4">
     <section class="col-lg-7" aria-labelledby="dati">
         <h2 class="fs-4" id="dati">Dati</h2>
@@ -111,13 +126,7 @@
     </section>
 </div>
 <section class="mt-4" aria-labelledby="tarature">
-    <div class="d-flex align-items-center gap-3">
-        <h2 class="fs-4 me-auto" id="tarature">Tarature</h2>
-        @if (recorder && instrument.Condition != InstrumentCondition.Retired)
-        {
-            <a class="btn btn-primary btn-sm" href="/strumenti/@item.Id/taratura">Registra taratura</a>
-        }
-    </div>
+    <h2 class="fs-4" id="tarature">Tarature</h2>
     @if (Model.Calibrations.Count == 0)
     {
         <p>Nessuna taratura registrata.</p>
@@ -137,3 +146,6 @@
         </div>
     }
 </section>
+@section Scripts {
+    <script src="~/js/list.js" asp-append-version="true"></script>
+}

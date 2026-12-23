@@ -16,7 +16,7 @@ public sealed class PeopleStore(InventoryDbContext db) : IPeopleStore
         await db.Assignments.Where(a => a.InstrumentId == instrumentId).OrderByDescending(a => a.StartedAt).ThenByDescending(a => a.Id)
             .Select(a => new AssignmentPeriod(a.PersonNameSnapshot, a.StartedAt, a.EndedAt, a.AssignedBy)).ToListAsync(cancellationToken);
 
-    public async Task<int> KeepAsync(DirectoryPerson person, DateTime now, CancellationToken cancellationToken)
+    public async Task<int> KeepAsync(DirectoryPerson person, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(person);
         var stored = await db.People.AsTracking().SingleOrDefaultAsync(p => p.ObjectGuid == person.ObjectGuid, cancellationToken);
@@ -27,7 +27,7 @@ public sealed class PeopleStore(InventoryDbContext db) : IPeopleStore
         }
 
         (stored.Sid, stored.DisplayName, stored.Mail, stored.Department) = (person.Sid, person.DisplayName, person.Mail, person.Department);
-        (stored.AccountState, stored.SyncedAt) = (person.Enabled ? AccountState.Enabled : AccountState.Disabled, now);
+        stored.AccountState = person.Enabled ? AccountState.Enabled : AccountState.Disabled;
         await db.SaveChangesAsync(cancellationToken);
         return stored.Id;
     }

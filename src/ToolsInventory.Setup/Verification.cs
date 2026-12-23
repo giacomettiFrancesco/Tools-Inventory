@@ -36,7 +36,9 @@ public sealed class Verification(SetupContext context)
     private static readonly TimeSpan JobTimeout = TimeSpan.FromSeconds(60);
     private readonly SetupAnswers _answers = context.Answers;
 
-    public async Task<IReadOnlyList<CheckResult>> RunAsync(CancellationToken cancellationToken)
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <param name="except">Checks left out. For the tests: a run of the jobs takes seconds and most faults have nothing to do with it.</param>
+    public async Task<IReadOnlyList<CheckResult>> RunAsync(CancellationToken cancellationToken, params string[] except)
     {
         // Two checks need a run of the jobs: one is enough for both.
         var jobs = new Lazy<Task<(CheckStatus, string)>>(() => JobsAsync(cancellationToken));
@@ -60,7 +62,7 @@ public sealed class Verification(SetupContext context)
 
         await WaitForSiteAsync(cancellationToken);
         // They only look, and do not depend on each other.
-        return await Task.WhenAll(checks.Select(c => Task.Run(() => RunAsync(c.Id, c.Name, c.Check, cancellationToken), cancellationToken)));
+        return await Task.WhenAll(checks.Where(c => !except.Contains(c.Id)).Select(c => Task.Run(() => RunAsync(c.Id, c.Name, c.Check, cancellationToken), cancellationToken)));
     }
 
     private static async Task<CheckResult> RunAsync(
@@ -340,7 +342,7 @@ public sealed class Verification(SetupContext context)
         }
 
         return problems.Count == 0
-            ? (CheckStatus.Passed, $"{_answers.Database} su {_answers.SqlServer}.")
+            ? (CheckStatus.Passed, $"{context.Files.ReadConnection().Current.Database} su {context.Files.ReadConnection().Current.Server}.")
             : (CheckStatus.Failed, string.Join("; ", problems) + $". Esegui di nuovo {DatabaseStep.ScriptName}.");
     }
 
@@ -416,13 +418,14 @@ public sealed class Verification(SetupContext context)
 
     private static async Task<int> LastRunAsync(SqlConnection connection, CancellationToken cancellationToken)
     {
-        await using var command = new SqlCommand("SELECT ISNULL(MAX(Id), 0) FROM ops.JobRun WHERE Succeeded = 1", connection);
+        await using var command = new SqlCommand("SELECT ISNULL(MAX(Id), 0) FROM ops.JobRun WHERE Succeeded = 1 AND Command = 'run'", connection);
         return (int)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 
     private async Task<SqlConnection> OpenDatabaseAsync(HostSettings host, CancellationToken cancellationToken)
     {
-        var connection = new SqlConnection(InstallationFiles.ConnectionString(_answers.Sql, host) + ";Pooling=false");
+        // The one in use, which the panel may have changed since the installation.
+        var connection = new SqlConnection(InstallationFiles.ConnectionString(context.Files.ReadConnection().Current, host) + ";Pooling=false");
         await connection.OpenAsync(cancellationToken);
         return connection;
     }

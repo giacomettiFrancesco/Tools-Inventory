@@ -1,0 +1,19 @@
+@page "/admin/documenti"
+@model ToolsInventory.Web.Pages.Admin.DocumentiModel
+@{
+    ViewData["Title"] = "Documenti";
+}
+<h1>Documenti</h1>
+<partial name="_AdminMenu" />
+<partial name="_SaveResult" model="(Model.Saved, Model.Problem, Model.Errors.Count > 0)" />
+<p>Logo, nome, colori e carattere dei file esportati sono quelli della pagina <a href="/admin/aspetto">Aspetto</a>. Qui ci sono i testi che compaiono solo nei documenti.</p>
+<form method="post" class="row" novalidate>
+    <input type="hidden" name="version" value="@Model.Version" />
+    <div class="col-lg-7">
+        @foreach (var field in Model.Fields)
+        {
+            <partial name="_Field" model="field" />
+        }
+        <button class="btn btn-primary" type="submit">Salva</button>
+    </div>
+</form>

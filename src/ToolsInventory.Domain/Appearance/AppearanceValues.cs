@@ -31,9 +31,10 @@ public sealed record AppearanceValues
     public ThemeMode DefaultTheme { get; init; } = ThemeMode.System;
     public string? FooterText { get; init; }
 
-    public ThemePalette Light => ThemePalette.Light(RgbColor.Parse(PrimaryColor), RgbColor.Parse(AccentColor), RgbColor.Parse(HeaderColor));
+    /// <summary>Methods, because whoever fills this from a form reads every property, also when a colour is wrong.</summary>
+    public ThemePalette LightPalette() => ThemePalette.Light(RgbColor.Parse(PrimaryColor), RgbColor.Parse(AccentColor), RgbColor.Parse(HeaderColor));
 
-    public ThemePalette Dark => ThemePalette.Dark(RgbColor.Parse(PrimaryColor), RgbColor.Parse(AccentColor), RgbColor.Parse(HeaderColor));
+    public ThemePalette DarkPalette() => ThemePalette.Dark(RgbColor.Parse(PrimaryColor), RgbColor.Parse(AccentColor), RgbColor.Parse(HeaderColor));
 
     /// <summary>Removes the spaces around texts and turns empty ones into null.</summary>
     public AppearanceValues Clean() => this with

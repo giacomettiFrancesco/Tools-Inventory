@@ -31,7 +31,8 @@ public static class Program
     {
         // --package is for tests and development builds, which have no embedded package.
         if (args is not [("install" or "verify" or "uninstall") and var command, "--answers", var path, .. var rest]
-            || rest is not ([] or ["--plan"] or ["--package", _]))
+            // A plan of anything else would not be a plan: refused, instead of doing what was only to be shown.
+            || !(rest is [] or ["--package", _] || (rest is ["--plan"] && command == "install")))
         {
             await Console.Error.WriteLineAsync(Usage);
             return 2;
@@ -123,7 +124,7 @@ public static class Program
         new CertificateBindingStep(context),
         new WebSiteStep(context),
         new RedirectSiteStep(context),
-            new StartSiteStep(context),
+        new StartSiteStep(context),
         new ScheduledTaskStep(context),
         new InstalledProgramStep(context),
     ];

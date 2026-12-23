@@ -2,7 +2,7 @@
 @{
     var look = await Appearance.GetAsync(Context.RequestAborted);
     var theme = await Appearance.ThemeAsync(Context.RequestAborted);
-    var stylesheet = ViewData["ThemeCss"] as string ?? $"/tema/{look.Version}.css";
+    var stylesheet = ViewData["ThemeCss"] as string ?? ThemeCss.AddressOf(look);
     var path = Context.Request.Path.Value ?? "/";
 }
 <!DOCTYPE html>
@@ -37,6 +37,7 @@
                 {
                     <a class="nav-link" href="/strumenti" aria-current="@(path.StartsWith("/strumenti", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Strumenti</a>
                     <a class="nav-link" href="/scadenziario" aria-current="@(path.StartsWith("/scadenziario", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Scadenziario</a>
+                    <a class="nav-link" href="/export" aria-current="@(path.StartsWith("/export", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Export</a>
                 }
                 @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Manager)))
                 {

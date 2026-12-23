@@ -45,6 +45,10 @@ body {
   padding-bottom: 3rem;
 }
 
+.ti-main > h1 {
+  margin-bottom: 1rem;
+}
+
 /* Header */
 .ti-header {
   color: var(--ti-on-header);
@@ -231,6 +235,13 @@ body {
   white-space: nowrap;
 }
 
+/* A code cut in two makes every row twice as high. In a narrow window the status matters more. */
+@media (min-width: 992px) {
+  .ti-code {
+    white-space: nowrap;
+  }
+}
+
 .table > caption {
   caption-side: top;
 }
@@ -345,6 +356,44 @@ body {
   font-size: 2rem;
   font-weight: 700;
   line-height: 1.1;
+}
+
+/* Export page */
+.ti-condition {
+  padding: 0.75rem 1rem;
+  margin-bottom: 0.75rem;
+  background-color: var(--ti-surface);
+  border: 1px solid var(--ti-border);
+  border-radius: 0.5rem;
+}
+
+.ti-condition legend {
+  float: none;
+  width: auto;
+  margin-bottom: 0.25rem;
+  font-weight: 700;
+}
+
+.ti-columns {
+  max-height: 26rem;
+  padding: 0;
+  margin: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--ti-border);
+  border-radius: 0.5rem;
+}
+
+.ti-columns li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.35rem 0.75rem;
+  border-bottom: 1px solid var(--ti-border);
+}
+
+.ti-columns li:last-child {
+  border-bottom: 0;
 }
 
 /* Schedule: one row for each year */

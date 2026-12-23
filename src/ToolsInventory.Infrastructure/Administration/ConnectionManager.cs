@@ -120,6 +120,7 @@ public sealed partial class ConnectionManager(
     {
         ArgumentNullException.ThrowIfNull(files);
         var settings = files.ReadConnection();
+        EnsureAllowed(settings, host);
         if (settings is not { State: ConnectionState.Pending, Previous: { } previous })
         {
             return settings;
@@ -147,6 +148,20 @@ public sealed partial class ConnectionManager(
             files.Write(restored);
             await ReopenAsync(previous, host);
             return restored;
+        }
+    }
+
+    /// <summary>
+    /// The site can write its connection file and the jobs read it: neither follows it to a server that Setup does not allow.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The server in use is not among the allowed ones.</exception>
+    public static void EnsureAllowed(ConnectionSettings settings, HostSettings host)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (!IsAllowed(settings.Current.Server, host))
+        {
+            throw new InvalidOperationException(
+                $"The server {settings.Current.Server} in connection.json is not allowed by host.json: restore the connection chosen with Setup, or allow the server there.");
         }
     }
 
@@ -228,7 +243,7 @@ public sealed partial class ConnectionManager(
                     EXEC (N'
                         SELECT 1, InstallationId, RetiredAt, ActivationEpoch,
                             -- The change of database writes in both: only the entries about the data tell which one is newer.
-                            (SELECT MAX(At) FROM audit.Entry WHERE Entity <> ''Installation'' AND NOT (Entity = ''Setting'' AND EntityId = N''connection'')),
+                            (SELECT MAX(At) FROM audit.Entry WHERE Entity NOT IN (''Installation'', ''Export'') AND NOT (Entity = ''Setting'' AND EntityId = N''connection'')),
                             (SELECT COUNT(*) FROM app.Instrument), (SELECT COUNT(*) FROM app.Calibration),
                             (SELECT STRING_AGG(MigrationId, '','') FROM ops.MigrationHistory),
                             CAST(CONNECTIONPROPERTY(''auth_scheme'') AS nvarchar(40)),

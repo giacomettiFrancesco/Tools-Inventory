@@ -1,4 +1,5 @@
 using System.Globalization;
+using ToolsInventory.Application;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.Mail;
 using ToolsInventory.Domain.Instruments;
@@ -10,28 +11,11 @@ namespace ToolsInventory.Web;
 public static class Display
 {
     private static readonly CultureInfo Italian = CultureInfo.GetCultureInfo("it-IT");
-    private static readonly TimeZoneInfo Rome = TimeZoneInfo.FindSystemTimeZoneById("Europe/Rome");
 
-    public static string Label(InstrumentStatus status) => status switch
-    {
-        InstrumentStatus.Retired => "Dismesso",
-        InstrumentStatus.OutOfService => "Fuori servizio",
-        InstrumentStatus.NotSubject => "Non soggetto",
-        InstrumentStatus.NotSuitable => "Non idoneo",
-        InstrumentStatus.ToBeCalibrated => "Da tarare",
-        InstrumentStatus.Expired => "Scaduto",
-        InstrumentStatus.DueSoon => "In scadenza",
-        _ => "Valido",
-    };
+    public static string Label(InstrumentStatus status) => Labels.Of(status);
 
     /// <summary>Good, warning, error or neutral: decides sign and colour of a status.</summary>
-    public static string Level(InstrumentStatus status) => status switch
-    {
-        InstrumentStatus.Valid => "good",
-        InstrumentStatus.DueSoon or InstrumentStatus.ToBeCalibrated => "warning",
-        InstrumentStatus.Expired or InstrumentStatus.NotSuitable => "error",
-        _ => "neutral",
-    };
+    public static string Level(InstrumentStatus status) => Labels.ToneOf(status).ToString().ToLowerInvariant();
 
     /// <summary>What must be said about the account of a responsible person. Null when all is well.</summary>
     public static string? Problem(AccountState? state) => state switch
@@ -41,24 +25,9 @@ public static class Display
         _ => null,
     };
 
-    public static string Label(InstrumentCondition condition) => condition switch
-    {
-        InstrumentCondition.InUse => "In uso",
-        InstrumentCondition.OutOfService => "Fuori servizio",
-        _ => "Dismesso",
-    };
+    public static string Label(InstrumentCondition condition) => Labels.Of(condition);
 
-    public static string Label(InstrumentSort sort) => sort switch
-    {
-        InstrumentSort.Code => "Codice",
-        InstrumentSort.Description => "Descrizione",
-        InstrumentSort.Type => "Tipo",
-        InstrumentSort.Department => "Reparto",
-        InstrumentSort.Location => "Ubicazione",
-        InstrumentSort.DueDate => "Scadenza",
-        InstrumentSort.Responsible => "Responsabile",
-        _ => "Stato",
-    };
+    public static string Label(InstrumentSort sort) => Labels.Of(sort);
 
     public static string Label(MailKind kind) => kind switch
     {
@@ -83,28 +52,23 @@ public static class Display
         _ => "neutral",
     };
 
-    public static string Result(bool? inTolerance) => inTolerance switch
-    {
-        true => "In tolleranza",
-        false => "Fuori tolleranza",
-        _ => "Non registrato",
-    };
+    public static string Result(bool? inTolerance) => Labels.Result(inTolerance);
 
-    public static string Decision(bool? suitable) => suitable switch
-    {
-        true => "Idoneo",
-        false => "Non idoneo",
-        _ => "Non registrata",
-    };
+    public static string Decision(bool? suitable) => Labels.Decision(suitable);
 
     public static string Size(long bytes) => bytes < 1024 * 1024
         ? string.Create(Italian, $"{Math.Max(1, bytes / 1024)} KB")
         : string.Create(Italian, $"{bytes / (1024d * 1024d):0.0} MB");
+
+    /// <summary>A quantity with its noun, as it is written in Italian: 1 strumento, 5.000 strumenti.</summary>
+    public static string Count(int count, string one, string many) => $"{Number(count)} {(count == 1 ? one : many)}";
+
+    public static string Number(int count) => count.ToString("N0", Italian);
 
     public static string Date(DateOnly? date) => date?.ToString("dd/MM/yyyy", Italian) ?? "";
 
     /// <summary>An instant of the database (UTC) in the time of Rome.</summary>
     public static string Time(DateTime? utc) => utc is null
         ? ""
-        : TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc), Rome).ToString("dd/MM/yyyy HH:mm", Italian);
+        : RomeTime.FromUtc(utc.Value).ToString("dd/MM/yyyy HH:mm", Italian);
 }

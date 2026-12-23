@@ -60,7 +60,7 @@ public abstract class InstrumentForm(ReadInstrumentChoices choices) : PageModel
             var unreadable = ModelState.Where(s => s.Value?.Errors.Count > 0).ToDictionary(s => s.Key, _ => "Valore non valido.");
             return unreadable.Count > 0
                 ? throw new InvalidFieldsException(unreadable)
-                : RedirectToPage("/Strumenti/Scheda", new { id = await save() });
+                : RedirectToPage("/Strumenti/Scheda", new { id = await save(), salvato = IsNew ? SavedChange.Strumento : SavedChange.Dati });
         }
         catch (InvalidFieldsException error)
         {
@@ -144,6 +144,10 @@ public sealed class ModificaModel(ReadInstrumentChoices choices, OpenInstrument 
                 await save.UpdateAsync(id, input, seen, cancellationToken);
                 return id;
             }, cancellationToken);
+        }
+        catch (BusinessRuleException)
+        {
+            return NotFound(); // The instrument has never existed: instruments are not deleted.
         }
         catch (ConcurrentChangeException)
         {

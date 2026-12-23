@@ -27,7 +27,7 @@ public sealed class Overview(
 
     // Jobs run every 15 minutes (DEC-009).
     private static readonly TimeSpan JobsWarning = TimeSpan.FromMinutes(35);
-    private static readonly TimeSpan JobsError = TimeSpan.FromHours(2);
+    public static readonly TimeSpan JobsError = TimeSpan.FromHours(2);
 
     /// <summary>A message that has been waiting for so long is stuck.</summary>
     public static readonly TimeSpan MailError = TimeSpan.FromHours(2);
@@ -92,7 +92,8 @@ public sealed class Overview(
     private async Task<(HealthLevel, string)> JobsAsync(CancellationToken cancellationToken)
     {
         await using var db = Open();
-        var last = await db.JobRuns.Where(r => r.Succeeded == true).MaxAsync(r => r.EndedAt, cancellationToken);
+        // The parts of a run have rows of their own: they say nothing about the run.
+        var last = await db.JobRuns.Where(r => r.Command == "run" && r.Succeeded == true).MaxAsync(r => r.EndedAt, cancellationToken);
         if (last is null)
         {
             return (HealthLevel.Error, "Nessuna esecuzione completata.");

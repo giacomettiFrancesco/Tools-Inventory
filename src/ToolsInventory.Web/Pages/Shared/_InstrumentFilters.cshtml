@@ -2,6 +2,10 @@
 @using ToolsInventory.Domain.Instruments
 @model InstrumentFilterForm
 <form method="get" class="row g-3 mb-4" role="search">
+    @foreach (var (name, value) in Model.Kept.Where(k => k.Value is not null))
+    {
+        <input type="hidden" name="@name" value="@value" />
+    }
     <div class="col-md-2">
         <label class="form-label" for="testo">Cerca</label>
         <input class="form-control" id="testo" name="testo" value="@Model.Filter.Text" maxlength="100" placeholder="Codice, matricola..." title="Codice, descrizione o matricola" />
@@ -44,7 +48,7 @@
             </select>
         </div>
     }
-    <div class="col-12">
+    <div class="col-12 col-md-auto align-self-end">
         <button class="btn btn-primary" type="submit">Filtra</button>
         <a class="btn btn-outline-secondary" href="@Model.Path">Azzera</a>
     </div>

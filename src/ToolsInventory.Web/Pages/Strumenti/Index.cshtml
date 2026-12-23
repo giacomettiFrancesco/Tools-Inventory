@@ -1,10 +1,12 @@
 @page "/strumenti"
+@using ToolsInventory.Application.Export
 @using ToolsInventory.Application.Instruments
 @using ToolsInventory.Domain.Instruments
 @model ToolsInventory.Web.Pages.Strumenti.IndexModel
 @{
     ViewData["Title"] = "Strumenti";
     var result = Model.Result;
+    var export = ExportDefinition.From("Elenco strumenti", Model.Form.Filter, Model.Sort, Model.Descending);
 }
 <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
     <h1 class="me-auto mb-0">Strumenti</h1>
@@ -17,11 +19,12 @@
 <partial name="_InstrumentFilters" model="Model.Form" />
 @if (result.Total == 0)
 {
-    <p>Nessuno strumento trovato.</p>
+    <p role="status">Nessuno strumento trovato.@if (Request.QueryString.HasValue) { <text> </text><a href="/strumenti">Togli i filtri</a> }</p>
 }
 else
 {
-    <p role="status">@result.Total strumenti, pagina @result.Number di @result.Count</p>
+    <partial name="_ExportButtons" model="(export, true)" />
+    <p role="status">@Display.Count(result.Total, "strumento", "strumenti"), pagina @result.Number di @result.Count</p>
     <div class="table-responsive">
         <table class="table table-hover">
             <thead>
@@ -52,4 +55,7 @@ else
             }
         </ul>
     </nav>
+}
+@section Scripts {
+    <script src="~/js/list.js" asp-append-version="true"></script>
 }

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.RateLimiting;
+using ToolsInventory.Application;
 using ToolsInventory.Application.Administration;
 
 namespace ToolsInventory.Web.Pages.Admin;
@@ -9,8 +10,6 @@ namespace ToolsInventory.Web.Pages.Admin;
 [EnableRateLimiting(WebApp.ProbePolicy)]
 public sealed class ConnessioneModel(IConnectionManager connections, TestConnection test, ChangeConnection change) : PageModel
 {
-    private static readonly TimeZoneInfo Rome = TimeZoneInfo.FindSystemTimeZoneById("Europe/Rome");
-
     [BindProperty]
     public string? Server { get; set; }
 
@@ -35,7 +34,7 @@ public sealed class ConnessioneModel(IConnectionManager connections, TestConnect
 
     public static string Local(DateTime? utc) => utc is null
         ? "nessuna"
-        : TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc), Rome).ToString("dd/MM/yyyy HH:mm:ss", null);
+        : RomeTime.FromUtc(utc.Value).ToString("dd/MM/yyyy HH:mm:ss", null);
 
     private DatabaseTarget Target => new(Server?.Trim() ?? "", Database?.Trim() ?? "");
 }

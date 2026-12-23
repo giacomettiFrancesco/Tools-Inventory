@@ -6,7 +6,7 @@
 <h1>Riassegna in blocco</h1>
 @if (Model.Done is { } done)
 {
-    <p class="alert alert-success" role="status">@done strumenti riassegnati.</p>
+    <p class="alert alert-success" role="status">@(done == 1 ? "1 strumento riassegnato." : $"{Display.Number(done)} strumenti riassegnati.")</p>
 }
 @if (Model.From is null && Model.Search.Problem is { } refused)
 {
@@ -15,7 +15,7 @@
 <p>Passa tutti gli strumenti di una persona a un'altra, in un colpo solo: o tutti o nessuno.</p>
 @if (Model.From is { } from)
 {
-    <p class="fs-5">Da <strong>@from.Name</strong>, @from.Instruments strumenti. <a href="/riassegna">Cambia persona</a></p>
+    <p class="fs-5">Da <strong>@from.Name</strong>, @Display.Count(from.Instruments, "strumento", "strumenti"). <a href="/riassegna">Cambia persona</a></p>
     <partial name="_PersonSearch" model="Model.Search" />
 }
 else if (Model.People.Count == 0)

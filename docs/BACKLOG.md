@@ -36,3 +36,26 @@ La fase è ampia: si divide in sei blocchi. Il primo contiene le basi che FR-064
 | 1f. Responsabili. **Fatto il 23/12/2026** | Escape dei valori LDAP (SEC-05), persone, ricerca AD, assegnazioni, blocco, "I miei strumenti", allineamento giornaliero | FR-010, FR-011, FR-012, FR-013, FR-014 |
 
 1e e 1f usano le variabili di aspetto di 1d. **La prova `hw` di Kerberos con gMSA va chiesta appena chiuso 1b**, non a fine fase: con la VM in dominio si può fare lì, previa conferma (DEC-014). È il rischio che può cambiare di più il progetto.
+
+## Emerso dalle analisi del 23/12/2026
+
+Quattro analisi sulle Fasi 1-3 (codice, interfaccia, sicurezza, manuali). I difetti sono corretti; qui restano i punti da fare o da decidere.
+
+**Per la Fase 6** (Setup):
+- ricollegare Setup a un database già usato, anche dopo una rimozione (FR-072): oggi viene rifiutato;
+- riparazione di un'installazione esistente. Oggi "Esegui di nuovo Setup" nella verifica non ripara;
+- rinnovo del certificato e modifica degli altri valori di `host.json`: gruppi, suffissi DNS, porte;
+- rimozione dalle app installate di Windows (FR-076);
+- elenco guidato delle impostazioni mancanti al primo avvio (§8.2).
+
+**Proposte per l'interfaccia, da approvare:**
+
+| # | Proposta |
+|---|---|
+| UX-1 | Riassegnazione in blocco con un passo di conferma ("143 strumenti da A a B"), senza proporre la persona attuale |
+| UX-2 | Registro modifiche leggibile: nomi italiani e solo i campi cambiati |
+| UX-3 | "Registra e passa al prossimo" per chi registra molte tarature |
+| UX-4 | Paginazione con prima, ultima e numero di pagina, anche sopra la tabella |
+| UX-5 | Finestre strette: meno colonne, così stato e responsabile restano visibili |
+| UX-6 | Nuovo strumento: mostrare subito l'intervallo predefinito del tipo scelto |
+| UX-7 | Conservare il PDF scelto dopo un errore del server |

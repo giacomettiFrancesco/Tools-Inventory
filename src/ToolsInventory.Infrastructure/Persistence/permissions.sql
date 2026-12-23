@@ -18,6 +18,7 @@ GRANT SELECT, INSERT, UPDATE ON SCHEMA::app TO ti_web;
 GRANT DELETE ON app.RoleMapping TO ti_web;
 GRANT DELETE ON app.Appearance TO ti_web;
 GRANT DELETE ON app.AppearanceImage TO ti_web;
+GRANT DELETE ON app.ExportTemplate TO ti_web;
 GRANT SELECT ON ops.Installation TO ti_web;
 GRANT UPDATE ON ops.Installation (MaintenanceOn, MaintenanceMessage) TO ti_web;
 GRANT SELECT ON ops.JobRun TO ti_web;
@@ -54,3 +55,6 @@ DENY UPDATE, DELETE ON app.Calibration TO ti_web, ti_jobs;
 DENY UPDATE, DELETE ON app.CalibrationVoid TO ti_web, ti_jobs;
 DENY UPDATE, DELETE ON app.CalibrationDocument TO ti_web, ti_jobs;
 DENY UPDATE, DELETE ON app.InstrumentConditionChange TO ti_web, ti_jobs;
+-- A period of responsibility can be closed, never rewritten
+DENY DELETE ON app.Assignment TO ti_web, ti_jobs;
+DENY UPDATE ON app.Assignment (Id, InstrumentId, PersonId, PersonNameSnapshot, StartedAt, AssignedBy) TO ti_web, ti_jobs;

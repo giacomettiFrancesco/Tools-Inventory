@@ -19,7 +19,15 @@ public sealed class RequestBodyMiddleware(RequestDelegate next)
         var request = context.Request;
         // An error page is shown with the method and the headers of the request that has failed: there is nothing to read.
         var showingError = context.Features.Get<IStatusCodeReExecuteFeature>() is not null || context.Features.Get<IExceptionHandlerFeature>() is not null;
-        if (showingError || HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method))
+        var reading = HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method);
+        if (reading && !showingError && (request.ContentLength > 0 || request.Headers.TransferEncoding.Count > 0 || request.HasFormContentType))
+        {
+            // No page sends one, and the fields inside it would be read as if they were in the address.
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+
+        if (showingError || reading)
         {
             await next(context);
             return;
@@ -55,6 +63,12 @@ public sealed class RequestBodyMiddleware(RequestDelegate next)
             {
                 // Without a declared length the limit is noticed only while reading.
                 context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+                return;
+            }
+            catch (Exception error) when (error is (IOException and not BadHttpRequestException) or NotSupportedException or ArgumentException)
+            {
+                // Cut in the middle, or written in an alphabet that is not accepted.
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 return;
             }
         }

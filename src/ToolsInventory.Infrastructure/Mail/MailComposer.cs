@@ -61,7 +61,7 @@ public sealed class MailComposer(IAppearanceStore appearance, MailOptions option
             foreach (var row in table.Rows)
             {
                 var due = row.DueDate is null ? "" : $", scadenza {Date(row.DueDate)}";
-                text.AppendLine(Italian, $"- {row.Code}, {row.Description}, {row.Location}{due}, responsabile {row.Responsible ?? "nessuno"}");
+                text.AppendLine(Italian, $"- {Line(row.Code)}, {Line(row.Description)}, {Line(row.Location)}{due}, responsabile {Line(row.Responsible ?? "nessuno")}");
                 text.AppendLine(Italian, $"  {Link(row)}");
             }
 
@@ -79,7 +79,7 @@ public sealed class MailComposer(IAppearanceStore appearance, MailOptions option
     /// <summary>Tables and inline styles, because mail programs ignore most of the rest. Every text is encoded.</summary>
     private string Html(MailContent content, AppearanceValues look, string? logoId, StoredImage? logo)
     {
-        var colors = look.Light;
+        var colors = look.LightPalette();
         var html = new StringBuilder();
         var cell = $"padding:6px 10px;border-bottom:1px solid {colors.Border};text-align:left;vertical-align:top";
         html.Append(Italian, $"<!DOCTYPE html><html lang=\"it\"><head><meta charset=\"utf-8\"><title>{Encode(content.Title)}</title></head>");
@@ -141,6 +141,9 @@ public sealed class MailComposer(IAppearanceStore appearance, MailOptions option
         " - ", new[] { $"Messaggio automatico di {look.AppName}, non rispondere", look.CompanyName, look.FooterText }.Where(t => t is not null));
 
     private static string Date(DateOnly? date) => date?.ToString("dd/MM/yyyy", Italian) ?? "";
+
+    /// <summary>A value never begins a line of its own: in a plain text it could pass for a sentence of the application.</summary>
+    private static string Line(string text) => string.Concat(text.Select(c => char.IsControl(c) ? ' ' : c));
 
     private static string Encode(string text) => WebUtility.HtmlEncode(text);
 }

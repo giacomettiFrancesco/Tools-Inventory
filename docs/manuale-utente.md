@@ -1,0 +1,318 @@
+# Tools Inventory, manuale utente
+
+Prima bozza, versione 0.4 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail, export e pannello di amministrazione.
+
+`[DA VERIFICARE]` indica ciò che si può confermare solo sull'ambiente reale.
+
+## 1. Prima di iniziare
+
+Apri il sito con Edge o Chrome da un PC aziendale, per esempio `https://strumenti.example.invalid`. Usa il nome, non l'indirizzo IP. Entri con il tuo utente di Windows: non c'è una password da scrivere `[DA VERIFICARE]`.
+
+Il nome e il logo in alto possono essere diversi da quelli di questo manuale: li sceglie l'Amministratore.
+
+### Cosa può fare ogni ruolo
+
+| Cosa vuoi fare | Lettore | Operatore | Gestore | Amministratore |
+|---|---|---|---|---|
+| Consultare strumenti, tarature, certificati e scadenze | Sì | Sì | Sì | No |
+| Registrare una taratura | No | Sì | Sì | No |
+| Creare e modificare strumenti, elenchi e responsabili | No | No | Sì | No |
+| Annullare una taratura | No | No | Sì | No |
+| Usare il pannello **Amministrazione** | No | No | No | Sì |
+| Scegliere il tema chiaro o scuro | Sì | Sì | Sì | Sì |
+
+- I ruoli dipendono dai gruppi di Active Directory e si sommano. Un Amministratore che deve anche consultare gli strumenti ha bisogno di un secondo ruolo.
+- Se cambi gruppo, esci da Windows e rientra. Solo allora il nuovo ruolo vale.
+- Il **responsabile** di uno strumento non è un ruolo. È la persona che ne risponde: riceve i promemoria e trova lo strumento in **I miei strumenti**. Per aprire il sito le serve comunque un ruolo.
+
+## 2. Gli stati di uno strumento
+
+Lo stato si calcola da solo, ogni volta che apri una pagina. Nessuno lo scrive a mano. Se più casi sono veri, vale il primo della tabella.
+
+| Stato | Quando | Cosa fare | Promemoria |
+|---|---|---|---|
+| **Dismesso** | Il Gestore lo ha dismesso | Nulla | No |
+| **Fuori servizio** | Il Gestore lo ha messo fuori servizio | Nulla, finché resta fermo | No |
+| **Non soggetto** | Non richiede tarature | Nulla | No |
+| **Non idoneo** | L'ultima taratura valida ha decisione "Non idoneo" | Non usarlo. Serve una nuova taratura con decisione "Idoneo" | No, ma parte un avviso |
+| **Da tarare** | Nessuna taratura valida e nessuna prima scadenza | Registrare la prima taratura | No, è nel riepilogo del lunedì |
+| **Scaduto** | La scadenza è passata | Tararlo | Sì |
+| **In scadenza** | Scade entro 30 giorni, oggi compreso | Programmare la taratura | Sì |
+| **Valido** | Tutti gli altri casi | Nulla | No |
+
+I 30 giorni sono il valore iniziale. L'Amministratore può cambiarlo.
+
+La **prossima scadenza** è la data dell'ultima taratura valida più l'intervallo in mesi. Se quel giorno non esiste, vale l'ultimo del mese: 31 agosto più 6 mesi dà 28 febbraio. Il giorno della scadenza lo strumento è ancora **In scadenza**; diventa **Scaduto** il giorno dopo.
+
+## 3. Consultare
+
+### Vedere che cosa richiede attenzione
+
+1. Apri la pagina iniziale, con un clic sul logo.
+2. In alto trovi quattro numeri: **Scaduto**, **In scadenza**, **Non idoneo**, **Da tarare**. Riguardano tutti gli strumenti, non solo i tuoi.
+3. Fai clic su un numero per aprire l'elenco.
+
+Sotto, **I miei strumenti** elenca quelli di cui sei responsabile, dal più urgente.
+
+### Trovare uno strumento
+
+1. Apri **Strumenti**.
+2. In **Cerca** scrivi una parte del codice, della descrizione o della matricola. Puoi anche scegliere **Tipo**, **Reparto**, **Ubicazione**, **Responsabile** e **Stato**.
+3. Premi **Filtra**. Compaiono solo gli strumenti che rispettano tutte le scelte, 50 per pagina.
+4. Per ordinare, fai clic sul titolo di una colonna. Un secondo clic inverte l'ordine.
+
+**Azzera** toglie i filtri. In **Responsabile**, la voce **Nessuno** trova gli strumenti non assegnati; **Nessuno attivo** aggiunge quelli di persone il cui account non funziona più.
+
+I filtri restano nell'indirizzo della pagina. Copialo per mandare la stessa vista a un collega: la vedrà solo se ha un ruolo.
+
+### Leggere la scheda
+
+Fai clic sul codice. La scheda mostra i dati, lo stato, chi è stato responsabile e quando, i cambi di condizione e tutte le tarature. La taratura che decide lo stato ha la scritta **Ultima valida**. Quelle annullate sono barrate.
+
+### Aprire un certificato
+
+Nella tabella **Tarature**, un clic sul nome del file apre il PDF in un'altra scheda del browser. **Scarica** lo salva sul PC.
+
+### Vedere le scadenze dei prossimi mesi
+
+1. Apri **Scadenziario**. All'inizio elenca gli strumenti scaduti e in scadenza.
+2. Fai clic su **Scaduto** o **In scadenza** per vedere solo quelli.
+3. In **Scadenze per mese**, fai clic su un numero per vedere gli strumenti di quel mese.
+
+Qui ci sono solo gli strumenti **Scaduto**, **In scadenza** e **Valido**. Gli altri stati non hanno una scadenza da rispettare: cercali da **Strumenti**.
+
+### Cambiare il tema
+
+1. Fai clic sul tuo nome utente, in alto a destra.
+2. Scegli **Chiaro**, **Scuro** o **Come il sistema**.
+3. Premi **Salva**.
+
+La scelta vale solo per te, su ogni PC.
+
+## 4. Registrare una taratura (Operatore, Gestore)
+
+Prepara il certificato in PDF. La dimensione massima è scritta sotto il campo: 25 MB, salvo un limite più basso deciso dall'Amministratore.
+
+1. Apri la scheda dello strumento e premi **Registra taratura**.
+2. Scrivi la **Data della taratura**. Può essere passata, non futura.
+3. Scegli l'**Esito**: **In tolleranza** o **Fuori tolleranza**.
+4. Scegli la **Decisione**: **Idoneo** o **Non idoneo**. È la decisione, non l'esito, a stabilire se lo strumento si può usare.
+5. Se serve, scrivi le **Note**.
+6. In **Certificato in PDF** scegli il file.
+7. Controlla tutto e premi **Registra**.
+
+**Che cosa succede dopo.** Torni alla scheda, con la nuova taratura, lo stato e la scadenza aggiornati. Come operatore resta scritto il tuo utente. Se la decisione è **Non idoneo** e la taratura è la più recente, parte un avviso (vedi §7).
+
+**Esito e decisione in contrasto.** Puoi registrare uno strumento fuori tolleranza ma idoneo, o in tolleranza ma non idoneo. Le note diventano obbligatorie e devi spuntare la conferma che compare sotto le scelte.
+
+**Tarature con data vecchia.** Lo stato segue la taratura valida con la data più recente. A parità di data vale l'ultima registrata. Una taratura più vecchia entra nello storico e non cambia lo stato.
+
+**Se compare un errore.** Non è stato salvato nulla. Correggi i campi segnalati e scegli di nuovo il PDF: il browser non può conservarlo.
+
+### Perché una taratura non si modifica
+
+La taratura e il suo certificato sono una prova: chi la legge tra anni deve trovare ciò che è stato scritto quel giorno. Per questo nessuno può correggerla o cancellarla, nemmeno l'Amministratore dal pannello.
+
+Un errore si rimedia con l'annullo. La taratura sbagliata resta visibile e barrata, con motivo, autore e data. Poi se ne registra una nuova.
+
+## 5. Annullare una taratura (Gestore)
+
+1. Apri la scheda dello strumento.
+2. Nella riga della taratura premi **Annulla**.
+3. Controlla che sia quella giusta. **L'annullo non si può togliere.**
+4. Scrivi il **Motivo** e premi **Annulla la taratura**.
+
+**Che cosa succede dopo.** Torna a contare la taratura valida precedente: stato e scadenza si ricalcolano. Senza altre tarature valide conta la **Prima scadenza**; se manca, lo strumento diventa **Da tarare**. Se la precedente era non idonea, lo strumento diventa **Non idoneo** e parte l'avviso.
+
+Registra subito la taratura corretta, se c'è.
+
+## 6. Gestire gli strumenti (Gestore)
+
+### Preparare gli elenchi
+
+Tipi, reparti e ubicazioni servono prima di creare uno strumento.
+
+1. Apri **Elenchi** e scegli **Tipi di strumento**, **Reparti** o **Ubicazioni**.
+2. Scrivi il nome in **Nuova voce** e premi **Aggiungi**. Per un tipo puoi indicare l'**Intervallo predefinito, in mesi**.
+
+Per correggere una voce, modificala nella sua riga e premi **Salva** in quella riga. Le voci non si eliminano: togli la spunta da **Utilizzabile** e non si potranno più scegliere. Gli strumenti che le usano le conservano.
+
+Cambiare l'intervallo di un tipo non modifica gli strumenti esistenti.
+
+### Creare uno strumento
+
+1. In **Strumenti** premi **Nuovo strumento**.
+2. Compila **Codice**, **Descrizione**, **Tipo**, **Reparto** e **Ubicazione**: sono obbligatori.
+3. Lascia la spunta su **Soggetto a taratura** se va tarato. L'**Intervallo di taratura, in mesi** va da 1 a 120; se lo lasci vuoto vale quello del tipo.
+4. Se conosci già la data entro cui tararlo, scrivila in **Prima scadenza**. Vale finché non registri una taratura.
+5. Premi **Salva**.
+
+Lo strumento nasce **In uso** e senza responsabile. Un codice non si può riutilizzare, nemmeno dopo la dismissione.
+
+### Modificare uno strumento
+
+1. Dalla scheda premi **Modifica**.
+2. Correggi i dati e premi **Salva**. **Annulla** torna alla scheda senza salvare.
+
+Se intanto un collega ha modificato lo stesso strumento, un avviso ti dice che non è stato salvato nulla. Apri la scheda aggiornata e confronta: se premi di nuovo **Salva**, valgono i tuoi dati.
+
+### Mettere fuori servizio, dismettere, rimettere in uso
+
+1. Nella scheda, alla voce **Condizione**, scegli la nuova condizione in **Cambia in**.
+2. Scrivi il **Motivo** e premi **Cambia condizione**.
+
+Uno strumento non si elimina mai: si dismette. Resta consultabile e può tornare in uso. Su uno strumento dismesso non si registrano tarature.
+
+### Assegnare un responsabile
+
+1. Dalla scheda premi **Cambia responsabile**.
+2. Scrivi almeno 3 caratteri del nome, dell'utente o della mail e premi **Cerca**. Compaiono al massimo 20 persone, solo con l'account attivo.
+3. Premi **Assegna** accanto alla persona giusta.
+
+**Lascia senza responsabile** toglie l'assegnazione. Lo storico conserva tutti i periodi.
+
+Il nuovo responsabile non riceve una mail subito. Se lo strumento sta per scadere o è scaduto, riceve il prossimo promemoria previsto.
+
+### Passare tutti gli strumenti da una persona a un'altra
+
+1. In **Strumenti** premi **Riassegna in blocco**.
+2. Accanto alla persona attuale premi **Riassegna**.
+3. Cerca la nuova persona e premi il pulsante accanto al suo nome, che dice quanti strumenti passano. La riassegnazione è immediata.
+
+Il passaggio parte subito, senza un'altra conferma. Passano tutti gli strumenti, anche quelli dismessi, oppure nessuno.
+
+### Sistemare gli strumenti di chi è uscito dall'azienda
+
+Accanto al nome compare **account disabilitato** o **non più in Active Directory**. Il controllo avviene una volta al giorno. I promemoria di quegli strumenti vanno agli indirizzi dei gestori finché non scegli un'altra persona.
+
+## 7. Le mail
+
+Le mail partono solo dopo che l'Amministratore le ha accese. Il programma prepara e invia ogni quarto d'ora. Promemoria e riepilogo partono dalle 7:00 del mattino.
+
+"I gestori", per le mail, sono gli **indirizzi scritti dall'Amministratore** nella pagina **Regole**. Avere il ruolo Gestore non basta per riceverle.
+
+| Mail | Quando | A chi |
+|---|---|---|
+| Promemoria | 30 giorni prima, 7 giorni prima, il giorno della scadenza, poi ogni 7 giorni finché è scaduto | Al responsabile. Ai gestori, se il responsabile manca, ha l'account disabilitato o non ha un indirizzo mail |
+| Riepilogo settimanale | Il lunedì, anche se è tutto a posto | Ai gestori |
+| Strumento non idoneo | Quando lo strumento lo diventa, entro circa un quarto d'ora, a qualsiasi ora | Ai gestori e al responsabile |
+
+- I giorni sono i valori iniziali: l'Amministratore può cambiarli.
+- Il promemoria è uno solo al giorno per persona. Elenca gli strumenti che oggi hanno raggiunto un nuovo termine, non tutti quelli già segnalati. Il quadro completo è in **I miei strumenti**.
+- Se il server resta fermo qualche giorno, arriva solo il promemoria più recente.
+- Il riepilogo elenca scaduti, in scadenza, non idonei, da tarare e senza un responsabile attivo.
+- Non rispondere: sono messaggi automatici.
+
+## Esportare in Excel, PDF o CSV
+
+**Da un elenco.** In **Strumenti** o in **Scadenziario** filtra come ti serve, poi scegli **Excel**, **PDF** o **CSV**. Il file contiene le stesse righe, nello stesso ordine. Da **Strumenti** puoi avere anche l'elenco per responsabile e lo storico delle tarature.
+
+**Scegliendo tutto.** Apri **Export**.
+1. In **Nuova condizione su** scegli un campo e premi **Aggiungi**. Completa la condizione e premi **Aggiorna l'anteprima**. Finché è da completare non conta.
+2. Spunta le colonne e ordinale con **Su** e **Giù**.
+3. Scegli titolo, contenuto, pagina e ordine, poi scarica il file.
+
+Per esportare solo alcune righe, spuntale nell'anteprima: la scelta resta anche cambiando pagina.
+
+**Modelli.** Scrivi un nome e premi **Salva il modello**: conserva condizioni, colonne, ordine e titolo, e ogni volta ricalcola i dati. Li ritrovi in **Modelli**. Solo un Gestore può condividerne uno con tutti.
+
+**Scheda di uno strumento.** Nella scheda premi **Scheda in PDF**: contiene tutto lo storico, anche le tarature annullate.
+
+Un PDF contiene al massimo 2.000 righe. Ogni export viene registrato: chi, quando e con quali filtri.
+
+## 8. Amministrare (Amministratore)
+
+Apri **Amministrazione**. La prima configurazione e i problemi del server sono nel [manuale operativo](operativita.md). Qui ci sono le attività di ogni giorno.
+
+| Voglio | Pagina | Che cosa faccio |
+|---|---|---|
+| Sapere se tutto funziona | **Panoramica** | Leggo stato e dettaglio di ogni componente |
+| Dare o togliere un ruolo a una persona | Nessuna | Chiedo a chi gestisce Active Directory di cambiare il gruppo |
+| Cambiare il gruppo di un ruolo | **Ruoli** | **Cambia**, cerco il gruppo, **Assegna** |
+| Cambiare nome, logo, colori o tema | **Aspetto** | Vedi sotto |
+| Cambiare i giorni dei promemoria, chi riceve i riepiloghi o la dimensione massima dei PDF | **Regole** | Modifico e premo **Salva** |
+| Spegnere le mail | **Regole** | Tolgo la spunta da **Invia le mail** e premo **Salva** |
+| Controllare se una mail è partita | **Invii** | Guardo stato e dettaglio |
+| Bloccare il sito per un intervento | **Manutenzione** | **Attiva la manutenzione** |
+| Sapere chi ha cambiato che cosa | **Registro modifiche** | Filtro per data e autore |
+
+### Cambiare l'aspetto
+
+1. In **Aspetto** modifica testi, colori e immagini.
+2. Premi **Salva la bozza e mostra l'anteprima**. La vedi solo tu.
+3. Se va bene premi **Pubblica**, altrimenti **Continua a modificare**.
+
+I colori si scrivono come `#2F5D8C`. Se uno non si legge bene, il sistema ne usa una tonalità più chiara o più scura e te la mostra. I colori degli stati non cambiano.
+
+Per tornare indietro premi **Ripristina** in **Versioni pubblicate**: vale subito, per tutti. Restano le ultime 10 versioni e l'**Aspetto originale**.
+
+### Capire lo stato di una mail
+
+| Stato in **Invii** | Significato |
+|---|---|
+| **In attesa** | Parte alla prossima esecuzione. Se c'è già stato un errore, il dettaglio dice quando riprova |
+| **Inviata** | Il server di posta l'ha accettata. Non prova che sia arrivata |
+| **Non inviata** | Rifiutata, oppure senza successo per 24 ore. Risolvi la causa e premi **Rimetti in coda** |
+| **Trattenuta** | Era in coda o da preparare mentre le mail erano spente. Non partirà mai |
+
+Quando riaccendi le mail non partono quelle vecchie. Dalle 7:00 successive ognuno riceve la situazione del giorno; il riepilogo arriva il lunedì dopo.
+
+### Leggere il registro delle modifiche
+
+Le colonne **Operazione** e **Oggetto** usano nomi tecnici in inglese. In **Oggetto** scrivi il nome intero, per esempio `Instrument` (strumento), `Calibration` (taratura), `CalibrationVoid` (annullo), `Assignment` (responsabile), `RoleMapping` (ruolo), `Setting` (regole e posta). In **Numero** va il numero interno: per uno strumento è quello nell'indirizzo della sua scheda. Il registro non si può modificare.
+
+## 9. Domande frequenti
+
+**Perché non vedo un pulsante?**
+Perché il tuo ruolo non lo prevede: guarda la tabella in §1. **Registra taratura** manca anche quando lo strumento è dismesso. Se il ruolo ti serve, chiedi a chi amministra l'applicativo. Se l'hai appena ottenuto, esci da Windows e rientra.
+
+**Vedo "Permesso mancante".**
+Il tuo utente non ha un ruolo, oppure la pagina ne richiede un altro. Succede anche aprendo un collegamento ricevuto da un collega.
+
+**Il browser mi chiede utente e password.**
+Non è normale. Controlla di usare il nome del sito e non l'indirizzo IP, poi avvisa il reparto ICT.
+
+**Ho sbagliato una taratura.**
+Non si modifica. Chiedi a un Gestore di annullarla, indicando codice, data e motivo. Poi registrane una nuova con i dati giusti.
+
+**Ho annullato la taratura sbagliata.**
+L'annullo non si toglie. Registra di nuovo la taratura, con la stessa data e lo stesso PDF, e spiega nelle note che cosa è successo.
+
+**Ho premuto Registra due volte.**
+Lo stesso invio crea una sola taratura. Controlla la scheda.
+
+**Perché lo strumento è "Valido" se l'esito è "Fuori tolleranza"?**
+Perché la decisione è "Idoneo". Il motivo è nelle note della taratura.
+
+**Ho registrato una taratura ma lo stato non cambia.**
+Ce n'è un'altra con data più recente: è quella con la scritta **Ultima valida**. Oppure lo strumento è fuori servizio.
+
+**Non ricevo le mail.**
+Controlla, nell'ordine:
+1. sei il responsabile dello strumento? Deve comparire in **I miei strumenti**;
+2. oggi ha raggiunto un nuovo termine? Tra un promemoria e l'altro passano giorni;
+3. il messaggio è nella posta indesiderata?
+4. chiedi all'Amministratore se le mail sono accese e che cosa dice la pagina **Invii**.
+
+Se sei un Gestore e non ricevi il riepilogo, il tuo indirizzo manca nella pagina **Regole**.
+
+**Ricevo promemoria per uno strumento già tarato.**
+La taratura non è stata registrata, è annullata, oppure riguarda un altro codice. Il promemoria smette quando la nuova scadenza è lontana.
+
+**Ricevo promemoria per uno strumento che non è più mio.**
+Chiedi a un Gestore di assegnarlo a un'altra persona.
+
+**Il file viene rifiutato.**
+Il messaggio dice perché: non è un PDF, è vuoto o è troppo grande. Rinominare un altro file in `.pdf` non basta.
+
+**Perché uno strumento non è nello scadenziario?**
+È non idoneo, da tarare, fuori servizio, dismesso o non soggetto. Lo trovi in **Strumenti**.
+
+**Non posso eliminare uno strumento.**
+È voluto. Cambia la sua condizione in **Dismesso**.
+
+**Vedo "Manutenzione in corso" o "Servizio non disponibile".**
+Riprova tra qualche minuto. Se stavi salvando, controlla poi se il dato c'è.
+
+**Vedo un "Codice di riferimento".**
+Comunicalo a chi amministra l'applicativo, con l'ora e ciò che stavi facendo. Serve a trovare l'errore.

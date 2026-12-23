@@ -600,7 +600,9 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         try
         {
             // Only its own check may fail: this also proves that the previous fault has been repaired.
-            var failed = await FailedUntilAsync(ids => ids.Contains(id) && ids.All(f => f == id || f == alsoAffected));
+            // Nothing about IIS, files of the program or events can change what the scheduled task does: it is not run for those faults.
+            string[] except = id is "redirect" or "site" or "signin" or "events" or "group" or "permissions" ? ["jobs", "sqlsignin"] : [];
+            var failed = await FailedUntilAsync(ids => ids.Contains(id) && ids.All(f => f == id || f == alsoAffected), except);
             Assert.True(failed.Contains(id), $"The fault of \"{id}\" was not detected.");
             if (!failed.All(f => f == id || f == alsoAffected))
             {
@@ -614,12 +616,12 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
     }
 
     // IIS applies a change of configuration after a moment.
-    private async Task<List<string>> FailedUntilAsync(Predicate<List<string>> expected)
+    private async Task<List<string>> FailedUntilAsync(Predicate<List<string>> expected, params string[] except)
     {
         var limit = Stopwatch.StartNew();
         while (true)
         {
-            var failed = (await VerifyAsync()).Where(r => r.Status == CheckStatus.Failed).Select(r => r.Id).ToList();
+            var failed = (await VerifyAsync(except)).Where(r => r.Status == CheckStatus.Failed).Select(r => r.Id).ToList();
             if (expected(failed) || limit.Elapsed > TimeSpan.FromSeconds(15))
             {
                 return failed;
@@ -661,7 +663,7 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         return text.ToString();
     }
 
-    private Task<IReadOnlyList<CheckResult>> VerifyAsync() => new Verification(_context).RunAsync(Token);
+    private Task<IReadOnlyList<CheckResult>> VerifyAsync(params string[] except) => new Verification(_context).RunAsync(Token, except);
 
     private static void RequirePackage() => Assert.SkipWhen(Installation.Package is null, "TI_PACKAGE is not set.");
 

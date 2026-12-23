@@ -97,6 +97,26 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "ExportTemplate",
+                schema: "app",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "int", nullable: false),
+                    Name = table.Column<string>(type: "nvarchar(80)", maxLength: 80, nullable: false, collation: "Latin1_General_100_CI_AS"),
+                    OwnerSid = table.Column<string>(type: "varchar(184)", unicode: false, maxLength: 184, nullable: false),
+                    OwnerName = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
+                    IsShared = table.Column<bool>(type: "bit", nullable: false),
+                    Definition = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    SavedAt = table.Column<DateTime>(type: "datetime2(0)", precision: 0, nullable: false),
+                    RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_ExportTemplate", x => x.Id);
+                    table.CheckConstraint("CK_ExportTemplate_Definition", "ISJSON([Definition]) = 1");
+                });
+
+            migrationBuilder.CreateTable(
                 name: "Installation",
                 schema: "ops",
                 columns: table => new
@@ -200,8 +220,7 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     DisplayName = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false, collation: "Latin1_General_100_CI_AS"),
                     Mail = table.Column<string>(type: "nvarchar(320)", maxLength: 320, nullable: true),
                     Department = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true),
-                    AccountState = table.Column<int>(type: "int", nullable: false),
-                    SyncedAt = table.Column<DateTime>(type: "datetime2(0)", precision: 0, nullable: false)
+                    AccountState = table.Column<int>(type: "int", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -313,8 +332,8 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     Manufacturer = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true, collation: "Latin1_General_100_CI_AS"),
                     Model = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true, collation: "Latin1_General_100_CI_AS"),
                     Serial = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true, collation: "Latin1_General_100_CI_AS"),
-                    Range = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true),
-                    Resolution = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true),
+                    Range = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true, collation: "Latin1_General_100_CI_AS"),
+                    Resolution = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true, collation: "Latin1_General_100_CI_AS"),
                     Notes = table.Column<string>(type: "nvarchar(4000)", maxLength: 4000, nullable: true, collation: "Latin1_General_100_CI_AS"),
                     TypeId = table.Column<int>(type: "int", nullable: false),
                     DepartmentId = table.Column<int>(type: "int", nullable: false),
@@ -606,6 +625,22 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 columns: new[] { "Entity", "EntityId", "At" });
 
             migrationBuilder.CreateIndex(
+                name: "UX_ExportTemplate_Own",
+                schema: "app",
+                table: "ExportTemplate",
+                columns: new[] { "OwnerSid", "Name" },
+                unique: true,
+                filter: "[IsShared] = 0");
+
+            migrationBuilder.CreateIndex(
+                name: "UX_ExportTemplate_Shared",
+                schema: "app",
+                table: "ExportTemplate",
+                column: "Name",
+                unique: true,
+                filter: "[IsShared] = 1");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_Instrument_Code",
                 schema: "app",
                 table: "Instrument",
@@ -732,6 +767,10 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
             migrationBuilder.DropTable(
                 name: "Entry",
                 schema: "audit");
+
+            migrationBuilder.DropTable(
+                name: "ExportTemplate",
+                schema: "app");
 
             migrationBuilder.DropTable(
                 name: "Installation",

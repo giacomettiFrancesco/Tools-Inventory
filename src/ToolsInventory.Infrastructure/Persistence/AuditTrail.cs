@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using System.Text.Unicode;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using ToolsInventory.Application.Export;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Calibrations;
 
@@ -80,6 +81,26 @@ internal static class AuditTrail
             [nameof(document.ContentType)] = document.ContentType,
             [nameof(document.Size)] = document.Size,
             [nameof(document.Sha256)] = Convert.ToHexStringLower(document.Sha256),
+        }),
+        RequestId = scope.RequestId,
+    };
+
+    /// <summary>Data that has left the application (brief §5.7): what and how much, never the content.</summary>
+    public static AuditEntry ForExport(ExportRecord record, WriteScope scope) => new()
+    {
+        At = scope.Now,
+        ActorSid = scope.ActorSid,
+        ActorName = scope.ActorName,
+        Operation = scope.Operation.ToString(),
+        Entity = "Export",
+        EntityId = record.Id,
+        After = ToJson(new Dictionary<string, object?>
+        {
+            [nameof(record.Title)] = record.Title,
+            [nameof(record.Format)] = record.Format,
+            [nameof(record.Filters)] = record.Filters,
+            [nameof(record.Columns)] = record.Columns,
+            [nameof(record.Rows)] = record.Rows,
         }),
         RequestId = scope.RequestId,
     };

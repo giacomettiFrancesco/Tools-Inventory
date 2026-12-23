@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using ToolsInventory.Application.Administration;
+using ToolsInventory.Application.Export;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Calibrations;
 
@@ -55,8 +56,13 @@ public interface IPanelSettings
 
     Task<Stored<MailServer>> ReadMailServerAsync(CancellationToken cancellationToken);
 
+    Task<Stored<DocumentTexts>> ReadDocumentTextsAsync(CancellationToken cancellationToken);
+
     /// <summary>To be called inside a unit of work. Fails if the version is not the stored one.</summary>
     Task SaveAsync(Rules rules, string version, CancellationToken cancellationToken);
+
+    /// <inheritdoc cref="SaveAsync(Rules, string, CancellationToken)"/>
+    Task SaveAsync(DocumentTexts texts, string version, CancellationToken cancellationToken);
 
     /// <summary>To be called inside a unit of work. The secret replaces the stored one, null included.</summary>
     Task SaveAsync(MailServer server, byte[]? secret, bool keepSecret, string version, CancellationToken cancellationToken);
@@ -102,6 +108,12 @@ public sealed class ReadPanelSettings(ICaller caller, IPanelSettings settings)
     {
         caller.Demand(Operation.Administer);
         return settings.ReadRulesAsync(cancellationToken);
+    }
+
+    public Task<Stored<DocumentTexts>> DocumentTextsAsync(CancellationToken cancellationToken)
+    {
+        caller.Demand(Operation.Administer);
+        return settings.ReadDocumentTextsAsync(cancellationToken);
     }
 
     public Task<Stored<MailServer>> MailServerAsync(CancellationToken cancellationToken)

@@ -43,8 +43,8 @@ public sealed class InventoryDatabase : IAsyncDisposable
         await using var db = NewContext();
         await db.Database.ExecuteSqlAsync(
             $"""
-            INSERT INTO app.Person (Id, ObjectGuid, Sid, DisplayName, AccountState, SyncedAt)
-            SELECT n, NEWID(), CONCAT('S-1-5-21-7-7-7-', n), CONCAT(N'Persona ', RIGHT(CONCAT('000', n), 3)), 1, SYSUTCDATETIME()
+            INSERT INTO app.Person (Id, ObjectGuid, Sid, DisplayName, AccountState)
+            SELECT n, NEWID(), CONCAT('S-1-5-21-7-7-7-', n), CONCAT(N'Persona ', RIGHT(CONCAT('000', n), 3)), 1
             FROM (SELECT TOP ({people}) CAST(ROW_NUMBER() OVER (ORDER BY object_id) AS int) AS n FROM sys.all_objects) numbers;
             INSERT INTO app.Assignment (Id, InstrumentId, PersonId, PersonNameSnapshot, StartedAt, AssignedBy)
             SELECT i.Id, i.Id, p.Id, p.DisplayName, SYSUTCDATETIME(), N'x'
@@ -96,10 +96,10 @@ public sealed class InventoryDatabase : IAsyncDisposable
         await CopyAsync("Location", ["Id", "Name"], data.Locations.Select(x => new object?[] { x.Id, x.Name }));
         await CopyAsync(
             "Instrument",
-            ["Id", "Code", "Description", "Serial", "TypeId", "DepartmentId", "LocationId", "SubjectToCalibration", "IntervalMonths", "FirstDueDate", "Condition"],
+            ["Id", "Code", "Description", "Serial", "Manufacturer", "Model", "Range", "Resolution", "Notes", "TypeId", "DepartmentId", "LocationId", "SubjectToCalibration", "IntervalMonths", "FirstDueDate", "Condition"],
             data.Instruments.Select(x => new object?[]
             {
-                x.Id, x.Code, x.Description, x.Serial, x.TypeId, x.DepartmentId, x.LocationId, x.SubjectToCalibration,
+                x.Id, x.Code, x.Description, x.Serial, x.Manufacturer, x.Model, x.Range, x.Resolution, x.Notes, x.TypeId, x.DepartmentId, x.LocationId, x.SubjectToCalibration,
                 x.IntervalMonths, x.FirstDueDate?.ToDateTime(default), (int)x.Condition,
             }));
         await CopyAsync(

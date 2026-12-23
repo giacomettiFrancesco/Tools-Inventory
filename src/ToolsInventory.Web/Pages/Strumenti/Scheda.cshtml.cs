@@ -8,6 +8,17 @@ using ToolsInventory.Domain.Instruments;
 
 namespace ToolsInventory.Web.Pages.Strumenti;
 
+/// <summary>What has just been saved and brought back to the card. The names are those of the address.</summary>
+public enum SavedChange
+{
+    Strumento,
+    Dati,
+    Condizione,
+    Responsabile,
+    Taratura,
+    Annullo,
+}
+
 public sealed class SchedaModel(OpenInstrument open, ChangeCondition change, ReadAssignments assignments, ReadCalibrations calibrations) : PageModel
 {
     public InstrumentDetails? Details { get; private set; }
@@ -23,14 +34,30 @@ public sealed class SchedaModel(OpenInstrument open, ChangeCondition change, Rea
 
     public string? Reason { get; private set; }
 
-    public Task<IActionResult> OnGetAsync(int id, CancellationToken cancellationToken) => ShowAsync(id, cancellationToken);
+    /// <summary>What to say after a change has been saved. Null when the card is simply opened.</summary>
+    public string? Done { get; private set; }
+
+    public Task<IActionResult> OnGetAsync(int id, SavedChange? salvato, CancellationToken cancellationToken)
+    {
+        Done = salvato switch
+        {
+            SavedChange.Strumento => "Strumento creato.",
+            SavedChange.Dati => "Dati salvati.",
+            SavedChange.Condizione => "Condizione cambiata.",
+            SavedChange.Responsabile => "Responsabile aggiornato.",
+            SavedChange.Taratura => "Taratura registrata.",
+            SavedChange.Annullo => "Taratura annullata.",
+            _ => null,
+        };
+        return ShowAsync(id, cancellationToken);
+    }
 
     public async Task<IActionResult> OnPostConditionAsync(int id, InstrumentCondition to, string? reason, CancellationToken cancellationToken)
     {
         try
         {
             await change.ExecuteAsync(id, to, reason, cancellationToken);
-            return RedirectToPage(new { id });
+            return RedirectToPage(new { id, salvato = SavedChange.Condizione });
         }
         catch (BusinessRuleException error)
         {

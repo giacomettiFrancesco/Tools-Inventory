@@ -42,18 +42,19 @@ public class AppearanceHttpTests
 
     [Theory]
     [Trait("Req", "SEC-19")]
-    [InlineData("PrimaryColor", "red;background:url(//example.invalid)")]
-    [InlineData("HeaderColor", "#fff}body{display:none")]
-    [InlineData("AccentColor", "")]
-    [InlineData("Font", "Comic Sans\";}")]
-    [InlineData("Font", "99")]
-    [InlineData("AppName", "")]
-    public async Task Values_that_are_not_allowed_never_reach_the_style_sheet(string field, string value)
+    [InlineData("PrimaryColor", "red;background:url(//example.invalid)", "Scrivi il colore come #RRGGBB")]
+    [InlineData("HeaderColor", "#fff}body{display:none", "Scrivi il colore come #RRGGBB")]
+    [InlineData("AccentColor", "", "Scrivi il colore come #RRGGBB")]
+    [InlineData("Font", "Comic Sans\";}", null)] // Not in the list of the page: refused without explanations.
+    [InlineData("Font", "99", null)]
+    [InlineData("AppName", "", "Obbligatorio")]
+    public async Task Values_that_are_not_allowed_never_reach_the_style_sheet(string field, string value, string? message)
     {
         await using var site = await Site.StartAsync();
         var response = await SaveAsync(site, (field, value));
 
-        Assert.NotEqual(HttpStatusCode.Redirect, response.Status);
+        Assert.Equal(message is null ? HttpStatusCode.BadRequest : HttpStatusCode.OK, response.Status);
+        Assert.Contains(message ?? "Richiesta non valida", response.Body, StringComparison.Ordinal);
         await using var db = site.Database.NewContext();
         Assert.False(await db.Appearances.AnyAsync(Token));
     }

@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.RateLimiting;
 using ToolsInventory.Application.Administration;
 
 namespace ToolsInventory.Web.Pages.Admin;
 
+[EnableRateLimiting(WebApp.OverviewPolicy)]
 public sealed class IndexModel(GetOverview overview) : PageModel
 {
     public IReadOnlyList<ComponentHealth> Components { get; private set; } = [];

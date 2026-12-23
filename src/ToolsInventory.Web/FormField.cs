@@ -11,6 +11,9 @@ public sealed record FormField(string Name, string Label, string? Value)
     public int? Minimum { get; init; }
     public int? Maximum { get; init; }
 
+    /// <summary>Last date that can be chosen, for a field of type date.</summary>
+    public DateOnly? LatestDate { get; init; }
+
     /// <summary>When present the field is a list of choices.</summary>
     public IReadOnlyList<(string Value, string Text)>? Options { get; init; }
 }

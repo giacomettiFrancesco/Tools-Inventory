@@ -32,7 +32,10 @@ public sealed class IndexModel(ListLookups list, SaveLookup save) : PageModel
 
     public string? Problem { get; private set; }
 
-    public async Task OnGetAsync(CancellationToken cancellationToken) => Items = await list.ExecuteAsync(Kind, cancellationToken);
+    public bool Saved { get; private set; }
+
+    public async Task OnGetAsync(bool salvato, CancellationToken cancellationToken) =>
+        (Saved, Items) = (salvato, await list.ExecuteAsync(Kind, cancellationToken));
 
     /// <summary>Without an identifier it is a new item, always active.</summary>
     public async Task<IActionResult> OnPostAsync(int? id, string? name, int? interval, bool active, CancellationToken cancellationToken)
@@ -46,7 +49,7 @@ public sealed class IndexModel(ListLookups list, SaveLookup save) : PageModel
             }
 
             await save.ExecuteAsync(Kind, id, name, active, interval, cancellationToken);
-            return RedirectToPage();
+            return RedirectToPage(new { salvato = true });
         }
         catch (BusinessRuleException error)
         {

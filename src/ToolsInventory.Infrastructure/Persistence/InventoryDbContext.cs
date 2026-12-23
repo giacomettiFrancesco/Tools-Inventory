@@ -1,11 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using ToolsInventory.Application.Export;
 using ToolsInventory.Domain.Appearance;
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Domain.Instruments;
 using ToolsInventory.Domain.People;
 using ToolsInventory.Infrastructure.Appearance;
+using ToolsInventory.Infrastructure.Export;
 
 namespace ToolsInventory.Infrastructure.Persistence;
 
@@ -36,6 +38,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<RoleMapping> RoleMappings => Set<RoleMapping>();
     public DbSet<JobRun> JobRuns => Set<JobRun>();
     public DbSet<Setting> Settings => Set<Setting>();
+    public DbSet<ExportTemplateRow> ExportTemplates => Set<ExportTemplateRow>();
     public DbSet<OutboxMail> OutboxMails => Set<OutboxMail>();
     public DbSet<ReminderSent> RemindersSent => Set<ReminderSent>();
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
@@ -83,7 +86,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         ConfigureCalibrations(modelBuilder);
         ConfigureSystem(modelBuilder);
         ConfigureAppearance(modelBuilder);
-        ConfigureMail(modelBuilder);
+        ConfigureMailAndExport(modelBuilder);
 
         // Identifiers are known before saving, so the audit entry can name the new row in the same transaction.
         // Set on each property: from a model-wide setting EF Core writes a snapshot that never matches the model.
@@ -128,8 +131,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             e.Property(x => x.Manufacturer).HasMaxLength(100).UseCollation(CaseInsensitive);
             e.Property(x => x.Model).HasMaxLength(100).UseCollation(CaseInsensitive);
             e.Property(x => x.Serial).HasMaxLength(100).UseCollation(CaseInsensitive);
-            e.Property(x => x.Range).HasMaxLength(200);
-            e.Property(x => x.Resolution).HasMaxLength(100);
+            e.Property(x => x.Range).HasMaxLength(200).UseCollation(CaseInsensitive);
+            e.Property(x => x.Resolution).HasMaxLength(100).UseCollation(CaseInsensitive);
             e.Property(x => x.Notes).HasMaxLength(4_000).UseCollation(CaseInsensitive);
             e.Property(x => x.LegacyId).HasMaxLength(100);
             e.HasIndex(x => x.LegacyId).IsUnique();
@@ -160,7 +163,6 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             e.Property(x => x.DisplayName).HasMaxLength(NameLength).UseCollation(CaseInsensitive);
             e.Property(x => x.Mail).HasMaxLength(320);
             e.Property(x => x.Department).HasMaxLength(NameLength);
-            e.Property(x => x.SyncedAt).HasPrecision(0);
         });
         modelBuilder.Entity<Assignment>(e =>
         {
@@ -280,8 +282,19 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         });
     }
 
-    private static void ConfigureMail(ModelBuilder modelBuilder)
+    private static void ConfigureMailAndExport(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<ExportTemplateRow>(e =>
+        {
+            e.ToTable("ExportTemplate", t => t.HasCheckConstraint("CK_ExportTemplate_Definition", "ISJSON([Definition]) = 1"));
+            e.Property(x => x.Name).HasMaxLength(SaveTemplate.NameMaximumLength).UseCollation(CaseInsensitive);
+            e.Property(x => x.OwnerSid).HasMaxLength(SidLength).IsUnicode(false);
+            e.Property(x => x.OwnerName).HasMaxLength(NameLength);
+            e.Property(x => x.SavedAt).HasPrecision(0);
+            e.Property(x => x.RowVersion).IsRowVersion();
+            e.HasIndex(x => new { x.OwnerSid, x.Name }).IsUnique().HasFilter("[IsShared] = 0").HasDatabaseName("UX_ExportTemplate_Own");
+            e.HasIndex(x => x.Name).IsUnique().HasFilter("[IsShared] = 1").HasDatabaseName("UX_ExportTemplate_Shared");
+        });
         modelBuilder.Entity<OutboxMail>(e =>
         {
             e.ToTable("OutboxMail", "ops", t => t.HasCheckConstraint("CK_OutboxMail_Content", "ISJSON([Content]) = 1"));

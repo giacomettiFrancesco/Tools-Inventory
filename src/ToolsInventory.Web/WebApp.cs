@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Server.IISIntegration;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +19,7 @@ using ToolsInventory.Application;
 using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Appearance;
 using ToolsInventory.Application.Calibrations;
+using ToolsInventory.Application.Export;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.Mail;
 using ToolsInventory.Application.People;
@@ -25,6 +27,7 @@ using ToolsInventory.Application.Security;
 using ToolsInventory.Infrastructure;
 using ToolsInventory.Infrastructure.Administration;
 using ToolsInventory.Infrastructure.Appearance;
+using ToolsInventory.Infrastructure.Export;
 using ToolsInventory.Infrastructure.Ldap;
 using ToolsInventory.Infrastructure.Mail;
 using ToolsInventory.Infrastructure.Persistence;
@@ -46,9 +49,14 @@ public static class WebApp
     public const string UploadPolicy = "upload";
     public const string DownloadPolicy = "download";
     public const string LongRequestPolicy = "long";
+    public const string ExportPolicy = "export";
+    public const string OverviewPolicy = "overview";
     private const int UploadsPerMinute = 10;
     private const int DownloadsTogether = 4;
     private const int DownloadsWaiting = 8;
+    private const int ExportsTogether = 2;
+    private const int ExportsPerMinute = 20;
+    private const int OverviewsPerMinute = 20;
     private const string AdministratorsPolicy = "administrators";
     private const int ProbesPerMinute = 20;
     private const int SavesPerMinute = 120;
@@ -112,15 +120,32 @@ public static class WebApp
         builder.Services.AddScoped<SearchPeople>();
         builder.Services.AddScoped<ReadAssignments>();
         builder.Services.AddScoped<AssignResponsible>();
+        builder.Services.AddSingleton<ITableWriter, TableWriter>();
+        builder.Services.AddScoped<IExportStore, ExportStore>();
+        builder.Services.AddScoped<ITemplateStore, TemplateStore>();
+        builder.Services.AddScoped<ReadExportChoices>();
+        builder.Services.AddScoped<PreviewExport>();
+        builder.Services.AddScoped<DocumentMaker>();
+        builder.Services.AddScoped<GenerateExport>();
+        builder.Services.AddScoped<ExportInstrumentCard>();
+        builder.Services.AddScoped<ListTemplates>();
+        builder.Services.AddScoped<SaveTemplate>();
+        builder.Services.AddScoped<DeleteTemplate>();
+        builder.Services.AddScoped<SaveDocumentTexts>();
         AddAdministration(builder);
         builder.Services.AddRazorPages(options => options.Conventions.AuthorizeFolder("/Admin", AdministratorsPolicy));
         // Missing texts are reported by the use cases, in Italian, and not by the framework.
-        builder.Services.Configure<MvcOptions>(options => options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true);
+        builder.Services.Configure<MvcOptions>(options =>
+        {
+            options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
+            options.Filters.Add(new KnownHandlerFilter());
+        });
         builder.Services.AddHealthChecks()
             .AddCheck<DatabaseHealthCheck>("ready", timeout: TimeSpan.FromSeconds(5))
             .AddCheck<SettingsHealthCheck>("settings")
             .AddCheck<SqlSignInHealthCheck>("sql-signin", timeout: TimeSpan.FromSeconds(5))
-            .AddCheck<MailHealthCheck>("mail", timeout: TimeSpan.FromSeconds(30));
+            .AddCheck<MailHealthCheck>("mail", timeout: TimeSpan.FromSeconds(30))
+            .AddCheck<JobsHealthCheck>("jobs", timeout: TimeSpan.FromSeconds(5));
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.AddServerHeader = false);
 
         var app = builder.Build();
@@ -193,8 +218,8 @@ public static class WebApp
         app.MapCalibrationDocuments();
         // "live" says that the process answers; "ready" that it can work. Neither says why it cannot.
         app.MapHealthChecks("/health/live", new() { Predicate = _ => false }).AllowAnonymous();
-        // The others are for the final verification of Setup; "mail" also for the monitoring.
-        foreach (var name in (string[])["ready", "settings", "sql-signin", "mail"])
+        // The others are for the final verification of Setup; "mail" and "jobs" for the monitoring.
+        foreach (var name in (string[])["ready", "settings", "sql-signin", "mail", "jobs"])
         {
             app.MapHealthChecks($"/health/{name}", new() { Predicate = check => check.Name == name }).AllowAnonymous();
         }
@@ -260,6 +285,20 @@ public static class WebApp
                     })
                     : RateLimitPartition.GetNoLimiter<(string?, bool)>(default);
             });
+            // Each opening of the overview connects to the directory and to the mail server.
+            options.AddPolicy(OverviewPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
+                context.User.Identity?.Name ?? "", _ => new FixedWindowRateLimiterOptions { PermitLimit = OverviewsPerMinute, Window = TimeSpan.FromMinutes(1) }));
+            // Two at a time for each user (SEC-14). A third one is refused at once instead of waiting: it would only pile up.
+            options.AddPolicy(ExportPolicy, context => HttpMethods.IsPost(context.Request.Method)
+                ? RateLimitPartition.GetConcurrencyLimiter(
+                    context.User.Identity?.Name ?? "", _ => new ConcurrencyLimiterOptions { PermitLimit = ExportsTogether, QueueLimit = 0 })
+                : RateLimitPartition.GetNoLimiter(""));
+            // An endpoint has only one policy: how often is decided here, for the same requests.
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+                HttpMethods.IsPost(context.Request.Method) && context.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName == ExportPolicy
+                    ? RateLimitPartition.GetFixedWindowLimiter(
+                        context.User.Identity?.Name ?? "", _ => new FixedWindowRateLimiterOptions { PermitLimit = ExportsPerMinute, Window = TimeSpan.FromMinutes(1) })
+                    : RateLimitPartition.GetNoLimiter(""));
             // Only the sending of a file counts: opening the form costs nothing.
             options.AddPolicy(UploadPolicy, context => !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method)
                 ? RateLimitPartition.GetFixedWindowLimiter(

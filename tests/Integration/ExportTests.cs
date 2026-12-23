@@ -4,6 +4,7 @@ using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 using DocumentFormat.OpenXml.Validation;
 using SkiaSharp;
+using ToolsInventory.Application.Export;
 using ToolsInventory.Domain.Appearance;
 using ToolsInventory.Infrastructure.Export;
 using Xunit;
@@ -14,12 +15,14 @@ public class ExportTests
 {
     private static readonly byte[] Logo = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "logo-placeholder.png"));
 
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     [Trait("Req", "FR-041")]
-    public void Xlsx_is_valid_and_keeps_values_and_types()
+    public async Task Xlsx_is_valid_and_keeps_values_and_types()
     {
         using var stream = new MemoryStream();
-        XlsxTableWriter.Write(Sample(250), stream);
+        await new TableWriter().WriteAsync(Sample(250), ExportFormat.Xlsx, stream, Token);
 
         using var package = SpreadsheetDocument.Open(stream, false);
         Assert.Empty(new OpenXmlValidator(DocumentFormat.OpenXml.FileFormatVersions.Office2019).Validate(package, TestContext.Current.CancellationToken)
@@ -42,10 +45,10 @@ public class ExportTests
     [InlineData("-5")]
     [InlineData("@SUM(A1)")]
     [InlineData("\t=1+1")]
-    public void Text_that_looks_like_a_formula_stays_text(string text)
+    public async Task Text_that_looks_like_a_formula_stays_text(string text)
     {
         using var stream = new MemoryStream();
-        XlsxTableWriter.Write(Sample([[text, "", null, null]]), stream);
+        await new TableWriter().WriteAsync(Sample([[text, "", null, null]]), ExportFormat.Xlsx, stream, Token);
 
         using var package = SpreadsheetDocument.Open(stream, false);
         var cell = package.WorkbookPart!.WorksheetParts.Single().Worksheet!.Descendants<Row>().Last().Elements<Cell>().First();
@@ -58,10 +61,10 @@ public class ExportTests
 
     [Fact]
     [Trait("Req", "FR-041")]
-    public void Characters_not_allowed_in_xml_do_not_break_the_file()
+    public async Task Characters_not_allowed_in_xml_do_not_break_the_file()
     {
         using var stream = new MemoryStream();
-        XlsxTableWriter.Write(Sample([["a\u0001b\uD83D\uDE00", "", null, null]]), stream);
+        await new TableWriter().WriteAsync(Sample([["a\u0001b\uD83D\uDE00", "", null, null]]), ExportFormat.Xlsx, stream, Token);
 
         using var package = SpreadsheetDocument.Open(stream, false);
         var row = package.WorkbookPart!.WorksheetParts.Single().Worksheet!.Descendants<Row>().Last();
@@ -72,10 +75,10 @@ public class ExportTests
     [Trait("Req", "FR-041")]
     [InlineData(true)]
     [InlineData(false)]
-    public void Pdf_has_the_expected_pages_and_embedded_fonts(bool landscape)
+    public async Task Pdf_has_the_expected_pages_and_embedded_fonts(bool landscape)
     {
         using var stream = new MemoryStream();
-        PdfTableWriter.Write(Sample(200, landscape), stream);
+        await new TableWriter().WriteAsync(Sample(200, landscape), ExportFormat.Pdf, stream, Token);
 
         var text = Encoding.Latin1.GetString(stream.ToArray());
         Assert.StartsWith("%PDF-", text, StringComparison.Ordinal);
@@ -86,10 +89,10 @@ public class ExportTests
 
     [Fact]
     [Trait("Req", "FR-041")]
-    public void Pdf_accepts_words_wider_than_their_column()
+    public async Task Pdf_accepts_words_wider_than_their_column()
     {
         using var stream = new MemoryStream();
-        PdfTableWriter.Write(Sample([[new string('W', 400), string.Concat(Enumerable.Repeat("\uD83D\uDE00", 90)), null, null]]), stream);
+        await new TableWriter().WriteAsync(Sample([[new string('W', 400), string.Concat(Enumerable.Repeat("\uD83D\uDE00", 90)), null, null]]), ExportFormat.Pdf, stream, Token);
         Assert.True(stream.Length > 0);
     }
 
@@ -116,14 +119,14 @@ public class ExportTests
 
     [Fact]
     [Trait("Req", "FR-040")]
-    public void Pdf_keeps_an_opaque_logo_lossless()
+    public async Task Pdf_keeps_an_opaque_logo_lossless()
     {
         using var bitmap = new SKBitmap(new SKImageInfo(64, 32, SKColorType.Rgba8888, SKAlphaType.Opaque));
         bitmap.Erase(new SKColor(200, 30, 60));
         using var png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
         using var stream = new MemoryStream();
 
-        PdfTableWriter.Write(Sample([["x", "y", null, null]], logo: LogoImage.TryRead(png.ToArray())), stream);
+        await new TableWriter().WriteAsync(Sample([["x", "y", null, null]], logo: LogoImage.TryRead(png.ToArray())), ExportFormat.Pdf, stream, Token);
 
         var text = Encoding.Latin1.GetString(stream.ToArray());
         Assert.Contains("/Subtype /Image", text, StringComparison.Ordinal);
@@ -132,11 +135,11 @@ public class ExportTests
 
     [Fact]
     [Trait("Req", "SEC-08")]
-    public void Invalid_characters_titles_and_headings_cannot_hide_a_formula()
+    public async Task Invalid_characters_titles_and_headings_cannot_hide_a_formula()
     {
         using var stream = new MemoryStream();
         var document = Sample([["\u0001=1+1", "", null, null]], title: "=titolo", heading: "+colonna");
-        XlsxTableWriter.Write(document, stream);
+        await new TableWriter().WriteAsync(document, ExportFormat.Xlsx, stream, Token);
 
         using var package = SpreadsheetDocument.Open(stream, false);
         var formats = package.WorkbookPart!.WorkbookStylesPart!.Stylesheet!.CellFormats!.Elements<CellFormat>().ToList();
@@ -148,12 +151,14 @@ public class ExportTests
 
     [Fact]
     [Trait("Req", "FR-041")]
-    public void What_the_formats_cannot_hold_is_refused()
+    public async Task What_the_formats_cannot_hold_is_refused()
     {
-        Assert.Throws<ArgumentException>(() => XlsxTableWriter.Write(Sample([[new string('x', 32_768), "", null, null]]), new MemoryStream()));
-        var empty = new TableDocument { AppName = "x", Title = "x", Details = [], Columns = [], Rows = [] };
-        Assert.Throws<ArgumentException>(() => XlsxTableWriter.Write(empty, new MemoryStream()));
-        Assert.Throws<ArgumentException>(() => PdfTableWriter.Write(empty, new MemoryStream()));
+        await Assert.ThrowsAsync<ArgumentException>(() => new TableWriter().WriteAsync(Sample([[new string('x', 32_768), "", null, null]]), ExportFormat.Xlsx, new MemoryStream(), Token));
+        var empty = new TableDocument { Look = new(), Title = "x", Details = [], Sections = [new() { Name = "x", Columns = [], Rows = AsyncEnumerable.Empty<IReadOnlyList<object?>>() }] };
+        foreach (var format in Enum.GetValues<ExportFormat>())
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() => new TableWriter().WriteAsync(empty, format, new MemoryStream(), Token));
+        }
     }
 
     private static TableDocument Sample(int rows, bool landscape = true) => Sample(
@@ -165,15 +170,22 @@ public class ExportTests
         IEnumerable<IReadOnlyList<object?>> rows, bool landscape = true, string title = "Elenco strumenti", string heading = "Codice",
         LogoImage? logo = null) => new()
         {
-            AppName = "Tools Inventory",
+            Look = new AppearanceValues(),
             Title = title,
             Details = ["15/03/2027, Gestore Di Prova", "Filtri: nessuno"],
-            Columns =
-        [
-            new(heading, ColumnKind.Text, 14), new("Descrizione", ColumnKind.Text, 40),
-            new("Scadenza", ColumnKind.Date, 12), new("Intervallo", ColumnKind.Number, 10),
-        ],
-            Rows = rows,
+            Sections =
+            [
+                new()
+                {
+                    Name = "Elenco",
+                    Columns =
+                    [
+                        new(heading, ColumnKind.Text, 14), new("Descrizione", ColumnKind.Text, 40),
+                        new("Scadenza", ColumnKind.Date, 12), new("Intervallo", ColumnKind.Number, 10),
+                    ],
+                    Rows = rows.ToAsyncEnumerable(),
+                },
+            ],
             Logo = logo ?? LogoImage.TryRead(Logo),
             Landscape = landscape,
         };

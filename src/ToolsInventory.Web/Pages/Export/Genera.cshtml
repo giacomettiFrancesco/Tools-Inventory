@@ -1,0 +1,19 @@
+@page "/export/genera"
+@model ToolsInventory.Web.Pages.Export.GeneraModel
+@{
+    ViewData["Title"] = "Export non riuscito";
+}
+<h1>Il file non è stato creato</h1>
+<p class="alert alert-warning" role="alert">@Model.Problem</p>
+<form method="post" class="d-flex flex-wrap gap-2">
+    @foreach (var (name, value) in ExportQuery.Write(Model.Definition))
+    {
+        <input type="hidden" name="@name" value="@value" />
+    }
+    <input type="hidden" name="righe" value="@Model.Rows" />
+    @if (Model.OffersExcel)
+    {
+        <button class="btn btn-primary" type="submit" name="formato" value="Xlsx">Scarica in Excel</button>
+    }
+    <button class="btn btn-outline-secondary" type="submit" formaction="/export" name="azione" value="aggiorna">Cambia condizioni o colonne</button>
+</form>

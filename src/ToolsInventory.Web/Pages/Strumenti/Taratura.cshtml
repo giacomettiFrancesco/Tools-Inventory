@@ -15,7 +15,8 @@ else if (Model.Errors.Count > 0)
 {
     <p class="alert alert-danger" role="alert">Non è stato salvato nulla. Correggi i campi segnalati e <strong>scegli di nuovo il PDF</strong>.</p>
 }
-<form method="post" enctype="multipart/form-data" class="row" novalidate data-calibration-form>
+@* The browser checks what is missing before sending: after an answer of the server the PDF must be chosen again. *@
+<form method="post" enctype="multipart/form-data" class="row" data-calibration-form>
     <div class="col-lg-7">
         <input type="hidden" name="RequestId" value="@Model.Input.RequestId" autocomplete="off" />
         <partial name="_Field" model="Model.DateField" />
@@ -27,7 +28,7 @@ else if (Model.Errors.Count > 0)
                 @foreach (var (option, label) in options)
                 {
                     <div class="form-check form-check-inline">
-                        <input class="form-check-input" type="radio" name="@name" id="@name-@option" value="@(option ? "true" : "false")" checked="@(value == option)" />
+                        <input class="form-check-input" type="radio" name="@name" id="@name-@option" value="@(option ? "true" : "false")" required checked="@(value == option)" />
                         <label class="form-check-label" for="@name-@option">@label</label>
                     </div>
                 }
@@ -44,7 +45,7 @@ else if (Model.Errors.Count > 0)
         <partial name="_Field" model="Model.NotesField" />
         <div class="mb-3">
             <label class="form-label" for="Document">Certificato in PDF (obbligatorio)</label>
-            <input class="form-control @(Model.Errors.ContainsKey(RecordCalibration.DocumentField) ? "is-invalid" : null)" type="file" id="Document" name="Document" accept="application/pdf,.pdf" aria-describedby="Document-help" data-maximum="@(Model.MaximumMegabytes * 1024L * 1024)" />
+            <input class="form-control @(Model.Errors.ContainsKey(RecordCalibration.DocumentField) ? "is-invalid" : null)" type="file" id="Document" name="Document" required accept="application/pdf,.pdf" aria-invalid="@(Model.Errors.ContainsKey(RecordCalibration.DocumentField) ? "true" : null)" aria-describedby="Document-help" data-maximum="@(Model.MaximumMegabytes * 1024L * 1024)" />
             <div id="Document-help" class="form-text">
                 @if (Model.Errors.TryGetValue(RecordCalibration.DocumentField, out var wrong))
                 {

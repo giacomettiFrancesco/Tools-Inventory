@@ -17,7 +17,7 @@ public interface IPeopleStore
     Task<IReadOnlyList<AssignmentPeriod>> ReadHistoryAsync(int instrumentId, CancellationToken cancellationToken);
 
     /// <summary>Copies the person from the directory, or updates the copy, and returns its identifier.</summary>
-    Task<int> KeepAsync(DirectoryPerson person, DateTime now, CancellationToken cancellationToken);
+    Task<int> KeepAsync(DirectoryPerson person, CancellationToken cancellationToken);
 
     /// <summary>
     /// Closes the open periods of the instruments and opens the new ones at the same instant, so the history has neither
@@ -80,7 +80,7 @@ public sealed class AssignResponsible(ICaller caller, IUnitOfWork unitOfWork, IP
                 throw new BusinessRuleException("Lo strumento non esiste.");
             }
 
-            int? personId = person is null ? null : await store.KeepAsync(person, now, token);
+            int? personId = person is null ? null : await store.KeepAsync(person, token);
             await store.AssignAsync([instrumentId], personId, person?.DisplayName, caller.Name, now, token);
         }, cancellationToken);
     }
@@ -93,7 +93,7 @@ public sealed class AssignResponsible(ICaller caller, IUnitOfWork unitOfWork, IP
         var count = 0;
         await RunAsync(async (now, token) =>
         {
-            var personId = await store.KeepAsync(person, now, token);
+            var personId = await store.KeepAsync(person, token);
             if (personId == fromPersonId)
             {
                 throw new BusinessRuleException("La persona di partenza e quella di arrivo sono la stessa.");

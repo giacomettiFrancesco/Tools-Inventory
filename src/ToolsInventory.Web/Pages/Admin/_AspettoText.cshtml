@@ -5,7 +5,7 @@
 }
 <div class="mb-3">
     <label class="form-label" for="@Model.Field">@Model.Label</label>
-    <input class="form-control @(wrong ? "is-invalid" : null)" id="@Model.Field" name="@Model.Field" value="@Model.Value" maxlength="@Model.Maximum" aria-describedby="@Model.Field-help" />
+    <input class="form-control @(wrong ? "is-invalid" : null)" id="@Model.Field" name="@Model.Field" value="@Model.Value" maxlength="@Model.Maximum" aria-invalid="@(wrong ? "true" : null)" aria-describedby="@Model.Field-help" />
     <div id="@Model.Field-help" class="form-text">
         @if (wrong)
         {
