@@ -24,7 +24,7 @@ public sealed class RunningBrowser : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        Database = await InventoryDatabase.CreateAsync(null, CancellationToken.None);
+        Database = await InventoryDatabase.CreateAsync(TestData.SyntheticInventory.Create(instruments: 200, calibrations: 1_000), CancellationToken.None);
         _app = DevHost.Build(
             ["--environment", "Development", "--urls", "http://127.0.0.1:0", "--contentRoot", Path.Combine(RepositoryRoot(), "src", "ToolsInventory.Web"),
                 "--ConnectionStrings:Inventory", Database.ConnectionString],
@@ -78,7 +78,9 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
     private static readonly (string User, string Path)[] Pages =
     [
         ("lettore", "/"), ("lettore", "/preferenze"), ("lettore", "/inesistente"), ("lettore", "/admin"),
-        ("gestore", "/elenchi/reparti"),
+        ("lettore", "/strumenti"), ("lettore", "/strumenti?stato=Expired&ordine=DueDate"), ("lettore", "/strumenti?testo=nessuno"), ("lettore", "/strumenti/7"),
+        ("gestore", "/strumenti/7"), ("gestore", "/strumenti/nuovo"), ("gestore", "/strumenti/7/modifica"),
+        ("gestore", "/elenchi/tipi"), ("gestore", "/elenchi/reparti"), ("gestore", "/elenchi/ubicazioni"),
         ("amministratore", "/admin"), ("amministratore", "/admin/connessione"), ("amministratore", "/admin/ruoli?role=Reader&text=TI-"),
         ("amministratore", "/admin/aspetto"), ("amministratore", "/admin/aspetto/anteprima"),
         ("amministratore", "/admin/manutenzione"), ("amministratore", "/admin/audit"),
@@ -98,9 +100,10 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
             // Something to show in lists and log.
             await db.Database.ExecuteSqlRawAsync(
                 """
-                IF NOT EXISTS (SELECT 1 FROM app.Department)
+                IF NOT EXISTS (SELECT 1 FROM audit.Entry WHERE RequestId = N'r1')
                 BEGIN
-                    INSERT INTO app.Department (Id, Name, IsActive) VALUES (1, N'Collaudo', 1), (2, N'Officina', 1);
+                    INSERT INTO app.InstrumentConditionChange (Id, InstrumentId, [From], [To], Reason, ChangedBy, ChangedAt)
+                    VALUES (1, 7, 1, 2, N'Revisione', N'SIM\gestore', SYSUTCDATETIME());
                     INSERT INTO audit.Entry (Id, At, ActorSid, ActorName, Operation, Entity, EntityId, After, RequestId)
                     VALUES (NEXT VALUE FOR audit.EntryIds, SYSUTCDATETIME(), 'S-1', N'SIM\gestore', 'ManageInstruments', 'Department', N'1', N'Collaudo', N'r1');
                 END;
@@ -129,9 +132,9 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
                 Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= window.innerWidth"), $"{path} is wider than the window.");
             }
 
-            if (Environment.GetEnvironmentVariable("TI_SCREENSHOTS") is { Length: > 0 } folder && group.Key == "amministratore")
+            if (Environment.GetEnvironmentVariable("TI_SCREENSHOTS") is { Length: > 0 } folder && group.Key == "gestore")
             {
-                foreach (var (path, name) in new[] { ("/admin", "panoramica"), ("/admin/aspetto", "aspetto"), ("/admin/aspetto/anteprima", "anteprima") })
+                foreach (var (path, name) in new[] { ("/strumenti", "elenco"), ("/strumenti/7", "scheda"), ("/strumenti/7/modifica", "modifica"), ("/elenchi/tipi", "tipi") })
                 {
                     await page.GotoAsync(path);
                     await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"{name}-{scheme}.png"), FullPage = true });
@@ -186,6 +189,24 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         var other = await second.NewPageAsync();
         await other.GotoAsync("/");
         Assert.Equal("dark", await other.Locator("html").GetAttributeAsync("data-bs-theme"));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-002")]
+    public async Task A_box_that_is_not_ticked_is_saved_as_no()
+    {
+        await using var context = await running.SignInAsync("gestore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/strumenti/9/modifica");
+        foreach (var (ticked, expected) in new[] { (true, "Sì"), (false, "No"), (true, "Sì") })
+        {
+            await page.GotoAsync("/strumenti/9/modifica");
+            await page.SetCheckedAsync("#SubjectToCalibration", ticked);
+            await page.FillAsync("#IntervalMonths", "12");
+            await page.ClickAsync("main button[type=submit]");
+            await page.WaitForURLAsync("**/strumenti/9");
+            Assert.Equal(expected, await page.Locator("tr", new() { HasText = "Soggetto a taratura" }).Locator("td").InnerTextAsync());
+        }
     }
 
     private static async Task<List<string>> ViolationsAsync(IPage page)

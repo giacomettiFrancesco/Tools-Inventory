@@ -71,11 +71,6 @@ public sealed class OpenAppearanceEditor(ICaller caller, IAppearanceStore store)
     }
 }
 
-/// <summary>Thrown with one message for each wrong field.</summary>
-public sealed class AppearanceRefusedException(IReadOnlyDictionary<string, string> problems) : Exception("The appearance is not valid.")
-{
-    public IReadOnlyDictionary<string, string> Problems { get; } = problems;
-}
 
 public sealed class SaveAppearanceDraft(ICaller caller, IUnitOfWork unitOfWork, IAppearanceStore store)
 {
@@ -118,7 +113,7 @@ public sealed class SaveAppearanceDraft(ICaller caller, IUnitOfWork unitOfWork, 
 
         if (problems.Count > 0)
         {
-            throw new AppearanceRefusedException(problems);
+            throw new InvalidFieldsException(problems);
         }
 
         await unitOfWork.RunAsync(

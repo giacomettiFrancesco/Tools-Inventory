@@ -1,0 +1,43 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using ToolsInventory.Application;
+using ToolsInventory.Application.Instruments;
+using ToolsInventory.Domain.Instruments;
+
+namespace ToolsInventory.Web.Pages.Strumenti;
+
+public sealed class SchedaModel(OpenInstrument open, ChangeCondition change) : PageModel
+{
+    public InstrumentDetails? Details { get; private set; }
+
+    public string? Problem { get; private set; }
+
+    public string? Reason { get; private set; }
+
+    public Task<IActionResult> OnGetAsync(int id, CancellationToken cancellationToken) => ShowAsync(id, cancellationToken);
+
+    public async Task<IActionResult> OnPostConditionAsync(int id, InstrumentCondition to, string? reason, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await change.ExecuteAsync(id, to, reason, cancellationToken);
+            return RedirectToPage(new { id });
+        }
+        catch (BusinessRuleException error)
+        {
+            (Problem, Reason) = (error.Message, reason);
+        }
+        catch (ConcurrentChangeException)
+        {
+            (Problem, Reason) = ("Qualcun altro ha appena modificato lo strumento. Controlla i dati e riprova.", reason);
+        }
+
+        return await ShowAsync(id, cancellationToken);
+    }
+
+    private async Task<IActionResult> ShowAsync(int id, CancellationToken cancellationToken)
+    {
+        Details = await open.ExecuteAsync(id, cancellationToken);
+        return Details is null ? NotFound() : Page();
+    }
+}

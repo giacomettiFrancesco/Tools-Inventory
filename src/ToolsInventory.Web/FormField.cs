@@ -1,0 +1,16 @@
+namespace ToolsInventory.Web;
+
+/// <summary>A field of a form with its label, its help and the message of its error, always connected for screen readers.</summary>
+public sealed record FormField(string Name, string Label, string? Value)
+{
+    public string Type { get; init; } = "text";
+    public bool Required { get; init; }
+    public string? Help { get; init; }
+    public string? Error { get; init; }
+    public int? MaximumLength { get; init; }
+    public int? Minimum { get; init; }
+    public int? Maximum { get; init; }
+
+    /// <summary>When present the field is a list of choices.</summary>
+    public IReadOnlyList<(string Value, string Text)>? Options { get; init; }
+}

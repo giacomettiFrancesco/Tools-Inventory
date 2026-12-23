@@ -11,6 +11,15 @@ public sealed class AccessDeniedException(Operation operation) : Exception($"Ope
 /// <summary>The request breaks a rule. The message is in Italian and is shown to the user as it is.</summary>
 public sealed class BusinessRuleException(string message) : Exception(message);
 
+/// <summary>One message for each wrong field, in Italian: they are shown beside the fields.</summary>
+public sealed class InvalidFieldsException(IReadOnlyDictionary<string, string> problems) : Exception("Some fields are not valid.")
+{
+    public IReadOnlyDictionary<string, string> Problems { get; } = problems;
+}
+
+/// <summary>Somebody else has changed the same data meanwhile: nothing has been saved.</summary>
+public sealed class ConcurrentChangeException(Exception inner) : Exception("The data has been changed by somebody else.", inner);
+
 /// <summary>A unique value already exists. The use case turns it into a message for the user.</summary>
 public sealed class DuplicateValueException(Exception inner) : Exception("A unique value already exists.", inner);
 

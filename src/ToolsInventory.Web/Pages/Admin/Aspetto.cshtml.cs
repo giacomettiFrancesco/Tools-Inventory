@@ -79,7 +79,7 @@ public sealed class AspettoModel(
             await save.ExecuteAsync(values, files, cancellationToken);
             return RedirectToPage("/Admin/AspettoAnteprima");
         }
-        catch (AppearanceRefusedException refused)
+        catch (InvalidFieldsException refused)
         {
             Errors = refused.Problems;
             await LoadAsync(values, cancellationToken);

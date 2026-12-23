@@ -81,8 +81,13 @@ public static class WebApp
         AddPersistence(builder);
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<IClock, RomeClock>();
-        builder.Services.AddScoped<ListDepartments>();
-        builder.Services.AddScoped<CreateDepartment>();
+        builder.Services.AddScoped<ListLookups>();
+        builder.Services.AddScoped<SaveLookup>();
+        builder.Services.AddScoped<SearchInstruments>();
+        builder.Services.AddScoped<OpenInstrument>();
+        builder.Services.AddScoped<ReadInstrumentChoices>();
+        builder.Services.AddScoped<SaveInstrument>();
+        builder.Services.AddScoped<ChangeCondition>();
         AddAdministration(builder);
         builder.Services.AddRazorPages(options => options.Conventions.AuthorizeFolder("/Admin", AdministratorsPolicy));
         // Missing texts are reported by the use cases, in Italian, and not by the framework.
@@ -246,7 +251,8 @@ public static class WebApp
         });
         builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
         builder.Services.AddScoped<IDocumentStore, SqlDocumentStore>();
-        builder.Services.AddScoped<IDepartmentStore, DepartmentStore>();
+        builder.Services.AddScoped<ILookupStore, LookupStore>();
+        builder.Services.AddScoped<IInstrumentStore, InstrumentStore>();
     }
 
     private static void AddAdministration(WebApplicationBuilder builder)

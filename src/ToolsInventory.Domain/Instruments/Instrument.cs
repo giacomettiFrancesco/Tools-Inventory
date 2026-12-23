@@ -2,6 +2,13 @@ namespace ToolsInventory.Domain.Instruments;
 
 public sealed class Instrument
 {
+    public const int CodeMaximumLength = 50;
+    public const int DescriptionMaximumLength = 200;
+    public const int NameMaximumLength = 100;
+    public const int NotesMaximumLength = 4_000;
+    public const int MinimumInterval = 1;
+    public const int MaximumInterval = 120;
+
     public int Id { get; init; }
     public required string Code { get; set; }
     public required string Description { get; set; }

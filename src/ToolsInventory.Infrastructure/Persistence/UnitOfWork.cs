@@ -36,18 +36,14 @@ public sealed class UnitOfWork(InventoryDbContext db, ICaller caller, ServerIden
         {
             throw new DuplicateValueException(error);
         }
+        catch (DbUpdateConcurrencyException error)
+        {
+            throw new ConcurrentChangeException(error);
+        }
         finally
         {
             db.Scope = null;
             db.ChangeTracker.Clear();
         }
     }
-}
-
-public sealed class DepartmentStore(InventoryDbContext db) : Application.Instruments.IDepartmentStore
-{
-    public async Task<IReadOnlyList<Domain.Instruments.Department>> ListAsync(CancellationToken cancellationToken) =>
-        await db.Departments.OrderBy(d => d.Name).ToListAsync(cancellationToken);
-
-    public void Add(Domain.Instruments.Department department) => db.Departments.Add(department);
 }

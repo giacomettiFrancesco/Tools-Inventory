@@ -17,6 +17,9 @@ public static class InstrumentQueries
     /// <summary>
     /// One row per instrument with the facts of its last valid calibration. The left join on a single row is
     /// deliberate: a correlated FirstOrDefault would be repeated for every use of the facts.
+    /// The second comparison is redundant and needed: without it EF Core writes a ROW_NUMBER over all the calibrations, and
+    /// SQL Server reuses for far pages the plan of the first one (measured: 1,900 ms against 13). With it, it writes an
+    /// OUTER APPLY that reads one row of the index for each instrument. See ADR 0001.
     /// </summary>
     public static IQueryable<InstrumentRow> WithFacts(this InventoryDbContext db)
     {
@@ -24,7 +27,7 @@ public static class InstrumentQueries
         return
             from i in db.Instruments
             from last in db.Calibrations
-                .Where(c => c.InstrumentId == i.Id && c.Void == null)
+                .Where(c => c.InstrumentId == i.Id && c.InstrumentId >= i.Id && c.Void == null)
                 .OrderByDescending(c => c.Date).ThenByDescending(c => c.Id)
                 .Select(c => new { c.Date, c.Suitable })
                 .Take(1).DefaultIfEmpty()

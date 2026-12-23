@@ -1,0 +1,58 @@
+using System.Globalization;
+using ToolsInventory.Application.Instruments;
+using ToolsInventory.Domain.Instruments;
+
+namespace ToolsInventory.Web;
+
+/// <summary>Italian words for the values of the domain, in one place for every page.</summary>
+public static class Display
+{
+    private static readonly CultureInfo Italian = CultureInfo.GetCultureInfo("it-IT");
+    private static readonly TimeZoneInfo Rome = TimeZoneInfo.FindSystemTimeZoneById("Europe/Rome");
+
+    public static string Label(InstrumentStatus status) => status switch
+    {
+        InstrumentStatus.Retired => "Dismesso",
+        InstrumentStatus.OutOfService => "Fuori servizio",
+        InstrumentStatus.NotSubject => "Non soggetto",
+        InstrumentStatus.NotSuitable => "Non idoneo",
+        InstrumentStatus.ToBeCalibrated => "Da tarare",
+        InstrumentStatus.Expired => "Scaduto",
+        InstrumentStatus.DueSoon => "In scadenza",
+        _ => "Valido",
+    };
+
+    /// <summary>Good, warning, error or neutral: decides sign and colour of a status.</summary>
+    public static string Level(InstrumentStatus status) => status switch
+    {
+        InstrumentStatus.Valid => "good",
+        InstrumentStatus.DueSoon or InstrumentStatus.ToBeCalibrated => "warning",
+        InstrumentStatus.Expired or InstrumentStatus.NotSuitable => "error",
+        _ => "neutral",
+    };
+
+    public static string Label(InstrumentCondition condition) => condition switch
+    {
+        InstrumentCondition.InUse => "In uso",
+        InstrumentCondition.OutOfService => "Fuori servizio",
+        _ => "Dismesso",
+    };
+
+    public static string Label(InstrumentSort sort) => sort switch
+    {
+        InstrumentSort.Code => "Codice",
+        InstrumentSort.Description => "Descrizione",
+        InstrumentSort.Type => "Tipo",
+        InstrumentSort.Department => "Reparto",
+        InstrumentSort.Location => "Ubicazione",
+        InstrumentSort.DueDate => "Scadenza",
+        _ => "Stato",
+    };
+
+    public static string Date(DateOnly? date) => date?.ToString("dd/MM/yyyy", Italian) ?? "";
+
+    /// <summary>An instant of the database (UTC) in the time of Rome.</summary>
+    public static string Time(DateTime? utc) => utc is null
+        ? ""
+        : TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc), Rome).ToString("dd/MM/yyyy HH:mm", Italian);
+}

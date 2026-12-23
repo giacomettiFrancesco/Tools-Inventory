@@ -33,9 +33,13 @@
                 <span>@look.Values.AppName</span>
             </a>
             <nav class="nav me-auto" aria-label="Menu principale">
+                @if (User.HasClaim(c => c.Type == AppClaims.Role && c.Value != nameof(AppRole.Administrator)))
+                {
+                    <a class="nav-link" href="/strumenti" aria-current="@(path.StartsWith("/strumenti", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Strumenti</a>
+                }
                 @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Manager)))
                 {
-                    <a class="nav-link" href="/elenchi/reparti" aria-current="@(path.StartsWith("/elenchi", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Elenchi</a>
+                    <a class="nav-link" href="/elenchi/tipi" aria-current="@(path.StartsWith("/elenchi", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Elenchi</a>
                 }
                 @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Administrator)))
                 {

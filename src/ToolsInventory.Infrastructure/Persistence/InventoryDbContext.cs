@@ -23,6 +23,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
 
     public DbSet<Instrument> Instruments => Set<Instrument>();
     public DbSet<Calibration> Calibrations => Set<Calibration>();
+    public DbSet<InstrumentConditionChange> ConditionChanges => Set<InstrumentConditionChange>();
     public DbSet<InstrumentType> InstrumentTypes => Set<InstrumentType>();
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<Location> Locations => Set<Location>();

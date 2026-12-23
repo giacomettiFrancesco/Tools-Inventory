@@ -10,6 +10,8 @@
     <UsesSqlClient>true</UsesSqlClient>
     <!-- Published as a single self-contained file: the runtime packages must be in the lock file. -->
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <!-- Otherwise the SDK adds the system it runs on, and the lock file would not be the same on Linux. -->
+    <PublishRuntimeIdentifier>win-x64</PublishRuntimeIdentifier>
     <PublishSelfContained>true</PublishSelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>

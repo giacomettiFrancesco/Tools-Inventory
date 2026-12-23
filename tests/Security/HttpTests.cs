@@ -99,7 +99,7 @@ public partial class HttpTests(RunningApp running) : IClassFixture<RunningApp>
 
         using var page = await SendAsync(HttpMethod.Get, "gestore");
         var html = await page.Content.ReadAsStringAsync(Token);
-        Assert.Contains($"<li class=\"list-group-item\">{text}</li>", WebUtility.HtmlDecode(html), StringComparison.Ordinal);
+        Assert.Contains($"value=\"{text}\"", WebUtility.HtmlDecode(html), StringComparison.Ordinal);
         // The page has its own script and images, never with this content.
         Assert.DoesNotContain("<script>", html, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("<img src=x", html, StringComparison.OrdinalIgnoreCase);
@@ -115,7 +115,7 @@ public partial class HttpTests(RunningApp running) : IClassFixture<RunningApp>
         var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Token));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("Esiste già un reparto con il nome \"doppione\".", html, StringComparison.Ordinal);
+        Assert.Contains("Esiste già una voce con il nome \"doppione\".", html, StringComparison.Ordinal);
         Assert.Contains("value=\"doppione\"", html, StringComparison.Ordinal);
     }
 
@@ -221,7 +221,7 @@ public partial class HttpTests(RunningApp running) : IClassFixture<RunningApp>
 
         request.Content = new FormUrlEncodedContent(new Dictionary<string, string>
         {
-            ["NewName"] = name,
+            ["name"] = name,
             ["__RequestVerificationToken"] = form.Token,
         });
         return await app.GetTestClient().SendAsync(request, Token);
