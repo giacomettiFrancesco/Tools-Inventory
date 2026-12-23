@@ -45,7 +45,10 @@ I punti su Setup sono stati chiusi con la Fase 6 (DEC-062…DEC-069).
 
 **Robustezza**, chiesta dal committente il 23/12/2026: fatta (DEC-079…081). Hanno una prova automatica: arresti ripetuti, avvio senza visitatori, processo bloccato, SQL Server chiuso, spento o interrotto, avvio prima del database. Restano il riavvio vero della macchina (HW-11) e il disco pieno, che qui non si può provocare senza rischi per il resto.
 
-**Prima della 1.0:** ripetere la prova di sicurezza e l'analisi del codice su tutto. Le prime due riguardavano le Fasi 1-3.
+**Seconda prova di sicurezza e analisi del codice**, su tutto l'applicativo: fatte il 23/12/2026 (DEC-084…086). Restano, senza urgenza:
+
+- riservare il numero della taratura a chi apre il modulo (D21);
+- dividere i due test di integrazione più lenti, che durano 26 e 19 secondi.
 
 **Proposte per l'interfaccia.** UX-1, UX-3, UX-4 e UX-6 sono fatte (23/12/2026). Restano da decidere:
 

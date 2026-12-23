@@ -362,6 +362,7 @@ curl.exe --resolve strumenti.example.invalid:443:127.0.0.1 https://strumenti.exa
 | `/health/ready` | Il database risponde e appartiene a questa installazione |
 | `/health/mail` | Il server di posta risponde e nessuna mail aspetta da più di 2 ore. Va bene anche se la posta non è configurata |
 | `/health/jobs` | L'attività pianificata ha completato un'esecuzione nelle ultime 2 ore |
+| `/health/space` | Con SQL Server Express, il database è sotto i 7 GB. Oltre i 10 nessuno può più salvare. Con le altre edizioni va sempre bene |
 | `/health/settings` | Il sito usa l'`host.json` attuale |
 | `/health/sql-signin` | `Healthy` con Kerberos, `Degraded` con un altro accesso |
 
@@ -729,6 +730,7 @@ Parti da **Panoramica**. Se il sito non si apre, esegui `verify` sul server.
 | "Permesso mancante" per un utente che dovrebbe entrare | Non è nel gruppo, il ruolo non ha un gruppo, non è rientrato in Windows | Controlla gruppo e pagina **Ruoli**. Fallo uscire e rientrare. L'evento 4001 dice quale pagina |
 | "Permesso mancante" per tutti | Nessun gruppo associato | Associa i gruppi in **Ruoli** |
 | "Servizio non disponibile" | Il database non risponde | Controlla SQL Server, rete e certificato. Il pannello resta aperto agli amministratori |
+| "Spazio esaurito" | Il database, il suo log o il disco di SQL Server sono pieni. Con Express il limite è 10 GB | Si può ancora consultare. Libera il disco, oppure sposta il database su un'altra edizione (§11) |
 | "Manutenzione in corso" inattesa | Manutenzione dimenticata, o cambio di database appena fatto | Apri `/admin/manutenzione` e terminala |
 | "Server non attivo" | Il computer ha cambiato nome, oppure il database appartiene a un altro server | Ripristina il nome del computer. Se non basta, controlla **Panoramica** e `connection\connection.json` |
 | **Processi pianificati** in errore | Attività disattivata, gMSA senza diritti, database non raggiungibile, una parte che fallisce sempre | Controlla la manutenzione, poi `Get-ScheduledTaskInfo` e la tabella `ops.JobRun` (§8) |
