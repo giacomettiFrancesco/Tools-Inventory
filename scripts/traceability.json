@@ -1,6 +1,6 @@
 {
   "comment": "Requirements of a closed phase must have at least one test. FR phases are read from docs/BRIEF.md section 2; SEC phases follow section 11.",
-  "closedPhase": 4,
+  "closedPhase": 5,
   "security": {
     "1": ["SEC-01", "SEC-02", "SEC-03", "SEC-04", "SEC-05", "SEC-06", "SEC-09", "SEC-10", "SEC-11", "SEC-12", "SEC-13", "SEC-15", "SEC-16", "SEC-18", "SEC-19"],
     "2": ["SEC-07", "SEC-14"],

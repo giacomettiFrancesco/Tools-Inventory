@@ -35,4 +35,13 @@ public static class LdapFilter
 
         return result.ToString();
     }
+
+    /// <summary>For DOMAIN\name, name or name@domain. Null for another domain: the same name there is another person.</summary>
+    public static string? ForLogin(string login, params string[] ourDomain)
+    {
+        ArgumentNullException.ThrowIfNull(login);
+        var (domain, name) = login.Split('\\', 2) is [var before, var after] ? (before, after) : (null, login);
+        return domain is not null && !ourDomain.Contains(domain, StringComparer.OrdinalIgnoreCase) ? null
+            : $"({(name.Contains('@', StringComparison.Ordinal) ? "userPrincipalName" : "sAMAccountName")}={Escape(name)})";
+    }
 }

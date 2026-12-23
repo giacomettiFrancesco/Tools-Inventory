@@ -50,6 +50,15 @@ public sealed class ActiveDirectory : IGroupDirectory, IPeopleDirectory
             ? found
             : null;
 
+    public async Task<DirectoryPerson?> FindByLoginAsync(string login, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(login);
+        return LdapFilter.ForLogin(login, Environment.UserDomainName, IPGlobalProperties.GetIPGlobalProperties().DomainName) is { } filter
+            && await SearchAsync($"(&(objectCategory=person)(objectClass=user){filter})", PersonAttributes, 1, ToPerson, cancellationToken) is [var found, ..]
+            ? found
+            : null;
+    }
+
     public async Task<IReadOnlyList<DirectoryPerson>> FindAsync(IReadOnlyCollection<Guid> objectGuids, CancellationToken cancellationToken)
     {
         var people = new List<DirectoryPerson>();

@@ -21,7 +21,7 @@ DevAuth ──▶ Web                (host di sviluppo, mai nel pacchetto: DEC-0
 | `Application` | Casi d'uso, permessi, porte (`IDirectory`, `IMailSender`, `IDocumentStore`, `IClock`…) | SQL, HTTP |
 | `Infrastructure` | EF Core, documenti in streaming, LDAP, MailKit, XLSX, PDF, tema | Regole di business |
 | `Web` | Razor Pages, endpoint htmx, middleware | Query dirette al `DbContext` |
-| `Jobs` | `run`, `sync-people`, `import` | Regole proprie: chiama `Application` |
+| `Jobs` | `run`, `import-trial`, `import` | Regole proprie: chiama `Application` |
 | `Setup` | Motore a passi, finestre, modalità silenziosa | Regole di dominio |
 
 Un test di architettura verifica le frecce. Un caso d'uso è una classe con un metodo, chiamata direttamente: nessun mediatore.
@@ -57,7 +57,7 @@ Nella riassegnazione, `EndedAt` del periodo chiuso e `StartedAt` del nuovo sono 
 
 L'annullo è una **riga in più**, non una modifica. Così agli account applicativi si nega `UPDATE` e `DELETE` su tutte e tre le tabelle: "una taratura salvata non si modifica" vale anche se il codice ha un difetto.
 
-Indice portante: `Calibration (InstrumentId, Date DESC, Id DESC) INCLUDE (Suitable, InTolerance)`.
+Indice portante: `Calibration (InstrumentId, Date DESC, CreatedAt DESC, Id DESC) INCLUDE (Suitable, InTolerance)`.
 
 ### 2.3 Sistema
 

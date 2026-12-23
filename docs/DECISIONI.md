@@ -59,6 +59,14 @@ Stato: **proposta** = valida per procedere, il committente può cambiarla.
 | DEC-051 | 23/12/2026 | FR-040: intestazione e piè di pagina propri | Due testi nella pagina Documenti del pannello. Il resto viene da Aspetto | Un modulo del sistema qualità ha spesso un codice da riportare | Nessuno necessario |
 | DEC-052 | 23/12/2026 | FR-043: modello salvato con un nome già usato | Sostituisce quello esistente, tra i propri o tra i condivisi | È il modo più semplice per correggerlo; la pagina lo dice | Chiedere conferma |
 | DEC-053 | 23/12/2026 | §8.4: processi fermi da 2 ore segnalati al monitoraggio | Indirizzo a parte, `/health/jobs`, accanto a `/health/mail`. `/health/ready` riguarda solo il database | Il monitoraggio distingue un sito fermo da un'attività pianificata ferma | Unirli in `/health/ready` |
+| DEC-054 | 23/12/2026 | FR-050: come si lancia la prova a vuoto | Attività pianificata a parte, `import-trial`. Non lascia nel database nemmeno la traccia dell'esecuzione | "Non scrive nulla" preso alla lettera. Resta nel log dei processi | Registrarla in `ImportWork` |
+| DEC-055 | 23/12/2026 | FR-052: dove va il rapporto | Excel nella cartella `import-report`, che il sito non può leggere. La rimozione non elimina né lo storico né i rapporti | Contiene dati aziendali e va mostrato a chi approva la quadratura | Mostrarlo nel pannello |
+| DEC-056 | 23/12/2026 | FR-050: strumenti e tarature già importati, con valori diversi nei file | Restano come sono nell'archivio | Un secondo import cancellerebbe le correzioni fatte a mano; le tarature non si modificano mai | Nessuno previsto |
+| DEC-057 | 23/12/2026 | FR-050: responsabile che non si trova in Active Directory | Avviso, e strumento senza responsabile. Se Active Directory non risponde, l'import si blocca | Chi è uscito dall'azienda non deve fermare lo storico; un guasto invece toglierebbe il responsabile a tutti | `ImportAnalysis.FindPeopleAsync` |
+| DEC-058 | 23/12/2026 | §5.6: `interval_months` vuoto | Strumento non soggetto a taratura | Il formato non ha una colonna apposita | Aggiungere la colonna in una versione 2 |
+| DEC-059 | 23/12/2026 | §5.2: esito e decisione in contrasto senza note, nello storico | Importata, con un avviso | Le note non si possono inventare e la taratura è avvenuta | Renderla bloccante in `ImportAnalysis` |
+| DEC-060 | 23/12/2026 | §5.2: "a parità di data, l'ultima registrata" | Conta l'ora di registrazione, poi l'identificativo | Sito e processi prendono gli identificativi a blocchi: dopo un import, una taratura registrata dal sito poteva risultare più vecchia di quella importata | Nessuno previsto |
+| DEC-061 | 23/12/2026 | FR-050: quali testi sono uguali nei file da importare | Lo si chiede a SQL Server già nella prova a vuoto | Le sue regole non sono quelle di .NET: la prova diceva "importabile" e l'import falliva | Nessuno previsto |
 
 ## Quando l'agente si ferma e chiede (DEC-014)
 

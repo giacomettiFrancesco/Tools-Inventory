@@ -65,6 +65,13 @@ public sealed class SimulatedDirectory : IPeopleDirectory, IGroupDirectory
     public Task<DirectoryPerson?> FindBySidAsync(string sid, CancellationToken cancellationToken) =>
         Answer(Users.FirstOrDefault(u => u.Person.Sid == sid)?.Person);
 
+    public Task<DirectoryPerson?> FindByLoginAsync(string login, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(login);
+        var name = login.Split('\\')[^1].Split('@')[0];
+        return Answer(Users.FirstOrDefault(u => u.Login.Equals(name, StringComparison.OrdinalIgnoreCase))?.Person);
+    }
+
     public Task<IReadOnlyList<DirectoryPerson>> FindAsync(IReadOnlyCollection<Guid> objectGuids, CancellationToken cancellationToken) =>
         Answer<IReadOnlyList<DirectoryPerson>>([.. Users.Select(u => u.Person).Where(p => objectGuids.Contains(p.ObjectGuid))]);
 

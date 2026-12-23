@@ -342,7 +342,7 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     IntervalMonths = table.Column<int>(type: "int", nullable: true),
                     FirstDueDate = table.Column<DateOnly>(type: "date", nullable: true),
                     Condition = table.Column<int>(type: "int", nullable: false),
-                    LegacyId = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true),
+                    LegacyId = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true, collation: "Latin1_General_100_CI_AS"),
                     RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false)
                 },
                 constraints: table =>
@@ -419,7 +419,7 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     OperatorSid = table.Column<string>(type: "varchar(184)", unicode: false, maxLength: 184, nullable: true),
                     OperatorName = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true),
                     Origin = table.Column<int>(type: "int", nullable: false),
-                    LegacyId = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true),
+                    LegacyId = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true, collation: "Latin1_General_100_CI_AS"),
                     RequestId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "datetime2(0)", precision: 0, nullable: false)
                 },
@@ -581,11 +581,11 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 filter: "[EndedAt] IS NULL");
 
             migrationBuilder.CreateIndex(
-                name: "IX_Calibration_InstrumentId_Date_Id",
+                name: "IX_Calibration_InstrumentId_Date_CreatedAt_Id",
                 schema: "app",
                 table: "Calibration",
-                columns: new[] { "InstrumentId", "Date", "Id" },
-                descending: new[] { false, true, true })
+                columns: new[] { "InstrumentId", "Date", "CreatedAt", "Id" },
+                descending: new[] { false, true, true, true })
                 .Annotation("SqlServer:Include", new[] { "Suitable", "InTolerance" });
 
             migrationBuilder.CreateIndex(

@@ -1,0 +1,8 @@
+legacy_id;instrument_legacy_id;date;in_tolerance;suitable;operator_name;notes;due_date
+5001;101;2024-05-10;true;true;M. Prova;;2025-05-10
+5002;101;2025-05-12;true;true;M. Prova;;2026-05-12
+5003;102;2025-08-31;false;false;L. Esempio;Vite usurata;
+5004;102;2025-08-31;true;true;L. Esempio;Dopo la riparazione;2026-02-28
+5005;103;2019-03-04;;;;;2020-03-04
+5006;105;2025-11-20;false;true;M. Prova;Fuori tolleranza solo sotto 50 Nm: usare da 50 Nm in su;2027-11-20
+5007;106;2025-01-15;true;;;;2026-01-15

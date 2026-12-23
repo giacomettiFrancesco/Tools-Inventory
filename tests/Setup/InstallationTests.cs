@@ -240,7 +240,7 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
     {
         RequirePackage();
         var files = _context.Files;
-        foreach (var path in (string[])[files.HostFile, files.ConnectionDirectory, files.ConnectionFile, files.KeysDirectory, files.LogsDirectory, _context.JournalPath])
+        foreach (var path in (string[])[files.HostFile, files.ConnectionDirectory, files.ConnectionFile, files.KeysDirectory, files.LogsDirectory, files.ImportDirectory, files.ImportReportDirectory, _context.JournalPath])
         {
             FileSystemSecurity security = Directory.Exists(path) ? new DirectoryInfo(path).GetAccessControl() : new FileInfo(path).GetAccessControl();
             var accounts = security.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
@@ -248,6 +248,41 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
             Assert.DoesNotContain(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null).Value, accounts);
             Assert.DoesNotContain(new SecurityIdentifier(WellKnownSidType.WorldSid, null).Value, accounts);
             Assert.DoesNotContain(new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null).Value, accounts);
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "FR-050")]
+    [Trait("Req", "FR-052")]
+    public async Task The_history_is_imported_on_request_with_the_account_of_the_jobs()
+    {
+        RequirePackage();
+        var (source, reports) = (_context.Files.ImportDirectory, _context.Files.ImportReportDirectory);
+        var database = _context.Files.ReadConnection().Current.Database;
+        await File.WriteAllTextAsync(Path.Combine(source, "instruments.csv"),
+            "legacy_id;code;description;type;manufacturer;model;serial;range;resolution;department;location;interval_months;condition;responsible_login;notes\n"
+            + "1;STORICO-1;Calibro;Calibro;;;;;;Officina;Armadio;12;in_use;;\n", Token);
+        await File.WriteAllTextAsync(Path.Combine(source, "calibrations.csv"),
+            "legacy_id;instrument_legacy_id;date;in_tolerance;suitable;operator_name;notes;due_date\n10;1;2026-01-31;true;true;M. Prova;;2027-01-31\n", Token);
+        await File.WriteAllTextAsync(Path.Combine(source, "documents.csv"), "calibration_legacy_id;relative_path;original_name\n10;a.pdf;a.pdf\n", Token);
+        Directory.CreateDirectory(Path.Combine(source, "files"));
+        await File.WriteAllTextAsync(Path.Combine(source, "files", "a.pdf"), "%PDF-1.4", Token);
+
+        await RunAsync("import-trial", "prova-*.xlsx");
+        Assert.Equal(0, await Installation.SqlAsync<int>(database, "SELECT COUNT(*) FROM app.Instrument WHERE LegacyId = N'1'"));
+        await RunAsync("import", "import-*.xlsx");
+        Assert.Equal(1, await Installation.SqlAsync<int>(database,
+            "SELECT COUNT(*) FROM app.Instrument i JOIN app.Calibration c ON c.InstrumentId = i.Id JOIN app.CalibrationDocument d ON d.CalibrationId = c.Id WHERE i.LegacyId = N'1'"));
+
+        async Task RunAsync(string command, string report)
+        {
+            Run("schtasks.exe", "/Run", "/TN", _context.TaskNameOf(command));
+            var limit = Stopwatch.StartNew();
+            while (Directory.GetFiles(reports, report).Length == 0)
+            {
+                Assert.True(limit.Elapsed < TimeSpan.FromSeconds(60), $"{command} left no report. {await DiagnoseAsync()}");
+                await Task.Delay(250, Token);
+            }
         }
     }
 

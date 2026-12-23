@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Integration/InventoryDatabase.cs" />
+    <Compile Include="../Integration/LegacyExport.cs" />
     <Compile Include="../Integration/TestCaller.cs" />
     <None Include="../../samples/logo-placeholder.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

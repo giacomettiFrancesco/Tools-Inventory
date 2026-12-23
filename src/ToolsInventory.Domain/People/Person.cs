@@ -19,9 +19,6 @@ public sealed class Person
     public string? Mail { get; set; }
     public string? Department { get; set; }
     public AccountState AccountState { get; set; }
-
-    /// <summary>When the copy was last made. The daily alignment has its own record in JobRun.</summary>
-
 }
 
 /// <summary>A period in which a person is responsible for an instrument. Open while <see cref="EndedAt"/> is null.</summary>

@@ -29,11 +29,13 @@ Verifica indipendente di §13.3 sulla Fase 1, fatta il 23/12/2026: 8 difetti ser
 
 **Fase 3: chiusa** (tag `v0.4.0`), unita in `main` con la pull request n. 4. Scadenziario, promemoria, riepilogo del lunedì, avviso di strumento non idoneo, coda con nuovi tentativi, pagine Regole, Posta e Invii, password di posta cifrata. Provata con un server di posta finto: nessun invio vero. Verifica indipendente di §13.3 fatta il 23/12/2026: 4 difetti seri e 7 minori, tutti corretti.
 
-**Fase 4: scritta** sul branch `feat/4-export`. Export di elenco, scadenziario, storico ed elenco per responsabile in Excel, PDF e CSV; export massivo con condizioni libere, scelta di righe e colonne e modelli; scheda dello strumento in PDF; testi dei documenti dal pannello. Verifica indipendente di §13.3 fatta il 23/12/2026: 3 difetti seri e 10 minori, tutti corretti tranne uno estetico (una nota più lunga di una pagina può lasciare una pagina quasi vuota nel PDF).
+**Fase 4: chiusa** (tag `v0.5.0`), unita in `main` con la pull request n. 5. Export di elenco, scadenziario, storico ed elenco per responsabile in Excel, PDF e CSV; export massivo con condizioni libere, scelta di righe e colonne e modelli; scheda dello strumento in PDF; testi dei documenti dal pannello. Verifica indipendente di §13.3 fatta il 23/12/2026: 3 difetti seri e 10 minori, tutti corretti tranne uno estetico (una nota più lunga di una pagina può lasciare una pagina quasi vuota nel PDF).
 
 **Analisi delle Fasi 1-3**, il 23/12/2026: codice, interfaccia, sicurezza, manuali. Difetti corretti insieme alla Fase 4; il resto è in `BACKLOG.md`.
 
-**Prossimo passo:** merge della Fase 4 (pull request n. 5), poi Fase 5 (import). L'invio dal relay reale è la prova HW-7. Prove `hw` appena c'è una macchina in dominio.
+**Fase 5: scritta** sul branch `feat/5-import`, provata solo con dati sintetici. Prova a vuoto, import ripetibile con documenti, rapporto in Excel con errori e quadratura, due attività pianificate a richiesta. Formato in [FORMATO-IMPORT.md](FORMATO-IMPORT.md), esempio in `samples/import`. Resta aperto FR-053: serve lo schema dell'export (D6, prova HW-8). Verifica indipendente di §13.3 fatta il 23/12/2026: 3 difetti seri e 11 minori, tutti corretti.
+
+**Prossimo passo:** merge della Fase 5, poi Fase 6 (aggiornamento, migrazione, consegna). L'invio dal relay reale è la prova HW-7. Prove `hw` appena c'è una macchina in dominio.
 
 Verificato il 23/12/2026: `scripts/verify` verde anche su un clone pulito in modalità CI, su Windows. Verifica indipendente di §13.3 fatta lo stesso giorno sulla pull request n. 1: 2 difetti seri e 12 minori. Corretti tutti tranne uno, la disinstallazione che non distingue ciò che Setup ha creato: si chiude con il diario del blocco 1b.
 
@@ -54,3 +56,4 @@ Windows Server 2025, **non in dominio**. IIS (sito predefinito spento), SQL Serv
 | 23/12/2026 | Repository pubblico (DEC-019), primo push di `dev`, blocco 1a |
 | 23/12/2026 | Merge della Fase 0 (`v0.1.0`). Blocchi 1b-1f su `dev`, pull request n. 2 in bozza |
 | 23/12/2026 | Merge della Fase 1 (`v0.2.0`) e della Fase 2 (`v0.3.0`). Fase 3 su `feat/3-mail` |
+| 23/12/2026 | Merge della Fase 3 (`v0.4.0`) e della Fase 4 (`v0.5.0`). Fase 5 su `feat/5-import` |

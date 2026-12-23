@@ -1,0 +1,32 @@
+{
+  "trial": "import",
+  "processors": 32,
+  "runtime": "10.0.16",
+  "measures": [
+    {
+      "name": "trial, 5,000 instruments and 50,000 calibrations",
+      "value": 2.2,
+      "unit": "s",
+      "limit": null
+    },
+    {
+      "name": "import, with 1,000 small documents",
+      "value": 18,
+      "unit": "s",
+      "limit": null
+    },
+    {
+      "name": "the same import again, nothing to add",
+      "value": 1.4,
+      "unit": "s",
+      "limit": null
+    },
+    {
+      "name": "problems and differences",
+      "value": 0,
+      "unit": "rows",
+      "limit": 0
+    }
+  ],
+  "passed": true
+}

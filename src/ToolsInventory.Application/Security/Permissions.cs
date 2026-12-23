@@ -19,6 +19,9 @@ public enum Operation
 
     /// <summary>Only for the jobs: prepares and sends what is due.</summary>
     SendMail,
+
+    /// <summary>Only for the jobs: the history of the previous application.</summary>
+    ImportHistory,
 }
 
 /// <summary>The role × operation matrix (PROGETTAZIONE.md §5.3). Roles add up; what is not listed is denied.</summary>
@@ -40,6 +43,7 @@ public static class Permissions
         [Operation.Administer] = [AppRole.Administrator],
         [Operation.AlignPeople] = [],
         [Operation.SendMail] = [],
+        [Operation.ImportHistory] = [],
     };
 
     public static bool Allows(IReadOnlySet<AppRole> roles, Operation operation) =>
@@ -65,7 +69,7 @@ public sealed class JobsCaller(string account, string runId) : ICaller
     public IReadOnlySet<AppRole> Roles { get; } = new HashSet<AppRole>();
     public string RequestId { get; } = runId;
 
-    internal static bool May(Operation operation) => operation is Operation.AlignPeople or Operation.SendMail;
+    internal static bool May(Operation operation) => operation is Operation.AlignPeople or Operation.SendMail or Operation.ImportHistory;
 }
 
 public static class CallerExtensions

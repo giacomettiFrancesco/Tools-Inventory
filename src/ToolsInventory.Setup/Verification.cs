@@ -152,6 +152,7 @@ public sealed class Verification(SetupContext context)
         var writers = Permissions.WritersOf(new DirectoryInfo(_answers.InstallDirectory))
             .Concat(Permissions.WritersOf(data, recursive: false))
             .Concat(Permissions.WritersOf(new FileInfo(context.Files.HostFile)))
+            .Concat(Permissions.WritersOf(new DirectoryInfo(context.Files.ImportDirectory), recursive: false))
             .Concat(Permissions.WritersOf(new DirectoryInfo(Path.GetDirectoryName(context.JournalPath)!))).Distinct().ToList();
         return writers.Count == 0
             ? (CheckStatus.Passed, "possono solo il sistema e gli amministratori.")
