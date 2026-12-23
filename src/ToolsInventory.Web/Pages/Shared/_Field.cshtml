@@ -21,7 +21,7 @@
     }
     else
     {
-        <input class="form-control @(wrong ? "is-invalid" : null)" id="@Model.Name" name="@Model.Name" type="@Model.Type" value="@Model.Value" maxlength="@Model.MaximumLength" min="@Model.Minimum" max="@Model.Maximum" autocomplete="off" aria-invalid="@(wrong ? "true" : null)" aria-describedby="@help" />
+        <input class="form-control @(wrong ? "is-invalid" : null)" id="@Model.Name" name="@Model.Name" type="@Model.Type" value="@Model.Value" maxlength="@Model.MaximumLength" min="@Model.Minimum" max="@(Model.LatestDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? Model.Maximum?.ToString(System.Globalization.CultureInfo.InvariantCulture))" required="@Model.Required" autocomplete="off" aria-invalid="@(wrong ? "true" : null)" aria-describedby="@help" />
     }
     <div id="@help" class="form-text">
         @if (wrong)

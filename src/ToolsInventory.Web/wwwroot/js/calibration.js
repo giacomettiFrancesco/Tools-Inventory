@@ -11,6 +11,7 @@
   const update = () => {
     const [result, decision] = [chosen("InTolerance"), chosen("Suitable")];
     box.hidden = !result || !decision || result === decision;
+    form.elements.Confirmed.required = form.elements.Notes.required = !box.hidden;
   };
   form.addEventListener("change", update);
   form.addEventListener("submit", (event) => {

@@ -308,6 +308,10 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         Assert.False(await page.IsVisibleAsync("#Confirmed"));
         await page.CheckAsync("#Suitable-True");
         await page.CheckAsync("#Confirmed"); // It appears only for a contradiction.
+        await page.SetInputFilesAsync("#Document", pdf);
+        await page.ClickAsync("main button[type=submit]");
+        // The missing notes are asked before sending, so the PDF does not have to be chosen again.
+        Assert.True(await page.EvaluateAsync<bool>("document.activeElement.id === 'Notes' && document.getElementById('Document').files.length === 1"));
         await page.FillAsync("#Notes", "Usato solo oltre 10 mm");
 
         await page.SetInputFilesAsync("#Document", new FilePayload { Name = "grande.pdf", MimeType = "application/pdf", Buffer = new byte[26 * 1024 * 1024] });

@@ -34,6 +34,7 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
     {
         Type = "date",
         Required = true,
+        LatestDate = clock.Today,
         Error = Errors.GetValueOrDefault(nameof(Input.Date)),
         Help = $"Non oltre oggi, {Display.Date(clock.Today)}.",
     };
