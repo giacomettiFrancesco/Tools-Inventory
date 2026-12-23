@@ -45,6 +45,10 @@ body {
   padding-bottom: 3rem;
 }
 
+.ti-main > h1 {
+  margin-bottom: 1rem;
+}
+
 /* Header */
 .ti-header {
   color: var(--ti-on-header);
