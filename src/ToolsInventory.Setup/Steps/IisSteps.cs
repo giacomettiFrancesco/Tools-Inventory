@@ -51,6 +51,7 @@ internal static class Iis
 
 public sealed class AppPoolStep(SetupContext context) : ISetupStep
 {
+    private const string NightlyRecycle = "04:00:00";
     private readonly string _name = context.Answers.SiteName;
 
     public string Id => "pool";
@@ -60,9 +61,8 @@ public sealed class AppPoolStep(SetupContext context) : ISetupStep
 
     public void Apply()
     {
-        SystemTool.Run(SystemTool.AppCmd, "add", "apppool", $"/name:{_name}", "/managedRuntimeVersion:",
-            "/startMode:AlwaysRunning", "/processModel.idleTimeout:00:00:00", "/processModel.maxProcesses:1",
-            "/autoStart:false"); // StartSiteStep starts it, once everything is configured.
+        SystemTool.Run(SystemTool.AppCmd, "add", "apppool", $"/name:{_name}", "/autoStart:false"); // StartSiteStep starts it, once everything is configured.
+        KeepRunning();
         if (!context.UsesPoolIdentity)
         {
             // Windows supplies the password of a gMSA.
@@ -83,13 +83,31 @@ public sealed class AppPoolStep(SetupContext context) : ISetupStep
         }
     }
 
-    /// <summary>Puts it back if somebody has removed it.</summary>
+    /// <summary>Puts it back if somebody has removed it, and with the settings of this version if it is there.</summary>
     public void Ensure()
     {
-        if (!Iis.PoolExists(_name))
+        if (Iis.PoolExists(_name))
+        {
+            KeepRunning();
+        }
+        else
         {
             Apply();
         }
+    }
+
+    /// <summary>
+    /// Always one process, whatever happens to it. By default IIS stops a pool for good when its process dies five times in
+    /// five minutes: here nobody would be there to start it again. The daily recycle is at night and not every 29 hours, which
+    /// sooner or later is in the middle of the work; the new process answers before the old one leaves.
+    /// </summary>
+    private void KeepRunning()
+    {
+        SystemTool.Run(SystemTool.AppCmd, "set", "apppool", _name, "/managedRuntimeVersion:",
+            "/startMode:AlwaysRunning", "/processModel.idleTimeout:00:00:00", "/processModel.maxProcesses:1",
+            "/failure.rapidFailProtection:false", "/recycling.periodicRestart.time:00:00:00");
+        SystemTool.Try(SystemTool.AppCmd, "set", "apppool", _name, $"/-recycling.periodicRestart.schedule.[value='{NightlyRecycle}']");
+        SystemTool.Run(SystemTool.AppCmd, "set", "apppool", _name, $"/+recycling.periodicRestart.schedule.[value='{NightlyRecycle}']");
     }
 }
 
@@ -125,6 +143,7 @@ public sealed class WebSiteStep(SetupContext context) : ISetupStep
 {
     private const string Anonymous = $"{Iis.Authentication}anonymousAuthentication";
     private const string Windows = $"{Iis.Authentication}windowsAuthentication";
+    private const string FirstRequest = "-section:system.webServer/applicationInitialization";
     private readonly SetupAnswers _answers = context.Answers;
 
     public string Id => "site";
@@ -138,7 +157,8 @@ public sealed class WebSiteStep(SetupContext context) : ISetupStep
             $"/bindings:https/{_answers.BindAddress}:{_answers.HttpsPort}:{_answers.SiteHost}", $"/physicalPath:{context.WebDirectory}");
         SystemTool.Run(SystemTool.AppCmd, "set", "site", _answers.SiteName,
             $"/bindings.[protocol='https',bindingInformation='{_answers.BindAddress}:{_answers.HttpsPort}:{_answers.SiteHost}'].sslFlags:1");
-        SystemTool.Run(SystemTool.AppCmd, "set", "app", $"{_answers.SiteName}/", $"/applicationPool:{_answers.SiteName}");
+        // With a pool that is always running, the application starts with Windows and not with the first visitor.
+        SystemTool.Run(SystemTool.AppCmd, "set", "app", $"{_answers.SiteName}/", $"/applicationPool:{_answers.SiteName}", "/preloadEnabled:true");
 
         Iis.Set(_answers.SiteName, Anonymous, "/enabled:false");
         // Extended Protection ties the sign-in to this TLS connection: a captured ticket is useless elsewhere (SEC-12).
@@ -158,12 +178,14 @@ public sealed class WebSiteStep(SetupContext context) : ISetupStep
 
         // Health checks are anonymous; the application answers them only to this machine.
         Iis.Set($"{_answers.SiteName}/health", Anonymous, "/enabled:true");
+        // IIS starts the application with a request of its own. On any other page it would stop at the sign-in, and nothing would start.
+        Iis.Set(_answers.SiteName, FirstRequest, "/doAppInitAfterRestart:true", "/+[initializationPage='/health/live']");
     }
 
     public void Undo()
     {
         SystemTool.Try(SystemTool.AppCmd, "clear", "config", $"{_answers.SiteName}/health", Anonymous, "/commit:apphost");
-        Iis.DeleteSite(_answers.SiteName, Anonymous, Windows);
+        Iis.DeleteSite(_answers.SiteName, Anonymous, Windows, FirstRequest);
     }
 }
 

@@ -115,6 +115,7 @@ public sealed class WindowsFeaturesStep : ISetupStep
     private static readonly (string Component, string Feature)[] Needed =
     [
         ("W3SVC", "IIS-WebServer"), ("WindowsAuthentication", "IIS-WindowsAuthentication"), ("HttpRedirect", "IIS-HttpRedirect"),
+        ("AppWarmUp", "IIS-ApplicationInit"),
     ];
 
     public string Id => "features";
