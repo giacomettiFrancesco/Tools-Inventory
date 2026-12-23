@@ -69,11 +69,12 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
         // Almost always it is recorded on the same day.
         Input = new CalibrationInput { RequestId = Guid.NewGuid(), Date = clock.Today };
         // Said only if it is true: the address can be written by anybody.
-        if (dopo is { } before && numero is { } number && (await calibrations.OfInstrumentAsync(before, cancellationToken)).Any(c => c.Number == number)
+        if (dopo is { } before && numero is { } number && (await calibrations.OfInstrumentAsync(before, cancellationToken)).FirstOrDefault(c => c.Number == number) is { } recorded
             && await open.ExecuteAsync(before, cancellationToken) is { } previous)
         {
             Before = (number, previous.Item.Code);
-            AlreadyDone = (await calibrations.OfInstrumentAsync(id, cancellationToken)).Where(c => c.Number > number && c.Void is null).Max(c => c.Number);
+            // By time and not by number: a number that was left over is lower than others already used.
+            AlreadyDone = (await calibrations.OfInstrumentAsync(id, cancellationToken)).Where(c => (c.CreatedAt, c.Id).CompareTo((recorded.CreatedAt, recorded.Id)) > 0 && c.Void is null).Max(c => c.Number);
         }
 
         return await ShowAsync(id, cancellationToken);
@@ -113,22 +114,30 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
 
     private async Task<IActionResult> ShowAsync(int id, CancellationToken cancellationToken)
     {
-        // Always the next one: while the form was open somebody else may have used the one it had.
-        var next = await record.ProposeNumberAsync(cancellationToken);
-        if (Input.Number is { } shown && shown != next)
+        ModelState.Clear();
+        MaximumMegabytes = await limit.MegabytesAsync(cancellationToken);
+        Item = (await open.ExecuteAsync(id, cancellationToken))?.Item;
+        if (Item is null)
+        {
+            return NotFound();
+        }
+
+        if (Item.Condition == InstrumentCondition.Retired)
+        {
+            // Before the PDFs are chosen, and not after they have been sent. No number is kept for what cannot be recorded.
+            Problem ??= RecordCalibration.Retired;
+            Input = Input with { Number = null };
+            return Page();
+        }
+
+        // The same as before, unless it has been used, or left for so long that somebody else has it.
+        var number = await record.ReserveNumberAsync(id, cancellationToken);
+        if (Input.Number is { } shown && shown != number)
         {
             Problem ??= RecordCalibration.NumberTaken(shown);
         }
 
-        Input = Input with { Number = next };
-        ModelState.Clear();
-        MaximumMegabytes = await limit.MegabytesAsync(cancellationToken);
-        Item = (await open.ExecuteAsync(id, cancellationToken))?.Item;
-        if (Item?.Condition == InstrumentCondition.Retired)
-        {
-            Problem ??= RecordCalibration.Retired; // Before the PDFs are chosen, and not after they have been sent.
-        }
-
-        return Item is null ? NotFound() : Page();
+        Input = Input with { Number = number };
+        return Page();
     }
 }

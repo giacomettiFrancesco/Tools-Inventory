@@ -756,6 +756,31 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     b.ToTable("Entry", "audit");
                 });
 
+            modelBuilder.Entity("ToolsInventory.Infrastructure.Persistence.CalibrationNumber", b =>
+                {
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
+                    b.Property<int>("InstrumentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PersonSid")
+                        .IsRequired()
+                        .HasMaxLength(184)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(184)");
+
+                    b.Property<DateTime>("ReservedUntil")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)");
+
+                    b.HasKey("Number");
+
+                    b.HasIndex("InstrumentId");
+
+                    b.ToTable("CalibrationNumber", "app");
+                });
+
             modelBuilder.Entity("ToolsInventory.Infrastructure.Persistence.DataProtectionKey", b =>
                 {
                     b.Property<int>("Id")
@@ -1116,6 +1141,15 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("LogoId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("ToolsInventory.Infrastructure.Persistence.CalibrationNumber", b =>
+                {
+                    b.HasOne("ToolsInventory.Domain.Instruments.Instrument", null)
+                        .WithMany()
+                        .HasForeignKey("InstrumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ToolsInventory.Infrastructure.Persistence.ReminderSent", b =>

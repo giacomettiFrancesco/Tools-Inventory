@@ -18,6 +18,7 @@ GRANT SELECT ON app.Instrument TO ti_setup;
 -- Web site
 GRANT SELECT, INSERT, UPDATE ON SCHEMA::app TO ti_web;
 GRANT DELETE ON app.RoleMapping TO ti_web;
+GRANT DELETE ON app.CalibrationNumber TO ti_web;
 GRANT DELETE ON app.Appearance TO ti_web;
 GRANT DELETE ON app.AppearanceImage TO ti_web;
 GRANT DELETE ON app.ExportTemplate TO ti_web;
