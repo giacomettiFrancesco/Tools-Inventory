@@ -127,13 +127,20 @@ jobs:
       - uses: ./.github/actions/sql-express
       - name: Install PowerShell LTS
         run: |
-          dotnet tool install PowerShell --version $env:POWERSHELL_VERSION --tool-path "$env:RUNNER_TEMP/tools"
+          $ErrorActionPreference = 'Stop'
+          # The archive has its own .NET. The tool of the other jobs would run on the one that the Hosting Bundle replaces, and be closed.
+          $zip = Join-Path $env:RUNNER_TEMP 'powershell.zip'
+          Invoke-WebRequest "https://github.com/PowerShell/PowerShell/releases/download/v$env:POWERSHELL_VERSION/PowerShell-$env:POWERSHELL_VERSION-win-x64.zip" -OutFile $zip
+          Expand-Archive $zip "$env:RUNNER_TEMP/tools"
+          $signature = Get-AuthenticodeSignature "$env:RUNNER_TEMP/tools/pwsh.exe"
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'PowerShell is not signed by Microsoft.' }
           "$env:RUNNER_TEMP/tools" >> $env:GITHUB_PATH
       - name: Build the release
         run: pwsh -NoProfile -File scripts/package.ps1
       - name: Leave the server without IIS and without ASP.NET Core
         run: |
           $ErrorActionPreference = 'Stop'
+          dotnet build-server shutdown | Out-Null # They keep open the files of .NET.
           # The images of GitHub have IIS and the modules of Visual Studio. A new server has neither.
           $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
           foreach ($product in Get-ItemProperty $keys | Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -match 'ASP\.NET Core.*(Module|Shared Framework|Hosting)|Windows Server Hosting' }) {
