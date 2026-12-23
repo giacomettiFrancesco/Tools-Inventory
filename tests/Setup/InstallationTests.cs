@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.AccessControl;
+using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
@@ -231,11 +232,13 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         using var home = await signedIn.GetAsync(site, Token);
         using var denied = await signedIn.GetAsync(new Uri(site, "/elenchi/reparti?segreto=1"), Token);
         using var health = await anonymous.GetAsync(new Uri(site, "/health/live"), Token);
+        using var trace = await signedIn.SendAsync(new HttpRequestMessage(HttpMethod.Trace, new Uri(site, "/health/live")), Token);
 
         Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
         Assert.True(home.StatusCode == HttpStatusCode.OK, $"The home page answered {(int)home.StatusCode}. {(home.IsSuccessStatusCode ? "" : await DiagnoseAsync())}");
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode); // Administrators do not inherit the other permissions.
         Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+        Assert.False(trace.IsSuccessStatusCode);
         Assert.False(home.Headers.Contains("Server"));
         Assert.False(home.Headers.Contains("X-Powered-By"));
 
@@ -244,6 +247,28 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         Assert.Contains("/elenchi/reparti", message, StringComparison.Ordinal);
         Assert.Contains(Environment.UserName, message, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("segreto", message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [Trait("Req", "SEC-12")]
+    [InlineData(SslProtocols.Tls12, true)]
+#pragma warning disable CA5397, SYSLIB0039 // The old protocol is tried because it must be refused.
+    [InlineData(SslProtocols.Tls11, false)]
+#pragma warning restore CA5397, SYSLIB0039
+    public async Task Only_recent_versions_of_tls_are_accepted(SslProtocols version, bool accepted)
+    {
+        RequirePackage();
+        await new Verification(_context).WaitForSiteAsync(Token);
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, _context.Answers.HttpsPort, Token);
+        await using var stream = new SslStream(client.GetStream(), false, (_, certificate, _, _) => certificate?.GetCertHashString() == _context.Answers.CertificateThumbprint);
+        var failure = await Record.ExceptionAsync(() => stream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = "localhost", EnabledSslProtocols = version }, Token));
+        Assert.Equal(accepted, failure is null);
+        // Windows would refuse the old one from this side too: what counts is what Setup has asked of the server.
+        using var process = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "netsh.exe"), ["http", "show", "sslcert", $"hostnameport=localhost:{_context.Answers.HttpsPort}", "json=enable"]) { CreateNoWindow = true, RedirectStandardOutput = true })!;
+        var binding = await process.StandardOutput.ReadToEndAsync(Token);
+        var flags = int.Parse(System.Text.RegularExpressions.Regex.Match(binding, "\"DefaultFlags\":\\s*(\\d+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(0x400, flags & 0x400); // HTTP_SERVICE_CONFIG_SSL_FLAG_DISABLE_LEGACY_TLS
     }
 
     [Fact]

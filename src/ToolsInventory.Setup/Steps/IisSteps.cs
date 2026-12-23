@@ -106,7 +106,8 @@ public sealed class CertificateBindingStep(SetupContext context) : ISetupStep
     public IReadOnlyList<string> Check() => Exists() ? [$"{context.Answers.SiteHost}:{context.Answers.HttpsPort} ha già un certificato assegnato."] : [];
 
     public void Apply() => SystemTool.Run(SystemTool.Netsh, "http", "add", "sslcert", _endpoint,
-        $"certhash={context.Answers.CertificateThumbprint}", $"appid={ApplicationId}", "certstorename=MY");
+        $"certhash={context.Answers.CertificateThumbprint}", $"appid={ApplicationId}", "certstorename=MY",
+        "disablelegacytls=enable"); // TLS 1.2 or later, whatever the settings of Windows (SEC-12).
 
     public void Undo()
     {

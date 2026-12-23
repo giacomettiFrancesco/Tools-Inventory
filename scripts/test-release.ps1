@@ -43,6 +43,20 @@ try {
   Assert 'the report has been saved' (Test-Path "$work\data\setup\verify.txt") $out
   $out = & $setup verify --answers $file
   Assert 'the verification can be repeated' ($LASTEXITCODE -eq 0) $out
+  # Only what changes, and where the installation is: the rest comes from its journal.
+  $few = "$work\few.json"; @{ dataDirectory = "$work\data"; allowedSqlPorts = @(1433, 1500) } | ConvertTo-Json | Set-Content $few
+  $out = & $setup configure --answers $few --plan
+  Assert 'the plan of a change changes nothing' ($LASTEXITCODE -eq 0 -and (Get-Content "$work\data\host.json" -Raw) -notmatch '1500') $out
+  $out = & $setup configure --answers $few
+  Assert 'a change of the settings is applied and verified' ($LASTEXITCODE -eq 0 -and (Get-Content "$work\data\host.json" -Raw) -match '1500') $out
+  $out = & $setup update --answers $few
+  Assert 'the version in use is not installed twice' ($LASTEXITCODE -eq 0 -and "$out" -match 'già in uso') $out
+  $out = & $setup rollback --answers $few
+  Assert 'without a previous version there is nothing to go back to' ($LASTEXITCODE -eq 1 -and "$out" -match 'versione precedente') $out
+  $out = & $setup activate --answers $few
+  Assert 'the active server stays active' ($LASTEXITCODE -eq 0 -and "$out" -match 'già quello attivo') $out
+  $out = & $setup uninstall --plan 2>&1
+  Assert 'a removal is never mistaken for its plan' ($LASTEXITCODE -eq 2 -and (Test-Path "$work\program")) $out
   $out = & $setup uninstall --answers $file
   Assert 'the removal leaves no program files or settings' ($LASTEXITCODE -eq 0 -and -not (Test-Path "$work\program") -and -not (Test-Path "$work\data")) $out
   Assert 'the database is never deleted' ($null -ne (Invoke-Sql "SELECT name FROM sys.databases WHERE name = '$($answers.database)'")) $null

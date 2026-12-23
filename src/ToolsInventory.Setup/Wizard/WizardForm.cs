@@ -402,7 +402,9 @@ public sealed partial class WizardForm : Form
             var typed = Answers();
             var fields = new JsonObject
             {
-                ["sqlServer"] = typed.SqlServer, ["database"] = typed.Database, ["allowUntrustedSqlCertificate"] = typed.AllowUntrustedSqlCertificate,
+                ["sqlServer"] = typed.SqlServer,
+                ["database"] = typed.Database,
+                ["allowUntrustedSqlCertificate"] = typed.AllowUntrustedSqlCertificate,
             };
             var answers = await Task.Run(() => SetupRequest.OfDatabaseAsync(fields, CancellationToken.None));
             Fill(answers);

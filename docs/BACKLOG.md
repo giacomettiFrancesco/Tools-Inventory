@@ -41,12 +41,7 @@ La fase è ampia: si divide in sei blocchi. Il primo contiene le basi che FR-064
 
 Quattro analisi sulle Fasi 1-3 (codice, interfaccia, sicurezza, manuali). I difetti sono corretti; qui restano i punti da fare o da decidere.
 
-**Per la Fase 6** (Setup):
-- ricollegare Setup a un database già usato, anche dopo una rimozione (FR-072): oggi viene rifiutato;
-- riparazione di un'installazione esistente. Oggi "Esegui di nuovo Setup" nella verifica non ripara;
-- rinnovo del certificato e modifica degli altri valori di `host.json`: gruppi, suffissi DNS, porte;
-- rimozione dalle app installate di Windows (FR-076);
-- elenco guidato delle impostazioni mancanti al primo avvio (§8.2).
+I punti su Setup sono stati chiusi con la Fase 6 (DEC-062…DEC-069).
 
 **Proposte per l'interfaccia, da approvare:**
 
