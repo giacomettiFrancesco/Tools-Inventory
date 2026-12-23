@@ -198,6 +198,18 @@ public class AdminTests
         Assert.Contains("successiva a quella finale", (await site.GetAsync("amministratore", "/admin/audit?from=2027-03-15&to=2027-03-14")).Body, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [Trait("Req", "FR-061")]
+    [InlineData("from=0001-01-01")]
+    [InlineData("to=9999-12-31")]
+    public async Task Impossible_dates_are_explained_and_break_nothing(string query)
+    {
+        await using var site = await Site.StartAsync();
+        var page = await site.GetAsync("amministratore", $"/admin/audit?{query}");
+        Assert.Equal(HttpStatusCode.OK, page.Status);
+        Assert.Contains("Controlla l'anno", page.Body, StringComparison.Ordinal);
+    }
+
     [Fact]
     [Trait("Req", "SEC-14")]
     [Trait("Req", "SEC-16")]

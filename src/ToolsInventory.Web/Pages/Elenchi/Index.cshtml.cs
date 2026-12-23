@@ -39,6 +39,12 @@ public sealed class IndexModel(ListLookups list, SaveLookup save) : PageModel
     {
         try
         {
+            if (!ModelState.IsValid)
+            {
+                // Otherwise a number that cannot be read would erase the interval, or add a new item.
+                throw new BusinessRuleException("Uno dei valori non è valido: usa solo numeri interi per i mesi.");
+            }
+
             await save.ExecuteAsync(Kind, id, name, active, interval, cancellationToken);
             return RedirectToPage();
         }

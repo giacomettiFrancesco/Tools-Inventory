@@ -17,11 +17,15 @@
 
 **Fase 1, blocco 1a: fatto.** Schema con migrazioni, permessi SQL dei due account, guardia su ogni scrittura, audit, matrice dei ruoli, pagine di errore, intestazioni di sicurezza, controllo dell'origine, health check. Prima pagina vera: `/elenchi/reparti`, senza stile fino al blocco 1d.
 
-**Fase 1, blocco 1b: fatto**, con procedura guidata e modalità silenziosa. Eseguibile unico con comandi `install`, `verify`, `uninstall` e opzione `--plan`; database creato o affidato al DBA con lo stesso script; HTTPS, reindirizzamento, Extended Protection, permessi minimi, Registro eventi, attività pianificata; 12 controlli finali, ognuno con un guasto provocato.
+**Fase 1, blocco 1b: fatto**, con procedura guidata e modalità silenziosa. Eseguibile unico con comandi `install`, `verify`, `uninstall` e opzione `--plan`; database creato o affidato al DBA con lo stesso script; HTTPS, reindirizzamento, Extended Protection, permessi minimi, Registro eventi, attività pianificata; 13 controlli finali, ognuno provato con un guasto.
 
 **Fase 1, blocchi 1c-1f: fatti.** Pannello di amministrazione, aspetto e temi, strumenti ed elenchi, responsabili.
 
-**Prossimo passo:** revisione indipendente e chiusura della Fase 1, poi Fase 2 (tarature). Prove `hw` appena c'è una macchina in dominio.
+Verifica indipendente di §13.3 sulla Fase 1, fatta il 23/12/2026: 8 difetti seri e 8 minori, tutti corretti con un test ciascuno (DEC-032…035).
+
+**Fase 2: scritta** sul branch `feat/2-calibrations`. Registrazione con PDF obbligatorio, consultazione, annullo, contatori. Manca la verifica indipendente di §13.3.
+
+**Prossimo passo:** merge della Fase 1 (pull request n. 2), revisione della Fase 2, poi Fase 3 (mail e promemoria), che richiede il relay di posta (vedi `DOMANDE.md`). Prove `hw` appena c'è una macchina in dominio.
 
 Verificato il 23/12/2026: `scripts/verify` verde anche su un clone pulito in modalità CI, su Windows. Verifica indipendente di §13.3 fatta lo stesso giorno sulla pull request n. 1: 2 difetti seri e 12 minori. Corretti tutti tranne uno, la disinstallazione che non distingue ciò che Setup ha creato: si chiude con il diario del blocco 1b.
 

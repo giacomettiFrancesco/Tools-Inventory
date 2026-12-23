@@ -22,6 +22,9 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
     {
         Nothing,
         EmptyDatabase,
+
+        /// <summary>Our script stopped before its end: it can be run again.</summary>
+        Unfinished,
         PreparedForThisServer,
         AnotherInstallation,
         OtherTables,
@@ -55,9 +58,9 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
         using var connection = new SqlConnection(InstallationFiles.ConnectionString(
             _answers.Sql with { Database = "master" }, _answers.AllowUntrustedSqlCertificate) + ";Pooling=false");
         connection.Open();
-        if (Find(connection, out _) == Found.PreparedForThisServer)
+        if (Find(connection, out _) == Found.PreparedForThisServer && IsReady(connection))
         {
-            return;
+            return; // The administrator of SQL Server has already run the same script.
         }
 
         InstallationScript.RunAsync(connection, Script(null), CancellationToken.None).GetAwaiter().GetResult();
@@ -75,15 +78,22 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
             return ["serve SQL Server 2019 o successivo: 2016 e 2017 sono fuori supporto o quasi."];
         }
 
-        switch (Find(connection, out var installation))
+        var state = Find(connection, out var installation);
+        if (state == Found.PreparedForThisServer)
+        {
+            context.InstallationId = installation;
+            if (IsReady(connection))
+            {
+                return [];
+            }
+        }
+
+        switch (state)
         {
             case Found.AnotherInstallation:
                 return ["il database appartiene già a un'installazione. Il collegamento a un'installazione esistente non è ancora disponibile in questa versione."];
             case Found.OtherTables:
                 return ["il database contiene altre tabelle. Scegli un altro nome."];
-            case Found.PreparedForThisServer:
-                context.InstallationId = installation;
-                return [];
             case var found when assumeNoRights || !CanCreate(connection, found):
                 var file = Path.Combine(scriptDirectory, ScriptName);
                 File.WriteAllText(file, Script(WindowsIdentity.GetCurrent().Name));
@@ -111,7 +121,15 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
 
             if (Scalar<int>(connection, "SELECT COUNT(*) FROM sys.tables WHERE object_id = OBJECT_ID('ops.Installation')") == 0)
             {
-                return Found.OtherTables;
+                // Ours if it has the history of our migrations: the script stopped very early.
+                return Scalar<int>(connection, "SELECT COUNT(*) FROM sys.tables WHERE object_id = OBJECT_ID('ops.MigrationHistory')") == 0
+                    ? Found.OtherTables
+                    : Found.Unfinished;
+            }
+
+            if (Scalar<int>(connection, "SELECT COUNT(*) FROM ops.Installation") == 0)
+            {
+                return Found.Unfinished;
             }
 
             // Prepared by the script and never used: registered for this machine and without any history.
@@ -128,6 +146,32 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
             }
 
             return Found.AnotherInstallation;
+        }
+        finally
+        {
+            connection.ChangeDatabase("master");
+        }
+    }
+
+    /// <summary>Schema, accounts and kind of environment are those of the answers: there is nothing left to run.</summary>
+    private bool IsReady(SqlConnection connection)
+    {
+        connection.ChangeDatabase(_answers.Database);
+        try
+        {
+            var applied = Scalar<object?>(connection, "SELECT STRING_AGG(MigrationId, ',') FROM ops.MigrationHistory") as string ?? "";
+            return !InstallationScript.Migrations().Except(applied.Split(',')).Any()
+                && Scalar<int>(connection,
+                    """
+                    SELECT CASE WHEN
+                        (SELECT COUNT(*) FROM ops.Installation WHERE IsTestCopy = @test) = 1
+                        AND (SELECT is_read_committed_snapshot_on FROM sys.databases WHERE database_id = DB_ID()) = 1
+                        AND (SELECT COUNT(*) FROM sys.database_role_members m
+                            JOIN sys.database_principals r ON r.principal_id = m.role_principal_id
+                            JOIN sys.database_principals u ON u.principal_id = m.member_principal_id
+                            WHERE (r.name = 'ti_web' AND u.name = @web) OR (r.name = 'ti_jobs' AND u.name = @jobs)) = 2
+                    THEN 1 ELSE 0 END
+                    """) == 1;
         }
         finally
         {
@@ -164,6 +208,9 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
 #pragma warning restore CA2100
         command.Parameters.AddWithValue("@name", _answers.Database);
         command.Parameters.AddWithValue("@host", Environment.MachineName);
+        command.Parameters.AddWithValue("@test", _answers.TestEnvironment);
+        command.Parameters.AddWithValue("@web", context.WebLogin);
+        command.Parameters.AddWithValue("@jobs", context.JobsLogin);
         return (T)command.ExecuteScalar()!;
     }
 

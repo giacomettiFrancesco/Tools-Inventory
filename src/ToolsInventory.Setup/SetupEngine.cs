@@ -31,57 +31,12 @@ public enum SetupOutcome
     RollbackIncomplete,
 }
 
-/// <summary>The steps started on this server, on disk: it survives a crash or a restart in the middle of Setup.</summary>
-public sealed class SetupJournal(string path)
-{
-    private JournalContent _content = File.Exists(path)
-        ? JsonSerializer.Deserialize<JournalContent>(File.ReadAllText(path)) ?? new([], false)
-        : new([], false);
-
-    public IReadOnlyList<string> Steps => _content.Steps;
-
-    public bool IsComplete => _content.Complete;
-
-    public void Started(string step) => Save(_content with { Steps = [.. _content.Steps, step] });
-
-    public void Undone(string step) => Save(new JournalContent([.. _content.Steps.Where(s => s != step)], false));
-
-    public void Completed() => Save(_content with { Complete = true });
-
-    private void Save(JournalContent content)
-    {
-        _content = content;
-        var folder = new DirectoryInfo(Path.GetDirectoryName(path)!);
-        if (content.Steps.Count == 0)
-        {
-            if (folder.Exists)
-            {
-                folder.Delete(recursive: true);
-                if (!folder.Parent!.EnumerateFileSystemInfos().Any())
-                {
-                    folder.Parent.Delete();
-                }
-            }
-
-            return;
-        }
-
-        if (!folder.Exists)
-        {
-            // Setup obeys this file when it removes things: nobody else may write it.
-            folder.Create();
-            Permissions.Set(folder);
-        }
-
-        using var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read, 4096, FileOptions.WriteThrough);
-        JsonSerializer.Serialize(file, content);
-    }
-
-    private sealed record JournalContent(IReadOnlyList<string> Steps, bool Complete);
-}
-
 /// <summary>Checks every step before applying any; a failure undoes the applied steps in reverse order.</summary>
-public sealed class SetupEngine(IReadOnlyList<ISetupStep> steps, SetupJournal journal, TextWriter log)
+/// <param name="steps">Steps of this run.</param>
+/// <param name="journal">What has been done on this server.</param>
+/// <param name="log">Where to write the progress.</param>
+/// <param name="recorded">The same steps, made with the answers in the journal: they undo what another run has done.</param>
+public sealed class SetupEngine(IReadOnlyList<ISetupStep> steps, SetupJournal journal, TextWriter log, IReadOnlyList<ISetupStep>? recorded = null)
 {
     public SetupOutcome Install(bool planOnly)
     {
@@ -99,7 +54,7 @@ public sealed class SetupEngine(IReadOnlyList<ISetupStep> steps, SetupJournal jo
                 return SetupOutcome.ChecksFailed;
             }
 
-            if (!Undo())
+            if (!UndoRecorded())
             {
                 return SetupOutcome.RollbackIncomplete;
             }
@@ -139,7 +94,7 @@ public sealed class SetupEngine(IReadOnlyList<ISetupStep> steps, SetupJournal jo
 #pragma warning restore CA1031
             {
                 log.WriteLine($"[errore] {step.Name}: {error.Message}");
-                return Undo() ? SetupOutcome.RolledBack : SetupOutcome.RollbackIncomplete;
+                return Undo(steps) ? SetupOutcome.RolledBack : SetupOutcome.RollbackIncomplete;
             }
         }
 
@@ -147,13 +102,16 @@ public sealed class SetupEngine(IReadOnlyList<ISetupStep> steps, SetupJournal jo
         return SetupOutcome.Completed;
     }
 
-    /// <summary>Undoes the steps in the journal, from the last to the first. Returns false if something is left.</summary>
-    public bool Undo()
+    /// <summary>Undoes what another run has done. Returns false if something is left.</summary>
+    public bool UndoRecorded() => Undo(recorded ?? steps);
+
+    private bool Undo(IReadOnlyList<ISetupStep> made)
     {
+        // From the last to the first.
         var complete = true;
         foreach (var id in journal.Steps.Reverse().ToList())
         {
-            var step = steps.FirstOrDefault(s => s.Id == id);
+            var step = made.FirstOrDefault(s => s.Id == id);
             if (step is null)
             {
                 log.WriteLine($"[errore] Il passo {id} non è noto a questa versione di Setup.");

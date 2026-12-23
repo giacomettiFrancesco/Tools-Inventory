@@ -125,10 +125,14 @@ public sealed class ConnectionManagerTests : IAsyncLifetime
         Assert.Equal((Target(_other), ConnectionState.Confirmed), (confirmed.Current, confirmed.State));
         Assert.Equal(confirmed, _files.ReadConnection());
 
+        // The change had closed the old database: if it fails, the old one opens again by itself.
+        await ExecuteAsync(_other, "UPDATE ops.Installation SET MaintenanceOn = 1, MaintenanceMessage = N'" + ChangeConnection.MaintenanceMessage + "'");
         manager.Switch(new DatabaseTarget(Server, "NonEsiste"));
         var restored = await ConnectionManager.ConfirmAsync(_files, Host, TimeSpan.FromSeconds(2), Token);
         Assert.Equal((Target(_other), ConnectionState.Confirmed), (restored.Current, restored.State));
         Assert.Equal(restored, _files.ReadConnection());
+        await using var db = _other.NewContext();
+        Assert.False(await db.Installations.Select(i => i.MaintenanceOn).SingleAsync(Token));
     }
 
     private static SqlTarget Target(InventoryDatabase database) =>
@@ -147,7 +151,7 @@ public sealed class ConnectionManagerTests : IAsyncLifetime
     private Task<ConnectionTest> TestAsync(InventoryDatabase database) =>
         Manager().TestAsync(new DatabaseTarget(Server, Target(database).Database), Token);
 
-    private ConnectionManager Manager() => new(_files, Host, () => _restarts++, NullLogger<ConnectionManager>.Instance);
+    private ConnectionManager Manager() => new(_files, Host, TimeProvider.System, () => _restarts++, NullLogger<ConnectionManager>.Instance);
 }
 
 /// <summary>The rules that need no database.</summary>

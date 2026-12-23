@@ -1,6 +1,6 @@
 # ADR 0004. Setup a passi che configura IIS con `appcmd`
 
-> Aggiornamento del 23/12/2026: con il blocco 1b sono arrivati HTTPS, Extended Protection, diario su disco ed eseguibile unico. `uninstall` rimuove solo ciò che il diario attribuisce a Setup.
+> Aggiornamento del 23/12/2026: con il blocco 1b sono arrivati HTTPS, Extended Protection, diario su disco ed eseguibile unico. `uninstall` rimuove solo ciò che il diario attribuisce a Setup, con le risposte registrate allora (DEC-032). ASP.NET Core Hosting Bundle si installa da solo se il file, firmato da Microsoft, è accanto a Setup.
 
 Data: 23/12/2026. Stato: adottata per la prova, da estendere nel blocco 1b. Requisiti: FR-070, SEC-01, SEC-18.
 

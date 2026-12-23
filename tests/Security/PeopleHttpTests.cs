@@ -85,6 +85,27 @@ public class PeopleHttpTests
     }
 
     [Fact]
+    [Trait("Req", "SEC-14")]
+    public async Task Searches_are_limited_and_assigning_many_instruments_is_not()
+    {
+        await using var site = await StartAsync();
+        for (var i = 0; i < 27; i++)
+        {
+            var address = $"/strumenti/{1 + (i % 9)}/responsabile";
+            Assert.Equal(HttpStatusCode.OK, (await site.GetAsync("gestore", address)).Status);
+            Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", address, ("sid", i % 2 == 0 ? Reader : Operator))).Status);
+        }
+
+        var searches = new List<HttpStatusCode>();
+        for (var i = 0; i < 22; i++)
+        {
+            searches.Add((await site.GetAsync("gestore", "/riassegna?persona=prova")).Status);
+        }
+
+        Assert.Equal(2, searches.Count(s => s == HttpStatusCode.TooManyRequests));
+    }
+
+    [Fact]
     [Trait("Req", "FR-014")]
     public async Task A_disabled_responsible_is_reported_on_the_instrument()
     {

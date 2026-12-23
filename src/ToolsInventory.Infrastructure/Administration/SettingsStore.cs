@@ -40,6 +40,7 @@ public sealed class SettingsStore(InventoryDbContext db) : ISettingsStore
     {
         var installation = await db.Installations.AsTracking().SingleAsync(cancellationToken);
         (installation.MaintenanceOn, installation.MaintenanceMessage) = (enabled, message);
+        await db.SaveChangesAsync(cancellationToken); // At once: from here on nobody else can write.
     }
 }
 

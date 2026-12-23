@@ -96,7 +96,7 @@ public sealed class SetupEngineTests : IDisposable
     {
         // The answers may name a folder or a site that Setup has not created.
         var step = new FakeStep("a");
-        Assert.True(Engine([step]).Undo());
+        Assert.True(Engine([step]).UndoRecorded());
         Assert.Empty(step.Calls);
     }
 

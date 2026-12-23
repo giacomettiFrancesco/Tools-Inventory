@@ -95,6 +95,12 @@ public interface IConnectionManager
 
     Task<ConnectionTest> TestAsync(DatabaseTarget target, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Writes in the new database who has moved the application there and from where, and ends the maintenance that the
+    /// change itself had started.
+    /// </summary>
+    Task RecordAsync(DatabaseTarget target, ICaller caller, CancellationToken cancellationToken);
+
     /// <summary>Writes the new connection as "to be confirmed" and restarts the application.</summary>
     void Switch(DatabaseTarget target);
 }

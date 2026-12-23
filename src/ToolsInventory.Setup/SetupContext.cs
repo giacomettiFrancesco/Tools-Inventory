@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Security.AccessControl;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
 using ToolsInventory.Infrastructure;
@@ -86,63 +85,4 @@ internal static class SystemTool
             throw new InvalidOperationException($"{Path.GetFileName(tool)} ha dato errore {exitCode}: {output}");
         }
     }
-}
-
-/// <summary>Folder and file permissions, always by SID: names change with the language of the system.</summary>
-internal static class Permissions
-{
-    private static readonly SecurityIdentifier System = new(WellKnownSidType.LocalSystemSid, null);
-    private static readonly SecurityIdentifier Administrators = new(WellKnownSidType.BuiltinAdministratorsSid, null);
-
-    /// <summary>Replaces the permissions: full control to system and administrators, the given rights to the others.</summary>
-    public static void Set(DirectoryInfo directory, params (SecurityIdentifier Account, FileSystemRights Rights)[] grants)
-    {
-        var security = new DirectorySecurity();
-        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        foreach (var (account, rights) in Everyone(grants))
-        {
-            security.AddAccessRule(new FileSystemAccessRule(
-                account, rights, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
-        }
-
-        directory.SetAccessControl(security);
-    }
-
-    public static void Set(FileInfo file, params (SecurityIdentifier Account, FileSystemRights Rights)[] grants)
-    {
-        var security = new FileSecurity();
-        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        foreach (var (account, rights) in Everyone(grants))
-        {
-            security.AddAccessRule(new FileSystemAccessRule(account, rights, AccessControlType.Allow));
-        }
-
-        file.SetAccessControl(security);
-    }
-
-    /// <summary>Accounts, other than system and administrators, that can change something in the folder.</summary>
-    public static IReadOnlyList<string> WritersOf(DirectoryInfo directory) =>
-    [
-        .. directory.EnumerateFileSystemInfos("*", SearchOption.AllDirectories).Prepend(directory)
-            .SelectMany(item => WritersOf(item is DirectoryInfo d ? d.GetAccessControl() : ((FileInfo)item).GetAccessControl())).Distinct(),
-    ];
-
-    public static IReadOnlyList<string> WritersOf(FileInfo file) => WritersOf(file.GetAccessControl());
-
-    private static IReadOnlyList<string> WritersOf(FileSystemSecurity security)
-    {
-        const FileSystemRights writing = FileSystemRights.WriteData | FileSystemRights.AppendData | FileSystemRights.Delete
-            | FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
-        return
-        [
-            .. security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
-                .Where(rule => rule.AccessControlType == AccessControlType.Allow && (rule.FileSystemRights & writing) != 0
-                    && !rule.IdentityReference.Equals(System) && !rule.IdentityReference.Equals(Administrators))
-                .Select(rule => rule.IdentityReference.Value).Distinct(),
-        ];
-    }
-
-    private static IEnumerable<(SecurityIdentifier Account, FileSystemRights Rights)> Everyone(
-        (SecurityIdentifier Account, FileSystemRights Rights)[] grants) =>
-        [(System, FileSystemRights.FullControl), (Administrators, FileSystemRights.FullControl), .. grants];
 }

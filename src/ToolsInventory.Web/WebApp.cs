@@ -46,6 +46,7 @@ public static class WebApp
     private const int UploadsPerMinute = 10;
     private const string AdministratorsPolicy = "administrators";
     private const int ProbesPerMinute = 20;
+    private const int SavesPerMinute = 120;
     private const int LogRetentionDays = 30;
 
     /// <summary>Protects the disk from a flood of errors: 10 GB at most.</summary>
@@ -109,7 +110,10 @@ public static class WebApp
         builder.Services.AddRazorPages(options => options.Conventions.AuthorizeFolder("/Admin", AdministratorsPolicy));
         // Missing texts are reported by the use cases, in Italian, and not by the framework.
         builder.Services.Configure<MvcOptions>(options => options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true);
-        builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", timeout: TimeSpan.FromSeconds(5));
+        builder.Services.AddHealthChecks()
+            .AddCheck<DatabaseHealthCheck>("ready", timeout: TimeSpan.FromSeconds(5))
+            .AddCheck<SettingsHealthCheck>("settings")
+            .AddCheck<SqlSignInHealthCheck>("sql-signin", timeout: TimeSpan.FromSeconds(5));
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.AddServerHeader = false);
 
         var app = builder.Build();
@@ -120,12 +124,15 @@ public static class WebApp
     /// <summary>Setup only tells the site where its folder is; everything else is in the files inside it.</summary>
     private static void ReadInstallation(ConfigurationManager configuration, InstallationFiles files)
     {
+        var hash = LoadedSettings.HashOf(files.HostFile); // Before reading: a change in between is noticed.
         var host = files.ReadHost();
         // After a change from the panel the new database has one minute to answer; then the previous one comes back.
         var connection = ConnectionManager.ConfirmAsync(files, host, TimeSpan.FromSeconds(60), CancellationToken.None).GetAwaiter().GetResult();
         configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Installation:Id"] = host.InstallationId.ToString("D"),
+            ["Installation:HostFile"] = files.HostFile,
+            ["Installation:HostFileHash"] = hash,
             ["Installation:Epoch"] = host.ActivationEpoch.ToString(CultureInfo.InvariantCulture),
             [$"Roles:{AppRole.Administrator}"] = host.AdministratorsGroupSid,
             [$"ConnectionStrings:{ConnectionName}"] = InstallationFiles.ConnectionString(connection.Current, host),
@@ -178,7 +185,11 @@ public static class WebApp
         app.MapCalibrationDocuments();
         // "live" says that the process answers; "ready" that it can work. Neither says why it cannot.
         app.MapHealthChecks("/health/live", new() { Predicate = _ => false }).AllowAnonymous();
-        app.MapHealthChecks("/health/ready").AllowAnonymous();
+        // The other two are for the final verification of Setup.
+        foreach (var name in (string[])["ready", "settings", "sql-signin"])
+        {
+            app.MapHealthChecks($"/health/{name}", new() { Predicate = check => check.Name == name }).AllowAnonymous();
+        }
     }
 
     private static void AddLogging(WebApplicationBuilder builder)
@@ -227,8 +238,20 @@ public static class WebApp
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             // Tests of connections and searches in the directory reach other servers: limited for each user (SEC-14, SEC-16).
-            options.AddPolicy(ProbePolicy, context => RateLimitPartition.GetFixedWindowLimiter(
-                context.User.Identity?.Name ?? "", _ => new FixedWindowRateLimiterOptions { PermitLimit = ProbesPerMinute, Window = TimeSpan.FromMinutes(1) }));
+            // Assigning and saving also ask the directory for one person or group: a higher limit, so work is never stopped.
+            options.AddPolicy(ProbePolicy, context =>
+            {
+                var request = context.Request;
+                var post = HttpMethods.IsPost(request.Method);
+                var probe = post ? request.Path.StartsWithSegments("/admin/connessione") : request.Query.ContainsKey("persona") || request.Query.ContainsKey("text");
+                return probe || post
+                    ? RateLimitPartition.GetFixedWindowLimiter((context.User.Identity?.Name, probe), key => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = key.probe ? ProbesPerMinute : SavesPerMinute,
+                        Window = TimeSpan.FromMinutes(1),
+                    })
+                    : RateLimitPartition.GetNoLimiter<(string?, bool)>(default);
+            });
             // Only the sending of a file counts: opening the form costs nothing.
             options.AddPolicy(UploadPolicy, context => HttpMethods.IsPost(context.Request.Method)
                 ? RateLimitPartition.GetFixedWindowLimiter(
@@ -298,6 +321,7 @@ public static class WebApp
         var services = builder.Services;
         services.AddSingleton(s => new MonitorOptions(connection, administrators, s.GetRequiredService<ServerIdentity>()));
         services.AddSingleton<IInstallationMonitor, InstallationMonitor>();
+        services.AddSingleton(new LoadedSettings(configuration["Installation:HostFile"], configuration["Installation:HostFileHash"]));
         services.AddScoped<ISettingsStore, SettingsStore>();
         services.AddScoped<IAuditReader, AuditReader>();
         services.AddScoped<ISecurityEvents, SecurityEventLog>();
@@ -329,7 +353,7 @@ public static class WebApp
         if (files is not null && host is not null)
         {
             services.AddSingleton<IConnectionManager>(s => new ConnectionManager(
-                files, host, () => RestartSoon(s.GetRequiredService<IHostApplicationLifetime>()), s.GetRequiredService<ILogger<ConnectionManager>>()));
+                files, host, s.GetRequiredService<TimeProvider>(), () => RestartSoon(s.GetRequiredService<IHostApplicationLifetime>()), s.GetRequiredService<ILogger<ConnectionManager>>()));
         }
         else
         {
@@ -360,6 +384,8 @@ public static class WebApp
 
         public Task<ConnectionTest> TestAsync(DatabaseTarget target, CancellationToken cancellationToken) =>
             Task.FromResult(new ConnectionTest(["La connessione si cambia solo su un server installato con Setup."], [], null, null));
+
+        public Task RecordAsync(DatabaseTarget target, ICaller caller, CancellationToken cancellationToken) => throw new InvalidOperationException("There is no installation.");
 
         public void Switch(DatabaseTarget target) => throw new InvalidOperationException("There is no installation.");
     }

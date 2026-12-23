@@ -2,6 +2,7 @@
 
 ## Non rilasciato
 
+- Tarature: registrazione con certificato PDF, consultazione, annullo con motivo, contatori in pagina iniziale.
 - Responsabili: ricerca in Active Directory, storico, riassegnazione in blocco, "I miei strumenti", allineamento giornaliero.
 - Strumenti ed elenchi gestiti, con filtri, ordinamenti e cambi di condizione.
 - Pannello di amministrazione: panoramica, database, ruoli, aspetto, manutenzione, registro modifiche.

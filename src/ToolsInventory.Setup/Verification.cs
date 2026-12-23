@@ -38,6 +38,8 @@ public sealed class Verification(SetupContext context)
 
     public async Task<IReadOnlyList<CheckResult>> RunAsync(CancellationToken cancellationToken)
     {
+        // Two checks need a run of the jobs: one is enough for both.
+        var jobs = new Lazy<Task<(CheckStatus, string)>>(() => JobsAsync(cancellationToken));
         (string Id, string Name, Func<CancellationToken, Task<(CheckStatus, string)>> Check)[] checks =
         [
             ("files", "File del programma integri", _ => Task.FromResult(Files())),
@@ -46,11 +48,12 @@ public sealed class Verification(SetupContext context)
             ("site", "Sito in HTTPS, accesso anonimo rifiutato", SiteAsync),
             ("redirect", "HTTP reindirizzato a HTTPS", RedirectAsync),
             ("signin", "Accesso Windows solo con Kerberos", _ => Task.FromResult(SignIn())),
-            ("group", "Gruppo degli amministratori", _ => Task.FromResult(Group())),
+            ("group", "Gruppo degli amministratori", GroupAsync),
             ("database", "Il sito raggiunge il database", DatabaseFromSiteAsync),
             ("schema", "Database, schema e ruoli degli account", SchemaAsync),
-            ("sqltls", "Connessione cifrata a SQL Server", _ => Task.FromResult(SqlEncryption())),
-            ("jobs", "L'attività pianificata lavora sul database", JobsAsync),
+            ("sqltls", "Connessione cifrata a SQL Server", SqlEncryptionAsync),
+            ("sqlsignin", "Accesso a SQL Server con Kerberos", token => SqlSignInAsync(jobs.Value, token)),
+            ("jobs", "L'attività pianificata lavora sul database", _ => jobs.Value),
             ("events", "Eventi di sicurezza nel Registro eventi", _ => Task.FromResult(Events())),
         ];
 
@@ -141,8 +144,12 @@ public sealed class Verification(SetupContext context)
 
     private (CheckStatus, string) WritePermissions()
     {
+        // The data folder counts as much as the file: whoever controls it can replace host.json.
+        var data = new DirectoryInfo(_answers.DataDirectory);
         var writers = Permissions.WritersOf(new DirectoryInfo(_answers.InstallDirectory))
-            .Concat(Permissions.WritersOf(new FileInfo(context.Files.HostFile))).Distinct().ToList();
+            .Concat(Permissions.WritersOf(data, recursive: false))
+            .Concat(Permissions.WritersOf(new FileInfo(context.Files.HostFile)))
+            .Concat(Permissions.WritersOf(new DirectoryInfo(Path.GetDirectoryName(context.JournalPath)!))).Distinct().ToList();
         return writers.Count == 0
             ? (CheckStatus.Passed, "possono solo il sistema e gli amministratori.")
             : (CheckStatus.Failed, $"possono scrivere: {string.Join(", ", writers)}. Togli i loro diritti.");
@@ -210,12 +217,20 @@ public sealed class Verification(SetupContext context)
             : (CheckStatus.Failed, "sono attivi altri provider. Lascia solo Negotiate:Kerberos.");
     }
 
-    private (CheckStatus, string) Group()
+    private async Task<(CheckStatus, string)> GroupAsync(CancellationToken cancellationToken)
     {
         var sid = context.Files.ReadHost().AdministratorsGroupSid;
-        return sid == SetupContext.SidOf(_answers.AdministratorsGroup).Value
+        if (sid != SetupContext.SidOf(_answers.AdministratorsGroup).Value)
+        {
+            return (CheckStatus.Failed, $"host.json indica {sid}, le risposte {_answers.AdministratorsGroup}. Scopri chi l'ha cambiato.");
+        }
+
+        // The file is right: the site must also be using it.
+        using var client = NewClient(_answers.HttpsPort);
+        using var response = await client.GetAsync(new Uri(context.SiteUrl + "/health/settings"), cancellationToken);
+        return response.IsSuccessStatusCode
             ? (CheckStatus.Passed, $"{_answers.AdministratorsGroup} ({sid}).")
-            : (CheckStatus.Failed, $"host.json indica {sid}, le risposte {_answers.AdministratorsGroup}. Scopri chi l'ha cambiato.");
+            : (CheckStatus.Failed, $"host.json è giusto, ma il sito ne usa una versione precedente. Riavvia il pool di applicazioni {_answers.SiteName}.");
     }
 
     private async Task<(CheckStatus, string)> DatabaseFromSiteAsync(CancellationToken cancellationToken)
@@ -243,12 +258,21 @@ public sealed class Verification(SetupContext context)
                     WHERE (r.name = 'ti_web' AND u.sid = SUSER_SID(@web)) OR (r.name = 'ti_jobs' AND u.sid = SUSER_SID(@jobs))),
                 (SELECT COUNT(*) FROM sys.database_permissions p
                     JOIN sys.database_principals r ON r.principal_id = p.grantee_principal_id
-                    WHERE p.major_id = OBJECT_ID('audit.Entry') AND p.state = 'D'
-                        AND p.permission_name IN ('UPDATE', 'DELETE') AND r.name IN ('ti_web', 'ti_jobs')),
+                    WHERE p.class = 1 AND p.minor_id = 0 AND p.state = 'D' AND p.permission_name IN ('UPDATE', 'DELETE') AND r.name IN ('ti_web', 'ti_jobs')
+                        AND p.major_id IN (OBJECT_ID('audit.Entry'), OBJECT_ID('app.Calibration'), OBJECT_ID('app.CalibrationVoid'),
+                            OBJECT_ID('app.CalibrationDocument'), OBJECT_ID('app.InstrumentConditionChange'))),
                 (SELECT COUNT(*) FROM sys.database_permissions p
                     WHERE p.class = 1 AND p.minor_id > 0 AND p.state IN ('G', 'W') AND p.permission_name = 'UPDATE'
                         AND p.major_id IN (OBJECT_ID('audit.Entry'), OBJECT_ID('app.Calibration'), OBJECT_ID('app.CalibrationVoid'),
-                            OBJECT_ID('app.CalibrationDocument'), OBJECT_ID('app.InstrumentConditionChange')));
+                            OBJECT_ID('app.CalibrationDocument'), OBJECT_ID('app.InstrumentConditionChange'))),
+                (SELECT COUNT(*) FROM sys.database_role_members m
+                    JOIN sys.database_principals r ON r.principal_id = m.role_principal_id
+                    JOIN sys.database_principals u ON u.principal_id = m.member_principal_id
+                    WHERE u.sid IN (SUSER_SID(@web), SUSER_SID(@jobs)) AND r.name NOT IN ('ti_web', 'ti_jobs'))
+                + (SELECT COUNT(*) FROM sys.server_role_members m
+                    JOIN sys.server_principals u ON u.principal_id = m.member_principal_id
+                    WHERE u.sid IN (SUSER_SID(@web), SUSER_SID(@jobs))),
+                (SELECT is_read_committed_snapshot_on FROM sys.databases WHERE database_id = DB_ID());
             """, connection);
         command.Parameters.AddWithValue("@id", host.InstallationId);
         command.Parameters.AddWithValue("@host", Environment.MachineName);
@@ -274,7 +298,18 @@ public sealed class Verification(SetupContext context)
             problems.Add($"{context.WebLogin} e {context.JobsLogin} devono stare nei ruoli ti_web e ti_jobs");
         }
 
-        if (reader.GetInt32(3) != 4 || reader.GetInt32(4) > 0)
+        if (!reader.GetBoolean(6))
+        {
+            problems.Add("READ_COMMITTED_SNAPSHOT non è attivo: chi legge aspetterebbe chi scrive");
+        }
+
+        if (reader.GetInt32(5) > 0)
+        {
+            problems.Add($"{context.WebLogin} o {context.JobsLogin} stanno anche in altri ruoli di SQL Server: toglili");
+        }
+
+        // Five tables, two operations, two accounts.
+        if (reader.GetInt32(3) != 20 || reader.GetInt32(4) > 0)
         {
             problems.Add("gli account dell'applicativo possono modificare audit o tarature");
         }
@@ -284,9 +319,33 @@ public sealed class Verification(SetupContext context)
             : (CheckStatus.Failed, string.Join("; ", problems) + $". Esegui di nuovo {DatabaseStep.ScriptName}.");
     }
 
-    private (CheckStatus, string) SqlEncryption() => context.Files.ReadHost().TrustSqlCertificate
-        ? (CheckStatus.Warning, "cifrata, ma il certificato di SQL Server non è verificato, per tua scelta. Installane uno della CA aziendale.")
-        : (CheckStatus.Passed, "con certificato verificato.");
+    private async Task<(CheckStatus, string)> SqlEncryptionAsync(CancellationToken cancellationToken)
+    {
+        var host = context.Files.ReadHost();
+        if (host.TrustSqlCertificate)
+        {
+            return (CheckStatus.Warning, "cifrata, ma il certificato di SQL Server non è verificato, per tua scelta. Installane uno della CA aziendale.");
+        }
+
+        // Without the exception the connection opens only if the certificate is good.
+        await using var connection = await OpenDatabaseAsync(host, cancellationToken);
+        return (CheckStatus.Passed, "con certificato verificato.");
+    }
+
+    private async Task<(CheckStatus, string)> SqlSignInAsync(Task run, CancellationToken cancellationToken)
+    {
+        await run; // Whatever its result: its own check tells it.
+        using var client = NewClient(_answers.HttpsPort);
+        var site = await client.GetStringAsync(new Uri(context.SiteUrl + "/health/sql-signin"), cancellationToken) == "Healthy";
+        await using var connection = await OpenDatabaseAsync(context.Files.ReadHost(), cancellationToken);
+        await using var command = new SqlCommand(
+            "SELECT TOP (1) JSON_VALUE(Counters, '$.signIn') FROM ops.JobRun WHERE Succeeded = 1 AND Command = 'run' ORDER BY Id DESC", connection);
+        var jobs = await command.ExecuteScalarAsync(cancellationToken) as string == "KERBEROS";
+        var wrong = string.Join(" e ", new[] { site ? null : context.WebLogin, jobs ? null : context.JobsLogin }.Where(a => a is not null));
+        return wrong.Length == 0 ? (CheckStatus.Passed, "per il sito e per i processi.")
+            : _answers.TestEnvironment ? (CheckStatus.Warning, $"ambiente di prova: {wrong} non usano Kerberos. Mai in produzione.")
+            : (CheckStatus.Failed, $"senza Kerberos: {wrong}. Registra il nome di servizio (SPN) dell'istanza SQL Server.");
+    }
 
     private async Task<(CheckStatus, string)> JobsAsync(CancellationToken cancellationToken)
     {
