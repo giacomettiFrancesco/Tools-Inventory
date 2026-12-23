@@ -26,10 +26,13 @@ else if (Model.Saved)
                     <a class="btn btn-outline-primary btn-sm" asp-page="/Admin/Ruoli" asp-route-role="@item.Role">Cambia</a>
                     @if (item.Group is not null)
                     {
-                        <form method="post" asp-page-handler="Clear" class="d-inline">
-                            <input type="hidden" name="role" value="@item.Role" />
-                            <button class="btn btn-outline-danger btn-sm" type="submit">Togli</button>
-                        </form>
+                        <details class="d-inline-block align-top ms-2">
+                            <summary>Togli</summary>
+                            <form method="post" asp-page-handler="Clear" class="mt-2">
+                                <input type="hidden" name="role" value="@item.Role" />
+                                <button class="btn btn-danger btn-sm" type="submit">Togli il ruolo @RuoliModel.Label(item.Role) a tutto il gruppo</button>
+                            </form>
+                        </details>
                     }
                 </td>
             </tr>

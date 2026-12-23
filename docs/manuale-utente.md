@@ -1,6 +1,6 @@
 # Tools Inventory, manuale utente
 
-Prima bozza, versione 0.4 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail e pannello di amministrazione. Gli export non ci sono ancora.
+Prima bozza, versione 0.4 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail, export e pannello di amministrazione.
 
 `[DA VERIFICARE]` indica ciò che si può confermare solo sull'ambiente reale.
 
@@ -177,7 +177,7 @@ Il nuovo responsabile non riceve una mail subito. Se lo strumento sta per scader
 
 1. In **Strumenti** premi **Riassegna in blocco**.
 2. Accanto alla persona attuale premi **Riassegna**.
-3. Cerca la nuova persona e premi **Riassegna** accanto al suo nome.
+3. Cerca la nuova persona e premi il pulsante accanto al suo nome, che dice quanti strumenti passano. La riassegnazione è immediata.
 
 Il passaggio parte subito, senza un'altra conferma. Passano tutti gli strumenti, anche quelli dismessi, oppure nessuno.
 
@@ -203,9 +203,26 @@ Le mail partono solo dopo che l'Amministratore le ha accese. Il programma prepar
 - Il riepilogo elenca scaduti, in scadenza, non idonei, da tarare e senza un responsabile attivo.
 - Non rispondere: sono messaggi automatici.
 
+## Esportare in Excel, PDF o CSV
+
+**Da un elenco.** In **Strumenti** o in **Scadenziario** filtra come ti serve, poi scegli **Excel**, **PDF** o **CSV**. Il file contiene le stesse righe, nello stesso ordine. Da **Strumenti** puoi avere anche l'elenco per responsabile e lo storico delle tarature.
+
+**Scegliendo tutto.** Apri **Export**.
+1. In **Nuova condizione su** scegli un campo e premi **Aggiungi**. Completa la condizione e premi **Aggiorna l'anteprima**. Finché è da completare non conta.
+2. Spunta le colonne e ordinale con **Su** e **Giù**.
+3. Scegli titolo, contenuto, pagina e ordine, poi scarica il file.
+
+Per esportare solo alcune righe, spuntale nell'anteprima: la scelta resta anche cambiando pagina.
+
+**Modelli.** Scrivi un nome e premi **Salva il modello**: conserva condizioni, colonne, ordine e titolo, e ogni volta ricalcola i dati. Li ritrovi in **Modelli**. Solo un Gestore può condividerne uno con tutti.
+
+**Scheda di uno strumento.** Nella scheda premi **Scheda in PDF**: contiene tutto lo storico, anche le tarature annullate.
+
+Un PDF contiene al massimo 2.000 righe. Ogni export viene registrato: chi, quando e con quali filtri.
+
 ## 8. Amministrare (Amministratore)
 
-Apri **Amministrazione**. La prima configurazione e i problemi del server sono nel [manuale operativo](MANUALE-OPERATIVO.md). Qui ci sono le attività di ogni giorno.
+Apri **Amministrazione**. La prima configurazione e i problemi del server sono nel [manuale operativo](operativita.md). Qui ci sono le attività di ogni giorno.
 
 | Voglio | Pagina | Che cosa faccio |
 |---|---|---|

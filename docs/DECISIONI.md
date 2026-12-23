@@ -58,6 +58,7 @@ Stato: **proposta** = valida per procedere, il committente può cambiarla.
 | DEC-050 | 23/12/2026 | FR-041: data, autore e filtri anche nel CSV | Prime righe del file, poi una riga vuota e la tabella | Lo chiede il requisito. Chi importa il CSV altrove deve saltare quelle righe | Toglierle in `CsvTableWriter` |
 | DEC-051 | 23/12/2026 | FR-040: intestazione e piè di pagina propri | Due testi nella pagina Documenti del pannello. Il resto viene da Aspetto | Un modulo del sistema qualità ha spesso un codice da riportare | Nessuno necessario |
 | DEC-052 | 23/12/2026 | FR-043: modello salvato con un nome già usato | Sostituisce quello esistente, tra i propri o tra i condivisi | È il modo più semplice per correggerlo; la pagina lo dice | Chiedere conferma |
+| DEC-053 | 23/12/2026 | §8.4: processi fermi da 2 ore segnalati al monitoraggio | Indirizzo a parte, `/health/jobs`, accanto a `/health/mail`. `/health/ready` riguarda solo il database | Il monitoraggio distingue un sito fermo da un'attività pianificata ferma | Unirli in `/health/ready` |
 
 ## Quando l'agente si ferma e chiede (DEC-014)
 

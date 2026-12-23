@@ -93,7 +93,7 @@ Get-FileHash .\ToolsInventory.Setup.exe -Algorithm SHA256
 
 **Salva risposte...** conserva i valori in un file: tienilo, serve per la verifica e la rimozione.
 
-La procedura guidata tratta solo i campi che mostra. Se carichi un file con porte, suffissi DNS o nome del sito in IIS, questi valori **si perdono senza avviso**. In quel caso usa l'installazione silenziosa.
+La procedura guidata mostra solo i campi principali. Se carichi un file con altri valori (porte, suffissi DNS, nome del sito in IIS), li conserva senza mostrarli.
 
 ### Installazione silenziosa
 
@@ -123,7 +123,7 @@ Nel file non va mai una password. Un campo sconosciuto viene rifiutato. I primi 
 | `installDirectory`, `dataDirectory` | Come nell'esempio | Cartelle nuove o vuote, una fuori dall'altra |
 | `siteName` | `ToolsInventory` | Nome di sito, pool, attività e origine degli eventi |
 | `httpsPort`, `httpPort` | 443 e 80 | Porte del sito |
-| `bindAddress` | `*` | Lascia `*`. Con un indirizzo preciso i controlli di salute non rispondono (§8) |
+| `bindAddress` | `*` | Lascia `*`, salvo che il server abbia più indirizzi e il sito debba usarne uno solo |
 | `secretsGroup` | Nessuno | Gruppo dei due gMSA. Senza, nessuna password di posta si può salvare |
 | `allowedDnsSuffixes` | Quelli di `siteHost` e `sqlServer` | Domini ammessi per SQL Server e posta. Se lo scrivi **sostituisce** i valori iniziali: riportali tutti |
 | `allowedSqlPorts` | 1433 | Porte ammesse quando si cambia database dal pannello |
@@ -282,6 +282,7 @@ curl.exe --resolve strumenti.example.invalid:443:127.0.0.1 https://strumenti.exa
 | `/health/live` | Il sito risponde |
 | `/health/ready` | Il database risponde e appartiene a questa installazione |
 | `/health/mail` | Il server di posta risponde e nessuna mail aspetta da più di 2 ore. Va bene anche se la posta non è configurata |
+| `/health/jobs` | L'attività pianificata ha completato un'esecuzione nelle ultime 2 ore |
 | `/health/settings` | Il sito usa l'`host.json` attuale |
 | `/health/sql-signin` | `Healthy` con Kerberos, `Degraded` con un altro accesso |
 
@@ -321,7 +322,7 @@ Get-WinEvent -FilterHashtable @{ LogName='Application'; ProviderName='ToolsInven
 
 ### Log
 
-In `C:\ProgramData\ToolsInventory\logs`, un file al giorno, `web-AAAAMMGG.log`, una riga JSON per evento. Restano 30 giorni, al massimo 100 file da 100 MB. Riguardano solo il sito.
+In `C:\ProgramData\ToolsInventory\logs`, un file al giorno, `web-AAAAMMGG.log`, una riga JSON per evento. Restano 30 giorni, al massimo 100 file da 100 MB. L'attività pianificata scrive nella stessa cartella `jobs-AAAAMMGG.log`, una riga di testo per ogni parte dell'esecuzione, con il motivo di ciò che non riesce.
 
 L'utente che vede un errore può darti un **Codice di riferimento**. Cercalo nei log:
 
@@ -426,7 +427,7 @@ La manutenzione si scrive nel database. Se il database è fermo non si può atti
 
 > **Attenzione.** Dopo la rimozione, un database già usato non si può ricollegare con questa versione (§2). Rimuovi solo una prova o un'installazione da abbandonare.
 >
-> **Non aggiungere `--plan` a `uninstall`.** Oggi l'opzione viene accettata e ignorata: la rimozione parte davvero.
+> `--plan` vale solo con `install`. Con gli altri comandi Setup si ferma senza fare nulla.
 
 Salva i log, se ti servono, poi:
 
@@ -478,8 +479,8 @@ Parti da **Panoramica**. Se il sito non si apre, esegui `verify` sul server.
 | "La password salvata non è leggibile su questo server" | Il gMSA non fa parte del gruppo, o i dati vengono da un altro ambiente | Controlla il gruppo, poi riscrivi la password in **Posta** |
 | "Troppe richieste" | Superato un limite al minuto: 10 certificati caricati, 20 ricerche o prove | Aspetta un minuto |
 | Utente bloccato dopo il cambio di certificato | Il PC non riconosce chi lo ha emesso | Distribuisci il certificato della CA. Il browser non permette di ignorare l'avviso |
-| La procedura guidata dice che un'esecuzione precedente si è interrotta e **Installa** è spento | La procedura guidata non sa ripulire | Esegui `install` in modalità silenziosa: prima ripulisce, poi installa |
-| La procedura guidata mostra "Già installato" e "Risolvi i punti elencati" | Non c'è nulla da risolvere | Usa il comando `verify` |
+| La procedura guidata dice che un'esecuzione precedente si è interrotta | Setup ha trovato i resti di quell'esecuzione e li elenca | Premi **Installa**: prima li rimuove, poi controlla e installa |
+| La procedura guidata mostra "Già installato" | L'installazione è completa | Leggi l'esito della verifica, che parte da sola |
 | Setup dice che il diario è danneggiato o modificato | `setup\journal.json` alterato | Non eliminarlo subito. Scopri chi l'ha cambiato, poi segui il testo del messaggio |
 | Setup: "il database appartiene già a un'installazione" | Il database è già stato usato | Per una prova usa un altro nome. Per i dati veri ripristina la VM (§9) |
 
