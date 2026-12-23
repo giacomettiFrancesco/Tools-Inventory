@@ -55,3 +55,6 @@ DENY UPDATE, DELETE ON app.Calibration TO ti_web, ti_jobs;
 DENY UPDATE, DELETE ON app.CalibrationVoid TO ti_web, ti_jobs;
 DENY UPDATE, DELETE ON app.CalibrationDocument TO ti_web, ti_jobs;
 DENY UPDATE, DELETE ON app.InstrumentConditionChange TO ti_web, ti_jobs;
+-- A period of responsibility can be closed, never rewritten
+DENY DELETE ON app.Assignment TO ti_web, ti_jobs;
+DENY UPDATE ON app.Assignment (Id, InstrumentId, PersonId, PersonNameSnapshot, StartedAt, AssignedBy) TO ti_web, ti_jobs;

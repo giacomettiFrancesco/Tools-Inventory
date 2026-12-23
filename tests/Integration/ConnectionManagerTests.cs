@@ -54,6 +54,20 @@ public sealed class ConnectionManagerTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "SEC-16")]
+    public void A_connection_file_that_points_elsewhere_is_not_followed()
+    {
+        var host = new HostSettings
+        {
+            InstallationId = Guid.NewGuid(), ActivationEpoch = 1, AdministratorsGroupSid = "S-1-5-32-544", SiteHost = "strumenti.example.invalid", EventSource = "x",
+            CertificateThumbprint = "x", SqlServer = "sql01.example.invalid,1433", AllowedDnsSuffixes = ["example.invalid"], AllowedSqlPorts = [1433],
+        };
+        ConnectionManager.EnsureAllowed(new ConnectionSettings(new SqlTarget("sql02.example.invalid", "X"), null, ConnectionState.Confirmed), host);
+        Assert.Throws<InvalidOperationException>(() => ConnectionManager.EnsureAllowed(
+            new ConnectionSettings(new SqlTarget("sql.altrove.example,14333", "X"), null, ConnectionState.Confirmed), host));
+    }
+
+    [Fact]
     public async Task A_database_of_the_same_installation_is_accepted()
     {
         SkipWithoutWindowsSignIn();

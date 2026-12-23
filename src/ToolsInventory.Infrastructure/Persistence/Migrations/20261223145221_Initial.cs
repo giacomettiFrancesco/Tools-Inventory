@@ -220,8 +220,7 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     DisplayName = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false, collation: "Latin1_General_100_CI_AS"),
                     Mail = table.Column<string>(type: "nvarchar(320)", maxLength: 320, nullable: true),
                     Department = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true),
-                    AccountState = table.Column<int>(type: "int", nullable: false),
-                    SyncedAt = table.Column<DateTime>(type: "datetime2(0)", precision: 0, nullable: false)
+                    AccountState = table.Column<int>(type: "int", nullable: false)
                 },
                 constraints: table =>
                 {

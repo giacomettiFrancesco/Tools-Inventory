@@ -38,6 +38,8 @@ public static class ErrorMapping
     {
         WriteRefusedException { Reason: WriteRefusal.Maintenance } refused =>
             ("Manutenzione in corso", refused.UserMessage ?? "In questo momento non si possono salvare modifiche. Riprova più tardi."),
+        WriteRefusedException { Reason: WriteRefusal.WrongDatabase } =>
+            ("Database non valido", "Il database collegato non è più quello di questo sito, oppure è stato dismesso. Avvisa chi amministra l'applicativo."),
         WriteRefusedException =>
             ("Server non attivo", "L'applicativo ora lavora su un altro server. Se vedi ancora questa pagina tra qualche minuto, avvisa chi lo amministra."),
         _ when IsDatabaseUnavailable(error) =>

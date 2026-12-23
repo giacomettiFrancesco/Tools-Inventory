@@ -14,17 +14,22 @@ public sealed class ManutenzioneModel(SetMaintenance maintenance, IInstallationM
 
     public async Task OnGetAsync(CancellationToken cancellationToken) => IsOn = (await monitor.GetAsync(cancellationToken)).MaintenanceOn;
 
-    public async Task<IActionResult> OnPostAsync(bool on, CancellationToken cancellationToken)
+    public async Task<IActionResult> OnPostAsync(bool? on, CancellationToken cancellationToken)
     {
+        if (on is not { } wanted)
+        {
+            return BadRequest(); // Neither yes nor no: it must not become a no.
+        }
+
         try
         {
-            await maintenance.ExecuteAsync(on, Message, cancellationToken);
+            await maintenance.ExecuteAsync(wanted, Message, cancellationToken);
             return RedirectToPage();
         }
         catch (BusinessRuleException error)
         {
             ModelState.AddModelError(nameof(Message), error.Message);
-            IsOn = !on;
+            IsOn = !wanted;
             return Page();
         }
     }

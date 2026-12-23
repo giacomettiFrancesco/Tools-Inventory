@@ -116,8 +116,8 @@ public class SchemaTests(DatabaseWithRoles fixture) : IClassFixture<DatabaseWith
             """;
         await db.Database.ExecuteSqlRawAsync(
             """
-            INSERT INTO app.Person (Id, ObjectGuid, Sid, DisplayName, AccountState, SyncedAt)
-            VALUES (1, NEWID(), 'S-1-5-21-9', N'Prova', 1, SYSUTCDATETIME());
+            INSERT INTO app.Person (Id, ObjectGuid, Sid, DisplayName, AccountState)
+            VALUES (1, NEWID(), 'S-1-5-21-9', N'Prova', 1);
             """ + insert, Token);
 
         var error = await Assert.ThrowsAsync<SqlException>(() => db.Database.ExecuteSqlRawAsync(insert, Token));

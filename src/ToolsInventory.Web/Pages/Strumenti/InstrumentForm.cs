@@ -145,6 +145,10 @@ public sealed class ModificaModel(ReadInstrumentChoices choices, OpenInstrument 
                 return id;
             }, cancellationToken);
         }
+        catch (BusinessRuleException)
+        {
+            return NotFound(); // The instrument has never existed: instruments are not deleted.
+        }
         catch (ConcurrentChangeException)
         {
             // From now on the form refers to the current version: saving again is a conscious choice.

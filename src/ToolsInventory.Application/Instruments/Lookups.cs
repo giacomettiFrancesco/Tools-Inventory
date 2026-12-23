@@ -21,7 +21,10 @@ public sealed record LookupItem(int Id, string Name, bool IsActive, int? Default
 /// <summary>The writing methods are to be called inside a unit of work.</summary>
 public interface ILookupStore
 {
-    Task<IReadOnlyList<LookupItem>> ListAsync(LookupKind kind, CancellationToken cancellationToken);
+    /// <param name="kind">Which list.</param>
+    /// <param name="withUses">Counts how many instruments use each item: only for whoever shows it.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    Task<IReadOnlyList<LookupItem>> ListAsync(LookupKind kind, bool withUses, CancellationToken cancellationToken);
 
     void Add(LookupKind kind, string name, int? defaultIntervalMonths);
 
@@ -34,7 +37,7 @@ public sealed class ListLookups(ICaller caller, ILookupStore store)
     public Task<IReadOnlyList<LookupItem>> ExecuteAsync(LookupKind kind, CancellationToken cancellationToken)
     {
         caller.Demand(Operation.ManageInstruments);
-        return store.ListAsync(kind, cancellationToken);
+        return store.ListAsync(kind, withUses: true, cancellationToken);
     }
 }
 
@@ -46,6 +49,11 @@ public sealed class SaveLookup(ICaller caller, IUnitOfWork unitOfWork, ILookupSt
     {
         caller.Demand(Operation.ManageInstruments);
         var clean = name?.Trim() ?? "";
+        if (clean.Any(char.IsControl))
+        {
+            throw new BusinessRuleException("Il nome sta su una riga sola, senza a capo.");
+        }
+
         if (clean.Length is 0 or > Department.NameMaximumLength)
         {
             throw new BusinessRuleException($"Il nome è obbligatorio e non può superare {Department.NameMaximumLength} caratteri.");

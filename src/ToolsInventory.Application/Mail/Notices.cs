@@ -235,7 +235,7 @@ public sealed class NotSuitableNotice(INoticeStore store, IOutbox queue, IPanelS
         var rules = (await settings.ReadRulesAsync(cancellationToken)).Value;
         var content = new MailContent(
             "Strumento non idoneo",
-            ["L'ultima taratura valida ha dato esito non idoneo: lo strumento non va usato finché non se ne registra una nuova con esito idoneo."],
+            ["L'ultima taratura valida ha come decisione \"Non idoneo\": lo strumento non va usato finché non se ne registra una nuova con decisione \"Idoneo\"."],
             [Notice.Table("Strumento", [item], 1, $"/strumenti/{item.Id}")]);
         var addresses = rules.ManagerAddresses.Concat(item.Address is { } own ? [own] : []).Distinct(StringComparer.OrdinalIgnoreCase);
         await queue.AddAsync(

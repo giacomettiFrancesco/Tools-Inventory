@@ -43,7 +43,7 @@ public static class XlsxTableWriter
         ArgumentNullException.ThrowIfNull(output);
         using var package = SpreadsheetDocument.Create(output, SpreadsheetDocumentType.Workbook);
         var workbook = package.AddWorkbookPart();
-        workbook.AddNewPart<WorkbookStylesPart>().Stylesheet = Styles(document.Look.Light);
+        workbook.AddNewPart<WorkbookStylesPart>().Stylesheet = Styles(document.Look.LightPalette());
 
         string[] heads = [.. new[] { document.Header }.OfType<string>(), .. document.Details];
         var headingRow = (uint)(heads.Length + 4);

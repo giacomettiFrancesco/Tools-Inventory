@@ -163,7 +163,6 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             e.Property(x => x.DisplayName).HasMaxLength(NameLength).UseCollation(CaseInsensitive);
             e.Property(x => x.Mail).HasMaxLength(320);
             e.Property(x => x.Department).HasMaxLength(NameLength);
-            e.Property(x => x.SyncedAt).HasPrecision(0);
         });
         modelBuilder.Entity<Assignment>(e =>
         {

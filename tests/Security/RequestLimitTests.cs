@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ToolsInventory.DevAuth;
@@ -46,6 +47,53 @@ public class RequestLimitTests
         request.Headers.Add(SimulatedAuthenticationHandler.HeaderName, "lettore");
         using var response = await site.App.GetTestClient().SendAsync(request, Token);
         Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+    }
+
+    [Theory]
+    [Trait("Req", "SEC-16")]
+    [InlineData("/admin/ruoli", "amministratore")]
+    [InlineData("/riassegna", "gestore")]
+    [InlineData("/preferenze", "lettore")]
+    public async Task A_reading_request_with_a_body_is_refused(string path, string user)
+    {
+        await using var site = await Site.StartAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Get, path) { Content = new FormUrlEncodedContent([new("text", "TI-"), new("persona", "prova")]) };
+        request.Headers.Add(SimulatedAuthenticationHandler.HeaderName, user);
+        using var response = await site.App.GetTestClient().SendAsync(request, Token);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await site.GetAsync(user, path)).Status);
+    }
+
+    [Theory]
+    [Trait("Req", "SEC-13")]
+    [InlineData("amministratore", "/admin/manutenzione", "on", "forse")]
+    [InlineData("amministratore", "/admin/manutenzione", "", "")]
+    [InlineData("amministratore", "/admin/invii", "id", "abc")]
+    [InlineData("amministratore", "/admin/ruoli?handler=Set", "role", "Manager")] // Without the group.
+    [InlineData("lettore", "/preferenze", "theme", "Viola")]
+    [InlineData("lettore", "/preferenze", "", "")]
+    [InlineData("gestore", "/strumenti?handler=Nessuno", "x", "1")]
+    public async Task What_cannot_be_read_is_refused_and_changes_nothing(string user, string path, string field, string value)
+    {
+        await using var site = await Site.StartAsync("UPDATE ops.Installation SET MaintenanceOn = 0;");
+        Assert.Equal(HttpStatusCode.BadRequest, (await site.PostAsync(user, path, field.Length == 0 ? [] : [(field, value)])).Status);
+        await using var db = site.Database.NewContext();
+        Assert.Equal(0, await db.AuditEntries.CountAsync(Token));
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-16")]
+    public async Task The_overview_cannot_be_used_to_flood_other_servers()
+    {
+        await using var site = await Site.StartAsync();
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 0; i < 21; i++)
+        {
+            statuses.Add((await site.GetAsync("amministratore", "/admin")).Status);
+        }
+
+        Assert.Equal(20, statuses.Count(s => s == HttpStatusCode.OK));
+        Assert.Equal(HttpStatusCode.TooManyRequests, statuses[^1]);
     }
 
     [Fact]

@@ -15,7 +15,9 @@ public sealed class LocalHealthOnlyMiddleware(RequestDelegate next)
     {
         ArgumentNullException.ThrowIfNull(context);
         var address = context.Connection.RemoteIpAddress;
-        if (context.Request.Path.StartsWithSegments("/health") && (address is null || !IPAddress.IsLoopback(address)))
+        // A site bound to one address is reached through it also from here: then both ends are the same address.
+        var isLocal = address is not null && (IPAddress.IsLoopback(address) || address.Equals(context.Connection.LocalIpAddress));
+        if (context.Request.Path.StartsWithSegments("/health") && !isLocal)
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             return Task.CompletedTask;
@@ -67,6 +69,20 @@ public sealed class MailHealthCheck(IServiceScopeFactory scopes, TimeProvider ti
         await using var session = await services.GetRequiredService<IMailTransport>().OpenAsync(cancellationToken);
         var oldest = (await services.GetRequiredService<IOutbox>().SummariseAsync(cancellationToken)).OldestPending;
         return oldest < time.GetUtcNow().UtcDateTime - Overview.MailError ? HealthCheckResult.Unhealthy("Some messages are stuck.") : HealthCheckResult.Healthy();
+    }
+}
+
+/// <summary>Healthy when the scheduled jobs have ended a run in the last two hours (brief §8.4). For the monitoring.</summary>
+public sealed class JobsHealthCheck(IServiceScopeFactory scopes, TimeProvider time) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var limit = time.GetUtcNow().UtcDateTime - Overview.JobsError;
+        return await scope.ServiceProvider.GetRequiredService<InventoryDbContext>().JobRuns
+            .AnyAsync(r => r.Command == "run" && r.Succeeded == true && r.EndedAt >= limit, cancellationToken)
+            ? HealthCheckResult.Healthy()
+            : HealthCheckResult.Unhealthy("The scheduled jobs have not completed a run for two hours.");
     }
 }
 

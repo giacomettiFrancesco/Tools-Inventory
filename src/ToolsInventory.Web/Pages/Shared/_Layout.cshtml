@@ -2,7 +2,7 @@
 @{
     var look = await Appearance.GetAsync(Context.RequestAborted);
     var theme = await Appearance.ThemeAsync(Context.RequestAborted);
-    var stylesheet = ViewData["ThemeCss"] as string ?? $"/tema/{look.Version}.css";
+    var stylesheet = ViewData["ThemeCss"] as string ?? ThemeCss.AddressOf(look);
     var path = Context.Request.Path.Value ?? "/";
 }
 <!DOCTYPE html>

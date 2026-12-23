@@ -1,5 +1,8 @@
+using System.Collections.Concurrent;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
+using ToolsInventory.Application.Appearance;
 using ToolsInventory.Domain.Appearance;
 
 namespace ToolsInventory.Web.Appearance;
@@ -10,15 +13,28 @@ namespace ToolsInventory.Web.Appearance;
 /// </summary>
 public static class ThemeCss
 {
+    private static readonly ConcurrentDictionary<AppearanceValues, string> Hashes = new();
+
+    /// <summary>
+    /// The browser keeps the style sheet for ever, and its content depends on the program too: with the version of the
+    /// appearance alone, a corrected shade would not arrive before a year.
+    /// </summary>
+    public static string AddressOf(AppearanceSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var hash = Hashes.GetOrAdd(snapshot.Values, values => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Build(values))))[..12]);
+        return string.Create(CultureInfo.InvariantCulture, $"/tema/{snapshot.Version}.css?v={hash}");
+    }
+
     public static string Build(AppearanceValues values)
     {
         ArgumentNullException.ThrowIfNull(values);
         var css = new StringBuilder();
         AppendFonts(css, values.Font);
         css.Append(":root,[data-bs-theme=light]{color-scheme:light;");
-        Append(css, values.Light);
+        Append(css, values.LightPalette());
         css.Append("}\n[data-bs-theme=dark]{color-scheme:dark;");
-        Append(css, values.Dark);
+        Append(css, values.DarkPalette());
         css.Append("}\n");
         return css.ToString();
     }

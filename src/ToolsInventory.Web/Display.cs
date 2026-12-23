@@ -1,4 +1,5 @@
 using System.Globalization;
+using ToolsInventory.Application;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.Mail;
 using ToolsInventory.Domain.Instruments;
@@ -10,7 +11,6 @@ namespace ToolsInventory.Web;
 public static class Display
 {
     private static readonly CultureInfo Italian = CultureInfo.GetCultureInfo("it-IT");
-    private static readonly TimeZoneInfo Rome = TimeZoneInfo.FindSystemTimeZoneById("Europe/Rome");
 
     public static string Label(InstrumentStatus status) => Labels.Of(status);
 
@@ -65,5 +65,5 @@ public static class Display
     /// <summary>An instant of the database (UTC) in the time of Rome.</summary>
     public static string Time(DateTime? utc) => utc is null
         ? ""
-        : TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc), Rome).ToString("dd/MM/yyyy HH:mm", Italian);
+        : RomeTime.FromUtc(utc.Value).ToString("dd/MM/yyyy HH:mm", Italian);
 }

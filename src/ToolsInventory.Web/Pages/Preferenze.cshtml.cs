@@ -14,6 +14,11 @@ public sealed class PreferenzeModel(ChooseTheme choose, PageAppearance appearanc
 
     public async Task<IActionResult> OnPostAsync(ThemeMode theme, CancellationToken cancellationToken)
     {
+        if (!ModelState.IsValid || !Enum.IsDefined(theme))
+        {
+            return BadRequest();
+        }
+
         await choose.ExecuteAsync(theme, cancellationToken);
         return RedirectToPage();
     }

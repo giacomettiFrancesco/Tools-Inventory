@@ -465,10 +465,6 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(184)");
 
-                    b.Property<DateTime>("SyncedAt")
-                        .HasPrecision(0)
-                        .HasColumnType("datetime2(0)");
-
                     b.HasKey("Id");
 
                     b.HasIndex("ObjectGuid")

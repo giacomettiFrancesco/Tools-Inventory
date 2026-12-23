@@ -80,7 +80,7 @@ public interface IOutbox
     /// <summary>Adds the messages whose key is new, and returns their keys.</summary>
     Task<IReadOnlySet<string>> AddAsync(IReadOnlyCollection<NewMail> messages, bool suppressed, DateTime now, CancellationToken cancellationToken);
 
-    /// <summary>Those to send now, the oldest first. The test messages are never among them.</summary>
+    /// <summary>Those to send now: first the ones never tried, then the oldest. The test messages are never among them.</summary>
     Task<IReadOnlyList<int>> ListDueAsync(DateTime now, CancellationToken cancellationToken);
 
     Task<bool> ExistsAsync(string key, CancellationToken cancellationToken);

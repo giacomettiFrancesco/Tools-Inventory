@@ -23,15 +23,15 @@ public sealed class RuoliModel(ListRoleGroups list, SearchGroups search, SetRole
 
     public string AdministratorsSid => options.AdministratorsGroupSid;
 
-    public async Task OnGetAsync(AppRole? role, string? text, CancellationToken cancellationToken)
+    public async Task OnGetAsync([FromQuery] AppRole? role, [FromQuery] string? text, CancellationToken cancellationToken)
     {
         (Role, Text) = (role, text);
         await TryAsync(async () => Found = text is null ? null : await search.ExecuteAsync(text, cancellationToken));
         Roles = await list.ExecuteAsync(cancellationToken);
     }
 
-    public Task<IActionResult> OnPostSetAsync(AppRole role, string sid, CancellationToken cancellationToken) =>
-        SaveAsync(role, sid, cancellationToken);
+    public Task<IActionResult> OnPostSetAsync(AppRole role, string? sid, CancellationToken cancellationToken) =>
+        string.IsNullOrEmpty(sid) ? Task.FromResult<IActionResult>(BadRequest()) : SaveAsync(role, sid, cancellationToken); // Only "Clear" removes a group.
 
     public Task<IActionResult> OnPostClearAsync(AppRole role, CancellationToken cancellationToken) => SaveAsync(role, null, cancellationToken);
 

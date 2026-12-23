@@ -31,7 +31,7 @@ public static class PdfTableWriter
         var family = document.Look.Font == FontChoice.PlexSans ? "IBMPlexSans" : "SourceSans3";
         using var regular = LoadTypeface($"{family}-Regular.ttf");
         using var bold = LoadTypeface($"{family}-Bold.ttf");
-        using var pen = new Pen(document.Look.Light, NewFont(regular, FontSize), NewFont(bold, FontSize), NewFont(bold, 11), NewFont(bold, 14));
+        using var pen = new Pen(document.Look.LightPalette(), NewFont(regular, FontSize), NewFont(bold, FontSize), NewFont(bold, 11), NewFont(bold, 14));
 
         var (pageWidth, pageHeight) = document.Landscape ? (841.89f, 595.28f) : (595.28f, 841.89f);
         var available = pageWidth - (2 * Margin);

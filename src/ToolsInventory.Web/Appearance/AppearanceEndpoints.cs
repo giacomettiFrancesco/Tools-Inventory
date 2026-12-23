@@ -11,7 +11,7 @@ namespace ToolsInventory.Web.Appearance;
 /// </summary>
 public static class AppearanceEndpoints
 {
-    // The address changes with the content, so the browser never needs to ask again.
+    // The address changes with the content (ThemeCss.AddressOf), so the browser never needs to ask again.
     private const string ForEver = "private, max-age=31536000, immutable";
 
     public static void MapAppearance(this IEndpointRouteBuilder app)

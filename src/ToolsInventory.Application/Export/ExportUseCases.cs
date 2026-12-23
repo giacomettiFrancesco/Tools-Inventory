@@ -90,7 +90,7 @@ public sealed class ReadExportChoices(ICaller caller, ILookupStore lookups, IPeo
         };
 
         async Task<IReadOnlyList<ChoiceOption>> LookupAsync(LookupKind kind) =>
-            [.. (await lookups.ListAsync(kind, cancellationToken)).Select(i => new ChoiceOption(Text(i.Id), i.IsActive ? i.Name : $"{i.Name} (non più in uso)"))];
+            [.. (await lookups.ListAsync(kind, withUses: false, cancellationToken)).Select(i => new ChoiceOption(Text(i.Id), i.IsActive ? i.Name : $"{i.Name} (non più in uso)"))];
 
         static string Text(int id) => id.ToString(CultureInfo.InvariantCulture);
     }
@@ -111,8 +111,6 @@ public sealed record ExportedFile(string Name, string ContentType, int Rows);
 public sealed class DocumentMaker(
     ICaller caller, IUnitOfWork unitOfWork, IExportStore store, ITableWriter writer, IAppearanceStore appearance, IPanelSettings settings, TimeProvider time)
 {
-    private static readonly TimeZoneInfo Rome = TimeZoneInfo.FindSystemTimeZoneById("Europe/Rome");
-
     /// <summary>Writes the document, and only then records it: what is recorded has really been made.</summary>
     public async Task<ExportedFile> MakeAsync(
         ExportRecord record, IReadOnlyList<string> details, IReadOnlyList<TableSection> sections, bool landscape, ExportFormat format, Stream output,
@@ -122,7 +120,7 @@ public sealed class DocumentMaker(
         var look = await appearance.ReadPublishedAsync(cancellationToken);
         var logo = look.Images.TryGetValue(ImageSlot.Logo, out var id) ? await appearance.ReadImageAsync(id, cancellationToken) : null;
         var texts = (await settings.ReadDocumentTextsAsync(cancellationToken)).Value;
-        var now = TimeZoneInfo.ConvertTime(time.GetUtcNow(), Rome);
+        var now = TimeZoneInfo.ConvertTime(time.GetUtcNow(), RomeTime.Zone);
         var document = new TableDocument
         {
             Look = look.Values,
@@ -283,8 +281,6 @@ public sealed class GenerateExport(ICaller caller, IExportStore store, ReadExpor
 public sealed class ExportInstrumentCard(
     ICaller caller, IInstrumentStore instruments, ICalibrationStore calibrations, IPeopleStore people, DocumentMaker maker, IClock clock)
 {
-    private static readonly TimeZoneInfo Rome = TimeZoneInfo.FindSystemTimeZoneById("Europe/Rome");
-
     /// <summary>Null when the instrument does not exist.</summary>
     public async Task<ExportedFile?> ExecuteAsync(int id, Stream output, CancellationToken cancellationToken)
     {
@@ -333,7 +329,7 @@ public sealed class ExportInstrumentCard(
             new() { Name = name, Columns = columns, Rows = rows.ToAsyncEnumerable(), ShowsName = true };
 
         static string Day(DateTime utc) =>
-            TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Rome).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+            RomeTime.FromUtc(utc).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
     }
 }
 

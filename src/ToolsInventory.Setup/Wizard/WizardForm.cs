@@ -54,6 +54,9 @@ public sealed partial class WizardForm : Form
     };
 
     private readonly TableLayoutPanel _form;
+
+    /// <summary>What the window does not show (ports, addresses, names) stays as it was in the file.</summary>
+    private SetupAnswers? _loaded;
     private Page _page;
     private bool _busy;
 
@@ -108,8 +111,13 @@ public sealed partial class WizardForm : Form
         return 0;
     }
 
+    private static SetupAnswers Empty { get; } = new()
+    {
+        SiteHost = "", CertificateThumbprint = "", WebAccount = "", JobsAccount = "", AdministratorsGroup = "", SqlServer = "",
+    };
+
     /// <summary>What the user has typed, in the same form as the answers file.</summary>
-    public SetupAnswers Answers() => new()
+    public SetupAnswers Answers() => (_loaded ?? Empty) with
     {
         SiteHost = _fields["siteHost"].Text.Trim(),
         CertificateThumbprint = (_certificates.SelectedItem as CertificateChoice)?.Thumbprint ?? "",
@@ -128,6 +136,7 @@ public sealed partial class WizardForm : Form
     public void Fill(SetupAnswers answers)
     {
         ArgumentNullException.ThrowIfNull(answers);
+        _loaded = answers;
         _fields["siteHost"].Text = answers.SiteHost;
         _fields["webAccount"].Text = answers.WebAccount;
         _fields["jobsAccount"].Text = answers.JobsAccount;
@@ -220,6 +229,13 @@ public sealed partial class WizardForm : Form
         {
             var outcome = await Task.Run(() => Program.NewEngine(
                 context, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), log).Install(planOnly: !installing));
+            if (!installing && outcome == SetupOutcome.AlreadyInstalled)
+            {
+                Show(Page.Result);
+                await ReportAsync(context, outcome, log);
+                return;
+            }
+
             if (!installing)
             {
                 SetBusy(false);

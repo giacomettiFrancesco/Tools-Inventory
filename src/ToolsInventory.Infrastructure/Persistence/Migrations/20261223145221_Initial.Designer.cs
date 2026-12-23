@@ -12,7 +12,7 @@ using ToolsInventory.Infrastructure.Persistence;
 namespace ToolsInventory.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(InventoryDbContext))]
-    [Migration("20261223144243_Initial")]
+    [Migration("20261223145221_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -467,10 +467,6 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                         .HasMaxLength(184)
                         .IsUnicode(false)
                         .HasColumnType("varchar(184)");
-
-                    b.Property<DateTime>("SyncedAt")
-                        .HasPrecision(0)
-                        .HasColumnType("datetime2(0)");
 
                     b.HasKey("Id");
 

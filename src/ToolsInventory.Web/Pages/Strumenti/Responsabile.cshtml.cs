@@ -14,7 +14,7 @@ public sealed class ResponsabileModel(OpenInstrument open, SearchPeople search, 
 
     public PersonSearch Search { get; private set; } = new("Assegna", []);
 
-    public async Task<IActionResult> OnGetAsync(int id, string? persona, CancellationToken cancellationToken)
+    public async Task<IActionResult> OnGetAsync(int id, [FromQuery] string? persona, CancellationToken cancellationToken)
     {
         save.EnsureAllowed();
         Search = await Search.RunAsync(search, persona, cancellationToken);

@@ -43,8 +43,8 @@ public sealed class InventoryDatabase : IAsyncDisposable
         await using var db = NewContext();
         await db.Database.ExecuteSqlAsync(
             $"""
-            INSERT INTO app.Person (Id, ObjectGuid, Sid, DisplayName, AccountState, SyncedAt)
-            SELECT n, NEWID(), CONCAT('S-1-5-21-7-7-7-', n), CONCAT(N'Persona ', RIGHT(CONCAT('000', n), 3)), 1, SYSUTCDATETIME()
+            INSERT INTO app.Person (Id, ObjectGuid, Sid, DisplayName, AccountState)
+            SELECT n, NEWID(), CONCAT('S-1-5-21-7-7-7-', n), CONCAT(N'Persona ', RIGHT(CONCAT('000', n), 3)), 1
             FROM (SELECT TOP ({people}) CAST(ROW_NUMBER() OVER (ORDER BY object_id) AS int) AS n FROM sys.all_objects) numbers;
             INSERT INTO app.Assignment (Id, InstrumentId, PersonId, PersonNameSnapshot, StartedAt, AssignedBy)
             SELECT i.Id, i.Id, p.Id, p.DisplayName, SYSUTCDATETIME(), N'x'

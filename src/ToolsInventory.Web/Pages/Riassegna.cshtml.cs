@@ -19,7 +19,7 @@ public sealed class RiassegnaModel(ReadAssignments assignments, SearchPeople sea
     /// <summary>How many instruments the last operation has moved.</summary>
     public int? Done { get; private set; }
 
-    public async Task OnGetAsync(int? da, string? persona, int? fatti, CancellationToken cancellationToken)
+    public async Task OnGetAsync([FromQuery] int? da, [FromQuery] string? persona, [FromQuery] int? fatti, CancellationToken cancellationToken)
     {
         save.EnsureAllowed();
         Done = fatti;

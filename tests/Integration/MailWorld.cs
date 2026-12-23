@@ -157,7 +157,7 @@ internal sealed class MailWorld : IAsyncDisposable
     {
         await using var db = Database.NewContext();
         await db.Database.ExecuteSqlAsync(
-            $"INSERT INTO app.Person (Id, ObjectGuid, Sid, DisplayName, Mail, AccountState, SyncedAt) VALUES ({id}, NEWID(), {$"S-1-5-21-7-7-7-{id}"}, {$"Persona {id}"}, {mail}, {state}, SYSUTCDATETIME());");
+            $"INSERT INTO app.Person (Id, ObjectGuid, Sid, DisplayName, Mail, AccountState) VALUES ({id}, NEWID(), {$"S-1-5-21-7-7-7-{id}"}, {$"Persona {id}"}, {mail}, {state});");
     }
 
     public async ValueTask DisposeAsync()

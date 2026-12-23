@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ToolsInventory.Application;
 using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Infrastructure.Persistence;
@@ -47,7 +48,6 @@ public sealed class SettingsStore(InventoryDbContext db) : ISettingsStore
 public sealed class AuditReader(InventoryDbContext db) : IAuditReader
 {
     public const int PageSize = 50;
-    private static readonly TimeZoneInfo Rome = TimeZoneInfo.FindSystemTimeZoneById("Europe/Rome");
 
     public async Task<PageOf<AuditRow>> SearchAsync(AuditFilter filter, int page, CancellationToken cancellationToken)
     {
@@ -90,5 +90,5 @@ public sealed class AuditReader(InventoryDbContext db) : IAuditReader
     }
 
     // The user thinks in days of Rome, the log is in UTC.
-    private static DateTime StartOf(DateOnly day) => TimeZoneInfo.ConvertTimeToUtc(day.ToDateTime(default), Rome);
+    private static DateTime StartOf(DateOnly day) => TimeZoneInfo.ConvertTimeToUtc(day.ToDateTime(default), RomeTime.Zone);
 }

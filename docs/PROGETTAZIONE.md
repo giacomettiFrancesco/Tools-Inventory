@@ -42,7 +42,7 @@ Tre schemi SQL: `app` (dati), `audit` (sola aggiunta), `ops` (installazione, cod
 | `app.InstrumentConditionChange` | `InstrumentId`, `From`, `To`, `Reason`, `ChangedBy`, `ChangedAt` | `Reason` obbligatorio; sola aggiunta |
 | `app.InstrumentType` | `Name`, `DefaultIntervalMonths`, `IsActive` | Nome univoco |
 | `app.Department`, `app.Location` | `Name`, `IsActive` | Nome univoco. Si disattivano, non si eliminano |
-| `app.Person` | `ObjectGuid`, `Sid`, `DisplayName`, `Mail`, `Department`, `AccountState`, `ThemePreference`, `SyncedAt` | `ObjectGuid` e `Sid` univoci (DEC-003) |
+| `app.Person` | `ObjectGuid`, `Sid`, `DisplayName`, `Mail`, `Department`, `AccountState` | `ObjectGuid` e `Sid` univoci (DEC-003) |
 | `app.Assignment` | `InstrumentId`, `PersonId`, `PersonNameSnapshot`, `StartedAt`, `EndedAt`, `AssignedBy` | Indice univoco su `InstrumentId` dove `EndedAt` è nullo: **un solo responsabile attivo, garantito dal database** |
 
 Nella riassegnazione, `EndedAt` del periodo chiuso e `StartedAt` del nuovo sono lo stesso istante: niente buchi né sovrapposizioni (FR-011). FR-012 usa un'unica transazione.

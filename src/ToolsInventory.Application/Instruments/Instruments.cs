@@ -222,9 +222,9 @@ public sealed class ReadInstrumentChoices(ICaller caller, ILookupStore lookups)
     {
         caller.Demand(Operation.ViewInstruments);
         return new InstrumentChoices(
-            await lookups.ListAsync(LookupKind.Type, cancellationToken),
-            await lookups.ListAsync(LookupKind.Department, cancellationToken),
-            await lookups.ListAsync(LookupKind.Location, cancellationToken));
+            await lookups.ListAsync(LookupKind.Type, withUses: false, cancellationToken),
+            await lookups.ListAsync(LookupKind.Department, withUses: false, cancellationToken),
+            await lookups.ListAsync(LookupKind.Location, withUses: false, cancellationToken));
     }
 }
 
@@ -357,6 +357,10 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
             {
                 problems[field] = $"Al massimo {maximum} caratteri.";
             }
+            else if (field != nameof(input.Notes) && clean?.Any(char.IsControl) == true)
+            {
+                problems[field] = "Una riga sola, senza a capo.";
+            }
 
             return clean;
         }
@@ -364,7 +368,7 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
         async Task<LookupItem?> ChooseAsync(LookupKind kind, int? id, int? current, string field)
         {
             // An item no longer active stays valid only for the instrument that already has it.
-            var item = id is null ? null : (await lookups.ListAsync(kind, cancellationToken)).FirstOrDefault(i => i.Id == id && (i.IsActive || i.Id == current));
+            var item = id is null ? null : (await lookups.ListAsync(kind, withUses: false, cancellationToken)).FirstOrDefault(i => i.Id == id && (i.IsActive || i.Id == current));
             if (item is null)
             {
                 problems[field] = "Scegli una voce dell'elenco.";
