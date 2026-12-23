@@ -6,7 +6,7 @@ namespace ToolsInventory.Application.Import;
 
 /// <summary>What can be imported and everything that is wrong. Rows with a blocking problem are not in the lists.</summary>
 public sealed record ImportPlan(
-    IReadOnlyList<LegacyInstrument> Instruments, IReadOnlyList<LegacyCalibration> Calibrations, IReadOnlyList<LegacyDocument> Documents,
+    ImportFacts Facts, IReadOnlyList<LegacyInstrument> Instruments, IReadOnlyList<LegacyCalibration> Calibrations, IReadOnlyList<LegacyDocument> Documents,
     IReadOnlyDictionary<string, DirectoryPerson> People, IReadOnlyList<ImportProblem> Problems)
 {
     public bool IsBlocked => Problems.Any(p => p.IsBlocking);
@@ -16,42 +16,50 @@ public sealed record ImportPlan(
 /// Reads the whole folder and checks every row, without stopping at the first mistake and without writing anything: whoever
 /// prepares the files corrects them all together (FR-050).
 /// </summary>
-public sealed class ImportAnalysis(ILegacySource source, IPeopleDirectory? directory, DateOnly today)
+public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPeopleDirectory? directory, DateOnly today)
 {
     private const int LegacyIdMaximumLength = 100;
     private const int PersonMaximumLength = 200;
     private static readonly DateOnly Oldest = new(1950, 1, 1);
 
+    /// <summary>What the archive compares: two of these that are equal there must be found now, not by a failed import.</summary>
+    private static readonly string[] Compared = ["legacy_id", "code", "type", "department", "location", "instrument_legacy_id", "calibration_legacy_id"];
+
     private readonly List<ImportProblem> _problems = [];
 
-    public async Task<ImportPlan> RunAsync(ImportFacts facts, CancellationToken cancellationToken)
+    public async Task<ImportPlan> RunAsync(CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(facts);
         if (source.ReadVersion(_problems) is { } version && version != LegacyFormat.Version)
         {
             _problems.Add(new ImportProblem("manifest.json", null, null, true, $"Versione {version} del formato: questo programma legge la {LegacyFormat.Version}."));
         }
 
-        var instruments = ReadInstruments(facts);
-        var calibrations = ReadCalibrations(facts, instruments);
-        var documents = await ReadDocumentsAsync(facts, calibrations, cancellationToken);
+        List<LegacyLine> instrumentLines = [.. source.Read(LegacyFormat.InstrumentsFile, LegacyFormat.InstrumentColumns, _problems)];
+        List<LegacyLine> calibrationLines = [.. source.Read(LegacyFormat.CalibrationsFile, LegacyFormat.CalibrationColumns, _problems)];
+        List<LegacyLine> documentLines = [.. source.Read(LegacyFormat.DocumentsFile, LegacyFormat.DocumentColumns, _problems)];
+        var texts = instrumentLines.Concat(calibrationLines).Concat(documentLines).SelectMany(l => Compared.Where(l.Values.ContainsKey).Select(c => l.Values[c]));
+        var facts = await store.ReadFactsAsync(texts, cancellationToken);
+
+        var instruments = ReadInstruments(instrumentLines, facts);
+        var calibrations = ReadCalibrations(calibrationLines, facts, instruments);
+        var documents = await ReadDocumentsAsync(documentLines, facts, calibrations, cancellationToken);
         var people = await FindPeopleAsync(instruments, cancellationToken);
-        return new ImportPlan(instruments, calibrations, documents, people, _problems);
+        return new ImportPlan(facts, instruments, calibrations, documents, people, _problems);
     }
 
-    private List<LegacyInstrument> ReadInstruments(ImportFacts facts)
+    private List<LegacyInstrument> ReadInstruments(List<LegacyLine> lines, ImportFacts facts)
     {
         const string file = LegacyFormat.InstrumentsFile;
         var found = new List<LegacyInstrument>();
-        var (ids, codes) = (new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase), new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
-        foreach (var line in source.Read(file, LegacyFormat.InstrumentColumns, _problems))
+        var (ids, codes) = (new Dictionary<string, (int Line, string Text)>(facts.SameText), new Dictionary<string, (int Line, string Text)>(facts.SameText));
+        foreach (var line in lines)
         {
             var row = new Row(file, line, _problems);
             var id = row.Text("legacy_id", LegacyIdMaximumLength, required: true);
             var code = row.Text("code", Instrument.CodeMaximumLength, required: true);
             row.Unique("legacy_id", id, ids);
             row.Unique("code", code, codes);
-            if (code is not null && facts.Codes.TryGetValue(code, out var owner) && !string.Equals(owner, id, StringComparison.OrdinalIgnoreCase))
+            if (code is not null && facts.Codes.TryGetValue(code, out var owner) && !facts.SameText.Equals(owner, id))
             {
                 row.Block("code", $"Il codice {code} è già usato nell'archivio da uno strumento che non viene da questa riga.");
             }
@@ -84,13 +92,13 @@ public sealed class ImportAnalysis(ILegacySource source, IPeopleDirectory? direc
         return found;
     }
 
-    private List<LegacyCalibration> ReadCalibrations(ImportFacts facts, List<LegacyInstrument> instruments)
+    private List<LegacyCalibration> ReadCalibrations(List<LegacyLine> lines, ImportFacts facts, List<LegacyInstrument> instruments)
     {
         const string file = LegacyFormat.CalibrationsFile;
         var found = new List<LegacyCalibration>();
-        var ids = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var known = instruments.Select(i => i.LegacyId).Concat(facts.Instruments.Keys).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var line in source.Read(file, LegacyFormat.CalibrationColumns, _problems))
+        var ids = new Dictionary<string, (int Line, string Text)>(facts.SameText);
+        var known = instruments.Select(i => i.LegacyId).Concat(facts.Instruments.Keys).ToHashSet(facts.SameText);
+        foreach (var line in lines)
         {
             var row = new Row(file, line, _problems);
             var id = row.Text("legacy_id", LegacyIdMaximumLength, required: true);
@@ -98,7 +106,7 @@ public sealed class ImportAnalysis(ILegacySource source, IPeopleDirectory? direc
             var instrument = row.Text("instrument_legacy_id", LegacyIdMaximumLength, required: true);
             if (instrument is not null && !known.Contains(instrument))
             {
-                row.Block("instrument_legacy_id", $"Lo strumento {instrument} non c'è, oppure la sua riga ha un errore.");
+                row.Block("instrument_legacy_id", $"Lo strumento {Row.Short(instrument)} non c'è, oppure la sua riga ha un errore.");
             }
 
             var date = row.Date("date", required: true);
@@ -133,20 +141,21 @@ public sealed class ImportAnalysis(ILegacySource source, IPeopleDirectory? direc
         return found;
     }
 
-    private async Task<List<LegacyDocument>> ReadDocumentsAsync(ImportFacts facts, List<LegacyCalibration> calibrations, CancellationToken cancellationToken)
+    private async Task<List<LegacyDocument>> ReadDocumentsAsync(
+        List<LegacyLine> lines, ImportFacts facts, List<LegacyCalibration> calibrations, CancellationToken cancellationToken)
     {
         const string file = LegacyFormat.DocumentsFile;
         var found = new List<LegacyDocument>();
-        var (owners, paths) = (new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
-        var known = calibrations.Select(c => c.LegacyId).Concat(facts.Calibrations.Keys).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var line in source.Read(file, LegacyFormat.DocumentColumns, _problems))
+        var (owners, paths) = (new Dictionary<string, (int Line, string Text)>(facts.SameText), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        var known = calibrations.Select(c => c.LegacyId).Concat(facts.Calibrations.Keys).ToHashSet(facts.SameText);
+        foreach (var line in lines)
         {
             var row = new Row(file, line, _problems);
             var calibration = row.Text("calibration_legacy_id", LegacyIdMaximumLength, required: true);
             row.Unique("calibration_legacy_id", calibration, owners); // One document for each calibration, as in the application.
             if (calibration is not null && !known.Contains(calibration))
             {
-                row.Block("calibration_legacy_id", $"La taratura {calibration} non c'è, oppure la sua riga ha un errore.");
+                row.Block("calibration_legacy_id", $"La taratura {Row.Short(calibration)} non c'è, oppure la sua riga ha un errore.");
             }
 
             var path = row.Text("relative_path", 1_000, required: true);
@@ -175,7 +184,7 @@ public sealed class ImportAnalysis(ILegacySource source, IPeopleDirectory? direc
             }
             else if (!LegacyFormat.ContentTypes.TryGetValue(extension, out var type))
             {
-                row.Block("original_name", $"Il tipo {extension} non è ammesso. Sono ammessi: {string.Join(", ", LegacyFormat.ContentTypes.Keys)}.");
+                row.Block("original_name", $"Il tipo {Row.Short(extension)} non è ammesso. Sono ammessi: {string.Join(", ", LegacyFormat.ContentTypes.Keys)}.");
             }
             else
             {
@@ -183,6 +192,11 @@ public sealed class ImportAnalysis(ILegacySource source, IPeopleDirectory? direc
                 {
                     row.Warn("original_name", $"{name} si chiama PDF ma non lo è: si potrà solo scaricare.");
                     type = "application/octet-stream";
+                }
+
+                if (calibration is not null && facts.Calibrations.TryGetValue(calibration, out var stored) && stored.DocumentSha256 is { } hash && !hash.SequenceEqual(examined.Sha256!))
+                {
+                    row.Warn("relative_path", $"Il documento {path} è diverso da quello già importato: nell'archivio resta quello di prima.");
                 }
 
                 if (row.IsValid)
@@ -201,7 +215,7 @@ public sealed class ImportAnalysis(ILegacySource source, IPeopleDirectory? direc
             }
         }
 
-        foreach (var extra in source.ListDocuments().Where(p => !paths.Contains(p)))
+        foreach (var extra in source.ListDocuments(_problems).Where(p => !paths.Contains(p)))
         {
             _problems.Add(new ImportProblem(LegacyFormat.DocumentsFolder, null, null, false, $"Il file {extra} non è citato in {file}: non viene importato."));
         }
@@ -230,7 +244,7 @@ public sealed class ImportAnalysis(ILegacySource source, IPeopleDirectory? direc
             var who = $"{some.Key} ({some.Count()} strumenti)";
             if (person is null)
             {
-                _problems.Add(new ImportProblem(file, some.First().Line, column, false, $"{who} non è in Active Directory: gli strumenti restano senza responsabile."));
+                _problems.Add(new ImportProblem(file, some.First().Line, column, false, $"{who} non si trova in Active Directory, o è di un altro dominio: gli strumenti restano senza responsabile."));
                 continue;
             }
 
@@ -249,6 +263,9 @@ public sealed class ImportAnalysis(ILegacySource source, IPeopleDirectory? direc
     private sealed class Row(string file, LegacyLine line, List<ImportProblem> problems)
     {
         public bool IsValid { get; private set; } = true;
+
+        /// <summary>A wrong value can be a whole page: a message quotes its beginning.</summary>
+        public static string Short(string text) => text.Length <= 80 ? text : text[..80] + "…";
 
         public void Block(string column, string message)
         {
@@ -283,11 +300,14 @@ public sealed class ImportAnalysis(ILegacySource source, IPeopleDirectory? direc
             return oneLine ? text : text.ReplaceLineEndings("\n");
         }
 
-        public void Unique(string column, string? value, Dictionary<string, int> seen)
+        public void Unique(string column, string? value, Dictionary<string, (int Line, string Text)> seen)
         {
-            if (value is not null && !seen.TryAdd(value, line.Number))
+            if (value is not null && !seen.TryAdd(value, (line.Number, value)))
             {
-                Block(column, $"{value} è già alla riga {seen[value]}.");
+                var first = seen[value];
+                Block(column, first.Text == value
+                    ? $"{Short(value)} è già alla riga {first.Line}."
+                    : $"{Short(value)} è già alla riga {first.Line}, scritto \"{Short(first.Text)}\": per l'archivio è lo stesso testo.");
             }
         }
 
@@ -303,7 +323,7 @@ public sealed class ImportAnalysis(ILegacySource source, IPeopleDirectory? direc
                 return date;
             }
 
-            Block(column, $"\"{text}\" non è una data scritta come AAAA-MM-GG.");
+            Block(column, $"\"{Short(text)}\" non è una data scritta come AAAA-MM-GG.");
             return null;
         }
 
@@ -318,7 +338,7 @@ public sealed class ImportAnalysis(ILegacySource source, IPeopleDirectory? direc
                 case "false":
                     return false;
                 case var other:
-                    Block(column, $"\"{other}\" non è ammesso: scrivi true, false o niente.");
+                    Block(column, $"\"{Short(other)}\" non è ammesso: scrivi true, false o niente.");
                     return null;
             }
         }
@@ -335,7 +355,7 @@ public sealed class ImportAnalysis(ILegacySource source, IPeopleDirectory? direc
                 return months;
             }
 
-            Block(column, $"\"{text}\" non è un numero di mesi da {Instrument.MinimumInterval} a {Instrument.MaximumInterval}.");
+            Block(column, $"\"{Short(text)}\" non è un numero di mesi da {Instrument.MinimumInterval} a {Instrument.MaximumInterval}.");
             return null;
         }
 
@@ -346,7 +366,7 @@ public sealed class ImportAnalysis(ILegacySource source, IPeopleDirectory? direc
             var found = choices.Where(c => c.Text == text).Select(c => (T?)c.Value).FirstOrDefault();
             if (found is null && text is not null)
             {
-                Block(column, $"\"{text}\" non è ammesso. Valori: {string.Join(", ", choices.Select(c => c.Text))}.");
+                Block(column, $"\"{Short(text)}\" non è ammesso. Valori: {string.Join(", ", choices.Select(c => c.Text))}.");
             }
 
             return found ?? default;

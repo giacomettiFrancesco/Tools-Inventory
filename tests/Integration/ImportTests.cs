@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using DocumentFormat.OpenXml.Packaging;
@@ -186,8 +187,11 @@ public sealed class ImportTests : IAsyncLifetime
         await File.WriteAllTextAsync(path, text.ReplaceLineEndings("\r\n"), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), Token);
         Assert.Empty((await ImportAsync(trial: true)).Problems);
 
-        await File.WriteAllTextAsync(path, text, Encoding.Latin1, Token);
-        Assert.Contains("UTF-8", Assert.Single((await ImportAsync(trial: true)).Problems).Message, StringComparison.Ordinal);
+        foreach (var wrong in new[] { Encoding.Latin1.GetBytes(text), [.. Encoding.UTF8.Preamble, .. Encoding.Latin1.GetBytes(text)], [.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes(text)] })
+        {
+            await File.WriteAllBytesAsync(path, wrong, Token);
+            Assert.Contains("UTF-8", Assert.Single((await ImportAsync(trial: true)).Problems).Message, StringComparison.Ordinal);
+        }
 
         await File.WriteAllTextAsync(path, text, Token);
         foreach (var (manifest, refused) in new[] { ("{\"version\":2}", true), ("versione 1", true), ("[]", true), ("{\"version\":1}", false) })
@@ -236,6 +240,10 @@ public sealed class ImportTests : IAsyncLifetime
         var report = await ImportAsync(trial: false);
         Assert.Contains("non è ammesso", Assert.Single(report.Problems, p => p.IsBlocking).Message, StringComparison.Ordinal);
         Assert.False(report.Written);
+        if (path.StartsWith("colleg", StringComparison.Ordinal))
+        {
+            Assert.Equal(2, report.Problems.Count(p => !p.IsBlocking && p.Message.Contains("è un collegamento", StringComparison.Ordinal))); // Listed even when no row names them.
+        }
     }
 
     [Fact]
@@ -289,6 +297,166 @@ public sealed class ImportTests : IAsyncLifetime
         await ImportAsync(trial: false);
         await PrepareAsync("2;a-1;Altro;Calibro;;;;;;Officina;Armadio;12;in_use;;", "");
         Assert.Equal("code", Assert.Single((await ImportAsync(trial: false)).Problems, p => p.IsBlocking).Column);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-050")]
+    public async Task Texts_that_the_database_considers_equal_are_equal_already_in_the_trial()
+    {
+        const string rest = ";;;;;;Officina;Armadio;12;in_use;;";
+        await PrepareAsync($"1;A-1;Uno;Straße{rest}\n2;A-2;Due;Strasse{rest}\n3;A-3;Tre;STRASSE{rest}", "");
+        Assert.Empty((await ImportAsync(trial: true)).Problems);
+        Assert.True((await ImportAsync(trial: false)).Written);
+        await using (var db = _database.NewContext())
+        {
+            Assert.Equal("Straße", (await db.InstrumentTypes.SingleAsync(Token)).Name);
+        }
+
+        // The accent as one character and as two; a wide digit; an identifier that differs in case.
+        await PrepareAsync($"10;Qualit\u00E0;Uno;B{rest}\n11;Qualita\u0300;Due;B{rest}\n12;A-\uFF11;Tre;B{rest}\nx;X-1;Uno;B{rest}\nX;X-2;Due;B{rest}", "");
+        var problems = (await ImportAsync(trial: true)).Problems;
+        Assert.Equal([(3, "code"), (4, "code"), (6, "legacy_id")], problems.Select(p => (p.Line ?? 0, p.Column ?? "")));
+        Assert.Contains("stesso testo", problems[0].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-050")]
+    [Trait("Req", "FR-052")]
+    public async Task A_later_trial_compares_with_what_the_archive_says_now()
+    {
+        await PrepareAsync(GoodInstrument, GoodCalibration + "2027-01-31\n11;1;2025-01-31;true;true;;;");
+        Assert.Equal(0, (await ImportAsync(trial: false)).Differences);
+        await using (var db = _database.NewContext())
+        {
+            await TestCaller.UnitOfWork(db, AppRole.Manager).RunAsync(Operation.ManageInstruments, async t =>
+                (await db.Instruments.AsTracking().SingleAsync(t)).IntervalMonths = 6, Token);
+        }
+
+        // One calibration is new, one is no longer in the files, and the interval is not the one of the files.
+        await PrepareAsync("", GoodCalibration + "2027-01-31\n12;1;2026-02-28;true;true;;;2027-02-28");
+        var trial = Assert.Single((await ImportAsync(trial: true)).Reconciliation); // Also without its row in instruments.csv.
+        Assert.Equal((2, 3, new DateOnly(2026, 8, 28)), (trial.ExpectedCalibrations, trial.Calibrations, trial.DueDate));
+        Assert.Contains("non ci sono più", trial.Note, StringComparison.Ordinal);
+        Assert.Equal(trial, Assert.Single((await ImportAsync(trial: false)).Reconciliation));
+
+        await PrepareAsync(GoodInstrument, GoodCalibration + "2027-01-31\n11;1;2025-01-31;true;true;;;\n12;1;2026-02-28;true;true;;;2027-02-28");
+        Assert.Contains("più 6 mesi", Assert.Single((await ImportAsync(trial: true)).Reconciliation).Note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-020")]
+    [Trait("Req", "FR-052")]
+    public async Task On_the_same_day_the_last_recorded_counts_whoever_recorded_it()
+    {
+        await PrepareAsync(GoodInstrument, GoodCalibration);
+        await ImportAsync(trial: false);
+        await using (var db = _database.NewContext())
+        {
+            // The site took its block of identifiers before the import: this one is lower.
+            var instrument = await db.Instruments.Select(i => i.Id).SingleAsync(Token);
+            await TestCaller.UnitOfWork(db, AppRole.Operator).RunAsync(Operation.RecordCalibration, _ =>
+            {
+                db.Calibrations.Add(new Calibration
+                {
+                    Id = 1,
+                    InstrumentId = instrument,
+                    Date = new DateOnly(2026, 1, 31),
+                    InTolerance = false,
+                    Suitable = false,
+                    OperatorSid = "S-1-5-21-1",
+                    OperatorName = "Prova",
+                    Origin = CalibrationOrigin.Application,
+                    CreatedAt = DateTime.UtcNow.AddMinutes(1),
+                });
+                return Task.CompletedTask;
+            }, Token);
+            Assert.False((await db.WithFacts().Select(r => r.Facts.LastSuitable).SingleAsync(Token)));
+            Assert.Equal(1, (await new CalibrationStore(db).ListAsync(instrument, Token))[0].Id);
+        }
+
+        var difference = Assert.Single((await ImportAsync(trial: true)).Reconciliation);
+        Assert.False(difference.Matches);
+        Assert.Contains("un'altra", difference.Note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-052")]
+    public async Task A_different_decision_on_the_same_day_is_a_difference()
+    {
+        await PrepareAsync(GoodInstrument, GoodCalibration);
+        await ImportAsync(trial: false);
+        await PrepareAsync(GoodInstrument, "11;1;2026-01-31;false;false;;;\n" + GoodCalibration); // Above: in the files the first one still wins.
+        var trial = Assert.Single((await ImportAsync(trial: true)).Reconciliation);
+        Assert.Equal((true, false, false), (trial.ExpectedSuitable, trial.Suitable, trial.Matches));
+        Assert.Equal(trial, Assert.Single((await ImportAsync(trial: false)).Reconciliation));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-051")]
+    public async Task A_document_corrected_after_the_import_is_reported()
+    {
+        var path = Path.Combine(_folder, "files", "a.pdf");
+        await File.WriteAllTextAsync(path, "%PDF-1.4 uno", Token);
+        await PrepareAsync(GoodInstrument, GoodCalibration, "10;a.pdf;a.pdf");
+        Assert.Empty((await ImportAsync(trial: false)).Problems);
+        await File.WriteAllTextAsync(path, "%PDF-1.4 due", Token);
+        var problem = Assert.Single((await ImportAsync(trial: false)).Problems);
+        Assert.False(problem.IsBlocking);
+        Assert.Contains("resta quello di prima", problem.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-051")]
+    public async Task A_folder_that_cannot_be_read_is_named_in_the_report()
+    {
+        var closed = Directory.CreateDirectory(Path.Combine(_folder, "files", "2025")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(closed, "a.pdf"), "%PDF-1.4", Token);
+        await PrepareAsync(GoodInstrument, GoodCalibration, "10;2025/a.pdf;a.pdf");
+        Close();
+        try
+        {
+            var problems = (await ImportAsync(trial: false)).Problems;
+            Assert.All(problems, p => Assert.True(p.IsBlocking));
+            Assert.Equal(["documents.csv", "files"], problems.Select(p => p.File));
+            Assert.Contains("files/2025", problems[1].Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Open();
+        }
+
+        void Close()
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                Icacls("/deny", "*S-1-1-0:(RX)");
+            }
+            else
+            {
+                File.SetUnixFileMode(closed, UnixFileMode.None);
+            }
+        }
+
+        void Open()
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                Icacls("/remove:d", "*S-1-1-0");
+            }
+            else
+            {
+                File.SetUnixFileMode(closed, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+        }
+
+        void Icacls(string action, string value)
+        {
+            var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "icacls.exe"), [closed, action, value]) { CreateNoWindow = true, RedirectStandardOutput = true };
+            using var process = Process.Start(start)!;
+            process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            Assert.Equal(0, process.ExitCode);
+        }
     }
 
     [Fact]
@@ -377,8 +545,9 @@ public sealed class ImportTests : IAsyncLifetime
         Assert.Equal(["Riepilogo", "Errori e avvisi", "Quadratura"], package.WorkbookPart!.Workbook!.Descendants<Sheet>().Select(s => s.Name!.Value));
         Assert.Contains("più 12 mesi", string.Concat(package.WorkbookPart.WorksheetParts.Select(p => p.Worksheet!.InnerText)), StringComparison.Ordinal);
 
-        await File.AppendAllTextAsync(Path.Combine(_folder, "calibrations.csv"), "\nx;1;2026-01-31;boh;true;;;", Token);
+        await File.AppendAllTextAsync(Path.Combine(_folder, "calibrations.csv"), $"\nx;1;2026-01-31;boh;true;;;\n{new string('y', 40_000)};1;{new string('z', 40_000)};true;true;;;", Token);
         Assert.False(await work.RunAsync(trial: false, Token));
+        Assert.Equal((2, 0), (Directory.GetFiles(reports, "import-*.xlsx").Length, Directory.GetFiles(reports, "*.tmp").Length));
         await db.Database.ExecuteSqlRawAsync("UPDATE ops.Installation SET MaintenanceOn = 1;", Token);
         await Assert.ThrowsAsync<InvalidOperationException>(() => work.RunAsync(trial: false, Token));
     }
@@ -496,7 +665,7 @@ public sealed class ImportTests : IAsyncLifetime
 
         public Task<LegacyFile> ExamineAsync(string relativePath, CancellationToken cancellationToken) => _inner.ExamineAsync(relativePath, cancellationToken);
 
-        public IReadOnlyList<string> ListDocuments() => _inner.ListDocuments();
+        public IReadOnlyList<string> ListDocuments(ICollection<ImportProblem> problems) => _inner.ListDocuments(problems);
 
         public Stream Open(string relativePath) => new MemoryStream(Encoding.UTF8.GetBytes("%PDF-1.4 altro"));
     }

@@ -1,3 +1,4 @@
+using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Domain.Instruments;
 
 namespace ToolsInventory.Application.Import;
@@ -129,32 +130,39 @@ public interface ILegacySource
 
     Task<LegacyFile> ExamineAsync(string relativePath, CancellationToken cancellationToken);
 
-    /// <summary>Relative paths of every file in the folder of the documents.</summary>
-    IReadOnlyList<string> ListDocuments();
+    /// <summary>Relative paths of every file in the folder of the documents. Links and folders that cannot be read become problems.</summary>
+    IReadOnlyList<string> ListDocuments(ICollection<ImportProblem> problems);
 
     Stream Open(string relativePath);
 }
 
-/// <param name="Instruments">Identifier in the archive and code, by identifier in the previous application.</param>
+/// <param name="SameText">
+/// Compares as the columns of the archive do, which is not as .NET does: "Straße" and "Strasse", or an accent written in two
+/// ways, are the same there. It knows the texts given to <see cref="IImportStore.ReadFactsAsync"/> and those of the archive.
+/// </param>
+/// <param name="Instruments">Identifier in the archive, by identifier in the previous application.</param>
 /// <param name="Codes">Every code already used, with the identifier in the previous application if there is one.</param>
-/// <param name="Calibrations">Identifier in the archive and whether it has its document, by identifier in the previous application.</param>
+/// <param name="Calibrations">Identifier in the archive and hash of the document, if there is one, by identifier in the previous application.</param>
 public sealed record ImportFacts(
-    IReadOnlyDictionary<string, (int Id, string Code)> Instruments, IReadOnlyDictionary<string, string?> Codes,
-    IReadOnlyDictionary<string, (int Id, bool HasDocument)> Calibrations);
+    IEqualityComparer<string> SameText, IReadOnlyDictionary<string, int> Instruments, IReadOnlyDictionary<string, string?> Codes,
+    IReadOnlyDictionary<string, (int Id, byte[]? DocumentSha256)> Calibrations);
 
+/// <param name="Code">Code in the archive.</param>
 /// <param name="Calibrations">Imported calibrations of the instrument.</param>
-/// <param name="LastDate">Date of the last valid one.</param>
-/// <param name="DueDate">Due date worked out by the application.</param>
-public sealed record ArchivedInstrument(int Calibrations, DateOnly? LastDate, DateOnly? DueDate);
+/// <param name="Facts">What decides its due date.</param>
+public sealed record ArchivedInstrument(string Code, int Calibrations, CalibrationFacts Facts);
 
 /// <summary>The writing methods are to be called inside a unit of work.</summary>
 public interface IImportStore
 {
-    Task<ImportFacts> ReadFactsAsync(CancellationToken cancellationToken);
+    /// <param name="texts">Every text of the files that must be compared with others or with the archive.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    Task<ImportFacts> ReadFactsAsync(IEnumerable<string> texts, CancellationToken cancellationToken);
 
-    /// <summary>Adds the instruments, with the items of the lists that are missing and their responsible person.</summary>
-    Task AddInstrumentsAsync(
-        IReadOnlyList<LegacyInstrument> instruments, IReadOnlyDictionary<string, DirectoryPerson> people, string author, DateTime now, CancellationToken cancellationToken);
+    /// <summary>Adds the instruments, with the items of the lists that are missing and their responsible person. Returns their identifiers, in the same order.</summary>
+    Task<IReadOnlyList<int>> AddInstrumentsAsync(
+        IReadOnlyList<LegacyInstrument> instruments, IReadOnlyDictionary<string, DirectoryPerson> people, IEqualityComparer<string> sameText, string author, DateTime now,
+        CancellationToken cancellationToken);
 
     /// <summary>Adds the calibrations and returns their identifiers, in the same order.</summary>
     Task<IReadOnlyList<int>> AddCalibrationsAsync(
@@ -164,5 +172,5 @@ public interface IImportStore
     Task<bool> IsIntactAsync(int calibrationId, CancellationToken cancellationToken);
 
     /// <summary>What the archive says now, by identifier in the previous application.</summary>
-    Task<IReadOnlyDictionary<string, ArchivedInstrument>> ReadOutcomeAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<string, ArchivedInstrument>> ReadOutcomeAsync(IEqualityComparer<string> sameText, CancellationToken cancellationToken);
 }

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using ToolsInventory.Application;
 using ToolsInventory.Application.Import;
 using ToolsInventory.Infrastructure.Persistence;
 
@@ -38,7 +39,16 @@ public sealed class ImportWork(JobRunner runner, IServiceScopeFactory scopes, Ti
         var importable = false;
         for (var attempt = 1; ; attempt++)
         {
-            var outcome = await runner.RunAsync("import", async token => importable = await ImportAsync(trial, token), cancellationToken);
+            JobOutcome outcome;
+            try
+            {
+                outcome = await runner.RunAsync("import", async token => importable = await ImportAsync(trial, token), cancellationToken);
+            }
+            catch (DuplicateValueException error)
+            {
+                throw new InvalidOperationException("Durante l'import qualcuno ha aggiunto dal sito un codice o una voce di elenco uguale. Rilancia: riprende da dove era arrivato.", error);
+            }
+
             if (outcome == JobOutcome.Completed)
             {
                 return importable;

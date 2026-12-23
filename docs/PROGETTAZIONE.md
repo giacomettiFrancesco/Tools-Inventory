@@ -57,7 +57,7 @@ Nella riassegnazione, `EndedAt` del periodo chiuso e `StartedAt` del nuovo sono 
 
 L'annullo è una **riga in più**, non una modifica. Così agli account applicativi si nega `UPDATE` e `DELETE` su tutte e tre le tabelle: "una taratura salvata non si modifica" vale anche se il codice ha un difetto.
 
-Indice portante: `Calibration (InstrumentId, Date DESC, Id DESC) INCLUDE (Suitable, InTolerance)`.
+Indice portante: `Calibration (InstrumentId, Date DESC, CreatedAt DESC, Id DESC) INCLUDE (Suitable, InTolerance)`.
 
 ### 2.3 Sistema
 

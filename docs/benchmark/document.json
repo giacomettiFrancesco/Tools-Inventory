@@ -5,25 +5,25 @@
   "measures": [
     {
       "name": "write 25 MB, slowest",
-      "value": 352,
+      "value": 371,
       "unit": "ms",
       "limit": null
     },
     {
       "name": "write, peak live memory above the baseline",
-      "value": 0.2,
+      "value": 0.1,
       "unit": "MB",
       "limit": 8
     },
     {
       "name": "read 25 MB, slowest",
-      "value": 222,
+      "value": 245,
       "unit": "ms",
       "limit": null
     },
     {
       "name": "read, peak live memory above the baseline",
-      "value": 0.2,
+      "value": 0.3,
       "unit": "MB",
       "limit": 8
     }

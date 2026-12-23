@@ -59,6 +59,25 @@ public sealed class SafetyTests : IDisposable
     }
 
     [Fact]
+    [Trait("Req", "FR-070")]
+    [Trait("Req", "SEC-11")]
+    public void What_a_removal_leaves_does_not_prevent_a_new_installation_unless_it_is_unsafe()
+    {
+        var context = Context("programma");
+        foreach (var left in (string[])[context.Files.ImportDirectory, context.Files.ImportReportDirectory])
+        {
+            File.WriteAllText(Path.Combine(Directory.CreateDirectory(left).FullName, "a.csv"), "x");
+        }
+
+        Assert.Empty(new DataFolderStep(context).Check());
+        Icacls(context.Files.ImportDirectory, "/setowner", LocalService);
+        Assert.Contains("appartiene a", Assert.Single(new DataFolderStep(context).Check()), StringComparison.Ordinal);
+        Icacls(context.Files.ImportDirectory, "/setowner", "*S-1-5-32-544");
+        File.WriteAllText(Path.Combine(context.Answers.DataDirectory, "altro.txt"), "x");
+        Assert.Contains("contiene già dei file", Assert.Single(new DataFolderStep(context).Check()), StringComparison.Ordinal);
+    }
+
+    [Fact]
     [Trait("Req", "SEC-11")]
     public void A_folder_that_is_a_link_to_another_one_is_refused()
     {

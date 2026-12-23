@@ -19,6 +19,7 @@ I dati reali non vanno mai nel repository, che è pubblico.
 - Testo in UTF-8, separatore `;`. La prima riga contiene i nomi delle colonne, tutte e solo quelle elencate qui, in qualsiasi ordine.
 - Date come `2026-01-31`.
 - Un testo che contiene `;`, un a capo, o che inizia con virgolette va tra virgolette. Le virgolette al suo interno si scrivono doppie: `"Sonda detta ""lunga"""`.
+- Codici, identificativi e voci di elenco si confrontano come fa SQL Server: maiuscole e minuscole sono uguali, e anche `Straße` e `Strasse`. Due codici uguali bloccano; di due voci di elenco uguali resta la prima.
 - Gli spazi all'inizio e alla fine dei valori non contano. Un valore vuoto significa "non registrato".
 - `legacy_id` è l'identificativo nel vecchio applicativo: unico nel file, al massimo 100 caratteri, sempre lo stesso a ogni export. È ciò che rende l'import ripetibile.
 
@@ -38,7 +39,7 @@ I dati reali non vanno mai nel repository, che è pubblico.
 | `responsible_login` | No | `DOMINIO\nome`, `nome` o `nome@dominio` |
 | `notes` | No | Al massimo 4.000 caratteri |
 
-Se un responsabile non è in Active Directory, lo strumento viene importato senza responsabile e il rapporto lo segnala.
+Se un responsabile non è in Active Directory, o è di un altro dominio, lo strumento viene importato senza responsabile e il rapporto lo segnala.
 
 ## `calibrations.csv`
 
@@ -53,7 +54,7 @@ Se un responsabile non è in Active Directory, lo strumento viene importato senz
 | `notes` | No | Al massimo 2.000 caratteri |
 | `due_date` | No | Scadenza calcolata dal vecchio applicativo. **Serve solo al confronto** |
 
-Se due tarature dello stesso strumento hanno la stessa data, vale quella scritta più in basso nel file.
+Se due tarature dello stesso strumento hanno la stessa data, vale quella scritta più in basso nel file. Se arrivano con import diversi, vale l'ultima importata: la quadratura lo segnala.
 
 ## `documents.csv`
 
@@ -73,9 +74,10 @@ Basta un errore bloccante perché non venga importato nulla. Il rapporto li elen
 
 | Bloccante | Solo segnalato |
 |---|---|
-| Colonna mancante o sconosciuta, file non in UTF-8 | File in `files` non citato in `documents.csv` |
+| Colonna mancante o sconosciuta, file non in UTF-8 | File in `files` non citato in `documents.csv`, collegamento ad altre cartelle non citato |
 | Valore obbligatorio vuoto, troppo lungo o scritto in modo errato | File chiamato PDF che non lo è: si potrà solo scaricare |
 | `legacy_id` o `code` ripetuto, o codice già usato nell'archivio | Esito e decisione in contrasto senza note |
 | Taratura di uno strumento che non c'è, documento di una taratura che non c'è | Responsabile non trovato, o con l'account disabilitato |
 | Documento mancante, vuoto, troppo grande o di tipo non ammesso | Mail accese durante l'import |
-| Active Directory che non risponde, se ci sono responsabili | |
+| Active Directory che non risponde, se ci sono responsabili | Documento diverso da quello già importato: resta il primo |
+| Cartella dentro `files` che non si può leggere | |

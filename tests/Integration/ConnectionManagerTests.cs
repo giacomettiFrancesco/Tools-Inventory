@@ -206,4 +206,15 @@ public class AdministrationRulesTests
     [InlineData("a\0b", @"a\00b")]
     [InlineData("Niccolò", "Niccolò")]
     public void Ldap_values_cannot_change_the_filter(string value, string expected) => Assert.Equal(expected, LdapFilter.Escape(value));
+
+    [Theory]
+    [Trait("Req", "FR-050")]
+    [InlineData("rossi", "(sAMAccountName=rossi)")]
+    [InlineData("azienda\\rossi", "(sAMAccountName=rossi)")]
+    [InlineData("azienda.example\\rossi", "(sAMAccountName=rossi)")]
+    [InlineData("rossi@azienda.example", "(userPrincipalName=rossi@azienda.example)")]
+    [InlineData("AZIENDA\\r*)(cn=*", "(sAMAccountName=r\\2a\\29\\28cn=\\2a)")]
+    [InlineData("ALTRA\\rossi", null)]
+    public void A_login_is_searched_only_in_our_domain(string login, string? expected) =>
+        Assert.Equal(expected, LdapFilter.ForLogin(login, "AZIENDA", "azienda.example"));
 }

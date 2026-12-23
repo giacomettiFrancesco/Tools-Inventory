@@ -67,7 +67,7 @@ public sealed class ExportStore(InventoryDbContext db) : IExportStore
         (from c in db.Calibrations.Where(c => instrumentIds.Contains(c.InstrumentId))
          join i in db.Instruments on c.InstrumentId equals i.Id
          from d in db.CalibrationDocuments.Where(d => d.CalibrationId == c.Id).DefaultIfEmpty()
-         orderby i.Code, c.Date descending, c.Id descending
+         orderby i.Code, c.Date descending, c.CreatedAt descending, c.Id descending
          select new HistoryRow
          {
              Code = i.Code,

@@ -12,13 +12,16 @@ namespace ToolsInventory.Application.Import;
 /// <param name="Calibrations">Calibrations here.</param>
 /// <param name="ExpectedLastDate">Last calibration in the files.</param>
 /// <param name="LastDate">Last calibration here.</param>
+/// <param name="ExpectedSuitable">Its decision in the files.</param>
+/// <param name="Suitable">Its decision here.</param>
 /// <param name="ExpectedDueDate">Due date in the files, if they have it.</param>
 /// <param name="DueDate">Due date worked out here.</param>
 /// <param name="Note">Why it differs, when it is known.</param>
 public sealed record Reconciliation(
-    string Code, string LegacyId, int ExpectedCalibrations, int Calibrations, DateOnly? ExpectedLastDate, DateOnly? LastDate, DateOnly? ExpectedDueDate, DateOnly? DueDate, string? Note)
+    string Code, string LegacyId, int ExpectedCalibrations, int Calibrations, DateOnly? ExpectedLastDate, DateOnly? LastDate, bool? ExpectedSuitable, bool? Suitable,
+    DateOnly? ExpectedDueDate, DateOnly? DueDate, string? Note)
 {
-    public bool Matches => ExpectedCalibrations == Calibrations && ExpectedLastDate == LastDate && (ExpectedDueDate is null || ExpectedDueDate == DueDate);
+    public bool Matches => ExpectedCalibrations == Calibrations && ExpectedLastDate == LastDate && ExpectedSuitable == Suitable && (ExpectedDueDate is null || ExpectedDueDate == DueDate);
 }
 
 /// <param name="Name">What is counted.</param>
@@ -50,8 +53,8 @@ public sealed class ImportHistory(
     public async Task<ImportReport> ExecuteAsync(bool trial, CancellationToken cancellationToken)
     {
         caller.Demand(Operation.ImportHistory);
-        var facts = await store.ReadFactsAsync(cancellationToken);
-        var plan = await new ImportAnalysis(source, directory, clock.Today).RunAsync(facts, cancellationToken);
+        var plan = await new ImportAnalysis(source, store, directory, clock.Today).RunAsync(cancellationToken);
+        var facts = plan.Facts;
         if ((await settings.ReadRulesAsync(cancellationToken)).Value.MailOn)
         {
             // Brief §8.6: only after the import, or people receive reminders about half of the data.
@@ -60,7 +63,7 @@ public sealed class ImportHistory(
 
         LegacyInstrument[] instruments = [.. plan.Instruments.Where(i => !facts.Instruments.ContainsKey(i.LegacyId))];
         LegacyCalibration[] calibrations = [.. plan.Calibrations.Where(c => !facts.Calibrations.ContainsKey(c.LegacyId))];
-        LegacyDocument[] attachments = [.. plan.Documents.Where(d => !facts.Calibrations.TryGetValue(d.CalibrationLegacyId, out var c) || !c.HasDocument)];
+        LegacyDocument[] attachments = [.. plan.Documents.Where(d => !facts.Calibrations.TryGetValue(d.CalibrationLegacyId, out var c) || c.DocumentSha256 is null)];
         ImportCount[] counts =
         [
             new("Strumenti", plan.Instruments.Count, plan.Instruments.Count - instruments.Length, instruments.Length),
@@ -69,32 +72,40 @@ public sealed class ImportHistory(
         ];
         if (trial || plan.IsBlocked)
         {
-            return new ImportReport(trial, false, counts, plan.Problems, Compare(plan, Forecast(plan)));
+            var now = await store.ReadOutcomeAsync(facts.SameText, cancellationToken);
+            return new ImportReport(trial, false, counts, plan.Problems, Compare(plan, Forecast(plan, calibrations, now)));
         }
 
-        await WriteAsync(instruments, calibrations, attachments, plan.People, cancellationToken);
-        return new ImportReport(false, true, counts, plan.Problems, Compare(plan, await store.ReadOutcomeAsync(cancellationToken)));
+        await WriteAsync(plan, instruments, calibrations, attachments, cancellationToken);
+        return new ImportReport(false, true, counts, plan.Problems, Compare(plan, await store.ReadOutcomeAsync(facts.SameText, cancellationToken)));
     }
 
     /// <summary>In pieces, each in its own transaction: an interruption loses at most one, and the next import does the rest.</summary>
     private async Task WriteAsync(
-        LegacyInstrument[] instruments, LegacyCalibration[] calibrations, LegacyDocument[] attachments, IReadOnlyDictionary<string, DirectoryPerson> people,
-        CancellationToken cancellationToken)
+        ImportPlan plan, LegacyInstrument[] instruments, LegacyCalibration[] calibrations, LegacyDocument[] attachments, CancellationToken cancellationToken)
     {
+        var instrumentIds = new Dictionary<string, int>(plan.Facts.Instruments, plan.Facts.SameText);
         foreach (var some in instruments.Chunk(InstrumentsTogether))
         {
-            await unitOfWork.RunAsync(Operation.ImportHistory, token => store.AddInstrumentsAsync(some, people, caller.Name, Now, token), cancellationToken);
+            IReadOnlyList<int> ids = [];
+            await unitOfWork.RunAsync(
+                Operation.ImportHistory,
+                async token => ids = await store.AddInstrumentsAsync(some, plan.People, plan.Facts.SameText, caller.Name, Now, token),
+                cancellationToken);
+            foreach (var (instrument, id) in some.Zip(ids))
+            {
+                instrumentIds.Add(instrument.LegacyId, id);
+            }
         }
 
-        var facts = await store.ReadFactsAsync(cancellationToken);
-        var byCalibration = attachments.ToDictionary(d => d.CalibrationLegacyId, StringComparer.OrdinalIgnoreCase);
+        var byCalibration = attachments.ToDictionary(d => d.CalibrationLegacyId, plan.Facts.SameText);
         foreach (var some in Pieces(calibrations, c => byCalibration.TryGetValue(c.LegacyId, out var document) ? document.Size : 0))
         {
             await unitOfWork.RunAsync(
                 Operation.ImportHistory,
                 async token =>
                 {
-                    var ids = await store.AddCalibrationsAsync([.. some.Select(c => (c, facts.Instruments[c.InstrumentLegacyId].Id))], Now, token);
+                    var ids = await store.AddCalibrationsAsync([.. some.Select(c => (c, instrumentIds[c.InstrumentLegacyId]))], Now, token);
                     foreach (var (calibration, id) in some.Zip(ids))
                     {
                         if (byCalibration.Remove(calibration.LegacyId, out var document))
@@ -110,7 +121,7 @@ public sealed class ImportHistory(
         foreach (var document in byCalibration.Values)
         {
             await unitOfWork.RunAsync(
-                Operation.ImportHistory, token => AttachAsync(document, facts.Calibrations[document.CalibrationLegacyId].Id, token), cancellationToken);
+                Operation.ImportHistory, token => AttachAsync(document, plan.Facts.Calibrations[document.CalibrationLegacyId].Id, token), cancellationToken);
         }
     }
 
@@ -162,48 +173,62 @@ public sealed class ImportHistory(
         }
     }
 
-    /// <summary>What the archive will say, worked out from the files with the same rule as the application.</summary>
-    private static Dictionary<string, ArchivedInstrument> Forecast(ImportPlan plan)
+    /// <summary>What the archive will say: what it says now, with the rows that would be added. Same rule as the application.</summary>
+    private static Dictionary<string, ArchivedInstrument> Forecast(ImportPlan plan, LegacyCalibration[] calibrations, IReadOnlyDictionary<string, ArchivedInstrument> now)
     {
-        var history = plan.Calibrations.ToLookup(c => c.InstrumentLegacyId, StringComparer.OrdinalIgnoreCase);
-        return plan.Instruments.ToDictionary(
-            i => i.LegacyId,
-            i =>
+        var forecast = new Dictionary<string, ArchivedInstrument>(now, plan.Facts.SameText);
+        foreach (var i in plan.Instruments.Where(i => !now.ContainsKey(i.LegacyId)))
+        {
+            forecast.Add(i.LegacyId, new ArchivedInstrument(i.Code, 0, new CalibrationFacts
             {
-                var last = LastOf(history[i.LegacyId]);
-                var facts = new CalibrationFacts
-                {
-                    Condition = i.Condition,
-                    SubjectToCalibration = i.IntervalMonths is not null,
-                    IntervalMonths = i.IntervalMonths,
-                    LastDate = last?.Date,
-                    LastSuitable = last?.Suitable,
-                };
-                return new ArchivedInstrument(history[i.LegacyId].Count(), last?.Date, StatusRule.DueDateOf(facts));
-            },
-            StringComparer.OrdinalIgnoreCase);
+                Condition = i.Condition,
+                SubjectToCalibration = i.IntervalMonths is not null,
+                IntervalMonths = i.IntervalMonths,
+            }));
+        }
+
+        foreach (var added in calibrations.GroupBy(c => c.InstrumentLegacyId, plan.Facts.SameText))
+        {
+            var before = forecast[added.Key];
+            var last = LastOf(added)!;
+            // On the same day the last one recorded counts, and these would be recorded now.
+            var facts = before.Facts.LastDate > last.Date ? before.Facts : new CalibrationFacts
+            {
+                Condition = before.Facts.Condition,
+                SubjectToCalibration = before.Facts.SubjectToCalibration,
+                IntervalMonths = before.Facts.IntervalMonths,
+                FirstDueDate = before.Facts.FirstDueDate,
+                LastDate = last.Date,
+                LastSuitable = last.Suitable,
+            };
+            forecast[added.Key] = new ArchivedInstrument(before.Code, before.Calibrations + added.Count(), facts);
+        }
+
+        return forecast;
     }
 
+    /// <summary>Every instrument of the files, also those that are only named by a calibration.</summary>
     private static List<Reconciliation> Compare(ImportPlan plan, IReadOnlyDictionary<string, ArchivedInstrument> archive)
     {
-        var history = plan.Calibrations.ToLookup(c => c.InstrumentLegacyId, StringComparer.OrdinalIgnoreCase);
+        var history = plan.Calibrations.ToLookup(c => c.InstrumentLegacyId, plan.Facts.SameText);
         return
         [
-            .. plan.Instruments.OrderBy(i => i.Code, StringComparer.OrdinalIgnoreCase).Select(i =>
-            {
-                var last = LastOf(history[i.LegacyId]);
-                var here = archive.GetValueOrDefault(i.LegacyId) ?? new ArchivedInstrument(0, null, null);
-                return new Reconciliation(i.Code, i.LegacyId, history[i.LegacyId].Count(), here.Calibrations, last?.Date, here.LastDate, last?.DueDate, here.DueDate, Explain(i, last, here));
-            }),
+            .. plan.Instruments.Select(i => i.LegacyId).Concat(history.Select(g => g.Key)).Distinct(plan.Facts.SameText)
+                .Select(id => (Id: id, Here: archive[id], Last: LastOf(history[id]), Count: history[id].Count())).OrderBy(x => x.Here.Code, StringComparer.OrdinalIgnoreCase)
+                .Select(x => new Reconciliation(
+                    x.Here.Code, x.Id, x.Count, x.Here.Calibrations, x.Last?.Date, x.Here.Facts.LastDate, x.Last?.Suitable, x.Here.Facts.LastSuitable, x.Last?.DueDate,
+                    StatusRule.DueDateOf(x.Here.Facts), Explain(x.Last, x.Count, x.Here))),
         ];
     }
 
-    private static string? Explain(LegacyInstrument instrument, LegacyCalibration? last, ArchivedInstrument here) =>
-        here.LastDate != last?.Date ? "Dopo l'import, qui è stata registrata o annullata una taratura."
-        : last?.DueDate is null || last.DueDate == here.DueDate ? null
+    private static string? Explain(LegacyCalibration? last, int count, ArchivedInstrument here) =>
+        here.Calibrations != count ? "Qui ci sono tarature importate in precedenza che nei file non ci sono più."
+        : here.Facts.LastDate != last?.Date || here.Facts.LastSuitable != last?.Suitable
+            ? "Qui l'ultima taratura valida è un'altra: ne è stata registrata o annullata una, oppure quelle dello stesso giorno sono arrivate con import diversi."
+        : last?.DueDate is null || last.DueDate == StatusRule.DueDateOf(here.Facts) ? null
         : last.Suitable == false ? "L'ultima taratura ha decisione \"Non idoneo\": qui non c'è una scadenza finché non se ne registra una nuova."
-        : instrument.IntervalMonths is null ? "Senza intervallo lo strumento non è soggetto a taratura."
-        : $"Qui la scadenza è la data dell'ultima taratura più {instrument.IntervalMonths} mesi.";
+        : !here.Facts.SubjectToCalibration ? "Qui lo strumento non è soggetto a taratura."
+        : $"Qui la scadenza è la data dell'ultima taratura più {here.Facts.IntervalMonths} mesi.";
 
     /// <summary>The most recent; on the same day the last one written, as in the application.</summary>
     private static LegacyCalibration? LastOf(IEnumerable<LegacyCalibration> history) => history.OrderByDescending(c => c.Date).ThenByDescending(c => c.Line).FirstOrDefault();

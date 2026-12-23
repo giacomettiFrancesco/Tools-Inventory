@@ -13,6 +13,9 @@ public static class ImportReportFile
 {
     /// <summary>What a person can still read. The total is always written in the summary.</summary>
     public const int MaximumProblems = 10_000;
+
+    /// <summary>Far below the limit of a cell: no message may prevent the report.</summary>
+    private const int MaximumMessage = 2_000;
     private static readonly CultureInfo Italian = CultureInfo.GetCultureInfo("it-IT");
 
     /// <summary>Writes the report in the folder and returns its path.</summary>
@@ -33,8 +36,22 @@ public static class ImportReportFile
             Details = [local.ToString("dd/MM/yyyy HH:mm", Italian), Outcome(report)],
             Sections = [Summary(report), Problems(report), Reconciliation(report)],
         };
-        await using var output = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
-        await new TableWriter().WriteAsync(document, ExportFormat.Xlsx, output, cancellationToken);
+        // Whoever waits for the report never finds half of one.
+        var unfinished = path + ".tmp";
+        try
+        {
+            await using (var output = new FileStream(unfinished, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            {
+                await new TableWriter().WriteAsync(document, ExportFormat.Xlsx, output, cancellationToken);
+            }
+
+            File.Move(unfinished, path);
+        }
+        finally
+        {
+            File.Delete(unfinished);
+        }
+
         return path;
     }
 
@@ -55,7 +72,7 @@ public static class ImportReportFile
         Name = "Riepilogo",
         Columns =
         [
-            new("Voce", ColumnKind.Text, 34), new("Nei file", ColumnKind.Number, 12), new("Già presenti", ColumnKind.Number, 14),
+            new("Voce", ColumnKind.Text, 34), new("Righe valide nei file", ColumnKind.Number, 20), new("Già presenti", ColumnKind.Number, 14),
             new(report.Written ? "Aggiunti" : "Da aggiungere", ColumnKind.Number, 16),
         ],
         Rows = Rows(
@@ -77,7 +94,7 @@ public static class ImportReportFile
         ],
         // The blocking ones first: they are the ones to correct.
         Rows = Rows(report.Problems.OrderByDescending(p => p.IsBlocking).Take(MaximumProblems)
-            .Select(p => (IReadOnlyList<object?>)[p.IsBlocking ? new ToneText("Bloccante", Tone.Error) : new ToneText("Avviso", Tone.Warning), p.File, p.Line, p.Column, p.Message])),
+            .Select(p => (IReadOnlyList<object?>)[p.IsBlocking ? new ToneText("Bloccante", Tone.Error) : new ToneText("Avviso", Tone.Warning), p.File, p.Line, p.Column, p.Message.Length <= MaximumMessage ? p.Message : p.Message[..MaximumMessage] + "…"])),
     };
 
     private static TableSection Reconciliation(ImportReport report) => new()
@@ -86,15 +103,19 @@ public static class ImportReportFile
         Columns =
         [
             new("Codice", ColumnKind.Text, 18), new("Confronto", ColumnKind.Text, 14), new("Tarature nei file", ColumnKind.Number, 16), new("Tarature qui", ColumnKind.Number, 14),
-            new("Ultima nei file", ColumnKind.Date, 15), new("Ultima qui", ColumnKind.Date, 14), new("Scadenza nei file", ColumnKind.Date, 17),
+            new("Ultima nei file", ColumnKind.Date, 15), new("Ultima qui", ColumnKind.Date, 14), new("Decisione nei file", ColumnKind.Text, 17),
+            new("Decisione qui", ColumnKind.Text, 15), new("Scadenza nei file", ColumnKind.Date, 17),
             new("Scadenza qui", ColumnKind.Date, 14), new("Spiegazione", ColumnKind.Text, 80),
         ],
         Rows = Rows(report.Reconciliation.OrderBy(r => r.Matches).Take(GenerateExport.SheetMaximumRows).Select(r => (IReadOnlyList<object?>)
         [
             r.Code, r.Matches ? new ToneText("Uguale", Tone.Good) : new ToneText("Diverso", Tone.Warning), r.ExpectedCalibrations, r.Calibrations,
-            r.ExpectedLastDate, r.LastDate, r.ExpectedDueDate, r.DueDate, r.Note,
+            r.ExpectedLastDate, r.LastDate, Decision(r.ExpectedLastDate, r.ExpectedSuitable), Decision(r.LastDate, r.Suitable), r.ExpectedDueDate, r.DueDate, r.Note,
         ])),
     };
+
+    private static string? Decision(DateOnly? date, bool? suitable) =>
+        date is null ? null : suitable switch { true => "Idoneo", false => "Non idoneo", null => "Non registrata" };
 
     private static async IAsyncEnumerable<IReadOnlyList<object?>> Rows(IEnumerable<IReadOnlyList<object?>> rows)
     {

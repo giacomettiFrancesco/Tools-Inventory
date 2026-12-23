@@ -65,6 +65,8 @@ Stato: **proposta** = valida per procedere, il committente può cambiarla.
 | DEC-057 | 23/12/2026 | FR-050: responsabile che non si trova in Active Directory | Avviso, e strumento senza responsabile. Se Active Directory non risponde, l'import si blocca | Chi è uscito dall'azienda non deve fermare lo storico; un guasto invece toglierebbe il responsabile a tutti | `ImportAnalysis.FindPeopleAsync` |
 | DEC-058 | 23/12/2026 | §5.6: `interval_months` vuoto | Strumento non soggetto a taratura | Il formato non ha una colonna apposita | Aggiungere la colonna in una versione 2 |
 | DEC-059 | 23/12/2026 | §5.2: esito e decisione in contrasto senza note, nello storico | Importata, con un avviso | Le note non si possono inventare e la taratura è avvenuta | Renderla bloccante in `ImportAnalysis` |
+| DEC-060 | 23/12/2026 | §5.2: "a parità di data, l'ultima registrata" | Conta l'ora di registrazione, poi l'identificativo | Sito e processi prendono gli identificativi a blocchi: dopo un import, una taratura registrata dal sito poteva risultare più vecchia di quella importata | Nessuno previsto |
+| DEC-061 | 23/12/2026 | FR-050: quali testi sono uguali nei file da importare | Lo si chiede a SQL Server già nella prova a vuoto | Le sue regole non sono quelle di .NET: la prova diceva "importabile" e l'import falliva | Nessuno previsto |
 
 ## Quando l'agente si ferma e chiede (DEC-014)
 

@@ -8,7 +8,7 @@ namespace ToolsInventory.Infrastructure.Persistence;
 public sealed class CalibrationStore(InventoryDbContext db) : ICalibrationStore
 {
     public async Task<IReadOnlyList<CalibrationItem>> ListAsync(int instrumentId, CancellationToken cancellationToken) =>
-        await Items(db.Calibrations.Where(c => c.InstrumentId == instrumentId).OrderByDescending(c => c.Date).ThenByDescending(c => c.Id))
+        await Items(db.Calibrations.Where(c => c.InstrumentId == instrumentId).OrderByDescending(c => c.Date).ThenByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id))
             .ToListAsync(cancellationToken);
 
     public Task<CalibrationItem?> ReadAsync(int id, CancellationToken cancellationToken) =>

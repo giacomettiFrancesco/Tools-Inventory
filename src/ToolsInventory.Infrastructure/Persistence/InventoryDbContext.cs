@@ -134,7 +134,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             e.Property(x => x.Range).HasMaxLength(200).UseCollation(CaseInsensitive);
             e.Property(x => x.Resolution).HasMaxLength(100).UseCollation(CaseInsensitive);
             e.Property(x => x.Notes).HasMaxLength(4_000).UseCollation(CaseInsensitive);
-            e.Property(x => x.LegacyId).HasMaxLength(100);
+            e.Property(x => x.LegacyId).HasMaxLength(100).UseCollation(CaseInsensitive);
             e.HasIndex(x => x.LegacyId).IsUnique();
             e.Property(x => x.RowVersion).IsRowVersion();
             e.HasOne<InstrumentType>().WithMany().HasForeignKey(x => x.TypeId).OnDelete(DeleteBehavior.Restrict);
@@ -195,13 +195,14 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             e.Property(x => x.Notes).HasMaxLength(Calibration.NotesMaximumLength);
             e.Property(x => x.OperatorSid).HasMaxLength(SidLength).IsUnicode(false);
             e.Property(x => x.OperatorName).HasMaxLength(NameLength);
-            e.Property(x => x.LegacyId).HasMaxLength(100);
+            e.Property(x => x.LegacyId).HasMaxLength(100).UseCollation(CaseInsensitive);
             e.Property(x => x.CreatedAt).HasPrecision(0);
             e.HasIndex(x => x.RequestId).IsUnique();
             e.HasIndex(x => x.LegacyId).IsUnique();
             e.HasOne<Instrument>().WithMany().HasForeignKey(x => x.InstrumentId).OnDelete(DeleteBehavior.Restrict);
-            e.HasIndex(x => new { x.InstrumentId, x.Date, x.Id })
-                .IsDescending(false, true, true)
+            // On the same day the last one recorded counts. The identifier alone does not tell: site and jobs take theirs in blocks.
+            e.HasIndex(x => new { x.InstrumentId, x.Date, x.CreatedAt, x.Id })
+                .IsDescending(false, true, true, true)
                 .IncludeProperties(x => new { x.Suitable, x.InTolerance });
         });
         modelBuilder.Entity<CalibrationVoid>(e =>

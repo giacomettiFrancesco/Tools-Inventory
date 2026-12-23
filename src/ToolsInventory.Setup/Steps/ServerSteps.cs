@@ -172,7 +172,7 @@ public sealed class DataFolderStep(SetupContext context) : ISetupStep
     public string Id => "data";
     public string Name => $"Impostazioni in {context.Answers.DataDirectory}";
 
-    public IReadOnlyList<string> Check() => Folder.ProblemsOf(context.Answers.DataDirectory);
+    public IReadOnlyList<string> Check() => Folder.ProblemsOf(context.Answers.DataDirectory, context.Files.ImportDirectory, context.Files.ImportReportDirectory);
 
     public void Apply()
     {
@@ -349,10 +349,13 @@ public sealed class InstalledProgramStep(SetupContext context) : ISetupStep
 
 internal static class Folder
 {
-    /// <summary>A folder for Setup must not exist, or be empty and not belong to somebody else.</summary>
-    public static IReadOnlyList<string> ProblemsOf(string path) =>
-        Permissions.ProblemOf(new DirectoryInfo(path)) is { } problem ? [problem]
-        : Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any() ? [$"{path} contiene già dei file. Scegli un'altra cartella o svuotala."]
+    /// <summary>
+    /// A folder for Setup must not exist, or be empty and not belong to somebody else. A removal leaves the given ones, which
+    /// are the customer's: they may be there, if they are safe.
+    /// </summary>
+    public static IReadOnlyList<string> ProblemsOf(string path, params string[] left) =>
+        left.Prepend(path).Select(p => Permissions.ProblemOf(new DirectoryInfo(p))).OfType<string>().ToList() is { Count: > 0 } problems ? problems
+        : Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Except(left, StringComparer.OrdinalIgnoreCase).Any() ? [$"{path} contiene già dei file. Scegli un'altra cartella o svuotala."]
         : [];
 
     public static void DeleteIfEmpty(string path)

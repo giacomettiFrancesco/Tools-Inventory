@@ -13,7 +13,7 @@ namespace ToolsInventory.Infrastructure.Import;
 public sealed class LegacyFolder(string root) : ILegacySource
 {
     private const string ManifestFile = "manifest.json";
-    private readonly Lazy<(Dictionary<string, string> Files, HashSet<string> Links)> _documents = new(() => Scan(Path.Combine(root, LegacyFormat.DocumentsFolder)));
+    private readonly Lazy<Contents> _documents = new(() => Scan(Path.Combine(root, LegacyFormat.DocumentsFolder)));
 
     public int? ReadVersion(ICollection<ImportProblem> problems)
     {
@@ -100,6 +100,11 @@ public sealed class LegacyFolder(string root) : ILegacySource
             return new LegacyFile(LegacyPathState.Forbidden);
         }
 
+        if (_documents.Value.Closed.Any(c => IsUnder(path, c)))
+        {
+            return new LegacyFile(LegacyPathState.Unreadable);
+        }
+
         if (!_documents.Value.Files.TryGetValue(path, out var full))
         {
             return new LegacyFile(LegacyPathState.Missing);
@@ -125,7 +130,22 @@ public sealed class LegacyFolder(string root) : ILegacySource
         }
     }
 
-    public IReadOnlyList<string> ListDocuments() => [.. _documents.Value.Files.Keys.Order(StringComparer.OrdinalIgnoreCase)];
+    public IReadOnlyList<string> ListDocuments(ICollection<ImportProblem> problems)
+    {
+        ArgumentNullException.ThrowIfNull(problems);
+        const string folder = LegacyFormat.DocumentsFolder;
+        foreach (var closed in _documents.Value.Closed)
+        {
+            problems.Add(new ImportProblem(folder, null, null, true, $"La cartella {folder}/{closed} non si può leggere: controlla i permessi. I file vanno copiati, non spostati."));
+        }
+
+        foreach (var link in _documents.Value.Links)
+        {
+            problems.Add(new ImportProblem(folder, null, null, false, $"{folder}/{link} è un collegamento: non viene seguito. Copia i file veri."));
+        }
+
+        return [.. _documents.Value.Files.Keys.Order(StringComparer.OrdinalIgnoreCase)];
+    }
 
     public Stream Open(string relativePath)
     {
@@ -135,13 +155,15 @@ public sealed class LegacyFolder(string root) : ILegacySource
     }
 
     private static bool IsUnder(string path, string link) =>
-        path.Equals(link, StringComparison.OrdinalIgnoreCase) || path.StartsWith(link + "/", StringComparison.OrdinalIgnoreCase);
+        link.Length == 0 || path.Equals(link, StringComparison.OrdinalIgnoreCase) || path.StartsWith(link + "/", StringComparison.OrdinalIgnoreCase);
 
     private static (string? Text, string? Problem) ReadText(string path)
     {
         try
         {
-            return (File.ReadAllText(path, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true)), null);
+            // Not File.ReadAllText: after a mark at the start it would replace the wrong bytes in silence.
+            ReadOnlySpan<byte> bytes = File.ReadAllBytes(path);
+            return (new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes.StartsWith(Encoding.UTF8.Preamble) ? bytes[Encoding.UTF8.Preamble.Length..] : bytes), null);
         }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -161,41 +183,50 @@ public sealed class LegacyFolder(string root) : ILegacySource
     {
         var (missing, unknown) = (columns.Except(header).ToList(), header.Except(columns).ToList());
         return missing.Count > 0 ? $"Mancano le colonne: {string.Join(", ", missing)}. Il separatore è il punto e virgola."
-            : unknown.Count > 0 ? $"Colonne non previste: {string.Join(", ", unknown)}."
+            : unknown.Count > 0 ? $"Colonne non previste: {string.Join(", ", unknown.Select(u => u.Length <= 80 ? u : u[..80] + "…"))}."
             : header.Count != columns.Count ? "Una colonna è ripetuta."
             : null;
     }
 
-    /// <summary>Every file by relative path, and the links that were not followed.</summary>
-    private static (Dictionary<string, string> Files, HashSet<string> Links) Scan(string folder)
+    /// <param name="Files">Full path of every file, by relative path.</param>
+    /// <param name="Links">Links, that are never followed. The empty one is the folder itself.</param>
+    /// <param name="Closed">Folders that cannot be listed. The empty one is the folder itself.</param>
+    private sealed record Contents(Dictionary<string, string> Files, List<string> Links, List<string> Closed);
+
+    private static Contents Scan(string folder)
     {
-        var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var links = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var contents = new Contents(new(StringComparer.OrdinalIgnoreCase), [], []);
         var start = new DirectoryInfo(folder);
-        if (start.Exists && !IsLink(start))
+        if (start.Exists)
         {
             Add(start, "");
         }
 
-        return (files, links);
+        return contents;
 
-        void Add(DirectoryInfo directory, string prefix)
+        void Add(FileSystemInfo item, string path)
         {
-            foreach (var item in directory.EnumerateFileSystemInfos())
+            if (IsLink(item))
             {
-                var path = prefix + item.Name;
-                if (IsLink(item))
+                contents.Links.Add(path);
+            }
+            else if (item is DirectoryInfo directory)
+            {
+                try
                 {
-                    links.Add(path);
+                    foreach (var inner in directory.GetFileSystemInfos())
+                    {
+                        Add(inner, path.Length == 0 ? inner.Name : $"{path}/{inner.Name}");
+                    }
                 }
-                else if (item is DirectoryInfo inner)
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
-                    Add(inner, path + "/");
+                    contents.Closed.Add(path);
                 }
-                else
-                {
-                    files.TryAdd(path, item.FullName);
-                }
+            }
+            else
+            {
+                contents.Files.TryAdd(path, item.FullName);
             }
         }
 

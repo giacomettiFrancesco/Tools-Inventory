@@ -52,7 +52,8 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("LegacyId")
                         .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_CI_AS");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(2000)
@@ -86,10 +87,10 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("[RequestId] IS NOT NULL");
 
-                    b.HasIndex("InstrumentId", "Date", "Id")
-                        .IsDescending(false, true, true);
+                    b.HasIndex("InstrumentId", "Date", "CreatedAt", "Id")
+                        .IsDescending(false, true, true, true);
 
-                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("InstrumentId", "Date", "Id"), new[] { "Suitable", "InTolerance" });
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("InstrumentId", "Date", "CreatedAt", "Id"), new[] { "Suitable", "InTolerance" });
 
                     b.ToTable("Calibration", "app", t =>
                         {
@@ -216,7 +217,8 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("LegacyId")
                         .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_CI_AS");
 
                     b.Property<int>("LocationId")
                         .HasColumnType("int");

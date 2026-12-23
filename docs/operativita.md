@@ -440,7 +440,7 @@ Salva i log, se ti servono, poi:
 - Non chiede conferma.
 - Rimuove sito, pool, assegnazione del certificato, attività pianificata, origine degli eventi, programma, impostazioni e log.
 - Usa i valori registrati durante l'installazione, anche se il file di risposte è cambiato. Conta però `dataDirectory`, che dice dove cercarli.
-- Le cartelle `import` e `import-report` restano, se contengono file: eliminale tu quando non servono più.
+- Le cartelle `import` e `import-report` restano, se contengono file: eliminale tu quando non servono più. Non impediscono una nuova installazione.
 - Restano anche database, accessi SQL, certificato, funzionalità di Windows, Hosting Bundle, gMSA, gruppi, DNS e SPN.
 - La voce tra i programmi installati non offre la rimozione: si usa solo questo comando.
 
@@ -460,7 +460,7 @@ Non ancora disponibile: arriva con la fase 6.
 
 Porta nell'applicativo strumenti, tarature e documenti del vecchio programma. I file da preparare sono descritti in [FORMATO-IMPORT.md](FORMATO-IMPORT.md).
 
-L'import si può ripetere: aggiunge ciò che manca e non modifica ciò che c'è già. Se viene interrotto, rilancialo.
+L'import si può ripetere: aggiunge ciò che manca e non modifica ciò che c'è già, documenti compresi. Se viene interrotto, rilancialo.
 
 ### Prima
 
@@ -478,9 +478,9 @@ Non scrive nulla nel database. Alla fine lascia in `C:\ProgramData\ToolsInventor
 
 | Foglio | Contenuto |
 |---|---|
-| Riepilogo | Quante righe ci sono nei file, quante sono già nell'archivio, quante verrebbero aggiunte |
+| Riepilogo | Quante righe valide ci sono nei file, quante sono già nell'archivio, quante verrebbero aggiunte |
 | Errori e avvisi | File, riga, colonna e che cosa correggere. Prima quelli bloccanti, al massimo 10.000 righe |
-| Quadratura | Per ogni strumento: numero di tarature, ultima taratura e scadenza, nei file e qui. Prima quelli diversi |
+| Quadratura | Per ogni strumento: numero di tarature, ultima taratura, sua decisione e scadenza, nei file e qui. Nella prova a vuoto "qui" è l'archivio come sarebbe dopo l'import. Prima quelli diversi |
 
 Correggi i file e ripeti finché non restano errori bloccanti. Le differenze di scadenza vanno approvate dall'ufficio che usa gli strumenti: ognuna ha la sua spiegazione.
 
@@ -508,6 +508,7 @@ Get-Content C:\ProgramData\ToolsInventory\logs\jobs-*.log -Tail 20
 |---|---|
 | Il server è in manutenzione o non è quello attivo | Termina la manutenzione e rilancia |
 | Un'altra attività è ancora in corso | Riprova più tardi. L'import aspetta già fino a 10 minuti |
+| Durante l'import qualcuno ha aggiunto dal sito… | Rilancia: riprende da dove era arrivato |
 | The document … is not the one that was examined | Un file è cambiato durante l'import. Rilancia: riprende da dove era arrivato |
 
 ## 18. Quando qualcosa non funziona

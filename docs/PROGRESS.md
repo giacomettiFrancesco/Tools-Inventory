@@ -33,7 +33,7 @@ Verifica indipendente di §13.3 sulla Fase 1, fatta il 23/12/2026: 8 difetti ser
 
 **Analisi delle Fasi 1-3**, il 23/12/2026: codice, interfaccia, sicurezza, manuali. Difetti corretti insieme alla Fase 4; il resto è in `BACKLOG.md`.
 
-**Fase 5: scritta** sul branch `feat/5-import`, provata solo con dati sintetici. Prova a vuoto, import ripetibile con documenti, rapporto in Excel con errori e quadratura, due attività pianificate a richiesta. Formato in [FORMATO-IMPORT.md](FORMATO-IMPORT.md), esempio in `samples/import`. Resta aperto FR-053: serve lo schema dell'export (D6, prova HW-8).
+**Fase 5: scritta** sul branch `feat/5-import`, provata solo con dati sintetici. Prova a vuoto, import ripetibile con documenti, rapporto in Excel con errori e quadratura, due attività pianificate a richiesta. Formato in [FORMATO-IMPORT.md](FORMATO-IMPORT.md), esempio in `samples/import`. Resta aperto FR-053: serve lo schema dell'export (D6, prova HW-8). Verifica indipendente di §13.3 fatta il 23/12/2026: 3 difetti seri e 11 minori, tutti corretti.
 
 **Prossimo passo:** merge della Fase 5, poi Fase 6 (aggiornamento, migrazione, consegna). L'invio dal relay reale è la prova HW-7. Prove `hw` appena c'è una macchina in dominio.
 
