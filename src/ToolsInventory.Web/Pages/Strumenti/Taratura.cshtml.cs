@@ -125,13 +125,13 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
         if (Item.Condition == InstrumentCondition.Retired)
         {
             // Before the PDFs are chosen, and not after they have been sent. No number is kept for what cannot be recorded.
-            Problem ??= RecordCalibration.Retired;
+            Problem = RecordCalibration.Retired;
             Input = Input with { Number = null };
             return Page();
         }
 
         // The same as before, unless it has been used, or left for so long that somebody else has it.
-        var number = await record.ReserveNumberAsync(id, cancellationToken);
+        var number = await record.ReserveNumberAsync(id, Input.Number, cancellationToken);
         if (Input.Number is { } shown && shown != number)
         {
             Problem ??= RecordCalibration.NumberTaken(shown);
