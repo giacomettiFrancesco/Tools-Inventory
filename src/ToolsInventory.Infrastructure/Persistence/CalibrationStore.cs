@@ -14,8 +14,14 @@ public sealed class CalibrationStore(InventoryDbContext db) : ICalibrationStore
     public Task<CalibrationItem?> ReadAsync(int id, CancellationToken cancellationToken) =>
         Items(db.Calibrations.Where(c => c.Id == id)).SingleOrDefaultAsync(cancellationToken);
 
-    public Task<int?> FindRequestAsync(Guid requestId, int instrumentId, CancellationToken cancellationToken) =>
-        db.Calibrations.Where(c => c.RequestId == requestId && c.InstrumentId == instrumentId).Select(c => (int?)c.Id).SingleOrDefaultAsync(cancellationToken);
+    public async Task<SentCalibration?> FindRequestAsync(Guid requestId, CancellationToken cancellationToken)
+    {
+        var sent = await db.Calibrations.Where(c => c.RequestId == requestId)
+            .Join(db.CalibrationDocuments, c => c.Id, d => d.CalibrationId, (c, d) => new { Calibration = c, d.Sha256 }).SingleOrDefaultAsync(cancellationToken);
+        return sent is null ? null : new SentCalibration(sent.Calibration.Id, new SentContent(
+            sent.Calibration.InstrumentId, sent.Calibration.Date, sent.Calibration.InTolerance, sent.Calibration.Suitable,
+            sent.Calibration.Notes, sent.Calibration.OperatorSid, Convert.ToHexStringLower(sent.Sha256)));
+    }
 
     public Task<InstrumentCondition?> ConditionOfAsync(int instrumentId, CancellationToken cancellationToken) =>
         db.Instruments.Where(i => i.Id == instrumentId).Select(i => (InstrumentCondition?)i.Condition).SingleOrDefaultAsync(cancellationToken);

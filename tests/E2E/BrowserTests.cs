@@ -34,8 +34,14 @@ public sealed class RunningBrowser : IAsyncLifetime
         await _app.StartAsync();
         Address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
         _playwright = await Playwright.CreateAsync();
-        Browser = await _playwright.Chromium.LaunchAsync(new() { Channel = OperatingSystem.IsWindows() ? "msedge" : "chrome" });
+        Browser = await LaunchAsync();
     }
+
+    internal Task<IBrowser> LaunchAsync(string[]? withoutDefaults = null) => _playwright!.Chromium.LaunchAsync(new()
+    {
+        Channel = OperatingSystem.IsWindows() ? "msedge" : "chrome",
+        IgnoreDefaultArgs = withoutDefaults,
+    });
 
     public async ValueTask DisposeAsync()
     {
@@ -53,7 +59,7 @@ public sealed class RunningBrowser : IAsyncLifetime
         await Database.DisposeAsync();
     }
 
-    internal Task<IBrowserContext> SignInAsync(string user, ColorScheme scheme = ColorScheme.Light) => Browser.NewContextAsync(new()
+    internal Task<IBrowserContext> SignInAsync(string user, ColorScheme scheme = ColorScheme.Light, IBrowser? browser = null) => (browser ?? Browser).NewContextAsync(new()
     {
         BaseURL = Address,
         ColorScheme = scheme,
@@ -225,6 +231,32 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await page.WaitForURLAsync("**/strumenti/11");
         Assert.Contains("Annullata", await row.InnerTextAsync(), StringComparison.Ordinal);
         Assert.Empty(await ViolationsAsync(page));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-020")]
+    public async Task Going_back_after_a_calibration_gives_a_fresh_form()
+    {
+        // Playwright switches off the back/forward cache that people's browsers have on.
+        await using var browser = await running.LaunchAsync(["--disable-back-forward-cache"]);
+        await using var context = await running.SignInAsync("gestore", browser: browser);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/strumenti/12/taratura");
+        var used = await page.InputValueAsync("input[name=RequestId]");
+        await page.FillAsync("#Date", "2026-12-01");
+        await page.CheckAsync("#InTolerance-True");
+        await page.CheckAsync("#Suitable-True");
+        await page.SetInputFilesAsync("#Document", new FilePayload { Name = "grande.pdf", MimeType = "application/pdf", Buffer = new byte[26 * 1024 * 1024] });
+        await page.ClickAsync("main button[type=submit]");
+        Assert.Contains("supera il limite", await page.InnerTextAsync("#Document-help"), StringComparison.Ordinal);
+        await page.SetInputFilesAsync("#Document", new FilePayload { Name = "certificato.pdf", MimeType = "application/pdf", Buffer = "%PDF-1.4\n%%EOF"u8.ToArray() });
+        Assert.DoesNotContain("supera il limite", await page.InnerTextAsync("#Document-help"), StringComparison.Ordinal);
+        await page.ClickAsync("main button[type=submit]");
+        await page.WaitForURLAsync("**/strumenti/12");
+
+        await page.EvaluateAsync("history.back()");
+        await page.WaitForFunctionAsync("used => document.querySelector('input[name=RequestId]') && document.querySelector('input[name=RequestId]').value !== used", used);
+        Assert.False(await page.IsCheckedAsync("#Suitable-True"));
     }
 
     internal static async Task<List<string>> ViolationsAsync(IPage page)

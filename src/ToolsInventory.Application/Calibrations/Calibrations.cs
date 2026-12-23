@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Domain.Instruments;
@@ -37,6 +38,11 @@ public sealed record CalibrationInput
     public Guid RequestId { get; init; }
 }
 
+/// <summary>Everything that makes two sendings of a form the same one.</summary>
+public sealed record SentContent(int InstrumentId, DateOnly Date, bool? InTolerance, bool? Suitable, string? Notes, string? OperatorSid, string Sha256);
+
+public sealed record SentCalibration(int Id, SentContent Content);
+
 /// <param name="FileName">Name on the PC of the user.</param>
 /// <param name="Content">Must support going back to the beginning: it is read twice.</param>
 public sealed record UploadedDocument(string FileName, Stream Content);
@@ -49,8 +55,8 @@ public interface ICalibrationStore
 
     Task<CalibrationItem?> ReadAsync(int id, CancellationToken cancellationToken);
 
-    /// <summary>Identifier of the calibration made by a form already received, or null.</summary>
-    Task<int?> FindRequestAsync(Guid requestId, int instrumentId, CancellationToken cancellationToken);
+    /// <summary>What a form already received has recorded, or null.</summary>
+    Task<SentCalibration?> FindRequestAsync(Guid requestId, CancellationToken cancellationToken);
 
     Task<InstrumentCondition?> ConditionOfAsync(int instrumentId, CancellationToken cancellationToken);
 
@@ -97,12 +103,8 @@ public sealed class RecordCalibration(
             throw new BusinessRuleException("La pagina non è valida. Ricaricala e riprova.");
         }
 
-        if (await store.FindRequestAsync(input.RequestId, instrumentId, cancellationToken) is { } already)
-        {
-            return already;
-        }
-
-        var notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim();
+        // A browser counts a line break as one character and sends two.
+        var notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.ReplaceLineEndings("\n").Trim();
         var problems = Problems(input, notes);
         if (await ProblemOfAsync(document, cancellationToken) is { } wrongDocument)
         {
@@ -117,6 +119,13 @@ public sealed class RecordCalibration(
         // Before the transaction, because a stored document can never be updated.
         document!.Content.Position = 0;
         var hash = await SHA256.HashDataAsync(document.Content, cancellationToken);
+        var content = new SentContent(
+            instrumentId, input.Date!.Value, input.InTolerance, input.Suitable, notes, caller.Sid, Convert.ToHexStringLower(hash));
+        if (await AlreadyRecordedAsync(input.RequestId, content, cancellationToken) is { } already)
+        {
+            return already;
+        }
+
         var id = 0;
         try
         {
@@ -134,7 +143,7 @@ public sealed class RecordCalibration(
                         new Calibration
                         {
                             InstrumentId = instrumentId,
-                            Date = input.Date!.Value,
+                            Date = content.Date,
                             InTolerance = input.InTolerance,
                             Suitable = input.Suitable,
                             Notes = notes,
@@ -163,10 +172,20 @@ public sealed class RecordCalibration(
         catch (DuplicateValueException)
         {
             // The same form arrived twice at the same moment: the other request has done the work.
-            return await store.FindRequestAsync(input.RequestId, instrumentId, cancellationToken)
-                ?? throw new BusinessRuleException("La pagina è già stata usata. Ricaricala e riprova.");
+            return await AlreadyRecordedAsync(input.RequestId, content, cancellationToken)
+                ?? throw new BusinessRuleException("La taratura non è stata salvata. Riprova.");
         }
     }
+
+    /// <summary>
+    /// The identifier of the calibration if this is the same sending as before. With other data it is another
+    /// calibration, sent from an old page: it must never be taken for a repetition and lost.
+    /// </summary>
+    private async Task<int?> AlreadyRecordedAsync(Guid requestId, SentContent content, CancellationToken cancellationToken) =>
+        await store.FindRequestAsync(requestId, cancellationToken) is not { } sent ? null
+        : sent.Content == content ? sent.Id
+        : throw new BusinessRuleException(
+            "Questi dati NON sono stati salvati: da questa pagina era già stata registrata una taratura con altri dati. Controlla la scheda; se devi registrarne un'altra, scegli di nuovo il PDF e premi Registra.");
 
     private Dictionary<string, string> Problems(CalibrationInput input, string? notes)
     {
@@ -251,7 +270,7 @@ public sealed class RecordCalibration(
 }
 
 /// <summary>A mistake is voided with a reason and stays visible (FR-023).</summary>
-public sealed class VoidCalibration(ICaller caller, IUnitOfWork unitOfWork, ICalibrationStore store, TimeProvider time)
+public sealed class VoidCalibration(ICaller caller, IUnitOfWork unitOfWork, ICalibrationStore store, ISecurityEvents events, TimeProvider time)
 {
     private const string AlreadyVoided = "Questa taratura è già annullata.";
 
@@ -291,6 +310,7 @@ public sealed class VoidCalibration(ICaller caller, IUnitOfWork unitOfWork, ICal
                     });
                 },
                 cancellationToken);
+            events.CalibrationVoided(calibrationId, instrumentId);
             return instrumentId;
         }
         catch (DuplicateValueException)

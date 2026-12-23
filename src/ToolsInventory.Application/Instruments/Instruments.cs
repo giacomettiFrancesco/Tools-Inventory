@@ -303,7 +303,7 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
 
         string? Text(string? value, string field, int maximum, bool required = false)
         {
-            var clean = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            var clean = string.IsNullOrWhiteSpace(value) ? null : value.ReplaceLineEndings("\n").Trim();
             if (clean is null && required)
             {
                 problems[field] = "Obbligatorio.";

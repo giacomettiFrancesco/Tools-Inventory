@@ -2,10 +2,19 @@
 @model ToolsInventory.Web.Pages.Tarature.AnnullaModel
 @{
     var item = Model.Item!;
+    var instrument = Model.Instrument!;
     ViewData["Title"] = "Annulla taratura";
 }
 <h1>Annulla taratura</h1>
-<p class="fs-5">Taratura del @Display.Date(item.Date): @Display.Result(item.InTolerance).ToLowerInvariant(), @Display.Decision(item.Suitable).ToLowerInvariant().</p>
+<p class="fs-5">Strumento <a href="/strumenti/@instrument.Id">@instrument.Code</a>, @instrument.Description</p>
+<p>Taratura del @Display.Date(item.Date): @Display.Result(item.InTolerance).ToLowerInvariant(), @Display.Decision(item.Suitable).ToLowerInvariant().
+    Operatore: @(item.Operator ?? "non registrato"). Documento: @(item.Document?.FileName ?? "non registrato").</p>
+@if (item.Void is { } done)
+{
+    <p class="alert alert-warning">Questa taratura è già annullata: @done.Reason (@Display.Time(done.VoidedAt), @done.VoidedBy).</p>
+    <a class="btn btn-outline-secondary" href="/strumenti/@item.InstrumentId">Torna alla scheda</a>
+    return;
+}
 <p>La taratura resta visibile, barrata, con il suo documento. Scadenza e stato si ricalcolano. <strong>L'annullo non si può togliere.</strong></p>
 @if (Model.Problem is { } problem)
 {

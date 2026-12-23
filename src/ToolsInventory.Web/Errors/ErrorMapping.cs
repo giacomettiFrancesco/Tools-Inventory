@@ -48,6 +48,7 @@ public static class ErrorMapping
             StatusCodes.Status401Unauthorized => ("Accesso non riuscito", "Accedi al PC con il tuo utente aziendale e riprova."),
             StatusCodes.Status403Forbidden => ("Permesso mancante", "Il tuo utente non è abilitato a questa operazione. Se ti serve, chiedi a chi amministra l'applicativo."),
             StatusCodes.Status404NotFound => ("Pagina non trovata", "L'indirizzo non esiste o non è più valido."),
+            StatusCodes.Status405MethodNotAllowed => ("Richiesta non valida", "Questa operazione non esiste."),
             StatusCodes.Status413PayloadTooLarge => ("File troppo grande", "Il file supera il limite consentito: non è stato salvato nulla. Torna indietro e scegline uno più piccolo."),
             StatusCodes.Status504GatewayTimeout => ("Tempo scaduto", "L'operazione ha richiesto troppo tempo ed è stata interrotta. Riprova."),
             StatusCodes.Status429TooManyRequests => ("Troppe richieste", "Attendi qualche secondo e riprova."),

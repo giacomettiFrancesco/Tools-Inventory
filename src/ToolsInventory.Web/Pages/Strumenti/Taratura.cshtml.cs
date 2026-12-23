@@ -80,7 +80,9 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
         }
         catch (BusinessRuleException error)
         {
-            Problem = error.Message;
+            // Nothing has been saved with this form: the next sending is a new one.
+            (Problem, Input) = (error.Message, input with { RequestId = Guid.NewGuid() });
+            ModelState.Clear();
         }
 
         return await ShowAsync(id, cancellationToken);

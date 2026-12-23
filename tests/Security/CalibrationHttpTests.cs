@@ -31,7 +31,7 @@ public class CalibrationHttpTests
 
         var card = await site.GetAsync("lettore", "/strumenti/1");
         var due = Today.AddMonths(12).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
-        Assert.All(["Valido", due, "SIM\\operatore", "In tolleranza", "Idoneo", "certificato.pdf", "In vigore"], text => Assert.Contains(text, card.Body, StringComparison.Ordinal));
+        Assert.All(["Valido", due, "SIM\\operatore", "In tolleranza", "Idoneo", "certificato.pdf", "Ultima valida"], text => Assert.Contains(text, card.Body, StringComparison.Ordinal));
         Assert.DoesNotContain("Qualcun altro", card.Body, StringComparison.Ordinal);
 
         await using var db = site.Database.NewContext();
@@ -131,8 +131,26 @@ public class CalibrationHttpTests
         Assert.Equal(1, await db.Calibrations.CountAsync(Token));
         Assert.Equal(1, await db.CalibrationDocuments.CountAsync(Token));
 
-        // The identifier of a form cannot be used on another instrument to hide a missing calibration.
-        Assert.Contains("già stata usata", (await SendAsync(site, "operatore", "/strumenti/2/taratura", fields, "certificato.pdf", Pdf)).Body, StringComparison.Ordinal);
+        // Any difference makes it another calibration, sent from an old page: it must be refused aloud, never lost in silence.
+        byte[] otherPdf = [.. Pdf, 1];
+        foreach (var (user, page, change, content) in ((string, string, (string, string)[], byte[])[])
+        [
+            ("operatore", Page, [("InTolerance", "false"), ("Suitable", "false")], Pdf), ("operatore", Page, [("Date", Iso(Today.AddDays(-1)))], Pdf),
+            ("operatore", Page, [("Notes", "Altro")], Pdf), ("operatore", Page, [], otherPdf), ("operatore", "/strumenti/2/taratura", [], Pdf), ("gestore", Page, [], Pdf),
+        ])
+        {
+            var changed = new Dictionary<string, string>(fields);
+            foreach (var (name, value) in change)
+            {
+                changed[name] = value;
+            }
+
+            var refused = await SendAsync(site, user, page, changed, "certificato.pdf", content);
+            Assert.Contains("NON sono stati salvati", refused.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain(fields["RequestId"], refused.Body, StringComparison.Ordinal); // The page can be used again.
+        }
+
+        Assert.Equal(1, await db.Calibrations.CountAsync(Token));
     }
 
     [Fact]
@@ -152,6 +170,11 @@ public class CalibrationHttpTests
         var address = $"/tarature/{current}/annulla";
         Assert.Contains("motivo è obbligatorio", (await site.PostAsync("gestore", address, ("reason", " "))).Body, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", address, ("reason", "Strumento sbagliato"))).Status);
+
+        Assert.Contains(site.Events, e => e.Contains($"Calibration: {current}. Instrument: 1", StringComparison.Ordinal) && !e.Contains("sbagliato", StringComparison.Ordinal));
+        var again = await site.GetAsync("gestore", address);
+        Assert.All(["CAL-1", "già annullata", "certificato.pdf"], text => Assert.Contains(text, again.Body, StringComparison.Ordinal));
+        Assert.DoesNotContain("name=\"reason\"", again.Body, StringComparison.Ordinal);
 
         var card = await site.GetAsync("lettore", "/strumenti/1");
         Assert.Contains("ti-status-error\">Non idoneo", card.Body, StringComparison.Ordinal);
@@ -245,6 +268,67 @@ public class CalibrationHttpTests
         Assert.Equal(10, statuses.Count(s => s == HttpStatusCode.Redirect));
         Assert.Equal(2, statuses.Count(s => s == HttpStatusCode.TooManyRequests));
         Assert.Equal(HttpStatusCode.Redirect, (await RecordAsync(site, "gestore")).Status); // Somebody else is not affected.
+    }
+
+    [Fact]
+    [Trait("Req", "FR-020")]
+    public async Task A_line_break_counts_once_as_in_the_browser()
+    {
+        await using var site = await StartAsync();
+        var notes = string.Concat(Enumerable.Repeat(new string('x', 99) + "\r\n", 20)).TrimEnd();
+        Assert.Equal(HttpStatusCode.Redirect, (await RecordAsync(site, "operatore", ("Notes", notes))).Status);
+        await using var db = site.Database.NewContext();
+        Assert.Equal(1_999, (await db.Calibrations.Select(c => c.Notes).SingleAsync(Token))!.Length);
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-14")]
+    public async Task Slow_downloads_do_not_keep_the_database_busy_and_are_limited_for_each_user()
+    {
+        await using var site = await StartAsync();
+        await SendAsync(site, "operatore", Page, Fields(), "certificato.pdf", [.. Pdf, .. new byte[4 * 1024 * 1024]]);
+        await using var db = site.Database.NewContext();
+        var id = await db.Calibrations.Select(c => c.Id).SingleAsync(Token);
+
+        // Twelve browsers that ask and do not read: four are served, eight wait.
+        var slow = Enumerable.Range(0, 12).Select(_ => OpenAsync("lettore")).ToList();
+        var limit = System.Diagnostics.Stopwatch.StartNew();
+        while (slow.Count(t => t.IsCompletedSuccessfully) < 4)
+        {
+            Assert.True(limit.Elapsed < TimeSpan.FromSeconds(20), "Four downloads should have started.");
+            await Task.Delay(50, Token);
+        }
+
+        await Task.Delay(1_000, Token); // The others have time to arrive and to wait for their turn.
+        Assert.Equal(4, slow.Count(t => t.IsCompletedSuccessfully));
+        using (var refused = await OpenAsync("lettore"))
+        {
+            Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        }
+
+        // Those four are waiting for their browsers, and no connection waits with them.
+        var busy = await db.Database.SqlQuery<int>(
+            $"SELECT COUNT(*) AS Value FROM sys.dm_exec_requests WHERE database_id = DB_ID() AND session_id <> @@SPID AND wait_type = 'ASYNC_NETWORK_IO'").ToListAsync(Token);
+        Assert.Equal(0, busy[0]);
+        using (var other = await OpenAsync("gestore"))
+        {
+            Assert.Equal(HttpStatusCode.OK, other.StatusCode);
+        }
+
+        while (slow.Count > 0)
+        {
+            var next = await Task.WhenAny(slow);
+            slow.Remove(next);
+            using var served = await next; // Each one that leaves lets the next one in.
+            Assert.Equal(HttpStatusCode.OK, served.StatusCode);
+        }
+
+        async Task<HttpResponseMessage> OpenAsync(string user)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Get, $"/tarature/{id}/documento");
+            request.Headers.Add(SimulatedAuthenticationHandler.HeaderName, user);
+            return await site.App.GetTestClient().SendAsync(request, HttpCompletionOption.ResponseHeadersRead, Token);
+        }
     }
 
     [Fact]

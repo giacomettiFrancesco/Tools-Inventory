@@ -2,12 +2,15 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using ToolsInventory.Application;
 using ToolsInventory.Application.Calibrations;
+using ToolsInventory.Application.Instruments;
 
 namespace ToolsInventory.Web.Pages.Tarature;
 
-public sealed class AnnullaModel(ReadCalibrations calibrations, VoidCalibration voiding) : PageModel
+public sealed class AnnullaModel(ReadCalibrations calibrations, OpenInstrument open, VoidCalibration voiding) : PageModel
 {
     public CalibrationItem? Item { get; private set; }
+
+    public InstrumentListItem? Instrument { get; private set; }
 
     public string? Reason { get; private set; }
 
@@ -36,6 +39,7 @@ public sealed class AnnullaModel(ReadCalibrations calibrations, VoidCalibration 
     private async Task<IActionResult> ShowAsync(int id, CancellationToken cancellationToken)
     {
         Item = await calibrations.OneAsync(id, cancellationToken);
-        return Item is null ? NotFound() : Page();
+        Instrument = Item is null ? null : (await open.ExecuteAsync(Item.InstrumentId, cancellationToken))?.Item;
+        return Instrument is null ? NotFound() : Page();
     }
 }

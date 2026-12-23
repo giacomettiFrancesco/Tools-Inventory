@@ -20,6 +20,7 @@
       const help = document.getElementById("Document-help");
       help.textContent = "Il file supera il limite: scegline uno più piccolo.";
       help.classList.add("text-danger");
+      help.dataset.size = "wrong";
       file.classList.add("is-invalid");
       file.focus();
       return;
@@ -27,8 +28,24 @@
 
     form.querySelector("button[type=submit]").disabled = true;
   });
-  // Coming back with the browser button must leave the form usable.
-  window.addEventListener("pageshow", () => {
+  // A message about the size belongs to the file it was about.
+  form.querySelector("input[type=file]").addEventListener("change", (event) => {
+    const help = document.getElementById("Document-help");
+    if (help.dataset.size) {
+      delete help.dataset.size;
+      help.textContent = "";
+      help.classList.remove("text-danger");
+      event.target.classList.remove("is-invalid");
+    }
+  });
+  // Coming back with the browser button must not send again a form already used: the page starts afresh.
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) {
+      form.reset();
+      window.location.reload();
+      return;
+    }
+
     form.querySelector("button[type=submit]").disabled = false;
     update();
   });

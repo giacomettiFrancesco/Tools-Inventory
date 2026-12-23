@@ -42,8 +42,11 @@ public static class WebApp
     public const string ConnectionName = "Inventory";
     public const string ProbePolicy = "probe";
     public const string UploadPolicy = "upload";
+    public const string DownloadPolicy = "download";
     public const string LongRequestPolicy = "long";
     private const int UploadsPerMinute = 10;
+    private const int DownloadsTogether = 4;
+    private const int DownloadsWaiting = 8;
     private const string AdministratorsPolicy = "administrators";
     private const int ProbesPerMinute = 20;
     private const int SavesPerMinute = 120;
@@ -180,6 +183,7 @@ public static class WebApp
         app.UseAuthorization();
         app.UseRateLimiter();
         app.UseMiddleware<AvailabilityMiddleware>();
+        app.UseMiddleware<RequestBodyMiddleware>();
         app.MapRazorPages();
         app.MapAppearance();
         app.MapCalibrationDocuments();
@@ -253,10 +257,13 @@ public static class WebApp
                     : RateLimitPartition.GetNoLimiter<(string?, bool)>(default);
             });
             // Only the sending of a file counts: opening the form costs nothing.
-            options.AddPolicy(UploadPolicy, context => HttpMethods.IsPost(context.Request.Method)
+            options.AddPolicy(UploadPolicy, context => !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method)
                 ? RateLimitPartition.GetFixedWindowLimiter(
                     context.User.Identity?.Name ?? "", _ => new FixedWindowRateLimiterOptions { PermitLimit = UploadsPerMinute, Window = TimeSpan.FromMinutes(1) })
                 : RateLimitPartition.GetNoLimiter(""));
+            // Somebody may open several certificates together; a few more wait for their turn.
+            options.AddPolicy(DownloadPolicy, context => RateLimitPartition.GetConcurrencyLimiter(
+                context.User.Identity?.Name ?? "", _ => new ConcurrencyLimiterOptions { PermitLimit = DownloadsTogether, QueueLimit = DownloadsWaiting }));
         });
         builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, AuthorizationResultHandler>();
         builder.Services.AddHttpContextAccessor();
