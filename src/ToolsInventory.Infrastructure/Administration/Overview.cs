@@ -4,6 +4,8 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using ToolsInventory.Application;
 using ToolsInventory.Application.Administration;
+using ToolsInventory.Application.Mail;
+using ToolsInventory.Infrastructure.Mail;
 using ToolsInventory.Infrastructure.Persistence;
 
 namespace ToolsInventory.Infrastructure.Administration;
@@ -17,7 +19,8 @@ public sealed record OverviewOptions(string Version, string? ConnectionString, H
 /// Looks at every component when the page is opened, so a fault shows at once (FR-063). Each check has its own time
 /// limit: a component that hangs is a component that does not work.
 /// </summary>
-public sealed class Overview(OverviewOptions options, IGroupDirectory directory, IInstallationMonitor monitor, TimeProvider time) : IOverview
+public sealed class Overview(
+    OverviewOptions options, IGroupDirectory directory, IInstallationMonitor monitor, IPanelSettings settings, IMailTransport transport, TimeProvider time) : IOverview
 {
     private const int CertificateWarningDays = 30;
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(6);
@@ -25,6 +28,9 @@ public sealed class Overview(OverviewOptions options, IGroupDirectory directory,
     // Jobs run every 15 minutes (DEC-009).
     private static readonly TimeSpan JobsWarning = TimeSpan.FromMinutes(35);
     private static readonly TimeSpan JobsError = TimeSpan.FromHours(2);
+
+    /// <summary>A message that has been waiting for so long is stuck.</summary>
+    public static readonly TimeSpan MailError = TimeSpan.FromHours(2);
 
     public async Task<IReadOnlyList<ComponentHealth>> ExamineAsync(CancellationToken cancellationToken)
     {
@@ -35,6 +41,8 @@ public sealed class Overview(OverviewOptions options, IGroupDirectory directory,
             ("Server attivo", ActiveServerAsync),
             ("Processi pianificati", JobsAsync),
             ("Active Directory", DirectoryAsync),
+            ("Server di posta", MailServerAsync),
+            ("Coda delle mail", MailQueueAsync),
             ("Certificato del sito", _ => Task.FromResult(Certificate())),
             ("Eccezioni di sicurezza", _ => Task.FromResult(Exceptions())),
         ];
@@ -101,6 +109,38 @@ public sealed class Overview(OverviewOptions options, IGroupDirectory directory,
         return (HealthLevel.Good, "Risponde.");
     }
 
+    private async Task<(HealthLevel, string)> MailServerAsync(CancellationToken cancellationToken)
+    {
+        // Without the database the settings cannot be read, and the check fails. No other check may use these two services:
+        // they share a database context, and the checks run together.
+        if (!(await settings.ReadMailServerAsync(cancellationToken)).Value.IsConfigured())
+        {
+            return (HealthLevel.Warning, "Non configurato.");
+        }
+
+        try
+        {
+            await using var session = await transport.OpenAsync(cancellationToken);
+            return (HealthLevel.Good, "Risponde.");
+        }
+        catch (MailFailureException error)
+        {
+            return (HealthLevel.Error, error.Message);
+        }
+    }
+
+    private async Task<(HealthLevel, string)> MailQueueAsync(CancellationToken cancellationToken)
+    {
+        await using var db = Open();
+        var queue = await Outbox.SummariseAsync(db, cancellationToken);
+        int waiting = queue.ByState.GetValueOrDefault(MailState.Pending), failed = queue.ByState.GetValueOrDefault(MailState.Failed);
+        var text = $"In attesa: {waiting}. Non inviate: {failed}.";
+        return queue.OldestPending < time.GetUtcNow().UtcDateTime - MailError ? (HealthLevel.Error, text + " Alcune aspettano da più di due ore.")
+            : failed > 0 ? (HealthLevel.Warning, text + " Controlla la pagina Invii.")
+            : (await PanelSettingsStore.RulesAsync(db, cancellationToken)).MailOn ? (HealthLevel.Good, text)
+            : (HealthLevel.Warning, "Le mail sono spente: si accendono dalla pagina Regole.");
+    }
+
     private (HealthLevel, string) Certificate()
     {
         if (options.Host is not { } host)
@@ -132,6 +172,11 @@ public sealed class Overview(OverviewOptions options, IGroupDirectory directory,
         if (options.Host?.TrustSqlCertificate == true)
         {
             found.Add("certificato di SQL Server non verificato");
+        }
+
+        if (options.Host?.AllowUnencryptedMail == true)
+        {
+            found.Add("server di posta ammesso senza cifratura");
         }
 
         return found.Count == 0 ? (HealthLevel.Good, "Nessuna.") : (HealthLevel.Warning, "Attive: " + string.Join("; ", found) + ".");

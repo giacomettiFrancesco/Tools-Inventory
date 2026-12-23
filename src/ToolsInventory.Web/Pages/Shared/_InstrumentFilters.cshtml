@@ -1,0 +1,50 @@
+@using ToolsInventory.Application.Instruments
+@using ToolsInventory.Domain.Instruments
+@model InstrumentFilterForm
+<form method="get" class="row g-3 mb-4" role="search">
+    <div class="col-md-2">
+        <label class="form-label" for="testo">Cerca</label>
+        <input class="form-control" id="testo" name="testo" value="@Model.Filter.Text" maxlength="100" placeholder="Codice, matricola..." title="Codice, descrizione o matricola" />
+    </div>
+    @foreach (var (name, label, options, selected) in Model.Lists)
+    {
+        <div class="col-6 col-md-2">
+            <label class="form-label" for="@name">@label</label>
+            <select class="form-select" id="@name" name="@name">
+                <option value="">Tutti</option>
+                @foreach (var option in options)
+                {
+                    <option value="@option.Id" selected="@selected.Contains(option.Id)">@option.Name@(option.IsActive ? "" : " (non più in uso)")</option>
+                }
+            </select>
+        </div>
+    }
+    <div class="col-6 col-md-2">
+        <label class="form-label" for="responsabile">Responsabile</label>
+        <select class="form-select" id="responsabile" name="responsabile">
+            <option value="">Tutti</option>
+            <option value="0" selected="@Model.Filter.Responsible.Contains(InstrumentFilter.Nobody)">Nessuno</option>
+            @foreach (var person in Model.People)
+            {
+                <option value="@person.PersonId" selected="@Model.Filter.Responsible.Contains(person.PersonId)">@person.Name</option>
+            }
+        </select>
+    </div>
+    @if (Model.WithStatus)
+    {
+        <div class="col-6 col-md-2">
+            <label class="form-label" for="stato">Stato</label>
+            <select class="form-select" id="stato" name="stato">
+                <option value="">Tutti</option>
+                @foreach (var status in Enum.GetValues<InstrumentStatus>().Reverse())
+                {
+                    <option value="@status" selected="@Model.Filter.Statuses.Contains(status)">@Display.Label(status)</option>
+                }
+            </select>
+        </div>
+    }
+    <div class="col-12">
+        <button class="btn btn-primary" type="submit">Filtra</button>
+        <a class="btn btn-outline-secondary" href="@Model.Path">Azzera</a>
+    </div>
+</form>

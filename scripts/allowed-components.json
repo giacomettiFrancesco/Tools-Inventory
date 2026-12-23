@@ -23,6 +23,8 @@
     { "id": "Microsoft.EntityFrameworkCore.Relational", "line": "10.0" },
     { "id": "Microsoft.EntityFrameworkCore.SqlServer", "line": "10.0" },
     { "id": "Microsoft.Extensions.*", "line": "10.0" },
+    { "id": "Microsoft.AspNetCore.Cryptography.Internal", "line": "10.0" },
+    { "id": "Microsoft.AspNetCore.DataProtection*", "line": "10.0" },
     { "id": "Microsoft.Bcl.AsyncInterfaces", "line": "10.0" },
     { "id": "Microsoft.Data.SqlClient", "line": "6.1" },
     { "id": "Microsoft.Data.SqlClient.SNI.runtime", "line": "6.0" },

@@ -16,7 +16,7 @@ namespace ToolsInventory.Tests.Security;
 /// <summary>The administration panel. Each test has its own database: roles and maintenance concern everybody.</summary>
 public class AdminTests
 {
-    private static readonly string[] Pages = ["/admin", "/admin/connessione", "/admin/ruoli", "/admin/aspetto", "/admin/aspetto/anteprima", "/admin/manutenzione", "/admin/audit"];
+    private static readonly string[] Pages = ["/admin", "/admin/connessione", "/admin/ruoli", "/admin/aspetto", "/admin/aspetto/anteprima", "/admin/manutenzione", "/admin/audit", "/admin/regole", "/admin/posta", "/admin/invii"];
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -235,7 +235,7 @@ public class AdminTests
 
     private static async Task AssertFaultAsync(Site site, string component, HealthLevel level)
     {
-        var bad = Assert.Single(await ExamineAsync(site), c => c.Level == level && c.Name is not ("Certificato del sito" or "Eccezioni di sicurezza"));
+        var bad = Assert.Single(await ExamineAsync(site), c => c.Level == level && c.Name is not ("Certificato del sito" or "Eccezioni di sicurezza" or "Server di posta" or "Coda delle mail")); // Always to be configured here; MailHttpTests examines the last two.
         Assert.Equal(component, bad.Name);
     }
 }

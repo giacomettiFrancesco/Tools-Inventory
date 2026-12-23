@@ -4,39 +4,56 @@ using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Domain.Instruments;
+using ToolsInventory.Infrastructure.Mail;
 
 namespace ToolsInventory.Infrastructure.Persistence;
 
 public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
 {
-    /// <summary>Days before the due date in which an instrument is "due soon". A setting from phase 3 (FR-062).</summary>
-    public const int DueSoonDays = 30;
-
-    private static readonly Expression<Func<InstrumentRow, CalibrationFacts>> Facts = r => r.Facts;
-    private static readonly Expression<Func<InstrumentRow, DateOnly?>> Due = ParameterSwap.Compose(Facts, StatusRule.DueDate);
+    private static readonly Expression<Func<InstrumentRow, DateOnly?>> Due = InstrumentQueries.DueDate;
 
     public async Task<PageOf<InstrumentListItem>> SearchAsync(
         InstrumentFilter filter, InstrumentSort sort, bool descending, int page, DateOnly today, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(filter);
-        var status = ParameterSwap.Compose(Facts, StatusRule.Status(today, DueSoonDays));
+        var window = await PanelSettingsStore.DueSoonDaysAsync(db, cancellationToken);
+        var status = ParameterSwap.Compose(InstrumentQueries.Facts, StatusRule.Status(today, window));
         var query = Apply(db.WithFacts(), filter, status);
         var total = await query.CountAsync(cancellationToken);
         var number = Math.Clamp(page, 1, Math.Max(1, (total + SearchInstruments.PageSize - 1) / SearchInstruments.PageSize));
         var items = await Order(query, sort, descending, status)
             .Skip((number - 1) * SearchInstruments.PageSize).Take(SearchInstruments.PageSize)
-            .Select(ToListItem(status)).ToListAsync(cancellationToken);
+            .Select(InstrumentQueries.WithStatus(today, window, ListItem)).ToListAsync(cancellationToken);
         return new PageOf<InstrumentListItem>(items, total, number, SearchInstruments.PageSize);
     }
 
-    public async Task<IReadOnlyDictionary<InstrumentStatus, int>> CountByStatusAsync(DateOnly today, CancellationToken cancellationToken) =>
-        await db.WithFacts().GroupBy(ParameterSwap.Compose(Facts, StatusRule.Status(today, DueSoonDays)))
+    public async Task<IReadOnlyDictionary<InstrumentStatus, int>> CountByStatusAsync(InstrumentFilter filter, DateOnly today, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        var status = await StatusAsync(today, cancellationToken);
+        return await Apply(db.WithFacts(), filter, status).GroupBy(status)
             .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<MonthCount>> CountByMonthAsync(InstrumentFilter filter, DateOnly today, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        // The month as a single number, so there is one value to group by.
+        var month = ParameterSwap.Compose(Due, d => (d!.Value.Year * 12) + d.Value.Month - 1);
+        var months = await Apply(db.WithFacts(), filter, await StatusAsync(today, cancellationToken))
+            .Where(ParameterSwap.Compose(Due, d => d != null)).GroupBy(month)
+            .Select(g => new { g.Key, Count = g.Count() }).ToListAsync(cancellationToken);
+        return [.. months.OrderBy(m => m.Key).Select(m => new MonthCount(new DateOnly(m.Key / 12, (m.Key % 12) + 1, 1), m.Count))];
+    }
+
+    private async Task<Expression<Func<InstrumentRow, InstrumentStatus>>> StatusAsync(DateOnly today, CancellationToken cancellationToken) =>
+        ParameterSwap.Compose(InstrumentQueries.Facts, StatusRule.Status(today, await PanelSettingsStore.DueSoonDaysAsync(db, cancellationToken)));
 
     public async Task<InstrumentDetails?> ReadAsync(int id, DateOnly today, CancellationToken cancellationToken)
     {
-        var status = ParameterSwap.Compose(Facts, StatusRule.Status(today, DueSoonDays));
-        var item = await db.WithFacts().Where(r => r.Instrument.Id == id).Select(ToListItem(status)).SingleOrDefaultAsync(cancellationToken);
+        var window = await PanelSettingsStore.DueSoonDaysAsync(db, cancellationToken);
+        var item = await db.WithFacts().Where(r => r.Instrument.Id == id)
+            .Select(InstrumentQueries.WithStatus(today, window, ListItem)).SingleOrDefaultAsync(cancellationToken);
         if (item is null)
         {
             return null;
@@ -106,6 +123,16 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
             query = query.Where(ParameterSwap.Compose(status, s => filter.Statuses.Contains(s)));
         }
 
+        if (filter.DueFrom is { } from)
+        {
+            query = query.Where(ParameterSwap.Compose(Due, d => d >= from));
+        }
+
+        if (filter.DueTo is { } to)
+        {
+            query = query.Where(ParameterSwap.Compose(Due, d => d <= to));
+        }
+
         return query;
     }
 
@@ -136,28 +163,21 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
         IOrderedQueryable<InstrumentRow> By<T>(Expression<Func<InstrumentRow, T>> key) => descending ? query.OrderByDescending(key) : query.OrderBy(key);
     }
 
-    private static Expression<Func<InstrumentRow, InstrumentListItem>> ToListItem(Expression<Func<InstrumentRow, InstrumentStatus>> status)
+    private static readonly Expression<Func<InstrumentRow, InstrumentStatus, DateOnly?, InstrumentListItem>> ListItem = (r, status, due) => new InstrumentListItem
     {
-        Expression<Func<InstrumentRow, InstrumentStatus, DateOnly?, InstrumentListItem>> make = (r, s, d) => new InstrumentListItem
-        {
-            Id = r.Instrument.Id,
-            Code = r.Instrument.Code,
-            Description = r.Instrument.Description,
-            Serial = r.Instrument.Serial,
-            Type = r.TypeName,
-            Department = r.DepartmentName,
-            Location = r.LocationName,
-            ResponsibleId = r.ResponsibleId,
-            Responsible = r.ResponsibleName,
-            ResponsibleState = r.ResponsibleState,
-            Status = s,
-            DueDate = d,
-        };
-        var row = make.Parameters[0];
-        var body = ParameterSwap.In(make.Body, make.Parameters[1], ParameterSwap.In(status.Body, status.Parameters[0], row));
-        body = ParameterSwap.In(body, make.Parameters[2], ParameterSwap.In(Due.Body, Due.Parameters[0], row));
-        return Expression.Lambda<Func<InstrumentRow, InstrumentListItem>>(body, row);
-    }
+        Id = r.Instrument.Id,
+        Code = r.Instrument.Code,
+        Description = r.Instrument.Description,
+        Serial = r.Instrument.Serial,
+        Type = r.TypeName,
+        Department = r.DepartmentName,
+        Location = r.LocationName,
+        ResponsibleId = r.ResponsibleId,
+        Responsible = r.ResponsibleName,
+        ResponsibleState = r.ResponsibleState,
+        Status = status,
+        DueDate = due,
+    };
 }
 
 public sealed class LookupStore(InventoryDbContext db) : ILookupStore

@@ -1,0 +1,87 @@
+@page "/admin/invii"
+@using ToolsInventory.Application.Mail
+@model ToolsInventory.Web.Pages.Admin.InviiModel
+@{
+    ViewData["Title"] = "Invii";
+    var failed = Model.Summary.ByState.GetValueOrDefault(MailState.Failed);
+}
+<h1>Invii</h1>
+<partial name="_AdminMenu" />
+<partial name="_SaveResult" model="(false, Model.Problem, false)" />
+@if (Model.Retried is { } retried)
+{
+    <p class="alert alert-success" role="status">Rimesse in coda: @retried. Partono entro un quarto d'ora.</p>
+}
+<p>Le mail partono ogni quarto d'ora. Per controllare il server di posta, <a href="/admin/posta">invia una mail di prova</a>.</p>
+<ul class="nav nav-tabs mb-4" aria-label="Stato delle mail">
+    <li class="nav-item"><a class="nav-link @(Model.State is null ? "active" : null)" href="/admin/invii" aria-current="@(Model.State is null ? "true" : null)">Tutte</a></li>
+    @foreach (var state in Enum.GetValues<MailState>())
+    {
+        <li class="nav-item">
+            <a class="nav-link @(Model.State == state ? "active" : null)" href="/admin/invii?stato=@state" aria-current="@(Model.State == state ? "true" : null)">@Display.Label(state) (@Model.Summary.ByState.GetValueOrDefault(state))</a>
+        </li>
+    }
+</ul>
+@if (failed > 0)
+{
+    <form method="post" class="mb-3">
+        <button class="btn btn-outline-primary" type="submit">Rimetti in coda tutte quelle non inviate</button>
+    </form>
+}
+@if (Model.Result.Total == 0)
+{
+    <p>Nessuna mail.</p>
+}
+else
+{
+    <p>@Model.Result.Total mail, pagina @Model.Result.Number di @Model.Result.Count</p>
+    <div class="table-responsive">
+        <table class="table table-sm">
+            <thead><tr><th scope="col">Preparata</th><th scope="col">Tipo</th><th scope="col">A</th><th scope="col">Oggetto</th><th scope="col">Stato</th><th scope="col">Dettaglio</th><th scope="col">Azioni</th></tr></thead>
+            <tbody>
+                @foreach (var mail in Model.Result.Items)
+                {
+                    <tr>
+                        <td>@Display.Time(mail.CreatedAt)</td>
+                        <td>@Display.Label(mail.Kind)</td>
+                        <td>@mail.Recipient</td>
+                        <td>@mail.Subject</td>
+                        <td><span class="ti-status ti-status-@Display.Level(mail.State)">@Display.Label(mail.State)</span></td>
+                        <td>
+                            @if (mail.SentAt is not null)
+                            {
+                                <span>@Display.Time(mail.SentAt)</span>
+                            }
+                            @mail.LastError
+                            @if (mail is { State: MailState.Pending, Attempts: > 0 })
+                            {
+                                <span>Tentativi: @mail.Attempts. Prossimo dalle @Display.Time(mail.NextAttemptAt).</span>
+                            }
+                        </td>
+                        <td>
+                            @if (mail.State == MailState.Failed && mail.Kind != MailKind.Test)
+                            {
+                                <form method="post">
+                                    <input type="hidden" name="id" value="@mail.Id" />
+                                    <button class="btn btn-sm btn-outline-secondary" type="submit" aria-label="Rimetti in coda la mail per @mail.Recipient">Rimetti in coda</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <nav aria-label="Pagine">
+        <ul class="pagination">
+            @if (Model.Result.Number > 1)
+            {
+                <li class="page-item"><a class="page-link" href="@Model.LinkTo(Model.Result.Number - 1)">Precedente</a></li>
+            }
+            @if (Model.Result.Number < Model.Result.Count)
+            {
+                <li class="page-item"><a class="page-link" href="@Model.LinkTo(Model.Result.Number + 1)">Successiva</a></li>
+            }
+        </ul>
+    </nav>
+}

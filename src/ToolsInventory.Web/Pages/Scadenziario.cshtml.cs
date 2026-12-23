@@ -1,0 +1,84 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using ToolsInventory.Application.Administration;
+using ToolsInventory.Application.Instruments;
+using ToolsInventory.Domain.Instruments;
+
+namespace ToolsInventory.Web.Pages;
+
+/// <summary>The names are those of the address.</summary>
+public enum ScheduleView
+{
+    /// <summary>Expired and due soon together, or every status when a month is chosen.</summary>
+    Tutti,
+    Scaduti,
+    InScadenza,
+}
+
+public sealed class ScadenziarioModel(ReadSchedule schedule, SearchInstruments search, InstrumentFilters filters) : PageModel
+{
+    private static readonly CultureInfo Italian = CultureInfo.GetCultureInfo("it-IT");
+
+    public InstrumentFilterForm Form { get; private set; } = null!;
+
+    public DueSchedule Schedule { get; private set; } = new(0, 0, []);
+
+    public ScheduleView View { get; private set; }
+
+    /// <summary>First day of the chosen month.</summary>
+    public DateOnly? Month { get; private set; }
+
+    public PageOf<InstrumentListItem> Result { get; private set; } = new([], 0, 1, 1);
+
+    public string Heading => Month is { } month ? $"Scadenze di {Name(month)}" : View switch
+    {
+        ScheduleView.Scaduti => "Scaduti",
+        ScheduleView.InScadenza => "In scadenza",
+        _ => "Scaduti e in scadenza",
+    };
+
+    public async Task<IActionResult> OnGetAsync(
+        [FromQuery(Name = "")] InstrumentFilterQuery query, ScheduleView vista, string? mese, int pagina, CancellationToken cancellationToken)
+    {
+        DateOnly month = default;
+        if (!ModelState.IsValid || (mese is not null && !DateOnly.TryParseExact(mese, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out month)))
+        {
+            return BadRequest();
+        }
+
+        (View, Month) = (vista, mese is null ? null : month);
+        var filter = query.ToFilter() with { Statuses = [] };
+        Schedule = await schedule.ExecuteAsync(filter, cancellationToken);
+        var shown = Month is { } first
+            ? filter with { Statuses = ReadSchedule.WithDueDate, DueFrom = first, DueTo = first.AddMonths(1).AddDays(-1) }
+            : filter with
+            {
+                Statuses = View switch
+                {
+                    ScheduleView.Scaduti => [InstrumentStatus.Expired],
+                    ScheduleView.InScadenza => [InstrumentStatus.DueSoon],
+                    _ => [InstrumentStatus.Expired, InstrumentStatus.DueSoon],
+                },
+            };
+        Result = await search.ExecuteAsync(shown, InstrumentSort.DueDate, false, pagina, cancellationToken);
+        Form = await filters.FormAsync(filter, withStatus: false, "/scadenziario", cancellationToken);
+        return Page();
+    }
+
+    public string? LinkTo(ScheduleView view, DateOnly? month, int page) => Url.Page(null, new
+    {
+        testo = Form.Filter.Text,
+        tipo = Form.Filter.Types,
+        reparto = Form.Filter.Departments,
+        ubicazione = Form.Filter.Locations,
+        responsabile = Form.Filter.Responsible,
+        vista = view == ScheduleView.Tutti ? (ScheduleView?)null : view,
+        mese = month?.ToString("yyyy-MM", CultureInfo.InvariantCulture),
+        pagina = page == 1 ? (int?)null : page,
+    });
+
+    public static string Name(DateOnly month) => month.ToString("MMMM yyyy", Italian);
+
+    public static string ShortName(int month) => Italian.DateTimeFormat.GetAbbreviatedMonthName(month);
+}

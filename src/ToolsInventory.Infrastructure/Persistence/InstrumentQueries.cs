@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Domain.Instruments;
 using ToolsInventory.Domain.People;
@@ -15,10 +16,26 @@ public sealed class InstrumentRow
     public required string? ResponsibleSid { get; init; }
     public required string? ResponsibleName { get; init; }
     public required AccountState? ResponsibleState { get; init; }
+    public required string? ResponsibleMail { get; init; }
 }
 
 public static class InstrumentQueries
 {
+    internal static readonly Expression<Func<InstrumentRow, CalibrationFacts>> Facts = r => r.Facts;
+    internal static readonly Expression<Func<InstrumentRow, DateOnly?>> DueDate = ParameterSwap.Compose(Facts, StatusRule.DueDate);
+
+    /// <summary>A projection that also receives status and due date, both from the only definition there is.</summary>
+    public static Expression<Func<InstrumentRow, T>> WithStatus<T>(
+        DateOnly today, int dueSoonDays, Expression<Func<InstrumentRow, InstrumentStatus, DateOnly?, T>> make)
+    {
+        ArgumentNullException.ThrowIfNull(make);
+        var status = ParameterSwap.Compose(Facts, StatusRule.Status(today, dueSoonDays));
+        var row = make.Parameters[0];
+        var body = ParameterSwap.In(make.Body, make.Parameters[1], ParameterSwap.In(status.Body, status.Parameters[0], row));
+        body = ParameterSwap.In(body, make.Parameters[2], ParameterSwap.In(DueDate.Body, DueDate.Parameters[0], row));
+        return Expression.Lambda<Func<InstrumentRow, T>>(body, row);
+    }
+
     /// <summary>
     /// One row per instrument with the facts of its last valid calibration. The left join on a single row is
     /// deliberate: a correlated FirstOrDefault would be repeated for every use of the facts.
@@ -51,6 +68,7 @@ public static class InstrumentQueries
                 ResponsibleSid = person == null ? null : person.Sid,
                 ResponsibleName = person == null ? null : person.DisplayName,
                 ResponsibleState = person == null ? null : person.AccountState,
+                ResponsibleMail = person == null ? null : person.Mail,
                 Facts = new CalibrationFacts
                 {
                     Condition = i.Condition,

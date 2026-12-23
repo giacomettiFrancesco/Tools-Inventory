@@ -43,9 +43,9 @@ public sealed class PrerequisitesStep(SetupContext context) : ISetupStep
 
         problems.AddRange(CertificateProblems(answers));
         foreach (var (field, account) in ((string, string)[])
-            [("webAccount", answers.WebAccount), ("jobsAccount", answers.JobsAccount), ("administratorsGroup", answers.AdministratorsGroup)])
+            [("webAccount", answers.WebAccount), ("jobsAccount", answers.JobsAccount), ("administratorsGroup", answers.AdministratorsGroup), ("secretsGroup", answers.SecretsGroup ?? "")])
         {
-            if (account is SetupAnswers.PoolIdentity or SetupAnswers.LocalService)
+            if (account is "" or SetupAnswers.PoolIdentity or SetupAnswers.LocalService)
             {
                 continue;
             }
@@ -195,6 +195,10 @@ public sealed class DataFolderStep(SetupContext context) : ISetupStep
             AllowedDnsSuffixes = answers.AllowedDnsSuffixes ?? answers.DefaultDnsSuffixes,
             AllowedSqlPorts = answers.AllowedSqlPorts,
             TrustSqlCertificate = answers.AllowUntrustedSqlCertificate,
+            HttpsPort = answers.HttpsPort,
+            AllowedMailPorts = answers.AllowedMailPorts,
+            AllowUnencryptedMail = answers.AllowUnencryptedMail,
+            SecretsGroupSid = string.IsNullOrEmpty(answers.SecretsGroup) ? null : SetupContext.SidOf(answers.SecretsGroup).Value,
             TestEnvironment = answers.TestEnvironment,
         });
         Permissions.Secure(new DirectoryInfo(context.Files.ConnectionDirectory), (web, writing), (jobs, reading));

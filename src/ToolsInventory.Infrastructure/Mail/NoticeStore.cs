@@ -1,0 +1,64 @@
+using Microsoft.EntityFrameworkCore;
+using ToolsInventory.Application.Mail;
+using ToolsInventory.Domain.Instruments;
+using ToolsInventory.Domain.People;
+using ToolsInventory.Infrastructure.Persistence;
+
+namespace ToolsInventory.Infrastructure.Mail;
+
+public sealed class NoticeStore(InventoryDbContext db) : INoticeStore
+{
+    public async Task<IReadOnlyList<NoticeItem>> ListAsync(int? instrumentId, DateOnly today, CancellationToken cancellationToken)
+    {
+        var window = await PanelSettingsStore.DueSoonDaysAsync(db, cancellationToken);
+        var items = await db.WithFacts()
+            .Where(r => (instrumentId == null || r.Instrument.Id == instrumentId) && r.Instrument.Condition != InstrumentCondition.Retired)
+            .Select(InstrumentQueries.WithStatus(today, window, (r, status, due) => new NoticeItem(
+                r.Instrument.Id, r.Instrument.Code, r.Instrument.Description, r.LocationName, status, due,
+                r.ResponsibleName, r.ResponsibleState == AccountState.Enabled, r.ResponsibleState == AccountState.Enabled ? r.ResponsibleMail : null)))
+            .ToListAsync(cancellationToken);
+        return
+        [
+            .. items.Select(i => MailAddresses.IsValid(i.Address) ? i : i with { Address = null })
+                .OrderBy(i => i.DueDate ?? DateOnly.MaxValue).ThenBy(i => i.Code, StringComparer.OrdinalIgnoreCase),
+        ];
+    }
+
+    public async Task<IReadOnlyDictionary<(int InstrumentId, DateOnly DueDate), int>> ListRemindersAsync(
+        DateOnly oldest, bool withSuppressed, CancellationToken cancellationToken) =>
+        await db.RemindersSent.Where(r => r.DueDate >= oldest && (withSuppressed || !r.IsSuppressed))
+            .GroupBy(r => new { r.InstrumentId, r.DueDate }).Select(g => new { g.Key.InstrumentId, g.Key.DueDate, Last = g.Max(r => r.ThresholdDays) })
+            .ToDictionaryAsync(r => (r.InstrumentId, r.DueDate), r => r.Last, cancellationToken);
+
+    public async Task MarkAsync(IReadOnlyCollection<SentReminder> reminders, bool suppressed, DateTime now, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(reminders);
+        if (reminders.Count == 0)
+        {
+            return;
+        }
+
+        // The same threshold may already be there, prepared while the mail was off.
+        var oldest = reminders.Min(r => r.DueDate);
+        var known = await db.RemindersSent.AsTracking().Where(r => r.DueDate >= oldest && r.IsSuppressed)
+            .ToDictionaryAsync(r => new SentReminder(r.InstrumentId, r.DueDate, r.ThresholdDays), cancellationToken);
+        foreach (var reminder in reminders)
+        {
+            if (known.TryGetValue(reminder, out var row))
+            {
+                (row.IsSuppressed, row.PreparedAt) = (suppressed, now);
+            }
+            else
+            {
+                db.RemindersSent.Add(new ReminderSent
+                {
+                    InstrumentId = reminder.InstrumentId,
+                    DueDate = reminder.DueDate,
+                    ThresholdDays = reminder.ThresholdDays,
+                    PreparedAt = now,
+                    IsSuppressed = suppressed,
+                });
+            }
+        }
+    }
+}

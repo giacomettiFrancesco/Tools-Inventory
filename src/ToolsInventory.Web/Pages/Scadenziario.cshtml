@@ -1,0 +1,89 @@
+@page "/scadenziario"
+@using ToolsInventory.Domain.Instruments
+@using ToolsInventory.Web.Pages
+@model ToolsInventory.Web.Pages.ScadenziarioModel
+@{
+    ViewData["Title"] = "Scadenziario";
+    var result = Model.Result;
+}
+<h1>Scadenziario</h1>
+<partial name="_InstrumentFilters" model="Model.Form" />
+<div class="row g-3 mb-4">
+    @foreach (var (view, status, count) in new[] { (ScheduleView.Scaduti, InstrumentStatus.Expired, Model.Schedule.Expired), (ScheduleView.InScadenza, InstrumentStatus.DueSoon, Model.Schedule.DueSoon) })
+    {
+        <div class="col-6 col-lg-3">
+            <a class="ti-counter" href="@Model.LinkTo(view, null, 1)" aria-current="@(Model.Month is null && Model.View == view ? "true" : null)">
+                <span class="ti-counter-number">@count</span>
+                <partial name="_Status" model="status" />
+            </a>
+        </div>
+    }
+</div>
+@if (Model.Schedule.Months.Count > 0)
+{
+    <h2 class="fs-4">Scadenze per mese</h2>
+    <div class="table-responsive">
+        <table class="table ti-months">
+            <thead>
+                <tr>
+                    <th scope="col">Anno</th>
+                    @for (var month = 1; month <= 12; month++)
+                    {
+                        <th scope="col">@ScadenziarioModel.ShortName(month)</th>
+                    }
+                    <th scope="col">Totale</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var year in Model.Schedule.Months.GroupBy(m => m.Month.Year))
+                {
+                    <tr>
+                        <th scope="row">@year.Key</th>
+                        @for (var month = 1; month <= 12; month++)
+                        {
+                            var cell = year.FirstOrDefault(m => m.Month.Month == month);
+                            <td>
+                                @if (cell is not null)
+                                {
+                                    <a href="@Model.LinkTo(ScheduleView.Tutti, cell.Month, 1)" aria-current="@(Model.Month == cell.Month ? "true" : null)" aria-label="@cell.Count, @ScadenziarioModel.Name(cell.Month)">@cell.Count</a>
+                                }
+                            </td>
+                        }
+                        <td><strong>@year.Sum(m => m.Count)</strong></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+<h2 class="fs-4">@Model.Heading</h2>
+@if (result.Total == 0)
+{
+    <p>Nessuno strumento.</p>
+}
+else
+{
+    <p role="status">@result.Total strumenti, pagina @result.Number di @result.Count, dal più urgente</p>
+    <div class="table-responsive">
+        <table class="table table-hover">
+            <thead>
+                <tr><th scope="col">Codice</th><th scope="col">Descrizione</th><th scope="col">Tipo</th><th scope="col">Reparto</th><th scope="col">Ubicazione</th><th scope="col">Scadenza</th><th scope="col">Stato</th><th scope="col">Responsabile</th></tr>
+            </thead>
+            <tbody>
+                <partial name="_InstrumentTable" model="result.Items" />
+            </tbody>
+        </table>
+    </div>
+    <nav aria-label="Pagine">
+        <ul class="pagination">
+            @if (result.Number > 1)
+            {
+                <li class="page-item"><a class="page-link" href="@Model.LinkTo(Model.View, Model.Month, result.Number - 1)">Precedente</a></li>
+            }
+            @if (result.Number < result.Count)
+            {
+                <li class="page-item"><a class="page-link" href="@Model.LinkTo(Model.View, Model.Month, result.Number + 1)">Successiva</a></li>
+            }
+        </ul>
+    </nav>
+}

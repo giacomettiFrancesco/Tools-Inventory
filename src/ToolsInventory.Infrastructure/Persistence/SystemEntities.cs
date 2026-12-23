@@ -32,6 +32,9 @@ public sealed class Setting
 {
     public required string Section { get; init; }
     public required string Value { get; set; }
+
+    /// <summary>The password of the mail server, encrypted. Never part of <see cref="Value"/>, which goes into the audit.</summary>
+    public byte[]? Secret { get; set; }
     public required string ChangedBy { get; set; }
     public DateTime ChangedAt { get; set; }
     public byte[] RowVersion { get; init; } = [];

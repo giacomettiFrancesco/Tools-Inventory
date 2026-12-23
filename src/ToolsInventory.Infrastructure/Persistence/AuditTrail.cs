@@ -16,6 +16,9 @@ internal sealed record WriteScope(Operation Operation, string ActorSid, string A
 /// <summary>Turns the pending changes into audit entries with the values before and after (FR-061).</summary>
 internal static class AuditTrail
 {
+    /// <summary>Written by the program for itself. What people decide about them is audited where they decide it.</summary>
+    private static readonly HashSet<Type> OwnLog = [typeof(AuditEntry), typeof(OutboxMail), typeof(ReminderSent), typeof(DataProtectionKey)];
+
     private static readonly JsonSerializerOptions Json = new()
     {
         Encoder = JavaScriptEncoder.Create(UnicodeRanges.All), // Readable accents; markup stays escaped.
@@ -25,7 +28,7 @@ internal static class AuditTrail
     public static List<AuditEntry> For(ChangeTracker tracker, WriteScope scope)
     {
         var entries = new List<AuditEntry>();
-        foreach (var change in tracker.Entries().Where(e => e.Entity is not AuditEntry))
+        foreach (var change in tracker.Entries().Where(e => !OwnLog.Contains(e.Metadata.ClrType)))
         {
             var (before, after) = change.State switch
             {

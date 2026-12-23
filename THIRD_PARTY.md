@@ -6,7 +6,7 @@ Verificati il 23/12/2026 leggendo licenza e versione **dai pacchetti scaricati**
 
 | Componente | Versione | Licenza |
 |---|---|---|
-| .NET, ASP.NET Core, EF Core, `Microsoft.Extensions.*`, `System.*` | 10.0 LTS | MIT |
+| .NET, ASP.NET Core (con Data Protection), EF Core, `Microsoft.Extensions.*`, `System.*` | 10.0 LTS | MIT |
 | Microsoft.Data.SqlClient | 6.1.8 LTS | MIT |
 | Microsoft.Data.SqlClient.SNI.runtime | 6.0.3 | Microsoft, proprietaria e gratuita |
 | Azure.\*, Microsoft.Identity.\*, Microsoft.IdentityModel.\* (dal driver SQL) | Varie | MIT |

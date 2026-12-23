@@ -94,6 +94,8 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         ("amministratore", "/admin"), ("amministratore", "/admin/connessione"), ("amministratore", "/admin/ruoli?role=Reader&text=TI-"),
         ("amministratore", "/admin/aspetto"), ("amministratore", "/admin/aspetto/anteprima"),
         ("amministratore", "/admin/manutenzione"), ("amministratore", "/admin/audit"),
+        ("amministratore", "/admin/regole"), ("amministratore", "/admin/posta"), ("amministratore", "/admin/invii"),
+        ("lettore", "/scadenziario"), ("gestore", "/scadenziario?mese=2027-04"),
     ];
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -149,9 +151,9 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
                 Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= window.innerWidth"), $"{path} is wider than the window.");
             }
 
-            if (Environment.GetEnvironmentVariable("TI_SCREENSHOTS") is { Length: > 0 } folder && group.Key == "gestore")
+            if (Environment.GetEnvironmentVariable("TI_SCREENSHOTS") is { Length: > 0 } folder && group.Key is "gestore" or "amministratore")
             {
-                foreach (var (path, name) in new[] { ("/strumenti", "elenco"), ("/strumenti/7", "scheda"), ("/strumenti/7/modifica", "modifica"), ("/elenchi/tipi", "tipi"), ("/", "miei"), ("/strumenti/7/taratura", "taratura"), ("/riassegna?da=2&persona=prova", "riassegna") })
+                foreach (var (path, name) in group.Key == "amministratore" ? [("/admin/regole", "regole"), ("/admin/posta", "posta"), ("/admin/invii", "invii"), ("/admin", "admin")] : new[] { ("/strumenti", "elenco"), ("/strumenti/7", "scheda"), ("/strumenti/7/modifica", "modifica"), ("/elenchi/tipi", "tipi"), ("/", "miei"), ("/strumenti/7/taratura", "taratura"), ("/riassegna?da=2&persona=prova", "riassegna"), ("/scadenziario", "scadenziario") })
                 {
                     await page.GotoAsync(path);
                     await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"{name}-{scheme}.png"), FullPage = true });

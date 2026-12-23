@@ -12,7 +12,7 @@ using ToolsInventory.Infrastructure.Persistence;
 namespace ToolsInventory.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(InventoryDbContext))]
-    [Migration("20261223120510_Initial")]
+    [Migration("20261223133357_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -670,6 +670,32 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     b.ToTable("Entry", "audit");
                 });
 
+            modelBuilder.Entity("ToolsInventory.Infrastructure.Persistence.DataProtectionKey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseHiLo(b.Property<int>("Id"), "Ids", "app");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<string>("FriendlyName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Xml")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DataProtectionKey", "ops");
+                });
+
             modelBuilder.Entity("ToolsInventory.Infrastructure.Persistence.Installation", b =>
                 {
                     b.Property<byte>("Id")
@@ -744,6 +770,108 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     b.ToTable("JobRun", "ops");
                 });
 
+            modelBuilder.Entity("ToolsInventory.Infrastructure.Persistence.OutboxMail", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseHiLo(b.Property<int>("Id"), "Ids", "app");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<string>("DedupKey")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<DateTime?>("FirstAttemptAt")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("MessageKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("NextAttemptAt")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<string>("Recipient")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
+                    b.Property<DateTime?>("SentAt")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<int>("State")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .IsDescending();
+
+                    b.HasIndex("DedupKey")
+                        .IsUnique();
+
+                    b.HasIndex("State", "NextAttemptAt");
+
+                    b.ToTable("OutboxMail", "ops", t =>
+                        {
+                            t.HasCheckConstraint("CK_OutboxMail_Content", "ISJSON([Content]) = 1");
+                        });
+                });
+
+            modelBuilder.Entity("ToolsInventory.Infrastructure.Persistence.ReminderSent", b =>
+                {
+                    b.Property<int>("InstrumentId")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("DueDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("ThresholdDays")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsSuppressed")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("PreparedAt")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime2(0)");
+
+                    b.HasKey("InstrumentId", "DueDate", "ThresholdDays");
+
+                    b.HasIndex("DueDate");
+
+                    b.ToTable("ReminderSent", "ops");
+                });
+
             modelBuilder.Entity("ToolsInventory.Infrastructure.Persistence.RoleMapping", b =>
                 {
                     b.Property<int>("Role")
@@ -788,6 +916,9 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<byte[]>("Secret")
+                        .HasColumnType("varbinary(max)");
 
                     b.Property<string>("Value")
                         .IsRequired()
@@ -889,6 +1020,15 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("LogoId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("ToolsInventory.Infrastructure.Persistence.ReminderSent", b =>
+                {
+                    b.HasOne("ToolsInventory.Domain.Instruments.Instrument", null)
+                        .WithMany()
+                        .HasForeignKey("InstrumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ToolsInventory.Domain.Calibrations.Calibration", b =>

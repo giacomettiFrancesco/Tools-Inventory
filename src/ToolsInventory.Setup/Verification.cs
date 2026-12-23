@@ -55,6 +55,7 @@ public sealed class Verification(SetupContext context)
             ("sqlsignin", "Accesso a SQL Server con Kerberos", token => SqlSignInAsync(jobs.Value, token)),
             ("jobs", "L'attività pianificata lavora sul database", _ => jobs.Value),
             ("events", "Eventi di sicurezza nel Registro eventi", _ => Task.FromResult(Events())),
+            ("mail", "Il sito raggiunge il server di posta", MailAsync),
         ];
 
         await WaitForSiteAsync(cancellationToken);
@@ -241,6 +242,23 @@ public sealed class Verification(SetupContext context)
             ? (CheckStatus.Passed, $"con l'account {context.WebLogin}.")
             : (CheckStatus.Failed, $"ha risposto {(int)response.StatusCode}. Il motivo è in {context.Files.LogsDirectory}. "
                 + "Cause frequenti: accesso dell'account, nome di servizio (SPN) o certificato di SQL Server.");
+    }
+
+    private async Task<(CheckStatus, string)> MailAsync(CancellationToken cancellationToken)
+    {
+        using var client = NewClient(_answers.HttpsPort);
+        using (var database = await client.GetAsync(new Uri(context.SiteUrl + "/health/ready"), cancellationToken))
+        {
+            if (!database.IsSuccessStatusCode)
+            {
+                return (CheckStatus.Warning, "non verificabile finché il sito non raggiunge il database.");
+            }
+        }
+
+        using var response = await client.GetAsync(new Uri(context.SiteUrl + "/health/mail"), cancellationToken);
+        return response.IsSuccessStatusCode
+            ? (CheckStatus.Passed, "risponde, oppure non è ancora configurato: si fa dal pannello, pagina Posta.")
+            : (CheckStatus.Failed, $"non risponde, oppure ci sono mail ferme. Il motivo è in {context.SiteUrl}/admin.");
     }
 
     private async Task<(CheckStatus, string)> SchemaAsync(CancellationToken cancellationToken)

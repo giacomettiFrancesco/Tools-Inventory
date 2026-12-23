@@ -22,6 +22,8 @@ public class WizardTests
         InstallDirectory = @"D:\Programmi\ToolsInventory",
         DataDirectory = @"D:\Dati\ToolsInventory",
         AllowUntrustedSqlCertificate = true,
+        AllowUnencryptedMail = true,
+        SecretsGroup = @"EXAMPLE\Account TI",
     };
 
     [Fact]
@@ -29,7 +31,7 @@ public class WizardTests
     {
         using var form = new WizardForm(null);
         form.Fill(Sample);
-        Assert.Equal(Sample, form.Answers() with { AllowedSqlPorts = Sample.AllowedSqlPorts });
+        Assert.Equal(Sample, form.Answers() with { AllowedSqlPorts = Sample.AllowedSqlPorts, AllowedMailPorts = Sample.AllowedMailPorts });
         // The window never offers the test environment: it can only be asked for in the answers file.
         Assert.False(form.Answers().TestEnvironment);
     });
@@ -41,7 +43,7 @@ public class WizardTests
         form.Show();
         form.Fill(Sample);
         var fields = Descendants(form).Where(c => c is TextBox or ComboBox).ToList();
-        Assert.Equal(9, fields.Count);
+        Assert.Equal(10, fields.Count);
         Assert.All(fields, f => Assert.False(string.IsNullOrEmpty(f.AccessibleName)));
         foreach (var control in Descendants(form).Where(c => c is TextBox or ComboBox or ButtonBase))
         {

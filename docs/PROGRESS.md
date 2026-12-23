@@ -23,11 +23,13 @@
 
 Verifica indipendente di §13.3 sulla Fase 1, fatta il 23/12/2026: 8 difetti seri e 8 minori, tutti corretti con un test ciascuno (DEC-032…035).
 
-**Fase 2: scritta** sul branch `feat/2-calibrations`. Registrazione con PDF obbligatorio, consultazione, annullo, contatori. Verifica indipendente di §13.3 fatta il 23/12/2026: 4 difetti seri e 7 minori, tutti corretti.
+**Fase 2: chiusa** (tag `v0.3.0`), unita in `main` con la pull request n. 3. Registrazione con PDF obbligatorio, consultazione, annullo, contatori. Verifica indipendente di §13.3 fatta il 23/12/2026: 4 difetti seri e 7 minori, tutti corretti.
 
 **Fase 1: chiusa** (tag `v0.2.0`), unita in `main` con la pull request n. 2.
 
-**Prossimo passo:** merge della Fase 2 (pull request n. 3), poi Fase 3 (mail e promemoria), che richiede il relay di posta (vedi `DOMANDE.md`). Prove `hw` appena c'è una macchina in dominio.
+**Fase 3: scritta** sul branch `feat/3-mail`. Scadenziario, promemoria, riepilogo del lunedì, avviso di strumento non idoneo, coda con nuovi tentativi, pagine Regole, Posta e Invii, password di posta cifrata. Provata con un server di posta finto: nessun invio vero.
+
+**Prossimo passo:** merge della Fase 3, poi Fase 4 (export). L'invio dal relay reale è la prova HW-7. Prove `hw` appena c'è una macchina in dominio.
 
 Verificato il 23/12/2026: `scripts/verify` verde anche su un clone pulito in modalità CI, su Windows. Verifica indipendente di §13.3 fatta lo stesso giorno sulla pull request n. 1: 2 difetti seri e 12 minori. Corretti tutti tranne uno, la disinstallazione che non distingue ciò che Setup ha creato: si chiude con il diario del blocco 1b.
 
@@ -47,3 +49,4 @@ Windows Server 2025, **non in dominio**. IIS (sito predefinito spento), SQL Serv
 | 23/12/2026 | Fase 0 dall'installazione degli strumenti alle prove tecniche |
 | 23/12/2026 | Repository pubblico (DEC-019), primo push di `dev`, blocco 1a |
 | 23/12/2026 | Merge della Fase 0 (`v0.1.0`). Blocchi 1b-1f su `dev`, pull request n. 2 in bozza |
+| 23/12/2026 | Merge della Fase 1 (`v0.2.0`) e della Fase 2 (`v0.3.0`). Fase 3 su `feat/3-mail` |

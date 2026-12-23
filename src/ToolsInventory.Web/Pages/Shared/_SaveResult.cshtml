@@ -1,0 +1,13 @@
+@model (bool Saved, string? Problem, bool HasErrors)
+@if (Model.Problem is not null)
+{
+    <p class="alert alert-danger" role="alert">@Model.Problem</p>
+}
+else if (Model.HasErrors)
+{
+    <p class="alert alert-danger" role="alert">Controlla i campi segnalati: non è stato salvato nulla.</p>
+}
+else if (Model.Saved)
+{
+    <p class="alert alert-success" role="status">Salvato. Vale da subito.</p>
+}

@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using ToolsInventory.Application;
 using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Instruments;
+using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Instruments;
 using ToolsInventory.Infrastructure.Persistence;
 using ToolsInventory.TestData;
@@ -127,10 +129,41 @@ public class InstrumentStoreTests(LargeDatabase large) : IClassFixture<LargeData
     public async Task The_counters_agree_with_the_status_of_every_instrument()
     {
         await using var db = large.Value.NewContext();
-        var counts = await new InstrumentStore(db).CountByStatusAsync(Today, Token);
+        var counts = await new InstrumentStore(db).CountByStatusAsync(new InstrumentFilter(), Today, Token);
         Assert.Equal(
             large.Data.ExpectedByInstrument.Values.GroupBy(e => e.Status).ToDictionary(g => g.Key, g => g.Count()).OrderBy(p => p.Key),
             counts.OrderBy(p => p.Key));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-030")]
+    public async Task The_schedule_agrees_with_the_due_date_of_every_instrument()
+    {
+        InstrumentStatus[] withDueDate = [InstrumentStatus.Expired, InstrumentStatus.DueSoon, InstrumentStatus.Valid];
+        await using var db = large.Value.NewContext();
+        var schedule = new ReadSchedule(new TestCaller(AppRole.Reader), new InstrumentStore(db), new FixedClock());
+        foreach (var filter in (InstrumentFilter[])[new(), new() { Departments = [3] }, new() { Text = "metro", Types = [1, 2] }, new() { Responsible = [0, 5] }])
+        {
+            // Recalculated here from the data of the generator, without the queries under test.
+            var codes = Expected(filter).ToHashSet();
+            var expected = large.Data.Instruments.Where(i => codes.Contains(i.Code)).Select(i => large.Data.ExpectedByInstrument[i.Id]).Where(e => withDueDate.Contains(e.Status)).ToList();
+            var found = await schedule.ExecuteAsync(filter, Token);
+            Assert.Equal(expected.Count(e => e.Status == InstrumentStatus.Expired), found.Expired);
+            Assert.Equal(expected.Count(e => e.Status == InstrumentStatus.DueSoon), found.DueSoon);
+            Assert.Equal(
+                expected.GroupBy(e => new DateOnly(e.DueDate!.Value.Year, e.DueDate.Value.Month, 1)).Select(g => new MonthCount(g.Key, g.Count())).OrderBy(m => m.Month),
+                found.Months);
+
+            // The list opened from a month has the same number of rows.
+            var month = found.Months[found.Months.Count / 2];
+            var page = await SearchAsync(filter with { Statuses = withDueDate, DueFrom = month.Month, DueTo = month.Month.AddMonths(1).AddDays(-1) }, InstrumentSort.DueDate, false, 1);
+            Assert.Equal(month.Count, page.Total);
+        }
+    }
+
+    private sealed class FixedClock : IClock
+    {
+        public DateOnly Today => InstrumentStoreTests.Today;
     }
 
     private IEnumerable<string> Expected(InstrumentFilter filter) => large.Data.Instruments

@@ -15,10 +15,10 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 name: "app");
 
             migrationBuilder.EnsureSchema(
-                name: "audit");
+                name: "ops");
 
             migrationBuilder.EnsureSchema(
-                name: "ops");
+                name: "audit");
 
             migrationBuilder.CreateSequence(
                 name: "EntryIds",
@@ -44,6 +44,21 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_AppearanceImage", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "DataProtectionKey",
+                schema: "ops",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "int", nullable: false),
+                    FriendlyName = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
+                    Xml = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2(0)", precision: 0, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_DataProtectionKey", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -149,6 +164,32 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "OutboxMail",
+                schema: "ops",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "int", nullable: false),
+                    Kind = table.Column<int>(type: "int", nullable: false),
+                    DedupKey = table.Column<string>(type: "nvarchar(400)", maxLength: 400, nullable: false, collation: "Latin1_General_100_CI_AS"),
+                    Recipient = table.Column<string>(type: "nvarchar(320)", maxLength: 320, nullable: false),
+                    Subject = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
+                    Content = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    MessageKey = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    State = table.Column<int>(type: "int", nullable: false),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2(0)", precision: 0, nullable: false),
+                    FirstAttemptAt = table.Column<DateTime>(type: "datetime2(0)", precision: 0, nullable: true),
+                    NextAttemptAt = table.Column<DateTime>(type: "datetime2(0)", precision: 0, nullable: true),
+                    SentAt = table.Column<DateTime>(type: "datetime2(0)", precision: 0, nullable: true),
+                    Attempts = table.Column<int>(type: "int", nullable: false),
+                    LastError = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_OutboxMail", x => x.Id);
+                    table.CheckConstraint("CK_OutboxMail_Content", "ISJSON([Content]) = 1");
+                });
+
+            migrationBuilder.CreateTable(
                 name: "Person",
                 schema: "app",
                 columns: table => new
@@ -189,6 +230,7 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 {
                     Section = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: false),
                     Value = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    Secret = table.Column<byte[]>(type: "varbinary(max)", nullable: true),
                     ChangedBy = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
                     ChangedAt = table.Column<DateTime>(type: "datetime2(0)", precision: 0, nullable: false),
                     RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false)
@@ -403,6 +445,29 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "ReminderSent",
+                schema: "ops",
+                columns: table => new
+                {
+                    InstrumentId = table.Column<int>(type: "int", nullable: false),
+                    DueDate = table.Column<DateOnly>(type: "date", nullable: false),
+                    ThresholdDays = table.Column<int>(type: "int", nullable: false),
+                    PreparedAt = table.Column<DateTime>(type: "datetime2(0)", precision: 0, nullable: false),
+                    IsSuppressed = table.Column<bool>(type: "bit", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_ReminderSent", x => new { x.InstrumentId, x.DueDate, x.ThresholdDays });
+                    table.ForeignKey(
+                        name: "FK_ReminderSent_Instrument_InstrumentId",
+                        column: x => x.InstrumentId,
+                        principalSchema: "app",
+                        principalTable: "Instrument",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "CalibrationDocument",
                 schema: "app",
                 columns: table => new
@@ -600,6 +665,26 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "IX_OutboxMail_CreatedAt",
+                schema: "ops",
+                table: "OutboxMail",
+                column: "CreatedAt",
+                descending: new bool[0]);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_OutboxMail_DedupKey",
+                schema: "ops",
+                table: "OutboxMail",
+                column: "DedupKey",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_OutboxMail_State_NextAttemptAt",
+                schema: "ops",
+                table: "OutboxMail",
+                columns: new[] { "State", "NextAttemptAt" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_Person_ObjectGuid",
                 schema: "app",
                 table: "Person",
@@ -612,6 +697,12 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 table: "Person",
                 column: "Sid",
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ReminderSent_DueDate",
+                schema: "ops",
+                table: "ReminderSent",
+                column: "DueDate");
         }
 
         /// <inheritdoc />
@@ -634,6 +725,10 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 schema: "app");
 
             migrationBuilder.DropTable(
+                name: "DataProtectionKey",
+                schema: "ops");
+
+            migrationBuilder.DropTable(
                 name: "Entry",
                 schema: "audit");
 
@@ -647,6 +742,14 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
 
             migrationBuilder.DropTable(
                 name: "JobRun",
+                schema: "ops");
+
+            migrationBuilder.DropTable(
+                name: "OutboxMail",
+                schema: "ops");
+
+            migrationBuilder.DropTable(
+                name: "ReminderSent",
                 schema: "ops");
 
             migrationBuilder.DropTable(

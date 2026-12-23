@@ -19,11 +19,13 @@ GRANT DELETE ON app.AppearanceImage TO ti_web;
 GRANT SELECT ON ops.Installation TO ti_web;
 GRANT UPDATE ON ops.Installation (MaintenanceOn, MaintenanceMessage) TO ti_web;
 GRANT SELECT ON ops.JobRun TO ti_web;
+GRANT SELECT, INSERT, UPDATE ON ops.OutboxMail TO ti_web;
+GRANT SELECT, INSERT ON ops.DataProtectionKey TO ti_web;
 GRANT SELECT ON ops.MigrationHistory TO ti_web;
 GRANT SELECT, INSERT ON audit.Entry TO ti_web;
 GRANT UPDATE ON audit.EntryIds TO ti_web;
 
--- Scheduled jobs: read, align people, import the history
+-- Scheduled jobs: read, align people, prepare and send mail, import the history
 GRANT SELECT ON SCHEMA::app TO ti_jobs;
 GRANT UPDATE ON app.Ids TO ti_jobs;
 GRANT INSERT, UPDATE ON app.Person TO ti_jobs;
@@ -38,6 +40,9 @@ GRANT INSERT ON app.CalibrationDocument TO ti_jobs;
 GRANT SELECT ON ops.Installation TO ti_jobs;
 GRANT SELECT ON ops.MigrationHistory TO ti_jobs;
 GRANT SELECT, INSERT, UPDATE ON ops.JobRun TO ti_jobs;
+GRANT SELECT, INSERT, UPDATE ON ops.OutboxMail TO ti_jobs;
+GRANT SELECT, INSERT, UPDATE ON ops.ReminderSent TO ti_jobs;
+GRANT SELECT ON ops.DataProtectionKey TO ti_jobs;
 GRANT INSERT ON audit.Entry TO ti_jobs;
 GRANT UPDATE ON audit.EntryIds TO ti_jobs;
 

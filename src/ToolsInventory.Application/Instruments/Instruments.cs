@@ -37,6 +37,10 @@ public sealed record InstrumentFilter
     /// <summary>Only the instruments of the person with this SID (FR-013).</summary>
     public string? ResponsibleSid { get; init; }
 
+    /// <summary>First and last due date.</summary>
+    public DateOnly? DueFrom { get; init; }
+    public DateOnly? DueTo { get; init; }
+
     public const int Nobody = 0;
 }
 
@@ -112,7 +116,10 @@ public interface IInstrumentStore
     Task<PageOf<InstrumentListItem>> SearchAsync(
         InstrumentFilter filter, InstrumentSort sort, bool descending, int page, DateOnly today, CancellationToken cancellationToken);
 
-    Task<IReadOnlyDictionary<InstrumentStatus, int>> CountByStatusAsync(DateOnly today, CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<InstrumentStatus, int>> CountByStatusAsync(InstrumentFilter filter, DateOnly today, CancellationToken cancellationToken);
+
+    /// <summary>How many due dates in each month, among the instruments of the filter.</summary>
+    Task<IReadOnlyList<MonthCount>> CountByMonthAsync(InstrumentFilter filter, DateOnly today, CancellationToken cancellationToken);
 
     Task<InstrumentDetails?> ReadAsync(int id, DateOnly today, CancellationToken cancellationToken);
 
@@ -157,8 +164,32 @@ public sealed class CountInstrumentsToFix(ICaller caller, IInstrumentStore store
     public async Task<IReadOnlyList<StatusCount>> ExecuteAsync(CancellationToken cancellationToken)
     {
         caller.Demand(Operation.ViewInstruments);
-        var counts = await store.CountByStatusAsync(clock.Today, cancellationToken);
+        var counts = await store.CountByStatusAsync(new InstrumentFilter(), clock.Today, cancellationToken);
         return [.. Shown.Select(s => new StatusCount(s, counts.GetValueOrDefault(s)))];
+    }
+}
+
+/// <param name="Month">First day of the month.</param>
+/// <param name="Count">Instruments with a due date in it.</param>
+public sealed record MonthCount(DateOnly Month, int Count);
+
+public sealed record DueSchedule(int Expired, int DueSoon, IReadOnlyList<MonthCount> Months);
+
+/// <summary>What is due and when, with the same filters as the list (FR-030).</summary>
+public sealed class ReadSchedule(ICaller caller, IInstrumentStore store, IClock clock)
+{
+    /// <summary>The statuses that have a due date to respect. The others are not used, or need something else first.</summary>
+    public static readonly IReadOnlyList<InstrumentStatus> WithDueDate = [InstrumentStatus.Expired, InstrumentStatus.DueSoon, InstrumentStatus.Valid];
+
+    public async Task<DueSchedule> ExecuteAsync(InstrumentFilter filter, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        caller.Demand(Operation.ViewInstruments);
+        var relevant = filter with { Statuses = WithDueDate, DueFrom = null, DueTo = null };
+        var counts = await store.CountByStatusAsync(relevant, clock.Today, cancellationToken);
+        return new DueSchedule(
+            counts.GetValueOrDefault(InstrumentStatus.Expired), counts.GetValueOrDefault(InstrumentStatus.DueSoon),
+            await store.CountByMonthAsync(relevant, clock.Today, cancellationToken));
     }
 }
 

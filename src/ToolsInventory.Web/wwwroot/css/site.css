@@ -129,6 +129,8 @@ body {
   --bs-btn-active-color: var(--ti-on-primary);
   --bs-btn-active-bg: var(--ti-primary-hover);
   --bs-btn-active-border-color: var(--ti-primary-hover);
+  --bs-btn-disabled-color: var(--ti-text-secondary);
+  --bs-btn-disabled-border-color: var(--ti-border);
   --bs-btn-focus-shadow-rgb: var(--ti-primary-rgb);
 }
 
@@ -343,6 +345,24 @@ body {
   font-size: 2rem;
   font-weight: 700;
   line-height: 1.1;
+}
+
+/* Schedule: one row for each year */
+.ti-months th,
+.ti-months td {
+  text-align: right;
+}
+
+.ti-months th:first-child {
+  text-align: left;
+}
+
+.ti-months a[aria-current] {
+  font-weight: 700;
+}
+
+.ti-counter[aria-current] {
+  border-color: var(--ti-primary);
 }
 
 /* Appearance page */

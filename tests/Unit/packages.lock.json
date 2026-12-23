@@ -220,7 +220,7 @@
       "toolsinventory.application": {
         "type": "Project",
         "dependencies": {
-          "ToolsInventory.Domain": "[0.1.0, )"
+          "ToolsInventory.Domain": "[0.3.0, )"
         }
       },
       "toolsinventory.domain": {
@@ -229,7 +229,7 @@
       "toolsinventory.testdata": {
         "type": "Project",
         "dependencies": {
-          "ToolsInventory.Domain": "[0.1.0, )"
+          "ToolsInventory.Domain": "[0.3.0, )"
         }
       },
       "Microsoft.Bcl.AsyncInterfaces": {
