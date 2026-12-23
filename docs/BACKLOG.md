@@ -49,10 +49,4 @@ I punti su Setup sono stati chiusi con la Fase 6 (DEC-062…DEC-069).
 
 - dividere i due test di integrazione più lenti, che durano 26 e 19 secondi.
 
-**Proposte per l'interfaccia.** UX-1, UX-3, UX-4 e UX-6 sono fatte (23/12/2026). Restano da decidere:
-
-| # | Proposta |
-|---|---|
-| UX-2 | Registro modifiche leggibile: nomi italiani e solo i campi cambiati |
-| UX-5 | Finestre strette: meno colonne, così stato e responsabile restano visibili |
-| UX-7 | Conservare il PDF scelto dopo un errore del server |
+**Proposte per l'interfaccia.** Tutte fatte (23/12/2026): UX-1, UX-3, UX-4 e UX-6 con la 0.11.0; UX-2, UX-5 e UX-7 con la 0.15.0 (DEC-089…091).

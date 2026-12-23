@@ -55,6 +55,8 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 
 **Hosting Bundle:** scritta sul branch `feat/download-bundle`, versione 0.14.0 (DEC-088). Se manca, Setup propone di scaricarlo da Microsoft. La CI prova un server vuoto nei due modi: con il file accanto e scaricandolo.
 
+**Interfaccia, seconda parte:** scritta sul branch `feat/ux-2`, versione 0.15.0 (DEC-089…091). PDF conservati dopo un errore, registro modifiche in italiano, elenchi leggibili in finestre strette.
+
 **Prossimo passo:** le risposte del committente a D16, D19 e D20 in [DOMANDE.md](DOMANDE.md), prima dell'import definitivo.
 
 Verificato il 23/12/2026: `scripts/verify` verde anche su un clone pulito in modalità CI, su Windows. Verifica indipendente di §13.3 fatta lo stesso giorno sulla pull request n. 1: 2 difetti seri e 12 minori. Corretti tutti tranne uno, la disinstallazione che non distingue ciò che Setup ha creato: si chiude con il diario del blocco 1b.
