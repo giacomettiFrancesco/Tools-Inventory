@@ -206,6 +206,8 @@ public sealed class DataFolderStep(SetupContext context) : ISetupStep
         Permissions.Secure(new FileInfo(context.Files.HostFile), (web, reading), (jobs, reading));
         Permissions.Secure(new DirectoryInfo(context.Files.KeysDirectory), (web, writing));
         Permissions.Secure(new DirectoryInfo(context.Files.LogsDirectory), (web, writing), (jobs, writing));
+        Permissions.Secure(new DirectoryInfo(context.Files.ImportDirectory), (jobs, FileSystemRights.ReadAndExecute | FileSystemRights.Synchronize));
+        Permissions.Secure(new DirectoryInfo(context.Files.ImportReportDirectory), (jobs, writing));
     }
 
     public void Undo()
@@ -215,6 +217,9 @@ public sealed class DataFolderStep(SetupContext context) : ISetupStep
         Folder.Delete(context.Files.ConnectionDirectory);
         Folder.Delete(context.Files.KeysDirectory);
         Folder.Delete(context.Files.LogsDirectory);
+        // What the customer has put there, and what was found in it, is not of the program.
+        Folder.DeleteIfEmpty(context.Files.ImportDirectory);
+        Folder.DeleteIfEmpty(context.Files.ImportReportDirectory);
     }
 }
 
@@ -238,15 +243,23 @@ public sealed class EventSourceStep(SetupContext context) : ISetupStep
     }
 }
 
-/// <summary>The jobs, every 15 minutes (brief §4).</summary>
+/// <summary>The jobs, every 15 minutes (brief §4), and the two commands of the import, started only by hand (DEC-008).</summary>
 public sealed class ScheduledTaskStep(SetupContext context) : ISetupStep
 {
     public string Id => "task";
-    public string Name => $"Attività pianificata {context.TaskName}";
+    public string Name => $"Attività pianificata {context.TaskName}, e quelle a richiesta per l'import";
 
-    public IReadOnlyList<string> Check() => Exists() ? [$"esiste già l'attività pianificata {context.TaskName}."] : [];
+    public IReadOnlyList<string> Check() => [.. SetupContext.JobCommands.Select(context.TaskNameOf).Where(Exists).Select(t => $"esiste già l'attività pianificata {t}.")];
 
     public void Apply()
+    {
+        foreach (var command in SetupContext.JobCommands)
+        {
+            Create(command);
+        }
+    }
+
+    private void Create(string command)
     {
         // The definition contains no secret: a gMSA has no password to write down.
         var file = Path.GetTempFileName();
@@ -254,10 +267,10 @@ public sealed class ScheduledTaskStep(SetupContext context) : ISetupStep
         {
             using (var writer = new StreamWriter(file, append: false, Encoding.Unicode)) // The scheduler reads only UTF-16.
             {
-                Definition().Save(writer);
+                Definition(command).Save(writer);
             }
 
-            SystemTool.Run(SystemTool.TaskScheduler, "/Create", "/TN", context.TaskName, "/XML", file);
+            SystemTool.Run(SystemTool.TaskScheduler, "/Create", "/TN", context.TaskNameOf(command), "/XML", file);
         }
         finally
         {
@@ -267,21 +280,21 @@ public sealed class ScheduledTaskStep(SetupContext context) : ISetupStep
 
     public void Undo()
     {
-        if (Exists())
+        foreach (var task in SetupContext.JobCommands.Select(context.TaskNameOf).Where(Exists))
         {
-            SystemTool.Try(SystemTool.TaskScheduler, "/End", "/TN", context.TaskName);
-            SystemTool.Run(SystemTool.TaskScheduler, "/Delete", "/TN", context.TaskName, "/F");
+            SystemTool.Try(SystemTool.TaskScheduler, "/End", "/TN", task);
+            SystemTool.Run(SystemTool.TaskScheduler, "/Delete", "/TN", task, "/F");
         }
     }
 
-    private bool Exists() => SystemTool.Try(SystemTool.TaskScheduler, "/Query", "/TN", context.TaskName).ExitCode == 0;
+    private static bool Exists(string task) => SystemTool.Try(SystemTool.TaskScheduler, "/Query", "/TN", task).ExitCode == 0;
 
-    private XDocument Definition()
+    private XDocument Definition(string command)
     {
         XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
         var local = context.Answers.JobsAccount == SetupAnswers.LocalService;
         return new XDocument(new XElement(ns + "Task", new XAttribute("version", "1.4"),
-            new XElement(ns + "Triggers", new XElement(ns + "TimeTrigger",
+            new XElement(ns + "Triggers", command != SetupContext.ScheduledCommand ? null : new XElement(ns + "TimeTrigger",
                 new XElement(ns + "Repetition", new XElement(ns + "Interval", "PT15M")),
                 new XElement(ns + "StartBoundary", "2026-01-01T00:00:00"),
                 new XElement(ns + "Enabled", "true"))),
@@ -295,11 +308,12 @@ public sealed class ScheduledTaskStep(SetupContext context) : ISetupStep
                 new XElement(ns + "DisallowStartIfOnBatteries", "false"),
                 new XElement(ns + "StopIfGoingOnBatteries", "false"),
                 new XElement(ns + "StartWhenAvailable", "true"),
-                new XElement(ns + "ExecutionTimeLimit", "PT2H"),
+                // The documents of many years take their time.
+                new XElement(ns + "ExecutionTimeLimit", command == SetupContext.ScheduledCommand ? "PT2H" : "PT24H"),
                 new XElement(ns + "Enabled", "true")),
             new XElement(ns + "Actions", new XAttribute("Context", "Jobs"), new XElement(ns + "Exec",
                 new XElement(ns + "Command", context.JobsExecutable),
-                new XElement(ns + "Arguments", $"run --data \"{context.Answers.DataDirectory}\"")))));
+                new XElement(ns + "Arguments", $"{command} --data \"{context.Answers.DataDirectory}\"")))));
     }
 }
 
@@ -340,6 +354,14 @@ internal static class Folder
         Permissions.ProblemOf(new DirectoryInfo(path)) is { } problem ? [problem]
         : Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any() ? [$"{path} contiene già dei file. Scegli un'altra cartella o svuotala."]
         : [];
+
+    public static void DeleteIfEmpty(string path)
+    {
+        if (Directory.Exists(path) && !Directory.EnumerateFileSystemEntries(path).Any())
+        {
+            Directory.Delete(path);
+        }
+    }
 
     /// <summary>Antivirus and indexing can hold a file for a moment after its process has ended.</summary>
     public static void Delete(string path)

@@ -72,6 +72,12 @@ public sealed class InstallationFiles(string dataDirectory)
     public string KeysDirectory => Path.Combine(DataDirectory, "keys");
     public string LogsDirectory => Path.Combine(DataDirectory, "logs");
 
+    /// <summary>The history to import. Only the administrators of the server write here (DEC-008).</summary>
+    public string ImportDirectory => Path.Combine(DataDirectory, "import");
+
+    /// <summary>Reports of the imports, written by the jobs. They contain business data: the site has no access.</summary>
+    public string ImportReportDirectory => Path.Combine(DataDirectory, "import-report");
+
     public HostSettings ReadHost() => Read<HostSettings>(HostFile);
 
     public ConnectionSettings ReadConnection() => Read<ConnectionSettings>(ConnectionFile);

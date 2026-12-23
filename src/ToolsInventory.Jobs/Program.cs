@@ -4,16 +4,19 @@ using ToolsInventory.Application.People;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Infrastructure;
 using ToolsInventory.Infrastructure.Administration;
+using ToolsInventory.Infrastructure.Import;
 using ToolsInventory.Infrastructure.Ldap;
 using ToolsInventory.Infrastructure.Mail;
 using ToolsInventory.Infrastructure.Persistence;
 using ToolsInventory.Jobs;
 
-// Usage: ToolsInventory.Jobs run --data <folder>
-// Exit codes: 0 done or nothing to do, 1 failed, 2 wrong usage. What a run does is in ScheduledWork.
-if (args is not ["run", "--data", { Length: > 0 } dataDirectory])
+// Usage: ToolsInventory.Jobs run --data <folder>             what is due, every 15 minutes: see ScheduledWork
+//        ToolsInventory.Jobs import-trial --data <folder>    checks the history to import and writes only the report
+//        ToolsInventory.Jobs import --data <folder>          imports it
+// Exit codes: 0 done or nothing to do, 1 failed, 2 wrong usage, 3 the history cannot be imported as it is.
+if (args is not [("run" or "import-trial" or "import") and var command, "--data", { Length: > 0 } dataDirectory])
 {
-    await Console.Error.WriteLineAsync("Usage: ToolsInventory.Jobs run --data <folder>");
+    await Console.Error.WriteLineAsync("Usage: ToolsInventory.Jobs run|import-trial|import --data <folder>");
     return 2;
 }
 
@@ -33,8 +36,8 @@ try
     var connection = files.ReadConnection();
     if (connection.State == ConnectionState.Pending)
     {
-        Console.WriteLine("The database connection is being changed: nothing done.");
-        return 0;
+        await log.WriteLineAsync($"{command}: the database connection is being changed, nothing done.");
+        return command == "run" ? 0 : 1;
     }
 
     var host = files.ReadHost();
@@ -48,6 +51,7 @@ try
     services.AddScoped<IPeopleStore, PeopleStore>();
     services.AddScoped<AlignPeople>();
     services.AddMail(MailOptions.For(host), KeyProtection.For(host));
+    services.AddImport(files.ImportDirectory);
     if (OperatingSystem.IsWindows())
     {
         services.AddSingleton<IPeopleDirectory, ActiveDirectory>();
@@ -55,9 +59,16 @@ try
 
     await using var provider = services.BuildServiceProvider(validateScopes: true);
     await using var scope = provider.CreateAsyncScope();
+    var scopes = provider.GetRequiredService<IServiceScopeFactory>();
     var runner = new JobRunner(
         scope.ServiceProvider.GetRequiredService<InventoryDbContext>(), provider.GetRequiredService<ServerIdentity>(), TimeProvider.System);
-    var work = new ScheduledWork(runner, provider.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System, log);
+    if (command != "run")
+    {
+        var import = new ImportWork(runner, scopes, TimeProvider.System, files.ImportReportDirectory, log);
+        return await import.RunAsync(command == "import-trial", stop.Token) ? 0 : 3;
+    }
+
+    var work = new ScheduledWork(runner, scopes, TimeProvider.System, log);
     await log.WriteLineAsync($"run: {await runner.RunAsync("run", work.RunAsync, stop.Token)}");
     return 0;
 }
@@ -65,6 +76,6 @@ try
 catch (Exception error)
 #pragma warning restore CA1031
 {
-    await log.WriteLineAsync($"run failed: {error.Message}");
+    await log.WriteLineAsync($"{command} failed: {error.Message}");
     return 1;
 }

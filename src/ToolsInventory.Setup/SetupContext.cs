@@ -22,7 +22,15 @@ public sealed class SetupContext(SetupAnswers answers, Payload payload)
     public string JobsExecutable => Path.Combine(ReleaseDirectory, "jobs", "ToolsInventory.Jobs.exe");
     public string RedirectDirectory => Path.Combine(Answers.InstallDirectory, "redirect");
     public string RedirectSiteName => $"{Answers.SiteName}-http";
-    public string TaskName => $@"\{Answers.SiteName}\run";
+    /// <summary>The only command with a timetable.</summary>
+    public const string ScheduledCommand = "run";
+
+    /// <summary>Commands of the jobs, one task each.</summary>
+    public static IReadOnlyList<string> JobCommands { get; } = [ScheduledCommand, "import-trial", "import"];
+
+    public string TaskName => TaskNameOf(ScheduledCommand);
+
+    public string TaskNameOf(string command) => $@"\{Answers.SiteName}\{command}";
     public string SiteUrl => $"https://{Answers.SiteHost}{(Answers.HttpsPort == 443 ? "" : $":{Answers.HttpsPort}")}";
 
     public bool UsesPoolIdentity => Answers.WebAccount == SetupAnswers.PoolIdentity;

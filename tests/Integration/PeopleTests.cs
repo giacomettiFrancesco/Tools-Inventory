@@ -171,12 +171,12 @@ public sealed class PeopleTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "SEC-11")]
-    public void The_jobs_may_only_align_people_and_send_mail()
+    public void The_jobs_may_only_do_their_own_work()
     {
         var jobs = new JobsCaller("jobs", "1");
-        jobs.Demand(Operation.AlignPeople);
-        jobs.Demand(Operation.SendMail);
-        Assert.All(Enum.GetValues<Operation>().Where(o => o is not (Operation.AlignPeople or Operation.SendMail)), o => Assert.Throws<AccessDeniedException>(() => jobs.Demand(o)));
+        Operation[] own = [Operation.AlignPeople, Operation.SendMail, Operation.ImportHistory];
+        Assert.All(own, jobs.Demand);
+        Assert.All(Enum.GetValues<Operation>().Except(own), o => Assert.Throws<AccessDeniedException>(() => jobs.Demand(o)));
     }
 
     [Fact]
@@ -258,6 +258,8 @@ public sealed class PeopleTests : IAsyncLifetime
 
     private sealed class FakeDirectory : IPeopleDirectory
     {
+        public Task<DirectoryPerson?> FindByLoginAsync(string login, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Dictionary<int, DirectoryPerson> People { get; } = Enumerable.Range(1, 6).ToDictionary(
             n => n, n => new DirectoryPerson(new Guid(n, 0, 0, new byte[8]), Sid(n), $"Persona {n}", $"p{n}@example.invalid", "Prove", n != 6));
 

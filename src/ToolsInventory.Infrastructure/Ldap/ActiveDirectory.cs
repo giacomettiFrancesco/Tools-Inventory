@@ -50,6 +50,22 @@ public sealed class ActiveDirectory : IGroupDirectory, IPeopleDirectory
             ? found
             : null;
 
+    public async Task<DirectoryPerson?> FindByLoginAsync(string login, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(login);
+        var (domain, name) = login.Split('\\', 2) is [var before, var after] ? (before, after) : (null, login);
+        if (domain is not null && !domain.Equals(Environment.UserDomainName, StringComparison.OrdinalIgnoreCase))
+        {
+            return null; // The same name in another domain is another person.
+        }
+
+        var attribute = name.Contains('@', StringComparison.Ordinal) ? "userPrincipalName" : "sAMAccountName";
+        return await SearchAsync(
+            $"(&(objectCategory=person)(objectClass=user)({attribute}={LdapFilter.Escape(name)}))", PersonAttributes, 1, ToPerson, cancellationToken) is [var found, ..]
+            ? found
+            : null;
+    }
+
     public async Task<IReadOnlyList<DirectoryPerson>> FindAsync(IReadOnlyCollection<Guid> objectGuids, CancellationToken cancellationToken)
     {
         var people = new List<DirectoryPerson>();

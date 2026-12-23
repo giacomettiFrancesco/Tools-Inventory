@@ -14,5 +14,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="../../samples/logo-placeholder.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/import/**" LinkBase="import" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

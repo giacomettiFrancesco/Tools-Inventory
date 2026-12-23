@@ -4,7 +4,9 @@ using System.Linq.Expressions;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using ToolsInventory.Application;
 using ToolsInventory.Application.Export;
+using ToolsInventory.Application.Import;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Appearance;
@@ -13,23 +15,25 @@ using ToolsInventory.Domain.Instruments;
 using ToolsInventory.Infrastructure;
 using ToolsInventory.Infrastructure.Appearance;
 using ToolsInventory.Infrastructure.Export;
+using ToolsInventory.Infrastructure.Import;
 using ToolsInventory.Infrastructure.Mail;
 using ToolsInventory.Infrastructure.Persistence;
 using ToolsInventory.TestData;
 using ToolsInventory.Tests.Integration;
 
-// Usage: ToolsInventory.Benchmarks list|export|document [result folder]
+// Usage: ToolsInventory.Benchmarks list|export|document|import [result folder]
 // Each trial runs in its own process, so memory figures do not influence each other.
 var measures = args.FirstOrDefault() switch
 {
     "list" => await ListTrial.RunAsync(),
     "export" => await ExportTrial.RunAsync(args.ElementAtOrDefault(1)),
     "document" => await DocumentTrial.RunAsync(),
+    "import" => await ImportTrial.RunAsync(),
     _ => null,
 };
 if (measures is null)
 {
-    await Console.Error.WriteLineAsync("Usage: ToolsInventory.Benchmarks list|export|document [result folder]");
+    await Console.Error.WriteLineAsync("Usage: ToolsInventory.Benchmarks list|export|document|import [result folder]");
     return 2;
 }
 
@@ -337,5 +341,50 @@ internal static class DocumentTrial
         {
             throw new InvalidOperationException($"Document {id} is missing.");
         }
+    }
+}
+
+/// <summary>FR-050 and FR-052 with the expected amount of data: how long the trial and the real import keep people waiting.</summary>
+internal static class ImportTrial
+{
+    public static async Task<List<Measure>> RunAsync()
+    {
+        await using var database = await InventoryDatabase.CreateAsync(null, default);
+        var folder = Directory.CreateTempSubdirectory("ti-import-").FullName;
+        try
+        {
+            await LegacyExport.WriteAsync(SyntheticInventory.Create(), folder, documents: 1_000, default);
+            var (trial, forecast) = await ImportAsync(database, folder, trial: true);
+            var (import, outcome) = await ImportAsync(database, folder, trial: false);
+            var (again, _) = await ImportAsync(database, folder, trial: false);
+            return
+            [
+                new Measure("trial, 5,000 instruments and 50,000 calibrations", trial, "s"),
+                new Measure("import, with 1,000 small documents", import, "s"),
+                new Measure("the same import again, nothing to add", again, "s"),
+                new Measure("problems and differences", forecast.Problems.Count + forecast.Differences + outcome.Problems.Count + outcome.Differences, "rows", 0),
+            ];
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private static async Task<(double Seconds, ImportReport Report)> ImportAsync(InventoryDatabase database, string folder, bool trial)
+    {
+        await using var db = database.NewContext();
+        var caller = new JobsCaller("jobs", "bench");
+        var import = new ImportHistory(
+            caller, new UnitOfWork(db, caller, InventoryDatabase.Server, TimeProvider.System), new ImportStore(db, new PeopleStore(db)), new SqlDocumentStore(db),
+            new LegacyFolder(folder), new PanelSettingsStore(db, caller, TimeProvider.System), new ReferenceClock(), TimeProvider.System);
+        var watch = Stopwatch.StartNew();
+        var report = await import.ExecuteAsync(trial, default);
+        return (Math.Round(watch.Elapsed.TotalSeconds, 1), report);
+    }
+
+    private sealed class ReferenceClock : IClock
+    {
+        public DateOnly Today => SyntheticInventory.ReferenceDate;
     }
 }

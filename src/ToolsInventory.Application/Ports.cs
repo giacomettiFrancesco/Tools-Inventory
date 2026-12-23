@@ -28,6 +28,10 @@ public interface IPeopleDirectory
 
     Task<DirectoryPerson?> FindBySidAsync(string sid, CancellationToken cancellationToken);
 
+    /// <param name="login">DOMAIN\name, name, or name@domain.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    Task<DirectoryPerson?> FindByLoginAsync(string login, CancellationToken cancellationToken);
+
     /// <summary>Those that still exist, disabled ones included.</summary>
     Task<IReadOnlyList<DirectoryPerson>> FindAsync(IReadOnlyCollection<Guid> objectGuids, CancellationToken cancellationToken);
 }

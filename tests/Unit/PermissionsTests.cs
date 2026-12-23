@@ -22,6 +22,7 @@ public class PermissionsTests
         { Operation.Administer, "A" },
         { Operation.AlignPeople, "" },
         { Operation.SendMail, "" },
+        { Operation.ImportHistory, "" },
     };
 
     [Theory]
