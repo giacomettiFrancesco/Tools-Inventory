@@ -17,6 +17,8 @@
 
 **Prossimo passo:** push di `main` e `dev` appena il repository è privato, poi CI. Il blocco 1a può partire intanto da `dev`.
 
+Verificato il 23/12/2026: `scripts/verify` verde anche su un clone pulito in modalità CI, su Windows. **Il job Linux non è mai stato eseguito.** La verifica indipendente di §13.3 è da fare prima del merge in `main`.
+
 ## Macchina di sviluppo
 
 Windows Server 2025, **non in dominio**. IIS (sito predefinito spento), SQL Server 2019 Express `TIDEV1` e `TIDEV2` senza aggiornamenti cumulativi e senza ascolto in rete, .NET SDK 10.0.405, PowerShell 7.6.11, Git, GitHub CLI senza accesso, gitleaks in `C:\Tools\gitleaks`.
