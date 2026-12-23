@@ -51,8 +51,9 @@ public interface ISettingsStore
 /// <param name="MaintenanceOn">Only the administration panel is available.</param>
 /// <param name="MaintenanceMessage">Text for the users.</param>
 /// <param name="Roles">Groups of the roles, administrators included.</param>
+/// <param name="IsTestCopy">A test environment: every page says so.</param>
 public sealed record InstallationStatus(
-    bool DatabaseAvailable, bool IsActiveServer, bool MaintenanceOn, string? MaintenanceMessage, RoleMap Roles);
+    bool DatabaseAvailable, bool IsActiveServer, bool MaintenanceOn, string? MaintenanceMessage, RoleMap Roles, bool IsTestCopy = false);
 
 public interface IInstallationMonitor
 {
@@ -75,7 +76,14 @@ public interface IOverview
 {
     /// <summary>Examines every component now. It must also work without the database.</summary>
     Task<IReadOnlyList<ComponentHealth>> ExamineAsync(CancellationToken cancellationToken);
+
+    /// <summary>What is still to be set after the installation, in the order in which it is best done. Empty without the database.</summary>
+    Task<IReadOnlyList<MissingSetting>> ListMissingAsync(CancellationToken cancellationToken);
 }
+
+/// <param name="Text">What is missing and what does not work without it.</param>
+/// <param name="Page">Where it is set.</param>
+public sealed record MissingSetting(string Text, string Page);
 
 public sealed record DatabaseTarget(string Server, string Database);
 

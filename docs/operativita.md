@@ -1,6 +1,6 @@
 # Tools Inventory, manuale operativo
 
-Per il reparto ICT. Prima bozza, versione 0.6 del programma, fasi da 1 a 5. Tutti i nomi sono inventati: sostituiscili con i tuoi, ma non scriverli nel repository, che è pubblico.
+Per il reparto ICT. Versione 0.7 del programma. Tutti i nomi sono inventati: sostituiscili con i tuoi, ma non scriverli nel repository, che è pubblico.
 
 `[DA VERIFICARE]` indica ciò che è stato letto nel codice ma si può confermare solo sull'ambiente reale: dominio, gMSA, relay di posta, istanza SQL.
 
@@ -26,16 +26,27 @@ In `C:\ProgramData\ToolsInventory`:
 | `logs` | Log del sito e dei processi |
 | `import` | Storico da importare. Ci scrivono solo gli amministratori del server (§17) |
 | `import-report` | Rapporti dell'import. Contengono dati aziendali |
-| `setup\journal.json` | Diario di Setup: serve alla rimozione. Non modificarlo |
+| `setup\journal.json` | Diario di Setup: risposte, versione in uso, interventi interrotti. Non modificarlo |
 | `setup\verify.txt` | Ultimo rapporto di verifica |
 
-## 2. Limiti di questa versione
+## 2. Che cosa sa fare Setup
 
-Leggili prima di mettere dati veri.
+Senza argomenti si apre la procedura guidata, che chiede che cosa vuoi fare. Gli stessi comandi si possono dare da una finestra aperta come amministratore:
 
-- **Non c'è il collegamento a un'installazione esistente.** Dopo il primo uso, un database non si può più agganciare con Setup. Se rimuovi il programma o perdi il server, i dati restano nel database ma Setup rifiuta di riusarlo. Fino alla fase 6 conserva anche una copia della VM (§9).
-- **Setup non ripara e non modifica un'installazione completa.** Rieseguito, risponde "Già installato su questo server: nulla da fare."
-- Per questo certificato, gruppo degli amministratori, suffissi DNS, porte e gruppo per la password di posta vanno scelti bene la prima volta. Cambiarli dopo richiede una modifica a mano (§10).
+| Comando | Quando | Vedi |
+|---|---|---|
+| `install` | Prima installazione | §4 |
+| `verify` | Per controllare tutto, quando vuoi | §5 |
+| `configure` | Nuovo certificato, altri gruppi o porte; riparazione | §10 |
+| `update`, `rollback` | Nuova versione; ritorno alla precedente | §14, §15 |
+| `attach`, `activate` | Nuovo server, o server perso | §16 |
+| `move-database` | Nuova istanza SQL Server | §11 |
+| `uninstall` | Rimozione dal server. Il database resta | §13 |
+
+- `--plan` mostra che cosa farebbe, senza modificare nulla. Vale con tutti, tranne `verify` e `uninstall`.
+- Su un server già installato il file di risposte può contenere **solo ciò che cambia**, o mancare: il resto viene dal diario. Se la cartella delle impostazioni non è quella iniziale, indicala con `dataDirectory`.
+- Ogni intervento viene scritto nel diario prima di cominciare. Se fallisce, Setup rimette tutto com'era. Se si interrompe, per esempio per un riavvio, esegui `rollback`: finché non lo fai gli altri comandi si fermano.
+- Attivazioni, aggiornamenti, modifiche e spostamenti finiscono nel Registro eventi, evento 4010.
 
 ## 3. Prerequisiti
 
@@ -88,12 +99,12 @@ Get-FileHash .\ToolsInventory.Setup.exe -Algorithm SHA256
 ### Procedura guidata
 
 1. Avvia `ToolsInventory.Setup.exe` come amministratore.
-2. In **Dati dell'installazione** compila i campi. **Importa...** carica un certificato da file PFX: la password serve solo in quel momento.
+2. Scegli **Nuova installazione** e compila i campi. **Importa...** carica un certificato da file PFX: la password serve solo in quel momento.
 3. Premi **Avanti**. **Controlli e piano** elenca i problemi, ciascuno con il rimedio. Finora non è stato modificato nulla. Se ci sono problemi, risolvili, premi **Indietro** e riprova.
-4. Leggi che cosa farà Setup e premi **Installa**.
+4. Leggi che cosa farà Setup e premi **Esegui**.
 5. In **Esito** leggi la verifica finale (§5).
 
-**Salva risposte...** conserva i valori in un file: tienilo, serve per la verifica e la rimozione.
+**Salva risposte...** conserva i valori in un file, utile per ripetere l'installazione su un altro server.
 
 La procedura guidata mostra solo i campi principali. Se carichi un file con altri valori (porte, suffissi DNS, nome del sito in IIS), li conserva senza mostrarli.
 
@@ -132,6 +143,7 @@ Nel file non va mai una password. Un campo sconosciuto viene rifiutato. I primi 
 | `allowedMailPorts` | 25, 465, 587 | Porte ammesse per la posta |
 | `allowUntrustedSqlCertificate` | `false` | Accetta un certificato SQL non verificato. Sconsigliato, resta segnalato |
 | `allowUnencryptedMail` | `false` | Ammette un server di posta senza cifratura. Sconsigliato, resta segnalato |
+| `backupDirectory` | Cartella predefinita dell'istanza | Dove SQL Server scrive la copia prima di un aggiornamento o di uno spostamento, come la vede SQL Server |
 | `testEnvironment` | `false` | Solo per prove con account locali. Mai in produzione |
 
 Da una finestra aperta come amministratore:
@@ -148,7 +160,7 @@ Il primo comando controlla e mostra il piano, senza modificare il server. Il sec
 | 0 | Fatto |
 | 1 | Non fatto: controlli non superati, errore o verifica fallita (`verify`) |
 | 2 | Comando o file di risposte sbagliato |
-| 3 | Installato, ma la verifica finale segnala errori |
+| 3 | Fatto, ma la verifica finale segnala errori |
 
 Se un passo fallisce, Setup rimuove quelli già fatti. Restano le funzionalità di Windows, Hosting Bundle e il database.
 
@@ -163,19 +175,17 @@ Se un passo fallisce, Setup rimuove quelli già fatti. Restano le funzionalità 
 Parte da sola dopo l'installazione. Per ripeterla, come amministratore e con un utente che può leggere il database:
 
 ```powershell
-.\ToolsInventory.Setup.exe verify --answers C:\Install\answers.json
+.\ToolsInventory.Setup.exe verify
 ```
 
 Il rapporto resta in `C:\ProgramData\ToolsInventory\setup\verify.txt`. Prima di eseguirla:
 
-- usa la stessa versione di Setup installata;
-- aggiorna nel file di risposte ciò che è cambiato dopo l'installazione: certificato, server SQL, database;
 - termina la manutenzione, altrimenti il controllo dei processi fallisce;
 - ricorda che avvia davvero l'attività pianificata: se le mail sono accese, quelle in coda possono partire.
 
 | Controllo | Se è in errore |
 |---|---|
-| File del programma integri | Scopri chi ha modificato i file. Ripristinali dalla copia della VM |
+| File del programma integri | Scopri chi ha modificato i file. Poi `configure` con il pacchetto della stessa versione (§10) |
 | Programma e impostazioni non modificabili dagli account di servizio | Togli i diritti di scrittura agli account indicati. Il proprietario deve essere il gruppo Administrators |
 | Certificato del sito | Importalo con la chiave privata, oppure rinnovalo (§10). L'attenzione parte 30 giorni prima |
 | Sito in HTTPS, accesso anonimo rifiutato | In IIS: sito e pool avviati, accesso anonimo spento, accesso Windows acceso. Poi leggi i log |
@@ -183,11 +193,11 @@ Il rapporto resta in `C:\ProgramData\ToolsInventory\setup\verify.txt`. Prima di 
 | Accesso Windows solo con Kerberos | Nei provider lascia solo `Negotiate:Kerberos`. Protezione estesa su **Obbligatoria** |
 | Gruppo degli amministratori | Confronta `host.json` con le risposte. Se il testo parla di versione precedente, riavvia il pool |
 | Il sito raggiunge il database | Leggi il log. Cause frequenti: accesso del gMSA, SPN o certificato di SQL Server, firewall |
-| Database, schema e ruoli degli account | Il dettaglio dice che cosa manca. Se hai `create-database.sql`, chi gestisce SQL può rieseguirlo. Non risolve il caso "il server attivo è un altro" |
+| Database, schema e ruoli degli account | Il dettaglio dice che cosa manca. Se hai `create-database.sql`, chi gestisce SQL può rieseguirlo. Se il server attivo è un altro, vedi §16 |
 | Connessione cifrata a SQL Server | L'attenzione segnala l'eccezione scelta con Setup. Installa su SQL un certificato attendibile |
 | Accesso a SQL Server con Kerberos | Registra lo SPN `MSSQLSvc` dell'istanza |
 | L'attività pianificata lavora sul database | Controlla che sia attiva, l'ultimo risultato e il diritto di accesso come processo batch del gMSA |
-| Eventi di sicurezza nel Registro eventi | Manca l'origine `ToolsInventory`. Ricreala con `New-EventLog -LogName Application -Source ToolsInventory` `[DA VERIFICARE]` |
+| Eventi di sicurezza nel Registro eventi | Manca l'origine `ToolsInventory`. La ricrea `configure` |
 | Il sito raggiunge il server di posta | Passa anche se la posta non è configurata. Altrimenti guarda **Panoramica** e **Invii** |
 
 La verifica lavora dal server stesso. Prova sempre anche dal PC di un utente: solo da lì si controllano DNS, SPN del sito e fiducia nel certificato `[DA VERIFICARE]`.
@@ -196,7 +206,7 @@ La verifica lavora dal server stesso. Prova sempre anche dal PC di un utente: so
 
 Accedi da un PC con un utente del gruppo degli amministratori e apri **Amministrazione**. Segui questo ordine:
 
-1. **Panoramica**: tutto deve essere **OK**, tranne posta e mail, che sono ancora da configurare.
+1. **Panoramica**: tutto deve essere **OK**, tranne posta e mail. In alto, **Da completare** elenca ciò che manca, con il collegamento alla pagina.
 2. **Ruoli**: associa i tre gruppi.
 3. **Aspetto**: nome, logo e colori. Facoltativo.
 4. **Posta**: server e mail di prova.
@@ -340,63 +350,111 @@ Lo stesso codice compare negli eventi (`Reference`) e in **Registro modifiche** 
 
 | Che cosa | Quando | Perché |
 |---|---|---|
-| Database | Almeno ogni giorno | Contiene tutti i dati, PDF compresi |
-| VM del server applicativo | Dopo l'installazione e dopo ogni modifica al server | In questa versione non si può reinstallare su un database già usato |
+| Database | Almeno ogni giorno | Contiene tutto: dati, PDF, impostazioni |
 | Certificato in formato PFX | A ogni rinnovo, in un luogo protetto | Non sempre si può esportare dal server |
-| File di risposte e pacchetto di Setup | A ogni installazione | Servono per verifica e rimozione |
+| Pacchetto di Setup della versione in uso | A ogni aggiornamento | Serve per ricostruire il server |
 
-Setup e il sito non fanno copie del database: le fa chi gestisce SQL Server.
+Il server applicativo non va copiato: si ricostruisce con Setup dal database (§16). Prima di un aggiornamento Setup fa una sua copia del database; quella giornaliera resta a chi gestisce SQL Server.
 
 ### Ripristinare il database
 
 `[DA VERIFICARE]` con una prova prima dell'uso vero, poi ogni anno.
 
-1. Disattiva l'attività `\ToolsInventory\run` e ferma il pool `ToolsInventory`.
+1. Disattiva l'attività `\ToolsInventory\run` e ferma il pool `ToolsInventory`. Se la copia è più vecchia dell'ultimo cambio di server (§16), fermali **anche sul server precedente**: per quella copia è ancora lui quello attivo.
 2. Chi gestisce SQL ripristina la copia con lo stesso nome e sulla stessa istanza.
-3. Avvia il pool. Entra nel pannello e, in **Regole**, togli **Invia le mail**.
-4. Controlla **Panoramica**, alcuni strumenti e l'ultima voce del **Registro modifiche**.
-5. Riattiva l'attività e aspetta un'esecuzione. Le mail rimaste in coda nella copia diventano **Trattenute**.
-6. Riaccendi le mail.
+3. Avvia il pool. Se `verify` dice che lo schema è più vecchio del programma, esegui `update`; se dice che il server non è quello attivo, esegui `activate`.
+4. Entra nel pannello e, in **Regole**, togli **Invia le mail**.
+5. Controlla **Panoramica**, alcuni strumenti e l'ultima voce del **Registro modifiche**.
+6. Riattiva l'attività e aspetta un'esecuzione. Le mail rimaste in coda nella copia diventano **Trattenute**.
+7. Riaccendi le mail.
 
-I passi 3 e 5 evitano di spedire di nuovo le mail rimaste in coda nella copia. Un promemoria inviato dopo la copia può comunque arrivare una seconda volta. Le modifiche fatte dopo la copia sono perse: avvisa gli utenti.
+I passi 4 e 6 evitano di spedire di nuovo le mail rimaste in coda nella copia. Un promemoria inviato dopo la copia può comunque arrivare una seconda volta. Le modifiche fatte dopo la copia sono perse: avvisa gli utenti.
 
-### Ripristinare il server applicativo
+### Provare il ripristino, ogni anno
 
-Ripristina la VM con **lo stesso nome computer**: il database accetta scritture solo da quel nome. Poi esegui `verify`. Se nel frattempo il database era stato cambiato dal pannello, controlla `connection\connection.json` prima di avviare il sito `[DA VERIFICARE]`.
+Si fa con un ambiente di prova separato, senza toccare quello vero:
 
-## 10. Rinnovo del certificato e modifiche a `host.json`
+1. Chi gestisce SQL ripristina una copia recente **con un altro nome**, per esempio `ToolsInventory_Prova`.
+2. Su un altro server, con un altro nome di sito e il suo certificato, prepara il file:
 
-Setup non ha ancora un comando per queste modifiche. Finché non arriva, si fanno a mano. Tutta la sezione è `[DA VERIFICARE]`: provala su un server di prova e fai prima una copia della VM.
+   ```json
+   { "sqlServer": "sql01.example.invalid,1433", "database": "ToolsInventory_Prova", "siteHost": "strumenti-prova.example.invalid" }
+   ```
+
+3. Esegui:
+
+   ```powershell
+   .\ToolsInventory.Setup.exe attach --answers C:\Install\prova.json --test-copy
+   ```
+
+La copia prende un'identità sua, le mail restano spente e ogni pagina avvisa che è un ambiente di prova. Setup accetta solo un database ripristinato con un altro nome e mai usato: su quello vero si rifiuta. Indica sempre la copia, e controlla due volte il nome.
+
+## 10. Rinnovo del certificato, altre modifiche e riparazione
 
 ### Rinnovare il certificato
 
-1. Importa il nuovo certificato, con la chiave privata, nell'archivio **Personale** del computer. Annota l'impronta digitale.
-2. Da PowerShell come amministratore assegnalo al sito:
+1. Importa il nuovo certificato, con la chiave privata, nell'archivio **Personale** del computer. La procedura guidata lo può fare al posto tuo.
+2. Scrivi in un file la nuova impronta:
 
-   ```powershell
-   netsh http show sslcert hostnameport=strumenti.example.invalid:443
-   netsh http update sslcert hostnameport=strumenti.example.invalid:443 certhash=<impronta> 'appid={6f0f2f0e-5b7c-4c0b-9d53-0f6f3a1f7a10}' certstorename=MY
+   ```json
+   { "certificateThumbprint": "0000000000000000000000000000000000000000" }
    ```
 
-3. In `host.json` scrivi la nuova impronta in `certificateThumbprint`. Senza questo passo la **Panoramica** continua a guardare il certificato vecchio.
-4. Riavvia il pool `ToolsInventory`.
-5. Aggiorna `certificateThumbprint` nel file di risposte ed esegui `verify`.
-6. Quando tutto è a posto, elimina il certificato vecchio.
+3. Esegui:
+
+   ```powershell
+   .\ToolsInventory.Setup.exe configure --answers C:\Install\certificato.json
+   ```
+
+4. Quando tutto è a posto, elimina il certificato vecchio.
+
+Il sito resta fermo per qualche secondo.
 
 ### Altri valori
 
-Allo stesso modo si cambiano `allowedDnsSuffixes`, `allowedSqlPorts`, `allowedMailPorts`, `allowUnencryptedMail`, `trustSqlCertificate`, `administratorsGroupSid` e `secretsGroupSid`. Gli ultimi due vogliono il SID, non il nome.
+Allo stesso modo si cambiano `siteHost`, le porte, `bindAddress`, `administratorsGroup`, `secretsGroup`, `allowedDnsSuffixes`, `allowedSqlPorts`, `allowedMailPorts`, `allowUntrustedSqlCertificate`, `allowUnencryptedMail` e `backupDirectory`.
 
-- Modifica il file sul posto, con un editor aperto come amministratore: così permessi e proprietario non cambiano.
-- Non aggiungere campi: uno sconosciuto impedisce l'avvio del sito.
-- Non toccare `installationId`, `activationEpoch` e `eventSource`.
-- Dopo ogni modifica riavvia il pool, allinea il file di risposte ed esegui `verify`.
+Cartelle, account e `siteName` non si possono cambiare: rimuovi l'installazione e ricollegala (§13, §16). I dati restano nel database.
 
-## 11. Cambio di database dal pannello
+Non modificare `host.json` a mano: il prossimo `configure` lo riscriverebbe.
 
-Serve quando chi gestisce SQL ha **già** portato il database altrove. Il pannello non sposta dati e, a dispetto del testo nella pagina, nemmeno Setup sa ancora farlo.
+### Riparare
 
-Prepara lo spostamento `[DA VERIFICARE]`:
+`configure` senza file rimette a posto programma, permessi (anche quelli aggiunti a un singolo file), sito, attività pianificate e origine degli eventi. Per riparare i file del programma serve il pacchetto della stessa versione. Il database non è necessario.
+
+## 11. Spostamento del database
+
+### Con Setup
+
+È il modo consigliato: copia, confronta e solo alla fine cambia. Gli utenti non possono lavorare per tutta la durata.
+
+1. Prepara la nuova istanza: versione uguale o successiva, certificato attendibile, SPN (§3).
+2. Prepara una cartella che **tutte e due** le istanze possano usare, per esempio una condivisione di rete. Lì passa una copia completa dei dati: proteggila.
+3. Scrivi il file:
+
+   ```json
+   { "sqlServer": "sql02.example.invalid,1433", "backupDirectory": "\\\\file01.example.invalid\\copie" }
+   ```
+
+4. Esegui prima con `--plan`, poi senza:
+
+   ```powershell
+   .\ToolsInventory.Setup.exe move-database --answers C:\Install\sposta.json
+   ```
+
+Setup confronta tutte le tabelle e l'impronta di ogni documento. Se qualcosa non coincide resta in uso il database di prima. Se coincide, il vecchio viene marcato come ritirato: è intatto, ma l'applicativo si rifiuta di usarlo.
+
+Se il tuo utente non ha i diritti, Setup lascia due script, `move-1-origine.sql` e `move-2-destinazione.sql`. Chi gestisce SQL li esegue nell'ordine, poi rilanci lo stesso comando.
+
+- Il primo chiude il database a ogni scrittura e fa la copia: da lì gli utenti vedono la manutenzione. In testa spiega come riaprirlo se si rinuncia.
+- Il secondo crea il database, gli accessi e confronta i dati. Se si ferma sul confronto, elimina quel database e ripeti i due script.
+- Il tuo utente deve avere il ruolo `ti_setup` nel database, che i due script gli danno anche nella destinazione.
+
+Alla fine elimina la copia nella cartella e, quando non serve più, il vecchio database. Per tornare indietro ripeti lo spostamento in senso inverso con un nome nuovo.
+
+### Dal pannello
+
+Serve quando chi gestisce SQL ha **già** portato il database altrove con i suoi strumenti `[DA VERIFICARE]`:
 
 1. Attiva la manutenzione, così nessuno scrive durante la copia.
 2. Chi gestisce SQL copia il database sulla nuova istanza, con versione uguale o successiva, e crea gli accessi dei due gMSA. Servono anche lo SPN e un certificato attendibile.
@@ -409,7 +467,7 @@ Poi, in **Amministrazione**, pagina **Database**:
 3. Premi **Usa il nuovo database e riavvia**.
 4. Dopo qualche secondo apri la **Panoramica**.
 5. Se avevi attivato la manutenzione, terminala ora: la copia l'ha conservata.
-6. Aggiorna `sqlServer` e `database` nel file di risposte ed esegui `verify`.
+6. Esegui `verify`.
 
 Il sito rifiuta un database di un'altra installazione, con schema diverso, senza Kerberos, senza permessi o con dati più vecchi. Se il nuovo non risponde entro un minuto, torna da solo al precedente. Il vecchio database resta intatto e in manutenzione.
 
@@ -427,34 +485,94 @@ La manutenzione si scrive nel database. Se il database è fermo non si può atti
 
 ## 13. Rimozione
 
-> **Attenzione.** Dopo la rimozione, un database già usato non si può ricollegare con questa versione (§2). Rimuovi solo una prova o un'installazione da abbandonare.
->
-> `--plan` vale solo con `install`. Con gli altri comandi Setup si ferma senza fare nulla.
+Per il database il server rimosso resta quello attivo, finché non ne attivi un altro (§16).
 
 Salva i log, se ti servono, poi:
 
 ```powershell
-.\ToolsInventory.Setup.exe uninstall --answers C:\Install\answers.json
+.\ToolsInventory.Setup.exe uninstall
 ```
 
-- Non chiede conferma.
+- Da riga di comando non chiede conferma. La procedura guidata sì.
 - Rimuove sito, pool, assegnazione del certificato, attività pianificata, origine degli eventi, programma, impostazioni e log.
-- Usa i valori registrati durante l'installazione, anche se il file di risposte è cambiato. Conta però `dataDirectory`, che dice dove cercarli.
+- Usa i valori registrati nel diario, qualunque cosa dica il file di risposte. Conta solo `dataDirectory`, che dice dove cercarlo.
 - Le cartelle `import` e `import-report` restano, se contengono file: eliminale tu quando non servono più. Non impediscono una nuova installazione.
 - Restano anche database, accessi SQL, certificato, funzionalità di Windows, Hosting Bundle, gMSA, gruppi, DNS e SPN.
-- La voce tra i programmi installati non offre la rimozione: si usa solo questo comando.
+- La voce tra i programmi installati non offre la rimozione: si fa con Setup.
 
 ## 14. Aggiornamento della versione
 
-Non ancora disponibile: arriva con la fase 6.
+1. Controlla l'impronta del nuovo pacchetto (§4).
+2. Avvisa gli utenti: vedono la manutenzione per qualche minuto.
+3. Con il nuovo Setup, prima con `--plan` e poi senza:
+
+   ```powershell
+   .\ToolsInventory.Setup.exe update
+   ```
+
+Setup mette in manutenzione, copia il database, affianca la nuova versione a quella in uso, aggiorna lo schema, cambia e verifica. Se la verifica trova un errore che prima non c'era, torna da solo alla versione di prima.
+
+- Se il tuo utente non può copiare e ripristinare il database, fatti confermare che esiste una copia del giorno e aggiungi `--backup-done`.
+- Se non può modificare lo schema, Setup lascia `update-database.sql` per chi gestisce SQL Server: mette in manutenzione, fa la copia e cambia lo schema. Poi rilancia con `--backup-done`.
+- Se una modifica dello schema non è compatibile con la versione in uso, lo dicono sia `--plan` sia lo script. In quel caso, senza i diritti per ripristinare la copia, Setup non può tornare indietro da solo: lo fa chi gestisce SQL Server.
+- La copia resta nella cartella delle copie di SQL Server: eliminala quando sei sicuro della nuova versione.
+- Restano sul server le ultime tre versioni.
+- Se il server si spegne proprio alla fine, gli utenti possono restare in manutenzione: qualunque comando di Setup la termina.
 
 ## 15. Ritorno alla versione precedente
 
-Non ancora disponibile: arriva con la fase 6.
+```powershell
+.\ToolsInventory.Setup.exe rollback
+```
+
+- Dopo un intervento **interrotto** riporta versione, impostazioni e, se serve, il database a com'erano.
+- Dopo un aggiornamento **riuscito** torna alla versione precedente. I dati inseriti nel frattempo restano.
+- Se la versione precedente non può usare il nuovo schema, Setup si rifiuta e lo spiega: servirebbe la copia fatta prima dell'aggiornamento, e i dati inseriti dopo andrebbero persi. Un aggiornamento di questo tipo lo dichiara già in `--plan`.
 
 ## 16. Passaggio a un altro server
 
-Non ancora disponibile: arriva con la fase 6.
+Un solo server alla volta può scrivere e inviare mail: quello attivo. Il database lo sa e rifiuta gli altri.
+
+### Nuovo server, stesso database
+
+1. Prepara il nuovo server (§3): gli stessi gMSA, autorizzati anche qui, e il certificato con la chiave privata. Usa il pacchetto della versione in uso.
+2. Scrivi il file. Il resto viene letto dal database:
+
+   ```json
+   { "sqlServer": "sql01.example.invalid,1433", "database": "ToolsInventory" }
+   ```
+
+3. Con `--plan` controlla i valori letti, poi esegui:
+
+   ```powershell
+   .\ToolsInventory.Setup.exe attach --answers C:\Install\collega.json
+   ```
+
+   Il server vecchio continua a lavorare. Quello nuovo è **in attesa**: si apre solo agli amministratori e non scrive. Per consultare gli strumenti serve, come sempre, anche il ruolo Lettore.
+
+4. Provalo dal server stesso o da un PC che risolve il nome verso il nuovo indirizzo.
+5. Quando sei pronto:
+
+   ```powershell
+   .\ToolsInventory.Setup.exe activate
+   ```
+
+   Il vecchio smette subito di scrivere; entro un minuto le sue pagine dicono che non è quello attivo.
+
+6. Cambia il DNS. Finché i PC ricordano il vecchio indirizzo vedono la pagina del server non attivo: abbassa la durata del record il giorno prima.
+7. Prova un accesso per ruolo. Dopo qualche giorno rimuovi il vecchio con `uninstall` e togli il suo computer da quelli autorizzati ai gMSA.
+
+**Tornare indietro:** `activate` sul vecchio server e DNS di prima. I dati restano, perché il database è lo stesso. Se nel frattempo lo schema è cambiato in modo non compatibile con la sua versione, il vecchio server si rifiuta: va prima aggiornato.
+
+Se l'attivazione si interrompe, esegui `rollback` sul nuovo server: la annulla se non era ancora avvenuta, altrimenti la completa.
+
+### Server perso
+
+Come sopra, senza il server vecchio. `activate` si accorge che non risponde e chiede di ripetere con `--confirm`. Se il vecchio dovesse riaccendersi, il database gli impedirà di scrivere.
+
+### Cambiano server e istanza SQL
+
+Prima lo spostamento del database dal server in uso (§11), poi il nuovo server.
 
 ## 17. Importazione dello storico
 

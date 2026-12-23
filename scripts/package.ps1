@@ -31,7 +31,9 @@ $files = [ordered]@{}
 Get-ChildItem $stage -Recurse -File | Sort-Object FullName | ForEach-Object {
   $files[[IO.Path]::GetRelativePath($root, $_.FullName).Replace('\', '/')] = (Get-FileHash $_ -Algorithm SHA256).Hash.ToLowerInvariant()
 }
-@{ version = $version; files = $files } | ConvertTo-Json -Depth 4 | Set-Content "$stage/manifest.json" -Encoding utf8NoBOM
+# What the program expects in the database: the names of the migrations, as they are written there.
+$migrations = @(Get-ChildItem src/ToolsInventory.Infrastructure/Persistence/Migrations -Filter '*_*.cs' | Where-Object Name -NotLike '*.Designer.cs' | Sort-Object Name | ForEach-Object BaseName)
+@{ version = $version; files = $files; migrations = $migrations } | ConvertTo-Json -Depth 4 | Set-Content "$stage/manifest.json" -Encoding utf8NoBOM
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($root, (Join-Path $PWD $payload), 'Optimal', $false)
 "payload: $($files.Count) files, $([math]::Round((Get-Item $payload).Length / 1MB, 1)) MB, version $version"

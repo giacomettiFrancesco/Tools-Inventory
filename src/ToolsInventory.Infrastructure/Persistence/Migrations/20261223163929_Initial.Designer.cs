@@ -12,7 +12,7 @@ using ToolsInventory.Infrastructure.Persistence;
 namespace ToolsInventory.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(InventoryDbContext))]
-    [Migration("20261223153741_Initial")]
+    [Migration("20261223163929_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -787,10 +787,15 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                         .HasPrecision(0)
                         .HasColumnType("datetime2(0)");
 
+                    b.Property<string>("ServerSettings")
+                        .HasColumnType("nvarchar(max)");
+
                     b.HasKey("Id");
 
                     b.ToTable("Installation", "ops", t =>
                         {
+                            t.HasCheckConstraint("CK_Installation_Settings", "[ServerSettings] IS NULL OR ISJSON([ServerSettings]) = 1");
+
                             t.HasCheckConstraint("CK_Installation_Single", "[Id] = 1");
                         });
                 });

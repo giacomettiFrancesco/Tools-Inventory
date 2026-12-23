@@ -253,7 +253,11 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         });
         modelBuilder.Entity<Installation>(e =>
         {
-            e.ToTable("Installation", "ops", t => t.HasCheckConstraint("CK_Installation_Single", "[Id] = 1"));
+            e.ToTable("Installation", "ops", t =>
+            {
+                t.HasCheckConstraint("CK_Installation_Single", "[Id] = 1");
+                t.HasCheckConstraint("CK_Installation_Settings", "[ServerSettings] IS NULL OR ISJSON([ServerSettings]) = 1");
+            });
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.ActiveHost).HasMaxLength(255).UseCollation(CaseInsensitive);
             e.Property(x => x.MaintenanceMessage).HasMaxLength(500);

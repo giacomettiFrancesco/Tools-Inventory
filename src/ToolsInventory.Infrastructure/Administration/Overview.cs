@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using ToolsInventory.Application;
 using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Mail;
+using ToolsInventory.Application.Security;
 using ToolsInventory.Infrastructure.Mail;
 using ToolsInventory.Infrastructure.Persistence;
 
@@ -47,6 +48,33 @@ public sealed class Overview(
             ("Eccezioni di sicurezza", _ => Task.FromResult(Exceptions())),
         ];
         return await Task.WhenAll(checks.Select(c => ExamineAsync(c.Name, c.Check, cancellationToken)));
+    }
+
+    public async Task<IReadOnlyList<MissingSetting>> ListMissingAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var db = Open();
+            var roles = await db.RoleMappings.Select(m => m.Role).ToListAsync(cancellationToken);
+            var rules = await PanelSettingsStore.RulesAsync(db, cancellationToken);
+            var hasMail = await db.Settings.AnyAsync(s => s.Section == PanelSettingsStore.MailServerSection, cancellationToken);
+            var hasLook = await db.Appearances.AnyAsync(a => a.PublishedAt != null, cancellationToken);
+            (bool IsMissing, string Text, string Page)[] all =
+            [
+                (!roles.Contains(AppRole.Manager), "Gruppo dei Gestori: senza, nessuno può creare strumenti", "/admin/ruoli"),
+                (!roles.Contains(AppRole.Operator), "Gruppo degli Operatori: senza, solo i Gestori registrano tarature", "/admin/ruoli"),
+                (!roles.Contains(AppRole.Reader), "Gruppo dei Lettori: senza, chi deve solo consultare non entra", "/admin/ruoli"),
+                (!hasLook, "Nome, logo e colori: finché mancano restano quelli iniziali, anche nei documenti", "/admin/aspetto"),
+                (!hasMail, "Server di posta", "/admin/posta"),
+                (rules.ManagerAddresses.Count == 0, "Indirizzi dei gestori: ricevono il riepilogo e gli avvisi che non hanno altri destinatari", "/admin/regole"),
+                (!rules.MailOn, "Invio delle mail: accendilo per ultimo, dopo l'import dello storico", "/admin/regole"),
+            ];
+            return [.. all.Where(s => s.IsMissing).Select(s => new MissingSetting(s.Text, s.Page))];
+        }
+        catch (Exception error) when (error is SqlException or InvalidOperationException && !cancellationToken.IsCancellationRequested)
+        {
+            return []; // The table above already says that the database does not answer.
+        }
     }
 
     private static async Task<ComponentHealth> ExamineAsync(

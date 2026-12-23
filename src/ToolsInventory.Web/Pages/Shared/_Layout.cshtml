@@ -1,9 +1,11 @@
 @inject PageAppearance Appearance
+@inject ToolsInventory.Application.Administration.IInstallationMonitor Monitor
 @{
     var look = await Appearance.GetAsync(Context.RequestAborted);
     var theme = await Appearance.ThemeAsync(Context.RequestAborted);
     var stylesheet = ViewData["ThemeCss"] as string ?? ThemeCss.AddressOf(look);
     var path = Context.Request.Path.Value ?? "/";
+    var installation = await Monitor.GetAsync(Context.RequestAborted);
 }
 <!DOCTYPE html>
 <html lang="it" data-theme="@theme" data-bs-theme="@(theme == "dark" ? "dark" : "light")">
@@ -54,6 +56,14 @@
             }
         </div>
     </header>
+    @if (installation.IsTestCopy)
+    {
+        <aside class="ti-notice" aria-label="Ambiente di prova">Ambiente di prova: i dati non sono quelli veri</aside>
+    }
+    @if (!installation.IsActiveServer)
+    {
+        <aside class="ti-notice" aria-label="Server non attivo">Questo server non è quello attivo: si può solo consultare</aside>
+    }
     <main id="contenuto" class="ti-main container-fluid">
         @RenderBody()
     </main>

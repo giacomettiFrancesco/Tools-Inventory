@@ -9,7 +9,9 @@ public sealed class IndexModel(GetOverview overview) : PageModel
 {
     public IReadOnlyList<ComponentHealth> Components { get; private set; } = [];
 
-    public async Task OnGetAsync(CancellationToken cancellationToken) => Components = await overview.ExecuteAsync(cancellationToken);
+    public IReadOnlyList<MissingSetting> Missing { get; private set; } = [];
+
+    public async Task OnGetAsync(CancellationToken cancellationToken) => (Components, Missing) = await overview.ExecuteAsync(cancellationToken);
 
     public static string Label(HealthLevel level) => level switch
     {

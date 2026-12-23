@@ -119,7 +119,11 @@ public sealed class InstallationFiles(string dataDirectory)
     private static void Write<T>(string path, T value)
     {
         var temporary = path + ".new";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(value, Json));
+        using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+        {
+            JsonSerializer.Serialize(file, value, Json);
+        }
+
         File.Move(temporary, path, overwrite: true); // The permissions are those of the folder.
 
     }

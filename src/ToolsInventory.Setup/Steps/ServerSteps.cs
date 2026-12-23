@@ -11,7 +11,7 @@ using ToolsInventory.Infrastructure;
 namespace ToolsInventory.Setup.Steps;
 
 /// <summary>Everything the customer prepares before Setup (Allegato C.2). It never changes anything.</summary>
-public sealed class PrerequisitesStep(SetupContext context) : ISetupStep
+public sealed class PrerequisitesStep(SetupContext context, SetupAnswers? inUse = null) : ISetupStep
 {
     private const int WindowsServer2025Build = 26100;
 
@@ -64,7 +64,8 @@ public sealed class PrerequisitesStep(SetupContext context) : ISetupStep
         foreach (var port in (int[])[answers.HttpsPort, answers.HttpPort])
         {
             // IIS shares its ports among sites by host name, so only custom ports must be free.
-            if (port is not (80 or 443) && busy.Contains(port))
+            // The ports of this same installation are busy because it works.
+            if (port is not (80 or 443) && busy.Contains(port) && port != inUse?.HttpsPort && port != inUse?.HttpPort)
             {
                 problems.Add($"la porta {port} è già in uso.");
             }
@@ -155,12 +156,39 @@ public sealed class FilesStep(SetupContext context) : ISetupStep
 
     public void Apply()
     {
-        const FileSystemRights reading = FileSystemRights.ReadAndExecute | FileSystemRights.Synchronize;
-        var root = new DirectoryInfo(context.Answers.InstallDirectory);
-        Permissions.Secure(root, (SetupContext.SidOf(context.WebLogin), reading), (SetupContext.SidOf(context.JobsLogin), reading));
-        Directory.CreateDirectory(context.RedirectDirectory);
+        Secure();
         context.Payload.ExtractTo(context.ReleaseDirectory);
-        Permissions.TakeOwnership(root);
+        Permissions.TakeOwnership(new DirectoryInfo(context.Answers.InstallDirectory));
+    }
+
+    /// <summary>The version of the context, whole and closed. To be called while nothing of it is running.</summary>
+    public void Ensure()
+    {
+        Secure();
+        if (Directory.Exists(context.ReleaseDirectory) && context.Payload.Differences(context.ReleaseDirectory).Count > 0)
+        {
+            if (!context.Payload.CanExtract)
+            {
+                throw new InvalidDataException($"I file della versione {context.Payload.Version} sono stati modificati: per ripararli serve il suo pacchetto.");
+            }
+
+            Folder.Delete(context.ReleaseDirectory);
+        }
+
+        if (!Directory.Exists(context.ReleaseDirectory))
+        {
+            context.Payload.ExtractTo(context.ReleaseDirectory);
+        }
+
+        Permissions.TakeOwnership(new DirectoryInfo(context.Answers.InstallDirectory));
+    }
+
+    private void Secure()
+    {
+        const FileSystemRights reading = FileSystemRights.ReadAndExecute | FileSystemRights.Synchronize;
+        Permissions.Secure(
+            new DirectoryInfo(context.Answers.InstallDirectory), (SetupContext.SidOf(context.WebLogin), reading), (SetupContext.SidOf(context.JobsLogin), reading));
+        Directory.CreateDirectory(context.RedirectDirectory);
     }
 
     public void Undo() => Folder.Delete(context.Answers.InstallDirectory);
@@ -174,7 +202,10 @@ public sealed class DataFolderStep(SetupContext context) : ISetupStep
 
     public IReadOnlyList<string> Check() => Folder.ProblemsOf(context.Answers.DataDirectory, context.Files.ImportDirectory, context.Files.ImportReportDirectory);
 
-    public void Apply()
+    public void Apply() => Ensure(context.Answers.Sql, context.ActivationEpoch);
+
+    /// <summary>Folders with their rights, and the settings of the answers. The connection of the panel is replaced only if it is another one.</summary>
+    public void Ensure(SqlTarget database, int epoch)
     {
         const FileSystemRights reading = FileSystemRights.Read | FileSystemRights.Synchronize;
         const FileSystemRights writing = FileSystemRights.Modify | FileSystemRights.Synchronize;
@@ -186,12 +217,12 @@ public sealed class DataFolderStep(SetupContext context) : ISetupStep
         context.Files.Write(new HostSettings
         {
             InstallationId = context.InstallationId,
-            ActivationEpoch = 1,
+            ActivationEpoch = epoch,
             AdministratorsGroupSid = SetupContext.SidOf(answers.AdministratorsGroup).Value,
             SiteHost = answers.SiteHost,
             EventSource = answers.SiteName,
             CertificateThumbprint = answers.CertificateThumbprint,
-            SqlServer = answers.SqlServer,
+            SqlServer = database.Server,
             AllowedDnsSuffixes = answers.AllowedDnsSuffixes ?? answers.DefaultDnsSuffixes,
             AllowedSqlPorts = answers.AllowedSqlPorts,
             TrustSqlCertificate = answers.AllowUntrustedSqlCertificate,
@@ -202,7 +233,11 @@ public sealed class DataFolderStep(SetupContext context) : ISetupStep
             TestEnvironment = answers.TestEnvironment,
         });
         Permissions.Secure(new DirectoryInfo(context.Files.ConnectionDirectory), (web, writing), (jobs, reading));
-        context.Files.Write(new ConnectionSettings(answers.Sql, null, ConnectionState.Confirmed));
+        if (!File.Exists(context.Files.ConnectionFile) || context.Files.ReadConnection() is not { State: ConnectionState.Confirmed } used || used.Current != database)
+        {
+            context.Files.Write(new ConnectionSettings(database, null, ConnectionState.Confirmed));
+        }
+
         Permissions.Secure(new FileInfo(context.Files.HostFile), (web, reading), (jobs, reading));
         Permissions.Secure(new DirectoryInfo(context.Files.KeysDirectory), (web, writing));
         Permissions.Secure(new DirectoryInfo(context.Files.LogsDirectory), (web, writing), (jobs, writing));
@@ -233,6 +268,15 @@ public sealed class EventSourceStep(SetupContext context) : ISetupStep
         EventLog.SourceExists(context.Answers.SiteName) ? [$"nel Registro eventi esiste già l'origine {context.Answers.SiteName}."] : [];
 
     public void Apply() => EventLog.CreateEventSource(new EventSourceCreationData(context.Answers.SiteName, "Application"));
+
+    /// <summary>Puts it back if somebody has removed it.</summary>
+    public void Ensure()
+    {
+        if (!EventLog.SourceExists(context.Answers.SiteName))
+        {
+            Apply();
+        }
+    }
 
     public void Undo()
     {
@@ -339,7 +383,7 @@ public sealed class InstalledProgramStep(SetupContext context) : ISetupStep
         key.SetValue("URLInfoAbout", context.SiteUrl);
         key.SetValue("NoModify", 1, RegistryValueKind.DWord);
         key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
-        // Removal from here comes with "uninstall" (FR-076): until then Windows must not offer it.
+        // Windows would start a removal without the answers and without a confirmation: it is done with Setup (DEC-066).
         key.SetValue("NoRemove", 1, RegistryValueKind.DWord);
         key.SetValue("UninstallString", "");
     }

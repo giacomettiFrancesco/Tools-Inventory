@@ -784,10 +784,15 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                         .HasPrecision(0)
                         .HasColumnType("datetime2(0)");
 
+                    b.Property<string>("ServerSettings")
+                        .HasColumnType("nvarchar(max)");
+
                     b.HasKey("Id");
 
                     b.ToTable("Installation", "ops", t =>
                         {
+                            t.HasCheckConstraint("CK_Installation_Settings", "[ServerSettings] IS NULL OR ISJSON([ServerSettings]) = 1");
+
                             t.HasCheckConstraint("CK_Installation_Single", "[Id] = 1");
                         });
                 });

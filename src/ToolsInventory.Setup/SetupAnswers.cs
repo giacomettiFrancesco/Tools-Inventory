@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using ToolsInventory.Infrastructure;
@@ -57,6 +58,12 @@ public sealed partial record SetupAnswers
     public IReadOnlyList<int> AllowedMailPorts { get; init; } = [25, 465, 587];
     public bool TestEnvironment { get; init; }
 
+    /// <summary>
+    /// Where SQL Server writes the copy made before an update or a move, as SQL Server sees it. For a move both instances must
+    /// reach it. Empty: the default folder of the instance.
+    /// </summary>
+    public string? BackupDirectory { get; init; }
+
     [JsonIgnore]
     public SqlTarget Sql => new(SqlServer, Database);
 
@@ -69,10 +76,47 @@ public sealed partial record SetupAnswers
         JsonSerializer.Deserialize<SetupAnswers>(File.ReadAllText(path), Json)
         ?? throw new InvalidDataException("The answers file is empty.");
 
-    /// <summary>Records compare lists by reference: here the content counts.</summary>
-    public bool IsSameAs(SetupAnswers other) => JsonSerializer.Serialize(this, Json) == JsonSerializer.Serialize(other, Json);
+    public static SetupAnswers Parse(string json) => JsonSerializer.Deserialize<SetupAnswers>(json, Json) ?? throw new JsonException("There are no answers.");
 
-    public void Write(string path) => File.WriteAllText(path, JsonSerializer.Serialize(this, Json));
+    /// <summary>The fields written in a file. The others are those of the installation that already exists.</summary>
+    public static JsonObject ReadFields(string path) =>
+        JsonNode.Parse(File.ReadAllText(path), new JsonNodeOptions { PropertyNameCaseInsensitive = true }, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip }) as JsonObject
+        ?? throw new InvalidDataException("The answers file is empty.");
+
+    /// <summary>These answers, with the given fields in place of the same ones. An unknown field is refused as in a complete file.</summary>
+    public SetupAnswers With(JsonObject fields)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        var all = JsonNode.Parse(ToJson(), new JsonNodeOptions { PropertyNameCaseInsensitive = true })!.AsObject();
+        foreach (var (name, value) in fields)
+        {
+            all[name] = value?.DeepClone();
+        }
+
+        return Parse(all.ToJsonString());
+    }
+
+    public string ToJson() => JsonSerializer.Serialize(this, Json);
+
+    /// <summary>Names of the fields that differ. Records compare lists by reference: here the content counts.</summary>
+    public IReadOnlyList<string> DifferencesFrom(SetupAnswers other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        var (mine, theirs) = (JsonNode.Parse(Plain(this).ToJson())!.AsObject(), JsonNode.Parse(Plain(other).ToJson())!.AsObject());
+        return [.. mine.Where(f => !JsonNode.DeepEquals(f.Value, theirs[f.Key])).Select(f => f.Key)];
+    }
+
+    /// <summary>An empty text is a missing one, and the digits of a thumbprint have no case.</summary>
+    private static SetupAnswers Plain(SetupAnswers answers) => answers with
+    {
+        CertificateThumbprint = answers.CertificateThumbprint?.ToUpperInvariant() ?? "",
+        SecretsGroup = string.IsNullOrEmpty(answers.SecretsGroup) ? null : answers.SecretsGroup,
+        BackupDirectory = string.IsNullOrEmpty(answers.BackupDirectory) ? null : answers.BackupDirectory,
+    };
+
+    public bool IsSameAs(SetupAnswers other) => DifferencesFrom(other).Count == 0;
+
+    public void Write(string path) => File.WriteAllText(path, ToJson());
 
     /// <summary>
     /// These values end up in IIS configuration paths, command lines and SQL: only harmless characters are accepted.
@@ -96,6 +140,8 @@ public sealed partial record SetupAnswers
         Require((AllowedDnsSuffixes ?? []).All(HostPattern().IsMatch) && AllowedSqlPorts.Concat(AllowedMailPorts).All(p => p is > 0 and <= 65535) && AllowedMailPorts.Count > 0,
             "allowedDnsSuffixes, allowedSqlPorts e allowedMailPorts: suffissi DNS senza punto iniziale e porte valide.");
         Require(IsUsableFolder(InstallDirectory) && IsUsableFolder(DataDirectory), "installDirectory e dataDirectory: percorsi completi di cartelle locali, non di un disco.");
+        Require(string.IsNullOrEmpty(BackupDirectory) || (BackupPattern().IsMatch(BackupDirectory) && !BackupDirectory.Contains("..", StringComparison.Ordinal)),
+            "backupDirectory: una cartella locale di SQL Server o una condivisione di rete.");
         if (problems.Count == 0)
         {
             Require(!Contains(InstallDirectory, DataDirectory) && !Contains(DataDirectory, InstallDirectory),
@@ -143,4 +189,7 @@ public sealed partial record SetupAnswers
 
     [GeneratedRegex(@"^[A-Za-z]:\\[\w .()\\-]+$", RegexOptions.CultureInvariant)]
     private static partial Regex FolderPattern();
+
+    [GeneratedRegex(@"^([A-Za-z]:\\|\\\\[A-Za-z0-9.-]+\\)[\w .()$\\-]+$", RegexOptions.CultureInvariant)]
+    private static partial Regex BackupPattern();
 }

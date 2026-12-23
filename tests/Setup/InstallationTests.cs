@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.AccessControl;
+using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
@@ -24,7 +25,7 @@ public sealed class Installation : IAsyncLifetime
     private readonly string _name = $"TI-Test-{Guid.NewGuid():N}"[..20];
     internal TestData.FakeRelay Relay { get; } = new();
     private X509Certificate2? _certificate;
-    private string _work = "";
+    internal string Work { get; private set; } = "";
     private bool _localServiceLoginExisted;
 
     public static string? Package => Environment.GetEnvironmentVariable("TI_PACKAGE") is { Length: > 0 } path ? path : null;
@@ -41,11 +42,11 @@ public sealed class Installation : IAsyncLifetime
         }
 
         Payload.FromFile(Package); // Fails here, before anything is created, if the package is not readable.
-        _work = Directory.CreateTempSubdirectory("TI-Test-").FullName;
+        Work = Directory.CreateTempSubdirectory("TI-Test-").FullName;
         _certificate = CreateCertificate("localhost");
         Context = NewContext(_name);
         _localServiceLoginExisted = await SqlAsync<int>("master", $"SELECT COUNT(*) FROM sys.server_principals WHERE name = N'{Context.JobsLogin}'") > 0;
-        Outcome = Program.NewEngine(Context, _work, Log).Install(planOnly: false);
+        Outcome = Program.NewEngine(Context, Work, Log).Install(planOnly: false);
     }
 
     internal SetupContext NewContext(string name, Func<SetupAnswers, SetupAnswers>? change = null)
@@ -64,8 +65,8 @@ public sealed class Installation : IAsyncLifetime
             AdministratorsGroup = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null).Value,
             SqlServer = sql.DataSource,
             Database = TestData.TestDatabase.NewName(),
-            InstallDirectory = Path.Combine(_work, name, "program"),
-            DataDirectory = Path.Combine(_work, name, "data"),
+            InstallDirectory = Path.Combine(Work, name, "program"),
+            DataDirectory = Path.Combine(Work, name, "data"),
             AllowUntrustedSqlCertificate = true,
             AllowUnencryptedMail = true,
             AllowedDnsSuffixes = ["localhost"],
@@ -84,7 +85,7 @@ public sealed class Installation : IAsyncLifetime
 
         try
         {
-            Assert.True(Program.NewEngine(Context, _work, Log).UndoRecorded(), Log.ToString());
+            Assert.True(Program.Uninstall(Context, Log), Log.ToString());
         }
         finally
         {
@@ -95,7 +96,7 @@ public sealed class Installation : IAsyncLifetime
             }
 
             RemoveCertificate(_certificate!);
-            Directory.Delete(_work, recursive: true);
+            Directory.Delete(Work, recursive: true);
         }
     }
 
@@ -111,6 +112,17 @@ public sealed class Installation : IAsyncLifetime
             END;
             IF SUSER_ID(N'{context.WebLogin}') IS NOT NULL DROP LOGIN [{context.WebLogin}];
             """);
+        await RemoveCopiesAsync(context.Answers.Database);
+    }
+
+    /// <summary>The copies made by Setup stay, for who may need them. Those of the tests are of nobody.</summary>
+    internal static async Task RemoveCopiesAsync(string database)
+    {
+        var folder = await SqlAsync<string>("master", "SELECT CAST(SERVERPROPERTY('InstanceDefaultBackupPath') AS nvarchar(400))");
+        foreach (var file in Directory.GetFiles(folder, $"{database}*.bak*"))
+        {
+            File.Delete(file);
+        }
     }
 
     internal static async Task<T> SqlAsync<T>(string database, string query)
@@ -180,6 +192,7 @@ public sealed class Installation : IAsyncLifetime
     }
 }
 
+[Collection("IIS")]
 public class InstallationTests(Installation installation) : IClassFixture<Installation>
 {
     private readonly SetupContext _context = installation.Context;
@@ -207,7 +220,7 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
     [Trait("Req", "SEC-01")]
     [Trait("Req", "SEC-10")]
     [Trait("Req", "SEC-13")]
-    public async Task Sign_in_errors_and_events_work_on_the_real_server()
+    public async Task Sign_in_errors_and_eventsWork_on_the_real_server()
     {
         RequirePackage();
         await new Verification(_context).WaitForSiteAsync(Token);
@@ -219,11 +232,13 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         using var home = await signedIn.GetAsync(site, Token);
         using var denied = await signedIn.GetAsync(new Uri(site, "/elenchi/reparti?segreto=1"), Token);
         using var health = await anonymous.GetAsync(new Uri(site, "/health/live"), Token);
+        using var trace = await signedIn.SendAsync(new HttpRequestMessage(HttpMethod.Trace, new Uri(site, "/health/live")), Token);
 
         Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
         Assert.True(home.StatusCode == HttpStatusCode.OK, $"The home page answered {(int)home.StatusCode}. {(home.IsSuccessStatusCode ? "" : await DiagnoseAsync())}");
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode); // Administrators do not inherit the other permissions.
         Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+        Assert.False(trace.IsSuccessStatusCode);
         Assert.False(home.Headers.Contains("Server"));
         Assert.False(home.Headers.Contains("X-Powered-By"));
 
@@ -232,6 +247,28 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         Assert.Contains("/elenchi/reparti", message, StringComparison.Ordinal);
         Assert.Contains(Environment.UserName, message, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("segreto", message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [Trait("Req", "SEC-12")]
+    [InlineData(SslProtocols.Tls12, true)]
+#pragma warning disable CA5397, SYSLIB0039 // The old protocol is tried because it must be refused.
+    [InlineData(SslProtocols.Tls11, false)]
+#pragma warning restore CA5397, SYSLIB0039
+    public async Task Only_recent_versions_of_tls_are_accepted(SslProtocols version, bool accepted)
+    {
+        RequirePackage();
+        await new Verification(_context).WaitForSiteAsync(Token);
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, _context.Answers.HttpsPort, Token);
+        await using var stream = new SslStream(client.GetStream(), false, (_, certificate, _, _) => certificate?.GetCertHashString() == _context.Answers.CertificateThumbprint);
+        var failure = await Record.ExceptionAsync(() => stream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = "localhost", EnabledSslProtocols = version }, Token));
+        Assert.Equal(accepted, failure is null);
+        // Windows would refuse the old one from this side too: what counts is what Setup has asked of the server.
+        using var process = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "netsh.exe"), ["http", "show", "sslcert", $"hostnameport=localhost:{_context.Answers.HttpsPort}", "json=enable"]) { CreateNoWindow = true, RedirectStandardOutput = true })!;
+        var binding = await process.StandardOutput.ReadToEndAsync(Token);
+        var flags = int.Parse(System.Text.RegularExpressions.Regex.Match(binding, "\"DefaultFlags\":\\s*(\\d+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(0x400, flags & 0x400); // HTTP_SERVICE_CONFIG_SSL_FLAG_DISABLE_LEGACY_TLS
     }
 
     [Fact]
@@ -759,21 +796,23 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         directory.SetAccessControl(security);
     }
 
-    private HttpClient Client(bool signIn) => new(new SocketsHttpHandler
+    private HttpClient Client(bool signIn) => Client(_context, signIn);
+
+    internal static HttpClient Client(SetupContext context, bool signIn) => new(new SocketsHttpHandler
     {
         Credentials = signIn ? CredentialCache.DefaultCredentials : null,
         UseProxy = false,
         AllowAutoRedirect = false,
         // "localhost" may mean ::1, where IIS answers 400 because the site listens only on 127.0.0.1.
-        ConnectCallback = async (context, token) =>
+        ConnectCallback = async (connection, token) =>
         {
             var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
-            await socket.ConnectAsync(IPAddress.Loopback, context.DnsEndPoint.Port, token);
+            await socket.ConnectAsync(IPAddress.Loopback, connection.DnsEndPoint.Port, token);
             return new NetworkStream(socket, ownsSocket: true);
         },
         SslOptions = new SslClientAuthenticationOptions
         {
-            RemoteCertificateValidationCallback = (_, certificate, _, _) => certificate?.GetCertHashString() == _context.Answers.CertificateThumbprint,
+            RemoteCertificateValidationCallback = (_, certificate, _, _) => certificate?.GetCertHashString() == context.Answers.CertificateThumbprint,
         },
     })
     { Timeout = TimeSpan.FromSeconds(60) };

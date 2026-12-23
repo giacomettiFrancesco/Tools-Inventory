@@ -6,6 +6,18 @@
 }
 <h1>Amministrazione</h1>
 <partial name="_AdminMenu" />
+@if (Model.Missing.Count > 0)
+{
+    <section class="alert alert-warning" aria-labelledby="da-completare">
+        <h2 class="h5" id="da-completare">Da completare</h2>
+        <ol class="mb-0">
+            @foreach (var item in Model.Missing)
+            {
+                <li><a href="@item.Page">@item.Text</a></li>
+            }
+        </ol>
+    </section>
+}
 <table class="table">
     <caption>Stato dei componenti, controllato all'apertura della pagina</caption>
     <thead>

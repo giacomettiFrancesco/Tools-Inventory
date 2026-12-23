@@ -263,8 +263,8 @@ public sealed partial class ConnectionManager(
                 problems.Add("Il database è stato ritirato: i dati sono stati spostati altrove.");
             }
 
-            var applied = (await reader.IsDBNullAsync(7, cancellationToken) ? "" : reader.GetString(7)).Split(',').Order();
-            if (!applied.SequenceEqual(InstallationScript.Migrations().Order()))
+            var applied = (await reader.IsDBNullAsync(7, cancellationToken) ? "" : reader.GetString(7)).Split(',');
+            if (InstallationScript.Migrations().Except(applied).Any() || applied.Except(InstallationScript.Migrations()).Any(InstallationScript.IsBreaking))
             {
                 problems.Add("Lo schema del database non corrisponde a questa versione dell'applicativo.");
             }
