@@ -43,7 +43,9 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 
 **Più certificati per taratura:** scritta sul branch `feat/several-documents`, versione 0.8.0 (DEC-074, DEC-075). È il primo dei requisiti emersi dall'analisi del vecchio applicativo.
 
-**Prossimo passo:** le risposte del committente a D16…D20 in [DOMANDE.md](DOMANDE.md), prima dell'import definitivo.
+**Richieste dell'ufficio:** scritte sul branch `feat/office-requests`, versione 0.9.0. Ricerca libera (DEC-076), prestiti e rintracciabilità (DEC-077), numero progressivo (DEC-078). La CI prova anche un server senza IIS e senza Hosting Bundle.
+
+**Prossimo passo:** le risposte del committente a D16, D19 e D20 in [DOMANDE.md](DOMANDE.md), prima dell'import definitivo. Poi le proposte per l'interfaccia.
 
 Verificato il 23/12/2026: `scripts/verify` verde anche su un clone pulito in modalità CI, su Windows. Verifica indipendente di §13.3 fatta lo stesso giorno sulla pull request n. 1: 2 difetti seri e 12 minori. Corretti tutti tranne uno, la disinstallazione che non distingue ciò che Setup ha creato: si chiude con il diario del blocco 1b.
 

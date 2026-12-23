@@ -25,12 +25,13 @@ public enum InstrumentSort
 /// <summary>Conditions of the list. Different fields are combined with "and", values of the same field with "or".</summary>
 public sealed record InstrumentFilter
 {
-    /// <summary>Contained in code, description or serial number.</summary>
+    /// <summary>Words, or parts of them, in any order: each one must be in one of the texts that describe the instrument.</summary>
     public string? Text { get; init; }
     public IReadOnlyList<int> Types { get; init; } = [];
     public IReadOnlyList<int> Departments { get; init; } = [];
     public IReadOnlyList<int> Locations { get; init; } = [];
     public IReadOnlyList<InstrumentStatus> Statuses { get; init; } = [];
+    public IReadOnlyList<InstrumentCondition> Conditions { get; init; } = [];
 
     /// <summary>People by identifier; <see cref="Nobody"/> means without a responsible.</summary>
     public IReadOnlyList<int> Responsible { get; init; } = [];
@@ -61,10 +62,12 @@ public sealed record InstrumentListItem
     public required string? Responsible { get; init; }
     public required AccountState? ResponsibleState { get; init; }
     public required InstrumentStatus Status { get; init; }
+    public required InstrumentCondition Condition { get; init; }
+    public required DateOnly? ConditionSince { get; init; }
     public required DateOnly? DueDate { get; init; }
 }
 
-public sealed record ConditionChange(InstrumentCondition From, InstrumentCondition To, string Reason, string ChangedBy, DateTime ChangedAt);
+public sealed record ConditionChange(InstrumentCondition From, InstrumentCondition To, DateOnly Since, string Reason, string ChangedBy, DateTime ChangedAt);
 
 /// <param name="Item">What the list shows.</param>
 /// <param name="Instrument">Every field.</param>
@@ -384,12 +387,18 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
     }
 }
 
-/// <summary>In use, out of service, retired: always with a reason. An instrument is never deleted (FR-003).</summary>
-public sealed class ChangeCondition(ICaller caller, IUnitOfWork unitOfWork, IInstrumentStore store, NotSuitableNotice notice, TimeProvider time)
+/// <summary>In use, on loan, retired...: always with a reason and a date. An instrument is never deleted (FR-003).</summary>
+public sealed class ChangeCondition(ICaller caller, IUnitOfWork unitOfWork, IInstrumentStore store, NotSuitableNotice notice, IClock clock, TimeProvider time)
 {
-    public const int ReasonMaximumLength = 500;
+    public const int ReasonMaximumLength = Instrument.ConditionNoteMaximumLength;
+    private static readonly DateOnly Oldest = new(1970, 1, 1);
 
-    public async Task ExecuteAsync(int id, InstrumentCondition to, string? reason, CancellationToken cancellationToken)
+    /// <param name="id">Instrument.</param>
+    /// <param name="to">New condition.</param>
+    /// <param name="since">Since when, also in the past. Null means today.</param>
+    /// <param name="reason">Reason, or note.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    public async Task ExecuteAsync(int id, InstrumentCondition to, DateOnly? since, string? reason, CancellationToken cancellationToken)
     {
         caller.Demand(Operation.ManageInstruments);
         var clean = reason?.Trim() ?? "";
@@ -403,12 +412,19 @@ public sealed class ChangeCondition(ICaller caller, IUnitOfWork unitOfWork, IIns
             throw new BusinessRuleException("Scegli una condizione dell'elenco.");
         }
 
+        var day = since ?? clock.Today;
+        if (day > clock.Today || day < Oldest)
+        {
+            throw new BusinessRuleException(day > clock.Today ? "La data non può essere futura." : "Controlla l'anno.");
+        }
+
         await unitOfWork.RunAsync(
             Operation.ManageInstruments,
             async token =>
             {
                 var instrument = await store.LoadAsync(id, null, token) ?? throw new BusinessRuleException("Lo strumento non esiste.");
-                if (instrument.Condition == to)
+                // A loan can pass to somebody else, or be extended: the same condition again, with another note.
+                if (instrument.Condition == to && !to.IsAway())
                 {
                     throw new BusinessRuleException("Lo strumento è già in questa condizione.");
                 }
@@ -418,6 +434,7 @@ public sealed class ChangeCondition(ICaller caller, IUnitOfWork unitOfWork, IIns
                     InstrumentId = id,
                     From = instrument.Condition,
                     To = to,
+                    Since = day,
                     Reason = clean,
                     ChangedBy = caller.Name,
                     ChangedAt = time.GetUtcNow().UtcDateTime,
@@ -427,7 +444,7 @@ public sealed class ChangeCondition(ICaller caller, IUnitOfWork unitOfWork, IIns
                     id,
                     () =>
                     {
-                        instrument.Condition = to;
+                        (instrument.Condition, instrument.ConditionSince, instrument.ConditionNote) = (to, day, clean);
                         return store.SaveAsync(token);
                     },
                     token);

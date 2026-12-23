@@ -16,6 +16,12 @@ public sealed class Calibration
 
     public int Id { get; init; }
     public int InstrumentId { get; init; }
+
+    /// <summary>
+    /// The number that people write on the certificate: one sequence for all the instruments, never used twice, not even after a
+    /// voiding. Null only in the imported history.
+    /// </summary>
+    public int? Number { get; init; }
     public DateOnly Date { get; init; }
 
     /// <summary>The result: within tolerance or not. Independent from the decision.</summary>

@@ -18,11 +18,14 @@ public static class LegacyFormat
     public static IReadOnlyList<string> InstrumentColumns { get; } =
     [
         "legacy_id", "code", "description", "type", "manufacturer", "model", "serial", "range", "resolution", "department", "location", "interval_months",
-        "condition", "responsible_login", "notes",
+        "condition", "condition_since", "condition_note", "responsible_login", "notes",
     ];
 
     public static IReadOnlyList<string> CalibrationColumns { get; } =
-        ["legacy_id", "instrument_legacy_id", "date", "in_tolerance", "suitable", "operator_name", "notes", "due_date"];
+        ["legacy_id", "instrument_legacy_id", "number", "date", "in_tolerance", "suitable", "operator_name", "notes", "due_date"];
+
+    /// <summary>Added later: a file without them is still good.</summary>
+    public static IReadOnlyList<string> OptionalColumns { get; } = ["condition_since", "condition_note", "number"];
 
     public static IReadOnlyList<string> DocumentColumns { get; } = ["calibration_legacy_id", "relative_path", "original_name"];
 
@@ -66,6 +69,8 @@ public sealed record LegacyInstrument
     /// <summary>Empty means that the instrument is not subject to calibration.</summary>
     public required int? IntervalMonths { get; init; }
     public required InstrumentCondition Condition { get; init; }
+    public required DateOnly? ConditionSince { get; init; }
+    public required string? ConditionNote { get; init; }
     public required string? ResponsibleLogin { get; init; }
     public required string? Notes { get; init; }
 }
@@ -75,6 +80,7 @@ public sealed record LegacyCalibration
     public required int Line { get; init; }
     public required string LegacyId { get; init; }
     public required string InstrumentLegacyId { get; init; }
+    public required int? Number { get; init; }
     public required DateOnly Date { get; init; }
     public required bool? InTolerance { get; init; }
     public required bool? Suitable { get; init; }
@@ -128,7 +134,10 @@ public interface ILegacySource
     /// <summary>Null when the folder has no manifest: then it is version 1.</summary>
     int? ReadVersion(ICollection<ImportProblem> problems);
 
-    /// <summary>The rows that can be read. The others, and a file that is missing or has other columns, become problems.</summary>
+    /// <summary>
+    /// The rows that can be read. The others, and a file that is missing or has other columns, become problems. The
+    /// <see cref="LegacyFormat.OptionalColumns"/> may be there or not.
+    /// </summary>
     IEnumerable<LegacyLine> Read(string file, IReadOnlyList<string> columns, ICollection<ImportProblem> problems);
 
     Task<LegacyFile> ExamineAsync(string relativePath, CancellationToken cancellationToken);
@@ -146,9 +155,10 @@ public interface ILegacySource
 /// <param name="Instruments">Identifier in the archive, by identifier in the previous application.</param>
 /// <param name="Codes">Every code already used, with the identifier in the previous application if there is one.</param>
 /// <param name="Calibrations">Those already imported, by identifier in the previous application.</param>
+/// <param name="Numbers">Numbers of calibrations already used, by anyone.</param>
 public sealed record ImportFacts(
     IEqualityComparer<string> SameText, IReadOnlyDictionary<string, int> Instruments, IReadOnlyDictionary<string, string?> Codes,
-    IReadOnlyDictionary<string, ArchivedCalibration> Calibrations);
+    IReadOnlyDictionary<string, ArchivedCalibration> Calibrations, IReadOnlySet<int> Numbers);
 
 public sealed record ArchivedDocument(int Number, string FileName, byte[] Sha256);
 

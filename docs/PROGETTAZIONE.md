@@ -38,8 +38,8 @@ Tre schemi SQL: `app` (dati), `audit` (sola aggiunta), `ops` (installazione, cod
 
 | Tabella | Colonne principali | Vincoli |
 |---|---|---|
-| `app.Instrument` | `Code`, `Description`, `TypeId`, `Manufacturer`, `Model`, `Serial`, `Range`, `Resolution`, `DepartmentId`, `LocationId`, `SubjectToCalibration`, `IntervalMonths`, `FirstDueDate`, `Condition`, `Notes`, `LegacyId`, `RowVersion` | `Code` univoco, collation senza distinzione maiuscole; `IntervalMonths` 1–120 e obbligatorio se soggetto (vincolo `CHECK`); `LegacyId` univoco se presente |
-| `app.InstrumentConditionChange` | `InstrumentId`, `From`, `To`, `Reason`, `ChangedBy`, `ChangedAt` | `Reason` obbligatorio; sola aggiunta |
+| `app.Instrument` | `Code`, `Description`, `TypeId`, `Manufacturer`, `Model`, `Serial`, `Range`, `Resolution`, `DepartmentId`, `LocationId`, `SubjectToCalibration`, `IntervalMonths`, `FirstDueDate`, `Condition`, `ConditionSince`, `ConditionNote`, `Notes`, `LegacyId`, `RowVersion` | `Code` univoco, collation senza distinzione maiuscole; `IntervalMonths` 1–120 e obbligatorio se soggetto (vincolo `CHECK`); `LegacyId` univoco se presente |
+| `app.InstrumentConditionChange` | `InstrumentId`, `From`, `To`, `Since`, `Reason`, `ChangedBy`, `ChangedAt` | `Reason` obbligatorio; sola aggiunta |
 | `app.InstrumentType` | `Name`, `DefaultIntervalMonths`, `IsActive` | Nome univoco |
 | `app.Department`, `app.Location` | `Name`, `IsActive` | Nome univoco. Si disattivano, non si eliminano |
 | `app.Person` | `ObjectGuid`, `Sid`, `DisplayName`, `Mail`, `Department`, `AccountState` | `ObjectGuid` e `Sid` univoci (DEC-003) |
@@ -51,7 +51,7 @@ Nella riassegnazione, `EndedAt` del periodo chiuso e `StartedAt` del nuovo sono 
 
 | Tabella | Colonne principali | Vincoli |
 |---|---|---|
-| `app.Calibration` | `InstrumentId`, `Date`, `InTolerance`, `Suitable`, `OperatorSid`, `OperatorName`, `Notes`, `Origin`, `LegacyId`, `RequestId`, `CreatedAt` | Esito e decisione nulli solo se `Origin` = importato; note obbligatorie se in contrasto; `RequestId` univoco contro il doppio invio |
+| `app.Calibration` | `InstrumentId`, `Number`, `Date`, `InTolerance`, `Suitable`, `OperatorSid`, `OperatorName`, `Notes`, `Origin`, `LegacyId`, `RequestId`, `CreatedAt` | Esito, decisione e numero nulli solo se `Origin` = importato; `Number` univoco e mai riusato; note obbligatorie se in contrasto; `RequestId` univoco contro il doppio invio |
 | `app.CalibrationVoid` | `CalibrationId`, `Reason`, `VoidedBy`, `VoidedAt` | Una sola riga per taratura |
 | `app.CalibrationDocument` | `CalibrationId`, `Number`, `FileName`, `ContentType`, `Size`, `Sha256`, `Content varbinary(max)` | Una riga per documento, da 1 in poi; mai lo stesso contenuto due volte nella stessa taratura (DEC-074) |
 

@@ -355,6 +355,32 @@ public sealed class ImportTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "FR-050")]
+    public async Task Numbers_and_conditions_of_the_previous_application_are_kept()
+    {
+        await File.WriteAllTextAsync(Path.Combine(_folder, "instruments.csv"),
+            Instruments.Replace("condition;", "condition;condition_since;condition_note;", StringComparison.Ordinal) + "1;A-1;Calibro;Calibro;;;;;;Officina;Armadio;12;on_loan;2026-10-05;Cantiere Alfa;;", Token);
+        await File.WriteAllTextAsync(Path.Combine(_folder, "documents.csv"), Documents, Token);
+        var header = Calibrations.Replace("date;", "number;date;", StringComparison.Ordinal);
+        await CalibrationsAsync("10;1;7;2026-01-31;true;true;;;\n11;1;;2026-02-01;true;true;;;");
+        Assert.Empty((await ImportAsync(trial: false)).Problems);
+
+        await using (var db = _database.NewContext())
+        {
+            var instrument = await db.Instruments.SingleAsync(Token);
+            Assert.Equal((InstrumentCondition.OnLoan, new DateOnly(2026, 10, 5), "Cantiere Alfa"), (instrument.Condition, instrument.ConditionSince, instrument.ConditionNote));
+            Assert.Equal([null, 7], await db.Calibrations.Select(c => c.Number).Order().ToListAsync(Token));
+        }
+
+        // The same rows again are not a repetition of the number. Another calibration with it is.
+        await CalibrationsAsync("10;1;7;2026-01-31;true;true;;;\n12;1;7;2026-02-02;true;true;;;\n13;1;0;2026-02-02;true;true;;;\n14;1;8;2026-02-02;true;true;;;\n15;1;8;2026-02-02;true;true;;;");
+        var problems = (await ImportAsync(trial: false)).Problems;
+        Assert.Equal([(3, "number"), (3, "number"), (4, "number"), (6, "number")], problems.Select(p => (p.Line ?? 0, p.Column ?? "")));
+
+        Task CalibrationsAsync(string rows) => File.WriteAllTextAsync(Path.Combine(_folder, "calibrations.csv"), header + rows, Token);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-050")]
     public async Task A_code_written_by_hand_in_the_archive_is_not_taken_over()
     {
         await PrepareAsync(GoodInstrument, "");
@@ -430,6 +456,7 @@ public sealed class ImportTests : IAsyncLifetime
                     OperatorSid = "S-1-5-21-1",
                     OperatorName = "Prova",
                     Origin = CalibrationOrigin.Application,
+                    Number = 1,
                     CreatedAt = DateTime.UtcNow.AddMinutes(1),
                 });
                 return Task.CompletedTask;

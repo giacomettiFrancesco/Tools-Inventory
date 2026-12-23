@@ -138,10 +138,14 @@ public class ExportStoreTests(LargeDatabase large) : IClassFixture<LargeDatabase
     private sealed record Fact(
         Dictionary<string, string?> Text, Dictionary<string, string?> Choice, Dictionary<string, DateOnly?> Date, int? Interval);
 
+    /// <summary>Searched, and not a text field of its own.</summary>
+    private const string TypeName = "typeName";
+
     private List<Fact> Facts()
     {
         var last = large.Data.Calibrations.Where(c => c.Void is null).GroupBy(c => c.InstrumentId)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(c => c.Date).ThenByDescending(c => c.Id).First());
+        var types = large.Data.Types.ToDictionary(t => t.Id, t => t.Name);
         return [.. large.Data.Instruments.Select(i =>
         {
             Calibration? calibration = last.GetValueOrDefault(i.Id);
@@ -151,6 +155,7 @@ public class ExportStoreTests(LargeDatabase large) : IClassFixture<LargeDatabase
                 {
                     [FieldCatalog.Code] = i.Code, [FieldCatalog.Description] = i.Description, [FieldCatalog.Manufacturer] = i.Manufacturer, [FieldCatalog.Model] = i.Model,
                     [FieldCatalog.Serial] = i.Serial, [FieldCatalog.Range] = i.Range, [FieldCatalog.Resolution] = i.Resolution, [FieldCatalog.Notes] = i.Notes,
+                    [FieldCatalog.ConditionNote] = i.ConditionNote, [TypeName] = types[i.TypeId],
                 },
                 new()
                 {
@@ -159,7 +164,7 @@ public class ExportStoreTests(LargeDatabase large) : IClassFixture<LargeDatabase
                     [FieldCatalog.Status] = expected.Status.ToString(), [FieldCatalog.Condition] = i.Condition.ToString(),
                     [FieldCatalog.Subject] = YesNo(i.SubjectToCalibration), [FieldCatalog.LastResult] = YesNo(calibration?.InTolerance), [FieldCatalog.LastDecision] = YesNo(calibration?.Suitable),
                 },
-                new() { [FieldCatalog.FirstDueDate] = i.FirstDueDate, [FieldCatalog.LastCalibration] = calibration?.Date, [FieldCatalog.DueDate] = Due(i, calibration) },
+                new() { [FieldCatalog.ConditionSince] = i.ConditionSince, [FieldCatalog.FirstDueDate] = i.FirstDueDate, [FieldCatalog.LastCalibration] = calibration?.Date, [FieldCatalog.DueDate] = Due(i, calibration) },
                 i.IntervalMonths);
         })];
 
@@ -189,7 +194,8 @@ public class ExportStoreTests(LargeDatabase large) : IClassFixture<LargeDatabase
         var value = c.Values.ElementAtOrDefault(0) ?? "";
         if (c.Field == FieldCatalog.Search)
         {
-            return new[] { FieldCatalog.Code, FieldCatalog.Description, FieldCatalog.Serial }.Any(f => fact.Text[f]?.Contains(value, StringComparison.OrdinalIgnoreCase) == true);
+            string[] searched = [FieldCatalog.Code, FieldCatalog.Description, FieldCatalog.Serial, FieldCatalog.Manufacturer, FieldCatalog.Model, FieldCatalog.Range, TypeName];
+            return value.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(word => searched.Any(f => fact.Text[f]?.Contains(word, StringComparison.OrdinalIgnoreCase) == true));
         }
 
         if (fact.Text.TryGetValue(c.Field, out var text))

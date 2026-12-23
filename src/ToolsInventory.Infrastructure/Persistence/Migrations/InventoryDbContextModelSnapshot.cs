@@ -59,6 +59,9 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<int?>("Number")
+                        .HasColumnType("int");
+
                     b.Property<string>("OperatorName")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -83,6 +86,10 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("[LegacyId] IS NOT NULL");
 
+                    b.HasIndex("Number")
+                        .IsUnique()
+                        .HasFilter("[Number] IS NOT NULL");
+
                     b.HasIndex("RequestId")
                         .IsUnique()
                         .HasFilter("[RequestId] IS NOT NULL");
@@ -97,6 +104,8 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_Calibration_Complete", "[Origin] = 2 OR ([InTolerance] IS NOT NULL AND [Suitable] IS NOT NULL AND [OperatorSid] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_Calibration_Notes", "[Origin] = 2 OR [InTolerance] = [Suitable] OR LEN(LTRIM(ISNULL([Notes], N''))) > 0");
+
+                            t.HasCheckConstraint("CK_Calibration_Number", "ISNULL([Number], 0) > 0 OR ([Origin] = 2 AND [Number] IS NULL)");
                         });
                 });
 
@@ -208,6 +217,14 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("Condition")
                         .HasColumnType("int");
+
+                    b.Property<string>("ConditionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<DateOnly?>("ConditionSince")
+                        .HasColumnType("date");
 
                     b.Property<int>("DepartmentId")
                         .HasColumnType("int");
@@ -322,6 +339,9 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateOnly>("Since")
+                        .HasColumnType("date");
 
                     b.Property<int>("To")
                         .HasColumnType("int");

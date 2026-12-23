@@ -37,6 +37,9 @@ public static class Labels
     public static string Of(InstrumentCondition condition) => condition switch
     {
         InstrumentCondition.InUse => "In uso",
+        InstrumentCondition.InCalibration => "In taratura",
+        InstrumentCondition.OnLoan => "In prestito",
+        InstrumentCondition.Untraceable => "Non rintracciabile",
         InstrumentCondition.OutOfService => "Fuori servizio",
         _ => "Dismesso",
     };

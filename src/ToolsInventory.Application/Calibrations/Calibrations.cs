@@ -15,6 +15,7 @@ public sealed record CalibrationItem
 {
     public required int Id { get; init; }
     public required int InstrumentId { get; init; }
+    public required int? Number { get; init; }
     public required DateOnly Date { get; init; }
     public required bool? InTolerance { get; init; }
     public required bool? Suitable { get; init; }
@@ -31,6 +32,8 @@ public sealed record CalibrationItem
 /// <summary>The fields of the form, as typed. Result and decision have no preset value: both must be chosen.</summary>
 public sealed record CalibrationInput
 {
+    /// <summary>The one proposed by the page. People may have already written it in the PDF.</summary>
+    public int? Number { get; init; }
     public DateOnly? Date { get; init; }
     public bool? InTolerance { get; init; }
     public bool? Suitable { get; init; }
@@ -64,6 +67,9 @@ public interface ICalibrationStore
 
     /// <summary>What a form already received has recorded, or null.</summary>
     Task<SentCalibration?> FindRequestAsync(Guid requestId, CancellationToken cancellationToken);
+
+    /// <summary>One more than the highest, voided and imported ones included.</summary>
+    Task<int> NextNumberAsync(CancellationToken cancellationToken);
 
     Task<InstrumentCondition?> ConditionOfAsync(int instrumentId, CancellationToken cancellationToken);
 
@@ -100,8 +106,12 @@ public sealed class RecordCalibration(
     private static readonly DateOnly Oldest = new(1970, 1, 1);
     private static readonly byte[] PdfSignature = "%PDF-"u8.ToArray();
 
-    /// <summary>For the page that shows the form.</summary>
-    public void EnsureAllowed() => caller.Demand(Operation.RecordCalibration);
+    /// <summary>For the page that shows the form: the number that the next calibration will have.</summary>
+    public Task<int> ProposeNumberAsync(CancellationToken cancellationToken)
+    {
+        caller.Demand(Operation.RecordCalibration);
+        return store.NextNumberAsync(cancellationToken);
+    }
 
     /// <summary>Returns the identifier of the calibration. The same form sent twice returns the same one.</summary>
     public async Task<int> ExecuteAsync(int instrumentId, CalibrationInput input, IReadOnlyList<UploadedDocument> files, CancellationToken cancellationToken)
@@ -109,7 +119,7 @@ public sealed class RecordCalibration(
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(files);
         caller.Demand(Operation.RecordCalibration);
-        if (input.RequestId == Guid.Empty)
+        if (input.RequestId == Guid.Empty || input.Number is null)
         {
             throw new BusinessRuleException("La pagina non è valida. Ricaricala e riprova.");
         }
@@ -150,10 +160,24 @@ public sealed class RecordCalibration(
                         throw new BusinessRuleException(Retired);
                     }
 
+                    var number = await store.NextNumberAsync(token);
+                    if (number != input.Number)
+                    {
+                        // Reading the number waits for whoever is saving, and that may have been this same form.
+                        if (await AlreadyRecordedAsync(input.RequestId, content, token) is { } same)
+                        {
+                            id = same;
+                            return;
+                        }
+
+                        throw new BusinessRuleException(NumberTaken(input.Number.Value));
+                    }
+
                     id = await store.AddAsync(
                         new Calibration
                         {
                             InstrumentId = instrumentId,
+                            Number = number,
                             Date = content.Date,
                             InTolerance = input.InTolerance,
                             Suitable = input.Suitable,
@@ -192,9 +216,9 @@ public sealed class RecordCalibration(
         }
         catch (DuplicateValueException)
         {
-            // The same form arrived twice at the same moment: the other request has done the work.
+            // The same form arrived twice at the same moment, or somebody else has taken the number.
             return await AlreadyRecordedAsync(input.RequestId, content, cancellationToken)
-                ?? throw new BusinessRuleException("La taratura non è stata salvata. Riprova.");
+                ?? throw new BusinessRuleException(NumberTaken(input.Number.Value));
         }
     }
 
@@ -207,6 +231,10 @@ public sealed class RecordCalibration(
         : sent.Content == content ? sent.Id
         : throw new BusinessRuleException(
             "Questi dati NON sono stati salvati: da questa pagina era già stata registrata una taratura con altri dati. Controlla la scheda; se devi registrarne un'altra, scegli di nuovo i PDF e premi Registra.");
+
+    // Not changed in silence: the number may already be printed in the PDF.
+    private static string NumberTaken(int number) =>
+        $"Questi dati NON sono stati salvati: nel frattempo il numero {number} è stato usato per un'altra taratura. Il nuovo numero è qui sotto: se compare nei PDF correggili, poi sceglili di nuovo e premi Registra.";
 
     private Dictionary<string, string> Problems(CalibrationInput input, string? notes)
     {

@@ -34,6 +34,8 @@ public sealed class ExportStore(InventoryDbContext db) : IExportStore
         Responsible = r.ResponsibleName,
         Status = status,
         Condition = r.Instrument.Condition,
+        ConditionSince = r.Instrument.ConditionSince,
+        ConditionNote = r.Instrument.ConditionNote,
         SubjectToCalibration = r.Instrument.SubjectToCalibration,
         IntervalMonths = r.Instrument.IntervalMonths,
         FirstDueDate = r.Instrument.FirstDueDate,
@@ -71,6 +73,7 @@ public sealed class ExportStore(InventoryDbContext db) : IExportStore
          {
              Code = i.Code,
              Description = i.Description,
+             Number = c.Number,
              Date = c.Date,
              InTolerance = c.InTolerance,
              Suitable = c.Suitable,
@@ -102,13 +105,14 @@ public sealed class ExportStore(InventoryDbContext db) : IExportStore
 
     private IQueryable<InstrumentRow> Apply(
         IReadOnlyList<FilterCondition> conditions, DateOnly today, Expression<Func<InstrumentRow, InstrumentStatus>> status) =>
-        conditions.Aggregate(db.WithFacts(), (query, condition) => query.Where(Translate(condition, today, status)));
+        conditions.Aggregate(db.WithFacts(), (query, condition) => condition.Field == FieldCatalog.Search
+            ? query.Search(condition.Values[0])
+            : query.Where(Translate(condition, today, status)));
 
     /// <summary>From the closed list to an expression of this file: nothing that arrives from outside becomes part of a query (SEC-05).</summary>
     private static Expression<Func<InstrumentRow, bool>> Translate(
         FilterCondition c, DateOnly today, Expression<Func<InstrumentRow, InstrumentStatus>> status) => c.Field switch
         {
-            FieldCatalog.Search => Search(c.Values[0].Trim()),
             FieldCatalog.Code => Text(r => r.Instrument.Code, c),
             FieldCatalog.Description => Text(r => r.Instrument.Description, c),
             FieldCatalog.Manufacturer => Text(r => r.Instrument.Manufacturer, c),
@@ -117,6 +121,7 @@ public sealed class ExportStore(InventoryDbContext db) : IExportStore
             FieldCatalog.Range => Text(r => r.Instrument.Range, c),
             FieldCatalog.Resolution => Text(r => r.Instrument.Resolution, c),
             FieldCatalog.Notes => Text(r => r.Instrument.Notes, c),
+            FieldCatalog.ConditionNote => Text(r => r.Instrument.ConditionNote, c),
             FieldCatalog.Type => Choice(r => r.Instrument.TypeId, c),
             FieldCatalog.Department => Choice(r => r.Instrument.DepartmentId, c),
             FieldCatalog.Location => Choice(r => r.Instrument.LocationId, c),
@@ -128,14 +133,11 @@ public sealed class ExportStore(InventoryDbContext db) : IExportStore
             FieldCatalog.LastDecision => YesOrNo(r => r.Facts.LastSuitable, c),
             FieldCatalog.Interval => Number(r => r.Instrument.IntervalMonths, c),
             FieldCatalog.FirstDueDate => Date(r => r.Instrument.FirstDueDate, c, today),
+            FieldCatalog.ConditionSince => Date(r => r.Instrument.ConditionSince, c, today),
             FieldCatalog.DueDate => Date(InstrumentQueries.DueDate, c, today),
             FieldCatalog.LastCalibration => Date(r => r.Facts.LastDate, c, today),
             _ => throw new InvalidExportException("Unknown field."),
         };
-
-    /// <summary>The same meaning as the search box of the list.</summary>
-    private static Expression<Func<InstrumentRow, bool>> Search(string text) => r =>
-        r.Instrument.Code.Contains(text) || r.Instrument.Description.Contains(text) || (r.Instrument.Serial != null && r.Instrument.Serial.Contains(text));
 
     private static Expression<Func<InstrumentRow, bool>> Text(Expression<Func<InstrumentRow, string?>> field, FilterCondition c)
     {

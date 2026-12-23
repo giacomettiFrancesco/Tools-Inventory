@@ -126,19 +126,22 @@ public class SchemaTests(DatabaseWithRoles fixture) : IClassFixture<DatabaseWith
 
     [Theory]
     [Trait("Req", "FR-020")]
-    [InlineData("(1, NULL, 1, 'S', NULL)", "CK_Calibration_Complete")]
-    [InlineData("(1, 1, NULL, 'S', NULL)", "CK_Calibration_Complete")]
-    [InlineData("(1, 1, 1, NULL, NULL)", "CK_Calibration_Complete")]
-    [InlineData("(1, 1, 0, 'S', NULL)", "CK_Calibration_Notes")]
-    [InlineData("(1, 0, 1, 'S', N'  ')", "CK_Calibration_Notes")]
+    [InlineData("(1, NULL, 1, 'S', NULL, 900001)", "CK_Calibration_Complete")]
+    [InlineData("(1, 1, NULL, 'S', NULL, 900001)", "CK_Calibration_Complete")]
+    [InlineData("(1, 1, 1, NULL, NULL, 900001)", "CK_Calibration_Complete")]
+    [InlineData("(1, 1, 0, 'S', NULL, 900001)", "CK_Calibration_Notes")]
+    [InlineData("(1, 0, 1, 'S', N'  ', 900001)", "CK_Calibration_Notes")]
+    [InlineData("(1, 1, 1, 'S', NULL, NULL)", "CK_Calibration_Number")]
+    [InlineData("(2, 1, 1, 'S', NULL, 0)", "CK_Calibration_Number")]
+    [InlineData("(1, 1, 1, 'S', NULL, 1)", "IX_Calibration_Number")]
     public async Task The_database_itself_refuses_an_incomplete_calibration(string values, string constraint)
     {
         await using var db = _database.NewContext();
-        // Origin, result, decision, operator, notes. The texts come from the attributes above.
+        // Origin, result, decision, operator, notes, number. The texts come from the attributes above.
         var statement =
             $"""
-            INSERT INTO app.Calibration (Id, InstrumentId, Date, CreatedAt, Origin, InTolerance, Suitable, OperatorSid, Notes)
-            SELECT 900001, 1, '2027-01-01', '2027-01-01', * FROM (VALUES {values}) v (a, b, c, d, e);
+            INSERT INTO app.Calibration (Id, InstrumentId, Date, CreatedAt, Origin, InTolerance, Suitable, OperatorSid, Notes, Number)
+            SELECT 900001, 1, '2027-01-01', '2027-01-01', * FROM (VALUES {values}) v (a, b, c, d, e, f);
             """;
         var error = await Assert.ThrowsAsync<SqlException>(() => db.Database.ExecuteSqlRawAsync(statement, Token));
         Assert.Contains(constraint, error.Message, StringComparison.Ordinal);

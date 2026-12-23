@@ -19,7 +19,7 @@ public enum SavedChange
     Annullo,
 }
 
-public sealed class SchedaModel(OpenInstrument open, ChangeCondition change, ReadAssignments assignments, ReadCalibrations calibrations) : PageModel
+public sealed class SchedaModel(OpenInstrument open, ChangeCondition change, ReadAssignments assignments, ReadCalibrations calibrations, IClock clock) : PageModel
 {
     public InstrumentDetails? Details { get; private set; }
 
@@ -34,29 +34,35 @@ public sealed class SchedaModel(OpenInstrument open, ChangeCondition change, Rea
 
     public string? Reason { get; private set; }
 
+    /// <summary>Since when, in the form of the condition.</summary>
+    public DateOnly Since { get; private set; } = clock.Today;
+
+    public DateOnly Today => clock.Today;
+
     /// <summary>What to say after a change has been saved. Null when the card is simply opened.</summary>
     public string? Done { get; private set; }
 
-    public Task<IActionResult> OnGetAsync(int id, SavedChange? salvato, CancellationToken cancellationToken)
+    public async Task<IActionResult> OnGetAsync(int id, SavedChange? salvato, CancellationToken cancellationToken)
     {
+        var result = await ShowAsync(id, cancellationToken);
         Done = salvato switch
         {
             SavedChange.Strumento => "Strumento creato.",
             SavedChange.Dati => "Dati salvati.",
             SavedChange.Condizione => "Condizione cambiata.",
             SavedChange.Responsabile => "Responsabile aggiornato.",
-            SavedChange.Taratura => "Taratura registrata.",
+            SavedChange.Taratura => $"Taratura n. {Calibrations.Max(c => c.Number)} registrata.",
             SavedChange.Annullo => "Taratura annullata.",
             _ => null,
         };
-        return ShowAsync(id, cancellationToken);
+        return result;
     }
 
-    public async Task<IActionResult> OnPostConditionAsync(int id, InstrumentCondition to, string? reason, CancellationToken cancellationToken)
+    public async Task<IActionResult> OnPostConditionAsync(int id, InstrumentCondition to, DateOnly? since, string? reason, CancellationToken cancellationToken)
     {
         try
         {
-            await change.ExecuteAsync(id, to, reason, cancellationToken);
+            await change.ExecuteAsync(id, to, since, reason, cancellationToken);
             return RedirectToPage(new { id, salvato = SavedChange.Condizione });
         }
         catch (BusinessRuleException error)
@@ -68,6 +74,7 @@ public sealed class SchedaModel(OpenInstrument open, ChangeCondition change, Rea
             (Problem, Reason) = ("Qualcun altro ha appena modificato lo strumento. Controlla i dati e riprova.", reason);
         }
 
+        Since = since ?? Since;
         return await ShowAsync(id, cancellationToken);
     }
 

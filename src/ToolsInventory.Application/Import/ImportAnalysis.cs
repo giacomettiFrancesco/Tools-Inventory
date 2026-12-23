@@ -86,7 +86,10 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
                 Department = row.Text("department", Department.NameMaximumLength, required: true) ?? "",
                 Location = row.Text("location", Department.NameMaximumLength, required: true) ?? "",
                 IntervalMonths = row.Interval("interval_months"),
-                Condition = row.OneOf("condition", ("in_use", InstrumentCondition.InUse), ("out_of_service", InstrumentCondition.OutOfService), ("retired", InstrumentCondition.Retired)),
+                Condition = row.OneOf("condition", ("in_use", InstrumentCondition.InUse), ("in_calibration", InstrumentCondition.InCalibration), ("on_loan", InstrumentCondition.OnLoan),
+                    ("untraceable", InstrumentCondition.Untraceable), ("out_of_service", InstrumentCondition.OutOfService), ("retired", InstrumentCondition.Retired)),
+                ConditionSince = row.PastDate("condition_since", today, Oldest),
+                ConditionNote = row.Text("condition_note", Instrument.ConditionNoteMaximumLength),
                 ResponsibleLogin = row.Text("responsible_login", PersonMaximumLength),
                 Notes = row.Text("notes", Instrument.NotesMaximumLength, oneLine: false),
             };
@@ -104,6 +107,7 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
         const string file = LegacyFormat.CalibrationsFile;
         var found = new List<LegacyCalibration>();
         var ids = new Dictionary<string, (int Line, string Text)>(facts.SameText);
+        var numbers = new Dictionary<string, (int Line, string Text)>(StringComparer.Ordinal);
         var known = instruments.Select(i => i.LegacyId).Concat(facts.Instruments.Keys).ToHashSet(facts.SameText);
         foreach (var line in lines)
         {
@@ -116,10 +120,13 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
                 row.Block("instrument_legacy_id", $"Lo strumento {Row.Short(instrument)} non c'è, oppure la sua riga ha un errore.");
             }
 
-            var date = row.Date("date", required: true);
-            if (date > today || date < Oldest)
+            var date = row.PastDate("date", today, Oldest, required: true);
+            var number = row.Number("number");
+            row.Unique("number", number?.ToString(CultureInfo.InvariantCulture), numbers);
+            // What is already here keeps its number: only a new calibration could take one that is in use.
+            if (number is { } used && facts.Numbers.Contains(used) && id is not null && !facts.Calibrations.ContainsKey(id))
             {
-                row.Block("date", date > today ? "La data è futura." : "Controlla l'anno.");
+                row.Block("number", $"Il numero {used} è già di un'altra taratura dell'archivio.");
             }
 
             var calibration = new LegacyCalibration
@@ -127,6 +134,7 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
                 Line = line.Number,
                 LegacyId = id ?? "",
                 InstrumentLegacyId = instrument ?? "",
+                Number = number,
                 Date = date ?? default,
                 InTolerance = row.YesOrNo("in_tolerance"),
                 Suitable = row.YesOrNo("suitable"),
@@ -306,7 +314,7 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
 
         public string? Text(string column, int maximum, bool required = false, bool oneLine = true)
         {
-            var text = line.Values[column];
+            var text = line.Values.GetValueOrDefault(column, "");
             if (text.Length == 0)
             {
                 if (required)
@@ -353,6 +361,33 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
             }
 
             Block(column, $"\"{Short(text)}\" non è una data scritta come AAAA-MM-GG.");
+            return null;
+        }
+
+        public DateOnly? PastDate(string column, DateOnly today, DateOnly oldest, bool required = false)
+        {
+            var date = Date(column, required);
+            if (date > today || date < oldest)
+            {
+                Block(column, date > today ? "La data è futura." : "Controlla l'anno.");
+            }
+
+            return date;
+        }
+
+        public int? Number(string column)
+        {
+            if (Text(column, 10) is not { } text)
+            {
+                return null;
+            }
+
+            if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0)
+            {
+                return number;
+            }
+
+            Block(column, $"\"{Short(text)}\" non è un numero intero maggiore di zero.");
             return null;
         }
 

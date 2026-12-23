@@ -96,18 +96,18 @@ public sealed class InventoryDatabase : IAsyncDisposable
         await CopyAsync("Location", ["Id", "Name"], data.Locations.Select(x => new object?[] { x.Id, x.Name }));
         await CopyAsync(
             "Instrument",
-            ["Id", "Code", "Description", "Serial", "Manufacturer", "Model", "Range", "Resolution", "Notes", "TypeId", "DepartmentId", "LocationId", "SubjectToCalibration", "IntervalMonths", "FirstDueDate", "Condition"],
+            ["Id", "Code", "Description", "Serial", "Manufacturer", "Model", "Range", "Resolution", "Notes", "TypeId", "DepartmentId", "LocationId", "SubjectToCalibration", "IntervalMonths", "FirstDueDate", "Condition", "ConditionSince", "ConditionNote"],
             data.Instruments.Select(x => new object?[]
             {
                 x.Id, x.Code, x.Description, x.Serial, x.Manufacturer, x.Model, x.Range, x.Resolution, x.Notes, x.TypeId, x.DepartmentId, x.LocationId, x.SubjectToCalibration,
-                x.IntervalMonths, x.FirstDueDate?.ToDateTime(default), (int)x.Condition,
+                x.IntervalMonths, x.FirstDueDate?.ToDateTime(default), (int)x.Condition, x.ConditionSince?.ToDateTime(default), x.ConditionNote,
             }));
         await CopyAsync(
             "Calibration",
-            ["Id", "InstrumentId", "Date", "InTolerance", "Suitable", "Origin", "CreatedAt"],
+            ["Id", "InstrumentId", "Number", "Date", "InTolerance", "Suitable", "Origin", "CreatedAt"],
             data.Calibrations.Select(x => new object?[]
             {
-                x.Id, x.InstrumentId, x.Date.ToDateTime(default), x.InTolerance, x.Suitable, (int)CalibrationOrigin.Imported, x.Date.ToDateTime(default),
+                x.Id, x.InstrumentId, x.Id % 9 == 0 ? null : x.Id, x.Date.ToDateTime(default), x.InTolerance, x.Suitable, (int)CalibrationOrigin.Imported, x.Date.ToDateTime(default),
             }));
         await CopyAsync(
             "CalibrationVoid",

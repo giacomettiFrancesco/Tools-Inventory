@@ -368,9 +368,12 @@ public partial class MailHttpTests
 
     private static async Task<Reply> CalibrateAsync(Site site, bool suitable, DateOnly? date = null, int bytes = 2_000)
     {
+        await using var db = site.Database.NewContext();
+        var number = (await db.Calibrations.MaxAsync(c => c.Number, Token) ?? 0) + 1;
         var form = new MultipartFormDataContent
         {
             { new StringContent(Guid.NewGuid().ToString()), "RequestId" },
+            { new StringContent($"{number}"), "Number" },
             { new StringContent((date ?? Today).ToString("yyyy-MM-dd", null)), "Date" },
             { new StringContent(suitable ? "true" : "false"), "InTolerance" },
             { new StringContent(suitable ? "true" : "false"), "Suitable" },

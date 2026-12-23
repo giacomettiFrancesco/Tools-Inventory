@@ -6,6 +6,7 @@ public sealed class Instrument
     public const int DescriptionMaximumLength = 200;
     public const int NameMaximumLength = 100;
     public const int NotesMaximumLength = 4_000;
+    public const int ConditionNoteMaximumLength = 500;
     public const int MinimumInterval = 1;
     public const int MaximumInterval = 120;
 
@@ -26,6 +27,12 @@ public sealed class Instrument
     public DateOnly? FirstDueDate { get; set; }
     public InstrumentCondition Condition { get; set; }
 
+    /// <summary>Since when. Null if the condition has never changed.</summary>
+    public DateOnly? ConditionSince { get; set; }
+
+    /// <summary>Reason of the last change. For a loan: to whom, and until when.</summary>
+    public string? ConditionNote { get; set; }
+
     /// <summary>Identifier in the previous application, for instruments that were imported.</summary>
     public string? LegacyId { get; init; }
 
@@ -40,6 +47,7 @@ public sealed class InstrumentConditionChange
     public int InstrumentId { get; init; }
     public InstrumentCondition From { get; init; }
     public InstrumentCondition To { get; init; }
+    public DateOnly Since { get; init; }
     public required string Reason { get; init; }
     public required string ChangedBy { get; init; }
     public DateTime ChangedAt { get; init; }

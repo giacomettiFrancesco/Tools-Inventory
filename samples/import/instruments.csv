@@ -1,8 +1,8 @@
-legacy_id;code;description;type;manufacturer;model;serial;range;resolution;department;location;interval_months;condition;responsible_login;notes
-101;CAL-001;Calibro a corsoio 150 mm;Calibro;Alfa Misure;M1-A;SN100001;0-150 mm;0,02 mm;Officina;Armadio 1;12;in_use;AZIENDA\operatore;
-102;MIC-001;Micrometro 0-25 mm;Micrometro;Beta Strumenti;M2-B;SN100002;0-25 mm;0,001 mm;Collaudo;Armadio 2;6;in_use;gestore;"Conservare all'asciutto; non lubrificare"
-103;MAN-001;Manometro 10 bar;Manometro;;;SN100003;0-10 bar;;Officina;Armadio 1;12;retired;;
-104;LIV-001;Livella 1/2";Livella;;;;;;Montaggio;Armadio 3;;in_use;;Solo indicativa
-105;CHI-001;Chiave dinamometrica 200 Nm;Chiave dinamometrica;Gamma & Figli;K200;SN100005;40-200 Nm;1 Nm;Montaggio;Armadio 3;24;in_use;;
-106;TER-001;Termometro a sonda;Termometro;Delta;T9;SN100006;-20-200 °C;0,1 °C;Qualità;Armadio 4;12;out_of_service;;"Sonda detta ""lunga"".
+legacy_id;code;description;type;manufacturer;model;serial;range;resolution;department;location;interval_months;condition;condition_since;condition_note;responsible_login;notes
+101;CAL-001;Calibro a corsoio 150 mm;Calibro;Alfa Misure;M1-A;SN100001;0-150 mm;0,02 mm;Officina;Armadio 1;12;in_use;;;AZIENDA\operatore;
+102;MIC-001;Micrometro 0-25 mm;Micrometro;Beta Strumenti;M2-B;SN100002;0-25 mm;0,001 mm;Collaudo;Armadio 2;6;in_calibration;2026-02-20;Dal laboratorio esterno;gestore;"Conservare all'asciutto; non lubrificare"
+103;MAN-001;Manometro 10 bar;Manometro;;;SN100003;0-10 bar;;Officina;Armadio 1;12;retired;;;;
+104;LIV-001;Livella 1/2";Livella;;;;;;Montaggio;Armadio 3;;in_use;;;;Solo indicativa
+105;CHI-001;Chiave dinamometrica 200 Nm;Chiave dinamometrica;Gamma & Figli;K200;SN100005;40-200 Nm;1 Nm;Montaggio;Armadio 3;24;on_loan;2026-01-12;Cantiere di prova, rientra ad aprile;;
+106;TER-001;Termometro a sonda;Termometro;Delta;T9;SN100006;-20-200 °C;0,1 °C;Qualità;Armadio 4;12;out_of_service;;;;"Sonda detta ""lunga"".
 Cambiare la batteria."

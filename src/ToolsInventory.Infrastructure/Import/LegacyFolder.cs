@@ -181,10 +181,10 @@ public sealed class LegacyFolder(string root) : ILegacySource
 
     private static string? HeaderProblem(List<string> header, IReadOnlyList<string> columns)
     {
-        var (missing, unknown) = (columns.Except(header).ToList(), header.Except(columns).ToList());
+        var (missing, unknown) = (columns.Except(LegacyFormat.OptionalColumns).Except(header).ToList(), header.Except(columns).ToList());
         return missing.Count > 0 ? $"Mancano le colonne: {string.Join(", ", missing)}. Il separatore è il punto e virgola."
             : unknown.Count > 0 ? $"Colonne non previste: {string.Join(", ", unknown.Select(u => u.Length <= 80 ? u : u[..80] + "…"))}."
-            : header.Count != columns.Count ? "Una colonna è ripetuta."
+            : header.Distinct().Count() != header.Count ? "Una colonna è ripetuta."
             : null;
     }
 

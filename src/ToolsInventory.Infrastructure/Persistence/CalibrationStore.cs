@@ -24,6 +24,9 @@ public sealed class CalibrationStore(InventoryDbContext db) : ICalibrationStore
             sent.Calibration.Notes, sent.Calibration.OperatorSid, SentContent.Of(sent.Hashes)));
     }
 
+    public async Task<int> NextNumberAsync(CancellationToken cancellationToken) =>
+        (await db.Calibrations.MaxAsync(c => c.Number, cancellationToken) ?? 0) + 1;
+
     public Task<InstrumentCondition?> ConditionOfAsync(int instrumentId, CancellationToken cancellationToken) =>
         db.Instruments.Where(i => i.Id == instrumentId).Select(i => (InstrumentCondition?)i.Condition).SingleOrDefaultAsync(cancellationToken);
 
@@ -47,6 +50,7 @@ public sealed class CalibrationStore(InventoryDbContext db) : ICalibrationStore
         {
             Id = c.Id,
             InstrumentId = c.InstrumentId,
+            Number = c.Number,
             Date = c.Date,
             InTolerance = c.InTolerance,
             Suitable = c.Suitable,
