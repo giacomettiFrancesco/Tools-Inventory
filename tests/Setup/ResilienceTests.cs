@@ -83,8 +83,13 @@ public sealed class ResilienceTests(Installation installation) : IClassFixture<I
         }
         finally
         {
-            frozen.Kill();
+            if (!frozen.HasExited)
+            {
+                frozen.Kill();
+            }
         }
+
+        Assert.True(frozen.HasExited);
 
         using var log = new EventLog("Application");
         Assert.Contains(log.Entries.Cast<EventLogEntry>().Reverse().TakeWhile(e => e.TimeGenerated >= before), e => e.Source == Pool && e.InstanceId == 4011);

@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -8,7 +10,7 @@ namespace ToolsInventory.Jobs;
 
 /// <summary>
 /// Windows starts again a process that dies. One that is alive and does not answer is noticed only from outside: this asks
-/// it a page that needs neither the database nor a sign-in and, if it does not come, has IIS replace the process.
+/// it a page that needs neither the database nor a sign-in and, if it does not come, ends the process.
 /// It runs as SYSTEM, the only account that can: everything it needs is in the task, written by Setup. It never reads the data
 /// folder, where the site can write.
 /// </summary>
@@ -49,10 +51,34 @@ internal sealed class Watchdog(string site, Uri address, IPAddress server)
             return true;
         }
 
-        var (exitCode, output) = Run("recycle", "apppool", $"/apppool.name:{site}");
+        var ended = EndProcesses();
         EventLog.WriteEntry(
-            site, $"The site did not answer {Attempts} times in a row ({last}). Process replaced: {(exitCode == 0 ? "yes" : output)}.", EventLogEntryType.Error, EventId);
+            site, $"The site did not answer {Attempts} times in a row ({last}). Processes ended, so that Windows starts a new one: {ended}.", EventLogEntryType.Error, EventId);
         return false;
+    }
+
+    /// <summary>
+    /// Ended, and not recycled: IIS would start a new process at once, but the frozen one would go on taking requests, that nobody
+    /// answers, until its time to close expires.
+    /// </summary>
+    private int EndProcesses()
+    {
+        var ended = 0;
+        foreach (var line in Run("list", "wp", $"/apppool.name:{site}", "/text:WP.NAME").Output.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            try
+            {
+                using var process = Process.GetProcessById(int.Parse(line, NumberStyles.None, CultureInfo.InvariantCulture));
+                process.Kill();
+                ended++;
+            }
+            catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception)
+            {
+                // It has ended by itself in the meantime.
+            }
+        }
+
+        return ended;
     }
 
     private bool IsStarted() => Run("list", "apppool", $"/name:{site}", "/text:state").Output == "Started";

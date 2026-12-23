@@ -321,7 +321,7 @@ Gli orari sono in UTC. `run` è l'esecuzione intera, `sync-people` l'allineament
 |---|---|
 | Il server si riavvia | Il sito parte con Windows, prima del primo utente. L'attività pianificata recupera l'esecuzione saltata |
 | Il processo del sito si arresta | Riparte subito, anche se succede molte volte di seguito |
-| Il sito è attivo ma non risponde | L'attività `watch` lo prova ogni 5 minuti. Dopo tre tentativi a vuoto fa sostituire il processo e scrive l'evento 4011 |
+| Il sito è attivo ma non risponde | L'attività `watch` lo prova ogni 5 minuti. Dopo tre tentativi a vuoto termina il processo, Windows ne avvia uno nuovo e resta l'evento 4011 |
 | SQL Server si ferma | Le pagine dicono "Servizio non disponibile", il pannello resta aperto. Appena SQL Server risponde riprende tutto, senza riavvii |
 | SQL Server si interrompe per pochi secondi | Chi consulta di solito non se ne accorge. Un salvataggio interrotto non lascia dati a metà |
 | Active Directory o la posta non rispondono | Il resto funziona. Le mail aspettano in coda |
