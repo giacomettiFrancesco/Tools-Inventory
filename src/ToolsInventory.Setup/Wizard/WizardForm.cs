@@ -443,7 +443,8 @@ public sealed partial class WizardForm : Form
         var choice = _choice!;
         if (plan)
         {
-            _download = choice.Command is "install" or "attach" && new HostingBundleStep().IsMissing && MayDownload();
+            using var bundle = new HostingBundleStep();
+            _download = choice.Command is "install" or "attach" && bundle.IsMissing && MayDownload();
         }
 
         Show(plan ? Page.Checks : Page.Result);
