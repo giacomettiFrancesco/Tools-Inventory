@@ -47,6 +47,9 @@ public class StatusRuleTests
     [InlineData(InstrumentCondition.OutOfService, false, InstrumentStatus.OutOfService)]
     [InlineData(InstrumentCondition.InUse, false, InstrumentStatus.NotSubject)]
     [InlineData(InstrumentCondition.InUse, true, InstrumentStatus.NotSuitable)]
+    [InlineData(InstrumentCondition.InCalibration, true, InstrumentStatus.NotSuitable)]
+    [InlineData(InstrumentCondition.OnLoan, true, InstrumentStatus.NotSuitable)]
+    [InlineData(InstrumentCondition.Untraceable, false, InstrumentStatus.NotSubject)]
     public void The_first_condition_that_applies_wins(InstrumentCondition condition, bool subject, InstrumentStatus expected)
     {
         // Everything is wrong with this instrument at once: only the order decides.

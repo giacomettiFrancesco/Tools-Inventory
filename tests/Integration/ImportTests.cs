@@ -355,6 +355,65 @@ public sealed class ImportTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "FR-050")]
+    public async Task Numbers_and_conditions_of_the_previous_application_are_kept()
+    {
+        await File.WriteAllTextAsync(Path.Combine(_folder, "instruments.csv"),
+            Instruments.Replace("condition;", "condition;condition_since;condition_note;", StringComparison.Ordinal) + "1;A-1;Calibro;Calibro;;;;;;Officina;Armadio;12;on_loan;2026-10-05;Cantiere Alfa;;", Token);
+        await File.WriteAllTextAsync(Path.Combine(_folder, "documents.csv"), Documents, Token);
+        var header = Calibrations.Replace("date;", "number;date;", StringComparison.Ordinal);
+        await CalibrationsAsync("10;1;7;2026-01-31;true;true;;;\n11;1;;2026-02-01;true;true;;;");
+        Assert.Empty((await ImportAsync(trial: false)).Problems);
+
+        await using (var db = _database.NewContext())
+        {
+            var instrument = await db.Instruments.SingleAsync(Token);
+            Assert.Equal((InstrumentCondition.OnLoan, new DateOnly(2026, 10, 5), "Cantiere Alfa"), (instrument.Condition, instrument.ConditionSince, instrument.ConditionNote));
+            var change = await db.ConditionChanges.SingleAsync(Token); // The loan stays in the history when the instrument comes back.
+            Assert.Equal((InstrumentCondition.InUse, InstrumentCondition.OnLoan, new DateOnly(2026, 10, 5), "Cantiere Alfa"), (change.From, change.To, change.Since, change.Reason));
+            Assert.Equal([null, 7], await db.Calibrations.Select(c => c.Number).Order().ToListAsync(Token));
+        }
+
+        // The same rows again are not a repetition of the number. Another calibration with it is.
+        await CalibrationsAsync("10;1;7;2026-01-31;true;true;;;\n12;1;7;2026-02-02;true;true;;;\n13;1;0;2026-02-02;true;true;;;\n14;1;8;2026-02-02;true;true;;;\n15;1;8;2026-02-02;true;true;;;");
+        var problems = (await ImportAsync(trial: false)).Problems;
+        Assert.Equal([(3, "number"), (3, "number"), (4, "number"), (6, "number")], problems.Select(p => (p.Line ?? 0, p.Column ?? "")));
+
+        // A date in the wrong column would move the sequence for ever. A number added later does not enter by itself.
+        await CalibrationsAsync("10;1;8;2026-01-31;true;true;;;\n12;1;20260131;2026-02-02;true;true;;;\n13;1;5000;2026-02-02;true;true;;;");
+        Assert.Equal(
+            [(2, false), (3, true), (4, false)], (await ImportAsync(trial: true)).Problems.OrderBy(p => p.Line).Select(p => (p.Line ?? 0, p.IsBlocking)));
+
+        Task CalibrationsAsync(string rows) => File.WriteAllTextAsync(Path.Combine(_folder, "calibrations.csv"), header + rows, Token);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-050")]
+    public async Task A_calibration_recorded_during_the_import_does_not_take_a_number_of_the_files()
+    {
+        // 450 calibrations are written in three pieces. The two of the last day are of the same instrument: the second one counts.
+        var rows = Enumerable.Range(1, 448).Select(n => $"{n};1;{n};2025-01-01;true;true;;;").Append("449;1;900;2026-01-31;false;false;;;").Append("450;1;899;2026-01-31;true;true;;;");
+        await File.WriteAllTextAsync(Path.Combine(_folder, "calibrations.csv"), Calibrations.Replace("date;", "number;date;", StringComparison.Ordinal) + string.Join('\n', rows), Token);
+        await File.WriteAllTextAsync(Path.Combine(_folder, "instruments.csv"), Instruments + GoodInstrument, Token);
+        await File.WriteAllTextAsync(Path.Combine(_folder, "documents.csv"), Documents, Token);
+
+        // Somebody records one as soon as the first piece is there.
+        await using var trigger = _database.NewContext();
+        await trigger.Database.ExecuteSqlRawAsync(
+            """
+            CREATE TRIGGER app.SomebodyRecords ON app.Calibration AFTER INSERT AS
+            IF NOT EXISTS (SELECT 1 FROM app.Calibration WHERE Id = 999999) AND TRIGGER_NESTLEVEL() = 1
+                INSERT INTO app.Calibration (Id, InstrumentId, Number, Date, InTolerance, Suitable, Origin, OperatorSid, CreatedAt)
+                SELECT 999999, MIN(InstrumentId), (SELECT MAX(Number) + 1 FROM app.Calibration), '2024-01-01', 1, 1, 1, 'S', SYSUTCDATETIME() FROM inserted;
+            """, Token);
+        Assert.True((await ImportAsync(trial: false)).Written);
+
+        Assert.Equal(901, await trigger.Calibrations.Where(c => c.Id == 999999).Select(c => c.Number).SingleAsync(Token));
+        var last = await trigger.Calibrations.OrderByDescending(c => c.Date).ThenByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id).FirstAsync(Token);
+        Assert.Equal("450", last.LegacyId);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-050")]
     public async Task A_code_written_by_hand_in_the_archive_is_not_taken_over()
     {
         await PrepareAsync(GoodInstrument, "");
@@ -430,6 +489,7 @@ public sealed class ImportTests : IAsyncLifetime
                     OperatorSid = "S-1-5-21-1",
                     OperatorName = "Prova",
                     Origin = CalibrationOrigin.Application,
+                    Number = 1,
                     CreatedAt = DateTime.UtcNow.AddMinutes(1),
                 });
                 return Task.CompletedTask;

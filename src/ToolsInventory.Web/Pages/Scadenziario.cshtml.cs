@@ -84,6 +84,7 @@ public sealed class ScadenziarioModel(ReadSchedule schedule, SearchInstruments s
         reparto = Form.Filter.Departments,
         ubicazione = Form.Filter.Locations,
         responsabile = Form.Filter.Responsible,
+        condizione = Form.Filter.Conditions,
         vista = view == ScheduleView.Tutti ? (ScheduleView?)null : view,
         mese = month?.ToString("yyyy-MM", CultureInfo.InvariantCulture),
         pagina = page == 1 ? (int?)null : page,

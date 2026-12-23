@@ -12,6 +12,10 @@
 <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
     <h1 class="mb-0">@item.Code</h1>
     <span class="fs-5"><partial name="_Status" model="item.Status" /></span>
+    @if (instrument.Condition.IsAway())
+    {
+        <span class="fs-5 ti-status ti-status-warning">@Display.Condition(instrument.Condition, instrument.ConditionSince)</span>
+    }
     <span class="me-auto fs-5">@(item.DueDate is null ? "" : $"Scadenza {Display.Date(item.DueDate)}")</span>
     <form method="post" asp-page="/Strumenti/Pdf" asp-route-id="@item.Id">
         <button class="btn btn-outline-primary" type="submit">Scheda in PDF</button>
@@ -30,6 +34,10 @@
 {
     <p class="alert alert-success" role="status">
         @done Ora lo stato è <strong>@Display.Label(item.Status).ToLowerInvariant()</strong>@(item.DueDate is null ? "." : $", prossima scadenza {Display.Date(item.DueDate)}.")
+        @if (instrument.Condition == InstrumentCondition.InCalibration)
+        {
+            <text>Risulta ancora in taratura: se è rientrato, cambia la condizione.</text>
+        }
     </p>
 }
 <div class="row g-4">
@@ -42,7 +50,7 @@
                     ("Tipo", item.Type), ("Costruttore", instrument.Manufacturer), ("Modello", instrument.Model), ("Matricola", instrument.Serial),
                     ("Campo di misura", instrument.Range), ("Risoluzione", instrument.Resolution), ("Reparto", item.Department), ("Ubicazione", item.Location),
                     ("Responsabile", item.Responsible is null ? "Nessuno" : Display.Problem(item.ResponsibleState) is { } state ? $"{item.Responsible} ({state})" : item.Responsible),
-                    ("Condizione", Display.Label(instrument.Condition)),
+                    ("Condizione", Display.Condition(instrument.Condition, instrument.ConditionSince)), ("Nota sulla condizione", instrument.ConditionNote),
                     ("Soggetto a taratura", instrument.SubjectToCalibration ? "Sì" : "No"),
                     ("Intervallo", instrument.IntervalMonths is { } months ? $"{months} mesi" : null),
                     ("Prossima scadenza", Display.Date(item.DueDate)), ("Note", instrument.Notes),
@@ -93,15 +101,20 @@
                 <div class="mb-3">
                     <label class="form-label" for="to">Cambia in</label>
                     <select class="form-select" id="to" name="to" required>
-                        @foreach (var condition in Enum.GetValues<InstrumentCondition>().Where(c => c != instrument.Condition))
+                        @foreach (var condition in InstrumentConditions.All.Where(c => c != instrument.Condition || c.IsAway()))
                         {
-                            <option value="@condition">@Display.Label(condition)</option>
+                            <option value="@condition" selected="@(condition == Model.To)">@Display.Label(condition)@(condition == instrument.Condition ? " (aggiorna)" : "")</option>
                         }
                     </select>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label" for="reason">Motivo (obbligatorio)</label>
-                    <input class="form-control" id="reason" name="reason" maxlength="500" required value="@Model.Reason" />
+                    <label class="form-label" for="since">Dal</label>
+                    <input class="form-control" type="date" id="since" name="since" required min="1970-01-01" max="@Model.Today.ToString("yyyy-MM-dd")" value="@Model.Since.ToString("yyyy-MM-dd")" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="reason">Motivo o nota (obbligatorio)</label>
+                    <input class="form-control" id="reason" name="reason" maxlength="500" required value="@Model.Reason" aria-describedby="reason-help" />
+                    <div class="form-text" id="reason-help">Per un prestito: a chi, dove e quando rientra.</div>
                 </div>
                 <button class="btn btn-outline-primary" type="submit">Cambia condizione</button>
             </form>
@@ -116,7 +129,7 @@
                 @foreach (var change in details.ConditionChanges)
                 {
                     <li class="list-group-item">
-                        <strong>Da @Display.Label(change.From).ToLowerInvariant() a @Display.Label(change.To).ToLowerInvariant()</strong><br />
+                        <strong>@(change.From == change.To ? $"{Display.Label(change.To)}, aggiornamento" : $"Da {Display.Label(change.From).ToLowerInvariant()} a {Display.Label(change.To).ToLowerInvariant()}"), dal @Display.Date(change.Since)</strong><br />
                         @change.Reason<br />
                         <small class="text-body-secondary">@Display.Time(change.ChangedAt), @change.ChangedBy</small>
                     </li>
@@ -135,7 +148,7 @@
     {
         <div class="table-responsive">
             <table class="table">
-                <thead><tr><th scope="col">Data</th><th scope="col">Esito</th><th scope="col">Decisione</th><th scope="col">Operatore</th><th scope="col">Note</th><th scope="col">Certificati</th><th scope="col"><span class="visually-hidden">Azioni</span></th></tr></thead>
+                <thead><tr><th scope="col">Numero</th><th scope="col">Data</th><th scope="col">Esito</th><th scope="col">Decisione</th><th scope="col">Operatore</th><th scope="col">Note</th><th scope="col">Certificati</th><th scope="col"><span class="visually-hidden">Azioni</span></th></tr></thead>
                 <tbody>
                     @foreach (var calibration in Model.Calibrations)
                     {

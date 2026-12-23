@@ -42,6 +42,8 @@ Lo stato si calcola da solo, ogni volta che apri una pagina. Nessuno lo scrive a
 
 I 30 giorni sono il valore iniziale. L'Amministratore può cambiarlo.
 
+Uno strumento **in taratura**, **in prestito** o **non rintracciabile** ha lo stato che avrebbe se fosse al suo posto: la scadenza conta lo stesso. Accanto allo stato si legge dove si trova e da quando.
+
 La **prossima scadenza** è la data dell'ultima taratura valida più l'intervallo in mesi. Se quel giorno non esiste, vale l'ultimo del mese: 31 agosto più 6 mesi dà 28 febbraio. Il giorno della scadenza lo strumento è ancora **In scadenza**; diventa **Scaduto** il giorno dopo.
 
 ## 3. Consultare
@@ -57,9 +59,11 @@ Sotto, **I miei strumenti** elenca quelli di cui sei responsabile, dal più urge
 ### Trovare uno strumento
 
 1. Apri **Strumenti**.
-2. In **Cerca** scrivi una parte del codice, della descrizione o della matricola. Puoi anche scegliere **Tipo**, **Reparto**, **Ubicazione**, **Responsabile** e **Stato**.
+2. In **Cerca** scrivi una o più parole, anche a metà e in qualsiasi ordine: `ohm 100` trova "100 Ohm", `capto posiz` trova "Posizionamento Capto". La ricerca guarda codice, descrizione, matricola, costruttore, modello, campo di misura e tipo. `*` vale per qualsiasi testo: `c*pto`. Puoi anche scegliere **Tipo**, **Reparto**, **Ubicazione**, **Responsabile**, **Stato** e **Condizione**.
 3. Premi **Filtra**. Compaiono solo gli strumenti che rispettano tutte le scelte, 50 per pagina.
 4. Per ordinare, fai clic sul titolo di una colonna. Un secondo clic inverte l'ordine.
+
+Per vedere solo gli strumenti che sono al loro posto, scegli la condizione **In uso**. Per l'elenco dei prestiti scegli **In prestito**: l'export può avere anche le colonne **Condizione dal** e **Nota sulla condizione**.
 
 **Azzera** toglie i filtri. In **Responsabile**, la voce **Nessuno** trova gli strumenti non assegnati; **Nessuno attivo** aggiunge quelli di persone il cui account non funziona più.
 
@@ -93,7 +97,7 @@ La scelta vale solo per te, su ogni PC.
 
 Prepara i certificati in PDF: almeno uno, al massimo dieci. La dimensione massima è scritta sotto il campo: 25 MB in tutto, salvo un limite più basso deciso dall'Amministratore.
 
-1. Apri la scheda dello strumento e premi **Registra taratura**.
+1. Apri la scheda dello strumento e premi **Registra taratura**. In alto c'è il **Numero della taratura**, lo stesso per tutti gli strumenti: sale di uno ogni volta e non si riusa mai. Se lo riporti nei PDF, copialo da qui.
 2. Scrivi la **Data della taratura**. Può essere passata, non futura.
 3. Scegli l'**Esito**: **In tolleranza** o **Fuori tolleranza**.
 4. Scegli la **Decisione**: **Idoneo** o **Non idoneo**. È la decisione, non l'esito, a stabilire se lo strumento si può usare.
@@ -106,6 +110,8 @@ Prepara i certificati in PDF: almeno uno, al massimo dieci. La dimensione massim
 **Esito e decisione in contrasto.** Puoi registrare uno strumento fuori tolleranza ma idoneo, o in tolleranza ma non idoneo. Le note diventano obbligatorie e devi spuntare la conferma che compare sotto le scelte.
 
 **Tarature con data vecchia.** Lo stato segue la taratura valida con la data più recente. A parità di data vale l'ultima registrata. Una taratura più vecchia entra nello storico e non cambia lo stato.
+
+**Se il numero è stato usato.** Capita quando un collega salva mentre tu stai compilando. Non viene salvato nulla e la pagina mostra il numero nuovo: se quello vecchio è scritto nei PDF, correggili prima di riprovare.
 
 **Se compare un errore.** Non è stato salvato nulla. Correggi i campi segnalati e scegli di nuovo i PDF: il browser non può conservarli.
 
@@ -158,10 +164,19 @@ Lo strumento nasce **In uso** e senza responsabile. Un codice non si può riutil
 
 Se intanto un collega ha modificato lo stesso strumento, un avviso ti dice che non è stato salvato nulla. Apri la scheda aggiornata e confronta: se premi di nuovo **Salva**, valgono i tuoi dati.
 
-### Mettere fuori servizio, dismettere, rimettere in uso
+### Prestiti, fuori servizio, dismissione
 
 1. Nella scheda, alla voce **Condizione**, scegli la nuova condizione in **Cambia in**.
-2. Scrivi il **Motivo** e premi **Cambia condizione**.
+2. In **Dal** correggi la data, se il cambio è avvenuto prima di oggi.
+3. Scrivi il **Motivo o nota** e premi **Cambia condizione**. Per un prestito scrivi a chi, dove e quando rientra.
+
+| Condizione | Scadenza e promemoria |
+|---|---|
+| **In uso** | Sì |
+| **In taratura**, **In prestito**, **Non rintracciabile** | Sì: lo strumento resta nello scadenziario |
+| **Fuori servizio**, **Dismesso** | No |
+
+Se un prestito passa a un altro o si allunga, scegli di nuovo **In prestito (aggiorna)** con la nuova nota. Al rientro scegli **In uso**. La scheda conserva tutti i passaggi. Il programma non gestisce prenotazioni.
 
 Uno strumento non si elimina mai: si dismette. Resta consultabile e può tornare in uso. Su uno strumento dismesso non si registrano tarature.
 

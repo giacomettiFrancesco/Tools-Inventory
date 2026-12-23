@@ -75,9 +75,14 @@ public sealed class SyntheticInventory
                 {
                     InstrumentStatus.Retired => InstrumentCondition.Retired,
                     InstrumentStatus.OutOfService => InstrumentCondition.OutOfService,
-                    _ => InstrumentCondition.InUse,
+                    // Away or not, the status is the same.
+                    _ => (id % 20) switch { 3 => InstrumentCondition.InCalibration, 7 => InstrumentCondition.OnLoan, 11 => InstrumentCondition.Untraceable, _ => InstrumentCondition.InUse },
                 },
             });
+            if (instrumentList[^1] is { Condition: not InstrumentCondition.InUse } changed)
+            {
+                (changed.ConditionSince, changed.ConditionNote) = (ReferenceDate.AddDays(-(id % 400)), string.Create(CultureInfo.InvariantCulture, $"Cantiere {id % 7}"));
+            }
 
             Describe(instrumentList[^1], details);
             AddHistory(calibrationList, random, id, count, target, ShiftMonths(due ?? ReferenceDate, -interval));
@@ -120,7 +125,7 @@ public sealed class SyntheticInventory
                 SubjectToCalibration = subject,
                 IntervalMonths = subject ? random.Next(1, 121) : null,
                 FirstDueDate = random.Next(2) == 0 ? AnyDate(random) : null,
-                Condition = random.Next(8) == 0 ? (InstrumentCondition)random.Next(2, 4) : InstrumentCondition.InUse,
+                Condition = random.Next(8) == 0 ? (InstrumentCondition)random.Next(2, 7) : InstrumentCondition.InUse,
             });
 
             for (var n = random.Next(5); n > 0; n--)

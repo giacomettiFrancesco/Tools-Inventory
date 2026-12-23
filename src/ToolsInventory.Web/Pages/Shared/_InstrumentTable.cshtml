@@ -1,4 +1,5 @@
 @using ToolsInventory.Application.Instruments
+@using ToolsInventory.Domain.Instruments
 @model IReadOnlyList<InstrumentListItem>
 @foreach (var item in Model)
 {
@@ -9,7 +10,13 @@
         <td>@item.Department</td>
         <td>@item.Location</td>
         <td>@Display.Date(item.DueDate)</td>
-        <td><partial name="_Status" model="item.Status" /></td>
+        <td>
+            <partial name="_Status" model="item.Status" />
+            @if (item.Condition.IsAway())
+            {
+                <span class="ti-status ti-status-warning small">@Display.Condition(item.Condition, item.ConditionSince)</span>
+            }
+        </td>
         <td>
             @(item.Responsible ?? "Nessuno")
             @if (Display.Problem(item.ResponsibleState) is { } problem)

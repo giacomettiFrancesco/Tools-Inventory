@@ -71,6 +71,24 @@ public class MailTests
     }
 
     [Fact]
+    [Trait("Req", "FR-031")]
+    [Trait("Req", "FR-003")]
+    public async Task A_reminder_says_where_to_look_for_an_instrument_on_loan()
+    {
+        await using var world = await MailWorld.CreateAsync(Token);
+        await world.SaveAsync(new Rules { MailOn = true, ManagerAddresses = [MailWorld.Manager] });
+        await world.AddInstrumentAsync(1, "PRESTATO", new DateOnly(2026, 12, 20));
+        await world.AddInstrumentAsync(2, "PRESENTE", new DateOnly(2026, 12, 20));
+        await using var db = world.Database.NewContext();
+        await db.Database.ExecuteSqlRawAsync("UPDATE app.Instrument SET Condition = 5, ConditionSince = '2026-10-05', ConditionNote = N'Cantiere <Alfa>' WHERE Id = 1;", Token);
+
+        await world.RunAsync(ManualTime.At(FirstDay, 8));
+        var lines = Assert.Single(world.Received(), m => m.Message.Subject!.StartsWith("Tarature", StringComparison.Ordinal)).Message.TextBody!.Split('\n');
+        Assert.Contains("in prestito dal 05/10/2026 (Cantiere <Alfa>)", Assert.Single(lines, l => l.StartsWith("- PRESTATO,", StringComparison.Ordinal)), StringComparison.Ordinal);
+        Assert.DoesNotContain("prestito", Assert.Single(lines, l => l.StartsWith("- PRESENTE,", StringComparison.Ordinal)), StringComparison.Ordinal);
+    }
+
+    [Fact]
     [Trait("Req", "FR-062")]
     public async Task With_the_mail_off_nothing_ever_leaves_and_once_on_the_situation_of_the_day_does()
     {

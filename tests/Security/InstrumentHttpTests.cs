@@ -140,6 +140,76 @@ public partial class InstrumentHttpTests
     }
 
     [Fact]
+    [Trait("Req", "FR-001")]
+    public async Task The_search_finds_parts_of_words_in_any_order_and_in_every_field_that_describes()
+    {
+        await using var site = await StartAsync();
+        foreach (var fields in ((string, string)[][])
+        [
+            [("Code", "E-10"), ("Description", "Resistenza campione"), ("Range", "100 Ohm"), ("Manufacturer", "Alfa"), ("Model", ""), ("Serial", "")],
+            [("Code", "M-20"), ("Description", "Posizionamento Capto C5"), ("Range", "0-100 mm"), ("Manufacturer", "Beta"), ("Model", "XZ_7"), ("Serial", "77[A]%")],
+        ])
+        {
+            Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", "/strumenti/nuovo", Form(fields))).Status);
+        }
+
+        foreach (var (text, expected) in ((string, string)[])
+        [
+            ("100 ohm", "E-10"), ("OHM 100", "E-10"), ("capto posiz", "M-20"), ("c*pto", "M-20"), ("%capto%", "M-20"), ("res camp alfa", "E-10"), ("100", "E-10 M-20"), ("tipo a", "E-10 M-20"),
+            ("100 beta ohm", ""), ("xz_7", "M-20"), ("z_7", "M-20"), ("xzz7", ""), ("x_7", ""), ("77[a]", "M-20"), ("[a-z]", ""), ("*", "E-10 M-20"), ("a b c d e f g h i j", ""), (new string('_', 2_100), ""),
+        ])
+        {
+            var page = await site.GetAsync("lettore", $"/strumenti?testo={Uri.EscapeDataString(text)}");
+            Assert.Equal((text, expected), (text, string.Join(' ', ((string[])["E-10", "M-20"]).Where(code => page.RawBody.Contains($">{code}</a>", StringComparison.Ordinal)))));
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "FR-003")]
+    [Trait("Req", "FR-030")]
+    public async Task An_instrument_on_loan_says_since_when_and_to_whom_and_stays_in_the_schedule()
+    {
+        await using var site = await StartAsync();
+        await site.PostAsync("gestore", "/strumenti/nuovo", Form(("Code", "PRESTATO"), ("FirstDueDate", "2030-02-28")));
+        await site.PostAsync("gestore", "/strumenti/nuovo", Form(("Code", "PRESENTE"), ("FirstDueDate", "2030-02-28")));
+        await using var db = site.Database.NewContext();
+        var id = await db.Instruments.Where(i => i.Code == "PRESTATO").Select(i => i.Id).SingleAsync(Token);
+        var address = $"/strumenti/{id}?handler=Condition";
+
+        Assert.Contains("futura", (await site.PostAsync("gestore", address, ("to", "OnLoan"), ("since", "2999-01-01"), ("reason", "x"))).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", address, ("to", "OnLoan"), ("since", "2026-10-05"), ("reason", "Cantiere Alfa"))).Status);
+        Assert.Contains("La data non è valida", (await site.PostAsync("gestore", address, ("to", "OnLoan"), ("since", "ieri"), ("reason", "x"))).Body, StringComparison.Ordinal);
+        Assert.Contains("già registrata", (await site.PostAsync("gestore", address, ("to", "OnLoan"), ("since", "2026-10-05"), ("reason", "Cantiere Alfa"))).Body, StringComparison.Ordinal);
+        var tooEarly = await site.PostAsync("gestore", address, ("to", "Untraceable"), ("since", "2026-10-04"), ("reason", "x"));
+        Assert.Contains("prima di quella della condizione attuale, 05/10/2026", tooEarly.Body, StringComparison.Ordinal);
+        Assert.Matches("value=\"Untraceable\" selected", tooEarly.RawBody); // What was chosen stays chosen.
+        // The same loan passes to somebody else.
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", address, ("to", "OnLoan"), ("since", "2026-11-02"), ("reason", "Cantiere Beta, rientra a gennaio"))).Status);
+
+        var card = await site.GetAsync("lettore", $"/strumenti/{id}");
+        Assert.All(["In prestito dal 02/11/2026", "Cantiere Beta, rientra a gennaio", "Da in uso a in prestito, dal 05/10/2026"], t => Assert.Contains(t, card.Body, StringComparison.Ordinal));
+        foreach (var page in (string[])["/strumenti?condizione=OnLoan", "/scadenziario?mese=2030-02&condizione=OnLoan"])
+        {
+            var found = await site.GetAsync("lettore", page);
+            Assert.Contains("PRESTATO", found.Body, StringComparison.Ordinal);
+            Assert.Contains("In prestito dal 02/11/2026", found.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("PRESENTE", found.Body, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain("PRESTATO", (await site.GetAsync("lettore", "/scadenziario?mese=2030-02&condizione=InUse")).Body, StringComparison.Ordinal);
+        // Another order, page or month keeps every filter.
+        foreach (var (list, link) in ((string, string)[])[("/strumenti", "ordine=DueDate"), ("/scadenziario", "mese=2030-02")])
+        {
+            var filtered = (await site.GetAsync("lettore", $"{list}?testo=PRE&tipo=1&reparto=1&ubicazione=1&responsabile=0&condizione=OnLoan")).RawBody;
+            var href = System.Text.RegularExpressions.Regex.Matches(filtered, "href=\"([^\"]*)\"").Select(m => System.Net.WebUtility.HtmlDecode(m.Groups[1].Value)).First(h => h.Contains(link, StringComparison.Ordinal));
+            Assert.All(["testo=PRE", "tipo=1", "reparto=1", "ubicazione=1", "responsabile=0", "condizione=OnLoan"], filter => Assert.Contains(filter, href, StringComparison.Ordinal));
+        }
+
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", address, ("to", "InUse"), ("reason", "Rientrato"))).Status);
+        Assert.DoesNotContain("In prestito dal 02/11/2026", (await site.GetAsync("lettore", "/strumenti")).Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     [Trait("Req", "FR-003")]
     public async Task The_condition_changes_only_with_a_reason_and_an_instrument_is_never_deleted()
     {

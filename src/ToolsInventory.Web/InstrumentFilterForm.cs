@@ -27,6 +27,7 @@ public sealed record InstrumentFilterQuery
     public IReadOnlyList<int?>? Ubicazione { get; init; }
     public IReadOnlyList<int?>? Responsabile { get; init; }
     public IReadOnlyList<InstrumentStatus?>? Stato { get; init; }
+    public IReadOnlyList<InstrumentCondition?>? Condizione { get; init; }
 
     public InstrumentFilter ToFilter() => new()
     {
@@ -36,6 +37,7 @@ public sealed record InstrumentFilterQuery
         Locations = Chosen(Ubicazione),
         Responsible = Chosen(Responsabile),
         Statuses = Chosen(Stato),
+        Conditions = Chosen(Condizione),
     };
 
     private static IReadOnlyList<T> Chosen<T>(IReadOnlyList<T?>? values)

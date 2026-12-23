@@ -134,6 +134,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             e.Property(x => x.Range).HasMaxLength(200).UseCollation(CaseInsensitive);
             e.Property(x => x.Resolution).HasMaxLength(100).UseCollation(CaseInsensitive);
             e.Property(x => x.Notes).HasMaxLength(4_000).UseCollation(CaseInsensitive);
+            e.Property(x => x.ConditionNote).HasMaxLength(Instrument.ConditionNoteMaximumLength).UseCollation(CaseInsensitive);
             e.Property(x => x.LegacyId).HasMaxLength(100).UseCollation(CaseInsensitive);
             e.HasIndex(x => x.LegacyId).IsUnique();
             e.Property(x => x.RowVersion).IsRowVersion();
@@ -190,6 +191,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             e.ToTable("Calibration", t =>
             {
                 t.HasCheckConstraint("CK_Calibration_Complete", "[Origin] = 2 OR ([InTolerance] IS NOT NULL AND [Suitable] IS NOT NULL AND [OperatorSid] IS NOT NULL)");
+                t.HasCheckConstraint("CK_Calibration_Number", $"ISNULL([Number], 0) BETWEEN 1 AND {Calibration.MaximumNumber} OR ([Origin] = 2 AND [Number] IS NULL)");
                 t.HasCheckConstraint("CK_Calibration_Notes", "[Origin] = 2 OR [InTolerance] = [Suitable] OR LEN(LTRIM(ISNULL([Notes], N''))) > 0");
             });
             e.Property(x => x.Notes).HasMaxLength(Calibration.NotesMaximumLength);
@@ -198,6 +200,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             e.Property(x => x.LegacyId).HasMaxLength(100).UseCollation(CaseInsensitive);
             e.Property(x => x.CreatedAt).HasPrecision(0);
             e.HasIndex(x => x.RequestId).IsUnique();
+            // EF Core leaves out the nulls: many imported calibrations may have no number.
+            e.HasIndex(x => x.Number).IsUnique();
             e.HasIndex(x => x.LegacyId).IsUnique();
             e.HasOne<Instrument>().WithMany().HasForeignKey(x => x.InstrumentId).OnDelete(DeleteBehavior.Restrict);
             // On the same day the last one recorded counts. The identifier alone does not tell: site and jobs take theirs in blocks.

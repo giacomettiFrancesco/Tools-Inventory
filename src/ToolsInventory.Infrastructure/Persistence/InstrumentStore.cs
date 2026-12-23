@@ -74,7 +74,7 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
 
         var instrument = await db.Instruments.SingleAsync(i => i.Id == id, cancellationToken);
         var changes = await db.ConditionChanges.Where(c => c.InstrumentId == id).OrderByDescending(c => c.Id)
-            .Select(c => new ConditionChange(c.From, c.To, c.Reason, c.ChangedBy, c.ChangedAt)).ToListAsync(cancellationToken);
+            .Select(c => new ConditionChange(c.From, c.To, c.Since, c.Reason, c.ChangedBy, c.ChangedAt)).ToListAsync(cancellationToken);
         return new InstrumentDetails(item, instrument, changes);
     }
 
@@ -101,10 +101,7 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
     {
         if (!string.IsNullOrWhiteSpace(filter.Text))
         {
-            // A search in the middle of the text cannot use an index: accepted for this list and measured (DEC-007).
-            var text = filter.Text.Trim();
-            query = query.Where(r => r.Instrument.Code.Contains(text) || r.Instrument.Description.Contains(text)
-                || (r.Instrument.Serial != null && r.Instrument.Serial.Contains(text)));
+            query = query.Search(filter.Text);
         }
 
         if (filter.Types.Count > 0)
@@ -133,6 +130,11 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
         if (filter.Statuses.Count > 0)
         {
             query = query.Where(ParameterSwap.Compose(status, s => filter.Statuses.Contains(s)));
+        }
+
+        if (filter.Conditions.Count > 0)
+        {
+            query = query.Where(r => filter.Conditions.Contains(r.Instrument.Condition));
         }
 
         if (filter.DueFrom is { } from)
@@ -188,6 +190,8 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
         Responsible = r.ResponsibleName,
         ResponsibleState = r.ResponsibleState,
         Status = status,
+        Condition = r.Instrument.Condition,
+        ConditionSince = r.Instrument.ConditionSince,
         DueDate = due,
     };
 }

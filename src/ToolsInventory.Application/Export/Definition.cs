@@ -52,6 +52,7 @@ public sealed record ExportDefinition
         Add(FieldCatalog.Location, filter.Locations.Select(Text));
         Add(FieldCatalog.Responsible, filter.Responsible.Select(Text));
         Add(FieldCatalog.Status, filter.Statuses.Select(s => s.ToString()));
+        Add(FieldCatalog.Condition, filter.Conditions.Select(c => c.ToString()));
         if (filter is { DueFrom: { } from, DueTo: { } to })
         {
             conditions.Add(new FilterCondition(FieldCatalog.DueDate, FilterOperator.Between, [Iso(from), Iso(to)]));

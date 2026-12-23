@@ -20,8 +20,9 @@ public sealed class ImportStore(InventoryDbContext db, IPeopleStore peopleStore)
         ArgumentNullException.ThrowIfNull(texts);
         var instruments = await db.Instruments.Select(i => new { i.Id, i.Code, i.LegacyId }).ToListAsync(cancellationToken);
         var calibrations = await db.Calibrations.Where(c => c.LegacyId != null)
-            .Select(c => new { c.Id, c.LegacyId, Documents = db.CalibrationDocuments.Where(d => d.CalibrationId == c.Id).Select(d => new ArchivedDocument(d.Number, d.FileName, d.Sha256)).ToList() })
+            .Select(c => new { c.Id, c.LegacyId, c.Number, Documents = db.CalibrationDocuments.Where(d => d.CalibrationId == c.Id).Select(d => new ArchivedDocument(d.Number, d.FileName, d.Sha256)).ToList() })
             .ToListAsync(cancellationToken);
+        var numbers = await db.Calibrations.Where(c => c.Number != null).Select(c => c.Number!.Value).ToHashSetAsync(cancellationToken);
         List<string> names =
         [
             .. await db.InstrumentTypes.Select(t => t.Name).ToListAsync(cancellationToken), .. await db.Departments.Select(d => d.Name).ToListAsync(cancellationToken),
@@ -31,7 +32,7 @@ public sealed class ImportStore(InventoryDbContext db, IPeopleStore peopleStore)
             texts.Concat(names).Concat(instruments.SelectMany(i => new[] { i.Code, i.LegacyId ?? "" })).Concat(calibrations.Select(c => c.LegacyId!)), cancellationToken);
         return new ImportFacts(
             sameText, instruments.Where(i => i.LegacyId is not null).ToDictionary(i => i.LegacyId!, i => i.Id, sameText),
-            instruments.ToDictionary(i => i.Code, i => i.LegacyId, sameText), calibrations.ToDictionary(c => c.LegacyId!, c => new ArchivedCalibration(c.Id, c.Documents), sameText));
+            instruments.ToDictionary(i => i.Code, i => i.LegacyId, sameText), calibrations.ToDictionary(c => c.LegacyId!, c => new ArchivedCalibration(c.Id, c.Number, c.Documents), sameText), numbers);
     }
 
     /// <summary>Asks the database which texts are equal: nobody else knows its rules exactly.</summary>
@@ -86,9 +87,26 @@ public sealed class ImportStore(InventoryDbContext db, IPeopleStore peopleStore)
                 SubjectToCalibration = legacy.IntervalMonths is not null,
                 IntervalMonths = legacy.IntervalMonths,
                 Condition = legacy.Condition,
+                ConditionSince = legacy.ConditionSince,
+                ConditionNote = legacy.ConditionNote,
             };
             db.Instruments.Add(instrument);
             ids.Add(instrument.Id);
+            if (instrument.Condition != InstrumentCondition.InUse || instrument.ConditionNote is not null)
+            {
+                // Otherwise, once it is back, nobody could see any more to whom it had been lent.
+                db.ConditionChanges.Add(new InstrumentConditionChange
+                {
+                    InstrumentId = instrument.Id,
+                    From = InstrumentCondition.InUse,
+                    To = instrument.Condition,
+                    Since = instrument.ConditionSince ?? DateOnly.FromDateTime(RomeTime.FromUtc(now)),
+                    Reason = instrument.ConditionNote ?? "Dal vecchio applicativo",
+                    ChangedBy = author,
+                    ChangedAt = now,
+                });
+            }
+
             if (legacy.ResponsibleLogin is null || !people.TryGetValue(legacy.ResponsibleLogin, out var person))
             {
                 continue;
@@ -122,6 +140,7 @@ public sealed class ImportStore(InventoryDbContext db, IPeopleStore peopleStore)
         {
             InstrumentId = c.InstrumentId,
             LegacyId = c.Calibration.LegacyId,
+            Number = c.Calibration.Number,
             Date = c.Calibration.Date,
             InTolerance = c.Calibration.InTolerance,
             Suitable = c.Calibration.Suitable,

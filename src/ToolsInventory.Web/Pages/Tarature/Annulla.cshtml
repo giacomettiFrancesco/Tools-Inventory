@@ -7,7 +7,7 @@
 }
 <h1>Annulla taratura</h1>
 <p class="fs-5">Strumento <a href="/strumenti/@instrument.Id">@instrument.Code</a>, @instrument.Description</p>
-<p>Taratura del @Display.Date(item.Date): @Display.Result(item.InTolerance).ToLowerInvariant(), @Display.Decision(item.Suitable).ToLowerInvariant().
+<p>Taratura @(item.Number is { } number ? $"n. {number} " : "")del @Display.Date(item.Date): @Display.Result(item.InTolerance).ToLowerInvariant(), @Display.Decision(item.Suitable).ToLowerInvariant().
     Operatore: @(item.Operator ?? "non registrato"). Certificati: @(item.Documents.Count == 0 ? "non registrati" : string.Join("; ", item.Documents.Select(d => d.FileName))).</p>
 @if (item.Void is { } done)
 {

@@ -118,8 +118,8 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
                 BEGIN
                     -- Person 2 is the simulated manager, with a disabled account: the home page has a table and a warning.
                     UPDATE app.Person SET Sid = 'S-1-5-21-1000000001-1000000002-1000000003-1003', AccountState = 2 WHERE Id = 2;
-                    INSERT INTO app.InstrumentConditionChange (Id, InstrumentId, [From], [To], Reason, ChangedBy, ChangedAt)
-                    VALUES (1, 7, 1, 2, N'Revisione', N'SIM\gestore', SYSUTCDATETIME());
+                    INSERT INTO app.InstrumentConditionChange (Id, InstrumentId, [From], [To], Since, Reason, ChangedBy, ChangedAt)
+                    VALUES (1, 7, 1, 2, SYSUTCDATETIME(), N'Revisione', N'SIM\gestore', SYSUTCDATETIME());
                     INSERT INTO audit.Entry (Id, At, ActorSid, ActorName, Operation, Entity, EntityId, After, RequestId)
                     VALUES (NEXT VALUE FOR audit.EntryIds, SYSUTCDATETIME(), 'S-1', N'SIM\gestore', 'ManageInstruments', 'Department', N'1', N'Collaudo', N'r1');
                 END;
@@ -373,7 +373,7 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         Assert.Empty(await ViolationsAsync(page));
         await page.ClickAsync("main button[type=submit]");
         await page.WaitForURLAsync("**/strumenti/11?salvato=Taratura");
-        Assert.Contains("Taratura registrata. Ora lo stato è", await page.InnerTextAsync("main [role=status]"), StringComparison.Ordinal);
+        Assert.Matches("^Taratura n\\. \\d+ registrata\\. Ora lo stato è", await page.InnerTextAsync("main [role=status]"));
         var row = page.Locator("tr", new() { HasText = "Usato solo oltre 10 mm" });
         Assert.Contains("Fuori tolleranza", await row.InnerTextAsync(), StringComparison.Ordinal);
         Assert.Equal(2, await row.GetByRole(AriaRole.Link, new() { Name = "Scarica" }).CountAsync());

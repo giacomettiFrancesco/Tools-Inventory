@@ -14,8 +14,17 @@ public sealed class Calibration
 {
     public const int NotesMaximumLength = 2_000;
 
+    /// <summary>Higher is a mistake, such as a date in the wrong column: the sequence would go on from there for ever.</summary>
+    public const int MaximumNumber = 9_999_999;
+
     public int Id { get; init; }
     public int InstrumentId { get; init; }
+
+    /// <summary>
+    /// The number that people write on the certificate: one sequence for all the instruments, never used twice, not even after a
+    /// voiding. Null only in the imported history.
+    /// </summary>
+    public int? Number { get; init; }
     public DateOnly Date { get; init; }
 
     /// <summary>The result: within tolerance or not. Independent from the decision.</summary>

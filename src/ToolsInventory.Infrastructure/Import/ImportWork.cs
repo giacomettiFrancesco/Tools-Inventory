@@ -46,7 +46,7 @@ public sealed class ImportWork(JobRunner runner, IServiceScopeFactory scopes, Ti
             }
             catch (DuplicateValueException error)
             {
-                throw new InvalidOperationException("Durante l'import qualcuno ha aggiunto dal sito un codice o una voce di elenco uguale. Rilancia: riprende da dove era arrivato.", error);
+                throw new InvalidOperationException("Durante l'import qualcuno ha aggiunto dal sito un codice, una voce di elenco o un numero di taratura uguale. Rilancia: riprende da dove era arrivato. Se il numero è già usato, il rapporto dice quale riga cambiare.", error);
             }
 
             if (outcome == JobOutcome.Completed)

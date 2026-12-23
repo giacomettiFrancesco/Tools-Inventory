@@ -22,6 +22,7 @@ public sealed record HistoryRow
     public required bool? Suitable { get; init; }
     public required string? Operator { get; init; }
     public required string? Notes { get; init; }
+    public required int? Number { get; init; }
     public required IReadOnlyList<string> Documents { get; init; }
     public required string? VoidReason { get; init; }
 }
@@ -179,7 +180,7 @@ public sealed class GenerateExport(ICaller caller, IExportStore store, ReadExpor
 
     private static readonly TableColumn[] HistoryColumns =
     [
-        new("Codice", ColumnKind.Text, 13), new("Descrizione", ColumnKind.Text, 30), new("Data", ColumnKind.Date, 12), new("Esito", ColumnKind.Text, 15),
+        new("Codice", ColumnKind.Text, 13), new("Descrizione", ColumnKind.Text, 30), new("Numero", ColumnKind.Number, 11), new("Data", ColumnKind.Date, 12), new("Esito", ColumnKind.Text, 15),
         new("Decisione", ColumnKind.Text, 15), new("Operatore", ColumnKind.Text, 20), new("Note", ColumnKind.Text, 30), new("Certificati", ColumnKind.Text, 24),
         new("Annullata, motivo", ColumnKind.Text, 24),
     ];
@@ -267,7 +268,7 @@ public sealed class GenerateExport(ICaller caller, IExportStore store, ReadExpor
 
     private static IReadOnlyList<object?> Cells(HistoryRow row) =>
     [
-        row.Code, row.Description, row.Date, Labels.Result(row.InTolerance),
+        row.Code, row.Description, row.Number, row.Date, Labels.Result(row.InTolerance),
         new ToneText(Labels.Decision(row.Suitable), row.VoidReason is not null ? Tone.Neutral : row.Suitable switch { true => Tone.Good, false => Tone.Error, _ => Tone.Neutral }),
         row.Operator, row.Notes, Names(row.Documents), row.VoidReason,
     ];
@@ -303,26 +304,27 @@ public sealed class ExportInstrumentCard(
                 ["Descrizione", item.Description], ["Stato", new ToneText(Labels.Of(item.Status), Labels.ToneOf(item.Status))], ["Prossima scadenza", item.DueDate],
                 ["Tipo", item.Type], ["Costruttore", instrument.Manufacturer], ["Modello", instrument.Model], ["Matricola", instrument.Serial],
                 ["Campo di misura", instrument.Range], ["Risoluzione", instrument.Resolution], ["Reparto", item.Department], ["Ubicazione", item.Location],
-                ["Responsabile", item.Responsible ?? "Nessuno"], ["Condizione", Labels.Of(instrument.Condition)],
+                ["Responsabile", item.Responsible ?? "Nessuno"], ["Condizione", instrument.ConditionSince is { } since ? $"{Labels.Of(instrument.Condition)} dal {since.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}" : Labels.Of(instrument.Condition)],
+                ["Nota sulla condizione", instrument.ConditionNote],
                 ["Soggetto a taratura", instrument.SubjectToCalibration ? "Sì" : "No"],
                 ["Intervallo", instrument.IntervalMonths is { } months ? $"{months} mesi" : null], ["Note", instrument.Notes],
             ]),
             Section(
                 "Tarature",
                 [
-                    new("Data", ColumnKind.Date, 12), new("Esito", ColumnKind.Text, 15), new("Decisione", ColumnKind.Text, 15), new("Operatore", ColumnKind.Text, 20),
+                    new("Numero", ColumnKind.Number, 11), new("Data", ColumnKind.Date, 12), new("Esito", ColumnKind.Text, 15), new("Decisione", ColumnKind.Text, 15), new("Operatore", ColumnKind.Text, 20),
                     new("Note", ColumnKind.Text, 30), new("Certificati", ColumnKind.Text, 24), new("Annullata", ColumnKind.Text, 30),
                 ],
                 history.Select(c => (IReadOnlyList<object?>)
                 [
-                    c.Date, Labels.Result(c.InTolerance),
+                    c.Number, c.Date, Labels.Result(c.InTolerance),
                     new ToneText(Labels.Decision(c.Suitable), c.Void is not null ? Tone.Neutral : c.Suitable switch { true => Tone.Good, false => Tone.Error, _ => Tone.Neutral }),
                     c.Operator, c.Notes, GenerateExport.Names([.. c.Documents.Select(d => d.FileName)]), c.Void is { } voided ? $"ANNULLATA il {Day(voided.VoidedAt)} da {voided.VoidedBy}: {voided.Reason}" : null,
                 ])),
             Section("Responsabili", [new("Nome", ColumnKind.Text, 40), new("Dal", ColumnKind.Text, 15), new("Al", ColumnKind.Text, 15), new("Assegnato da", ColumnKind.Text, 30)],
                 periods.Select(p => (IReadOnlyList<object?>)[p.Name, Day(p.StartedAt), p.EndedAt is { } end ? Day(end) : "oggi", p.AssignedBy])),
-            Section("Cambi di condizione", [new("Data", ColumnKind.Text, 15), new("Da", ColumnKind.Text, 15), new("A", ColumnKind.Text, 15), new("Motivo", ColumnKind.Text, 40), new("Autore", ColumnKind.Text, 20)],
-                details.ConditionChanges.Select(c => (IReadOnlyList<object?>)[Day(c.ChangedAt), Labels.Of(c.From), Labels.Of(c.To), c.Reason, c.ChangedBy])),
+            Section("Cambi di condizione", [new("Dal", ColumnKind.Date, 12), new("Da", ColumnKind.Text, 17), new("A", ColumnKind.Text, 17), new("Motivo", ColumnKind.Text, 40), new("Autore", ColumnKind.Text, 20), new("Registrato il", ColumnKind.Text, 13)],
+                details.ConditionChanges.Select(c => (IReadOnlyList<object?>)[c.Since, Labels.Of(c.From), Labels.Of(c.To), c.Reason, c.ChangedBy, Day(c.ChangedAt)])),
         ];
         var record = new ExportRecord(
             id.ToString(CultureInfo.InvariantCulture), $"Scheda {item.Code}", nameof(ExportFormat.Pdf), "nessuno", [.. sections.Select(s => s.Name)], history.Count);

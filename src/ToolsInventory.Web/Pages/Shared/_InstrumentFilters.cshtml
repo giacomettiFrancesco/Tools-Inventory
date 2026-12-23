@@ -8,7 +8,7 @@
     }
     <div class="col-md-2">
         <label class="form-label" for="testo">Cerca</label>
-        <input class="form-control" id="testo" name="testo" value="@Model.Filter.Text" maxlength="100" placeholder="Codice, matricola..." title="Codice, descrizione o matricola" />
+        <input class="form-control" id="testo" name="testo" value="@Model.Filter.Text" maxlength="100" placeholder="Es. calibro 150" title="Parole o parti di parola, in qualsiasi ordine: cerca in codice, descrizione, matricola, costruttore, modello, campo di misura e tipo. * vale per qualsiasi testo" />
     </div>
     @foreach (var (name, label, options, selected) in Model.Lists)
     {
@@ -48,6 +48,16 @@
             </select>
         </div>
     }
+    <div class="col-6 col-md-2">
+        <label class="form-label" for="condizione">Condizione</label>
+        <select class="form-select" id="condizione" name="condizione">
+            <option value="">Tutte</option>
+            @foreach (var condition in InstrumentConditions.All)
+            {
+                <option value="@condition" selected="@Model.Filter.Conditions.Contains(condition)">@Display.Label(condition)</option>
+            }
+        </select>
+    </div>
     <div class="col-12 col-md-auto align-self-end">
         <button class="btn btn-primary" type="submit">Filtra</button>
         <a class="btn btn-outline-secondary" href="@Model.Path">Azzera</a>

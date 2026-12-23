@@ -344,6 +344,8 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     IntervalMonths = table.Column<int>(type: "int", nullable: true),
                     FirstDueDate = table.Column<DateOnly>(type: "date", nullable: true),
                     Condition = table.Column<int>(type: "int", nullable: false),
+                    ConditionSince = table.Column<DateOnly>(type: "date", nullable: true),
+                    ConditionNote = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true, collation: "Latin1_General_100_CI_AS"),
                     LegacyId = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true, collation: "Latin1_General_100_CI_AS"),
                     RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false)
                 },
@@ -414,6 +416,7 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 {
                     Id = table.Column<int>(type: "int", nullable: false),
                     InstrumentId = table.Column<int>(type: "int", nullable: false),
+                    Number = table.Column<int>(type: "int", nullable: true),
                     Date = table.Column<DateOnly>(type: "date", nullable: false),
                     InTolerance = table.Column<bool>(type: "bit", nullable: true),
                     Suitable = table.Column<bool>(type: "bit", nullable: true),
@@ -430,6 +433,7 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     table.PrimaryKey("PK_Calibration", x => x.Id);
                     table.CheckConstraint("CK_Calibration_Complete", "[Origin] = 2 OR ([InTolerance] IS NOT NULL AND [Suitable] IS NOT NULL AND [OperatorSid] IS NOT NULL)");
                     table.CheckConstraint("CK_Calibration_Notes", "[Origin] = 2 OR [InTolerance] = [Suitable] OR LEN(LTRIM(ISNULL([Notes], N''))) > 0");
+                    table.CheckConstraint("CK_Calibration_Number", "ISNULL([Number], 0) BETWEEN 1 AND 9999999 OR ([Origin] = 2 AND [Number] IS NULL)");
                     table.ForeignKey(
                         name: "FK_Calibration_Instrument_InstrumentId",
                         column: x => x.InstrumentId,
@@ -448,6 +452,7 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     InstrumentId = table.Column<int>(type: "int", nullable: false),
                     From = table.Column<int>(type: "int", nullable: false),
                     To = table.Column<int>(type: "int", nullable: false),
+                    Since = table.Column<DateOnly>(type: "date", nullable: false),
                     Reason = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: false),
                     ChangedBy = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
                     ChangedAt = table.Column<DateTime>(type: "datetime2(0)", precision: 0, nullable: false)
@@ -599,6 +604,14 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                 column: "LegacyId",
                 unique: true,
                 filter: "[LegacyId] IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Calibration_Number",
+                schema: "app",
+                table: "Calibration",
+                column: "Number",
+                unique: true,
+                filter: "[Number] IS NOT NULL");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Calibration_RequestId",

@@ -1,0 +1,22 @@
+name: SQL Server 2019 Express
+description: Installs the instance TIDEV1 on a Windows runner, from files signed by Microsoft.
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $folder = (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'sql')).FullName
+        $file = Join-Path $folder 'bootstrap.exe'
+        Invoke-WebRequest 'https://download.microsoft.com/download/926a8db2-3ad9-444c-8b37-8376e9256e9d/SQL2019-SSEI-Expr.exe' -OutFile $file
+        function Confirm-Signature($path) {
+          $signature = Get-AuthenticodeSignature $path
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw "$path is not signed by Microsoft." }
+        }
+        Confirm-Signature $file
+        Start-Process $file "/ACTION=Download /MEDIAPATH=`"$folder`" /MEDIATYPE=Core /LANGUAGE=en-US /QUIET" -Wait
+        $media = Join-Path $folder 'SQLEXPR_x64_ENU.exe'
+        Confirm-Signature $media
+        Start-Process $media "/q /x:`"$folder\setup`"" -Wait
+        $process = Start-Process "$folder\setup\setup.exe" '/Q /ACTION=Install /IACCEPTSQLSERVERLICENSETERMS /SUPPRESSPRIVACYSTATEMENTNOTICE /ENU /FEATURES=SQLENGINE /INSTANCENAME=TIDEV1 /SQLSYSADMINACCOUNTS=BUILTIN\Administrators /TCPENABLED=0 /UPDATEENABLED=0' -Wait -PassThru
+        if ($process.ExitCode -notin 0, 3010) { throw "SQL Server failed with code $($process.ExitCode)." }

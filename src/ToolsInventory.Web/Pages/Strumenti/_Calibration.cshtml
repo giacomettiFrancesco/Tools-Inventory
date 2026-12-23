@@ -6,6 +6,7 @@
     var voided = item.Void is not null;
 }
 <tr class="@(voided ? "ti-voided" : null)">
+    <td>@if (voided) { <s>@item.Number</s> } else { @item.Number }</td>
     <td>
         @if (voided)
         {

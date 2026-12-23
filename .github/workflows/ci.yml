@@ -92,23 +92,7 @@ jobs:
           if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'The Hosting Bundle is not signed by Microsoft.' }
           $process = Start-Process $file '/install /quiet /norestart OPT_NO_X86=1' -Wait -PassThru
           if ($process.ExitCode -notin 0, 3010) { throw "The Hosting Bundle failed with code $($process.ExitCode)." }
-      - name: Install SQL Server 2019 Express
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $folder = (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'sql')).FullName
-          $file = Join-Path $folder 'bootstrap.exe'
-          Invoke-WebRequest 'https://download.microsoft.com/download/926a8db2-3ad9-444c-8b37-8376e9256e9d/SQL2019-SSEI-Expr.exe' -OutFile $file
-          function Confirm-Signature($path) {
-            $signature = Get-AuthenticodeSignature $path
-            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw "$path is not signed by Microsoft." }
-          }
-          Confirm-Signature $file
-          Start-Process $file "/ACTION=Download /MEDIAPATH=`"$folder`" /MEDIATYPE=Core /LANGUAGE=en-US /QUIET" -Wait
-          $media = Join-Path $folder 'SQLEXPR_x64_ENU.exe'
-          Confirm-Signature $media
-          Start-Process $media "/q /x:`"$folder\setup`"" -Wait
-          $process = Start-Process "$folder\setup\setup.exe" '/Q /ACTION=Install /IACCEPTSQLSERVERLICENSETERMS /SUPPRESSPRIVACYSTATEMENTNOTICE /ENU /FEATURES=SQLENGINE /INSTANCENAME=TIDEV1 /SQLSYSADMINACCOUNTS=BUILTIN\Administrators /TCPENABLED=0 /UPDATEENABLED=0' -Wait -PassThru
-          if ($process.ExitCode -notin 0, 3010) { throw "SQL Server failed with code $($process.ExitCode)." }
+      - uses: ./.github/actions/sql-express
       - name: Install PowerShell LTS
         run: |
           dotnet tool install PowerShell --version $env:POWERSHELL_VERSION --tool-path "$env:RUNNER_TEMP/tools"
@@ -124,3 +108,65 @@ jobs:
           exit $LASTEXITCODE
       - name: Install, verify and remove the release file
         run: pwsh -NoProfile -File scripts/test-release.ps1
+
+  # The other job prepares IIS and the Hosting Bundle by itself, because its tests need them before Setup. Here Setup does it.
+  clean-server:
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: ./.github/actions/sql-express
+      - name: Install PowerShell LTS
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The archive has its own .NET. The tool of the other jobs would run on the one that the Hosting Bundle replaces, and be closed.
+          $zip = Join-Path $env:RUNNER_TEMP 'powershell.zip'
+          Invoke-WebRequest "https://github.com/PowerShell/PowerShell/releases/download/v$env:POWERSHELL_VERSION/PowerShell-$env:POWERSHELL_VERSION-win-x64.zip" -OutFile $zip
+          Expand-Archive $zip "$env:RUNNER_TEMP/tools"
+          $signature = Get-AuthenticodeSignature "$env:RUNNER_TEMP/tools/pwsh.exe"
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'PowerShell is not signed by Microsoft.' }
+          "$env:RUNNER_TEMP/tools" >> $env:GITHUB_PATH
+      - name: Build the release
+        run: pwsh -NoProfile -File scripts/package.ps1
+      - name: Leave the server without IIS and without ASP.NET Core
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build-server shutdown | Out-Null # They keep open the files of .NET.
+          # The images of GitHub have IIS and the modules of Visual Studio. A new server has neither.
+          $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+          foreach ($product in Get-ItemProperty $keys | Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -match 'ASP\.NET Core.*(Module|Shared Framework|Hosting)|Windows Server Hosting' }) {
+            "removing $($product.DisplayName)"
+            if ($product.PSChildName -match '^\{[0-9A-F-]+\}$' -and $product.UninstallString -match 'msiexec') {
+              Start-Process msiexec.exe "/x $($product.PSChildName) /quiet /norestart" -Wait
+            }
+          }
+          Get-ChildItem 'C:\Program Files\dotnet\shared\Microsoft.AspNetCore.App' -Directory -ErrorAction Ignore | Remove-Item -Recurse -Force
+          $removed = Uninstall-WindowsFeature Web-Server
+          "IIS removed: $($removed.Success), restart needed: $($removed.RestartNeeded)"
+          Remove-Item 'C:\Program Files\IIS\Asp.Net Core Module' -Recurse -Force -ErrorAction Ignore
+          if (Get-Service W3SVC -ErrorAction Ignore) { throw 'IIS is still here: the trial would prove nothing.' }
+          if ((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\InetStp\Components' -ErrorAction Ignore).W3SVC -eq 1) { throw 'Windows still says that IIS is installed.' }
+          if (Test-Path 'C:\Program Files\IIS\Asp.Net Core Module\V2\aspnetcorev2.dll') { throw 'The ASP.NET Core Module is still here.' }
+      - name: Put the Hosting Bundle beside Setup
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest 'https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/10.0.16/dotnet-hosting-10.0.16-win.exe' -OutFile artifacts/release/dotnet-hosting-10.0.16-win.exe
+      - name: Install, verify and remove the release file
+        run: pwsh -NoProfile -File scripts/test-release.ps1
+      - name: What the Hosting Bundle wrote
+        if: failure()
+        run: |
+          foreach ($log in Get-ChildItem $env:TEMP -Filter 'ToolsInventory-HostingBundle*.log') {
+            "===== $($log.Name), $($log.Length) bytes"
+            Select-String -Path $log.FullName -Pattern 'Detected|Planned package|Applying|Applied|Condition|error|Return value 3|INSTALLFOLDER|ACTION=|Exit code|Restart' | Select-Object -First 120 | ForEach-Object { $_.Line.Substring(0, [Math]::Min(260, $_.Line.Length)) }
+          }
+          Get-ChildItem 'C:\Program Files\dotnet\shared', 'C:\Program Files\IIS' -Recurse -Depth 2 -Directory -ErrorAction Ignore | ForEach-Object FullName

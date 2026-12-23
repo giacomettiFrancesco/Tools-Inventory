@@ -27,6 +27,7 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
 {
     private const int LegacyIdMaximumLength = 100;
     private const int PersonMaximumLength = 200;
+    private const int SuspiciousGap = 1_000;
     private static readonly DateOnly Oldest = new(1950, 1, 1);
 
     /// <summary>What the archive compares: two of these that are equal there must be found now, not by a failed import.</summary>
@@ -86,7 +87,10 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
                 Department = row.Text("department", Department.NameMaximumLength, required: true) ?? "",
                 Location = row.Text("location", Department.NameMaximumLength, required: true) ?? "",
                 IntervalMonths = row.Interval("interval_months"),
-                Condition = row.OneOf("condition", ("in_use", InstrumentCondition.InUse), ("out_of_service", InstrumentCondition.OutOfService), ("retired", InstrumentCondition.Retired)),
+                Condition = row.OneOf("condition", ("in_use", InstrumentCondition.InUse), ("in_calibration", InstrumentCondition.InCalibration), ("on_loan", InstrumentCondition.OnLoan),
+                    ("untraceable", InstrumentCondition.Untraceable), ("out_of_service", InstrumentCondition.OutOfService), ("retired", InstrumentCondition.Retired)),
+                ConditionSince = row.PastDate("condition_since", today, Oldest),
+                ConditionNote = row.Text("condition_note", Instrument.ConditionNoteMaximumLength),
                 ResponsibleLogin = row.Text("responsible_login", PersonMaximumLength),
                 Notes = row.Text("notes", Instrument.NotesMaximumLength, oneLine: false),
             };
@@ -104,6 +108,7 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
         const string file = LegacyFormat.CalibrationsFile;
         var found = new List<LegacyCalibration>();
         var ids = new Dictionary<string, (int Line, string Text)>(facts.SameText);
+        var numbers = new Dictionary<string, (int Line, string Text)>(StringComparer.Ordinal);
         var known = instruments.Select(i => i.LegacyId).Concat(facts.Instruments.Keys).ToHashSet(facts.SameText);
         foreach (var line in lines)
         {
@@ -116,10 +121,19 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
                 row.Block("instrument_legacy_id", $"Lo strumento {Row.Short(instrument)} non c'è, oppure la sua riga ha un errore.");
             }
 
-            var date = row.Date("date", required: true);
-            if (date > today || date < Oldest)
+            var date = row.PastDate("date", today, Oldest, required: true);
+            var number = row.Number("number");
+            row.Unique("number", number?.ToString(CultureInfo.InvariantCulture), numbers);
+            if (id is not null && facts.Calibrations.TryGetValue(id, out var archived))
             {
-                row.Block("date", date > today ? "La data è futura." : "Controlla l'anno.");
+                if (number is not null && number != archived.Number)
+                {
+                    row.Warn("number", $"Nell'archivio questa taratura {(archived.Number is { } other ? $"ha il numero {other}" : "non ha un numero")}: resta così.");
+                }
+            }
+            else if (number is { } used && facts.Numbers.Contains(used))
+            {
+                row.Block("number", $"Il numero {used} è già di un'altra taratura dell'archivio.");
             }
 
             var calibration = new LegacyCalibration
@@ -127,6 +141,7 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
                 Line = line.Number,
                 LegacyId = id ?? "",
                 InstrumentLegacyId = instrument ?? "",
+                Number = number,
                 Date = date ?? default,
                 InTolerance = row.YesOrNo("in_tolerance"),
                 Suitable = row.YesOrNo("suitable"),
@@ -143,6 +158,13 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
             {
                 found.Add(calibration);
             }
+        }
+
+        LegacyCalibration[] numbered = [.. found.Where(c => c.Number is not null).OrderByDescending(c => c.Number).Take(2)];
+        if (numbered is [{ Number: { } highest } top, { Number: { } second }] && highest - second > SuspiciousGap)
+        {
+            _problems.Add(new ImportProblem(
+                file, top.Line, "number", false, $"Il numero {highest} è molto più alto del precedente, {second}. Le nuove tarature ripartiranno da qui e non si potrà tornare indietro: controlla che non sia un errore."));
         }
 
         return found;
@@ -306,7 +328,7 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
 
         public string? Text(string column, int maximum, bool required = false, bool oneLine = true)
         {
-            var text = line.Values[column];
+            var text = line.Values.GetValueOrDefault(column, "");
             if (text.Length == 0)
             {
                 if (required)
@@ -353,6 +375,33 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
             }
 
             Block(column, $"\"{Short(text)}\" non è una data scritta come AAAA-MM-GG.");
+            return null;
+        }
+
+        public DateOnly? PastDate(string column, DateOnly today, DateOnly oldest, bool required = false)
+        {
+            var date = Date(column, required);
+            if (date > today || date < oldest)
+            {
+                Block(column, date > today ? "La data è futura." : "Controlla l'anno.");
+            }
+
+            return date;
+        }
+
+        public int? Number(string column)
+        {
+            if (Text(column, 10) is not { } text)
+            {
+                return null;
+            }
+
+            if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number is > 0 and <= Calibration.MaximumNumber)
+            {
+                return number;
+            }
+
+            Block(column, $"\"{Short(text)}\" non è un numero intero da 1 a {Calibration.MaximumNumber}.");
             return null;
         }
 

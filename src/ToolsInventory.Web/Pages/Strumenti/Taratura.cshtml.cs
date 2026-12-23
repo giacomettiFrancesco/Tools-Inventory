@@ -55,7 +55,6 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
 
     public Task<IActionResult> OnGetAsync(int id, CancellationToken cancellationToken)
     {
-        record.EnsureAllowed();
         Input = new CalibrationInput { RequestId = Guid.NewGuid() };
         return ShowAsync(id, cancellationToken);
     }
@@ -68,7 +67,6 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
         var unreadable = ModelState.Where(s => s.Value?.Errors.Count > 0).ToDictionary(s => s.Key, _ => "Valore non valido.");
         try
         {
-            record.EnsureAllowed();
             if (unreadable.Count > 0)
             {
                 throw new InvalidFieldsException(unreadable);
@@ -86,7 +84,6 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
         {
             // Nothing has been saved with this form: the next sending is a new one.
             (Problem, Input) = (error.Message, input with { RequestId = Guid.NewGuid() });
-            ModelState.Clear();
         }
 
         return await ShowAsync(id, cancellationToken);
@@ -94,6 +91,15 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
 
     private async Task<IActionResult> ShowAsync(int id, CancellationToken cancellationToken)
     {
+        // Always the next one: while the form was open somebody else may have used the one it had.
+        var next = await record.ProposeNumberAsync(cancellationToken);
+        if (Input.Number is { } shown && shown != next)
+        {
+            Problem ??= RecordCalibration.NumberTaken(shown);
+        }
+
+        Input = Input with { Number = next };
+        ModelState.Clear();
         MaximumMegabytes = await limit.MegabytesAsync(cancellationToken);
         Item = (await open.ExecuteAsync(id, cancellationToken))?.Item;
         return Item is null ? NotFound() : Page();

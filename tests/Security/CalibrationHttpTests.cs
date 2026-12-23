@@ -156,6 +156,48 @@ public class CalibrationHttpTests
 
     [Fact]
     [Trait("Req", "FR-020")]
+    public async Task Each_calibration_has_its_own_number_and_a_number_is_never_used_twice()
+    {
+        // The history of the previous application goes on from its last number.
+        await using var site = await StartAsync(
+            "INSERT INTO app.Calibration (Id, InstrumentId, Number, Date, Origin, CreatedAt) VALUES (1, 1, 22031, '2020-01-01', 2, '2020-01-01'), (2, 1, NULL, '2020-01-02', 2, '2020-01-02'), (3, 1, NULL, '2020-01-03', 2, '2020-01-03');");
+        Assert.Contains("data-number>22032<", (await site.GetAsync("operatore", Page)).RawBody, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Redirect, (await RecordAsync(site, "operatore")).Status);
+        Assert.Contains("Taratura n. 22032 registrata", (await site.GetAsync("operatore", "/strumenti/1?salvato=Taratura")).Body, StringComparison.Ordinal);
+
+        // Somebody else had the page open with the same number: the PDF may carry it, so nothing is changed in silence.
+        var refused = await RecordAsync(site, "gestore", ("Number", "22032"));
+        Assert.Contains("il numero 22032 è stato usato", refused.Body, StringComparison.Ordinal);
+        Assert.Contains("data-number>22033<", refused.RawBody, StringComparison.Ordinal);
+        // Said also when the form comes back for another reason: at the second sending nobody would notice the new number.
+        var corrected = await RecordAsync(site, "gestore", ("Number", "22032"), ("Date", ""));
+        Assert.All(["il numero 22032 è stato usato", "Obbligatoria"], text => Assert.Contains(text, corrected.Body, StringComparison.Ordinal));
+        Assert.Contains("La pagina non è valida", (await RecordAsync(site, "gestore", ("Number", ""))).Body, StringComparison.Ordinal);
+
+        // A voided one keeps its number.
+        await using var db = site.Database.NewContext();
+        var id = await db.Calibrations.Where(c => c.Number == 22032).Select(c => c.Id).SingleAsync(Token);
+        await site.PostAsync("gestore", $"/tarature/{id}/annulla", ("reason", "Prova"));
+        Assert.Equal(HttpStatusCode.Redirect, (await RecordAsync(site, "operatore")).Status);
+        Assert.Equal([22031, 22032, 22033], await db.Calibrations.Where(c => c.Number != null).Select(c => c.Number!.Value).Order().ToListAsync(Token));
+    }
+
+    [Theory]
+    [Trait("Req", "FR-020")]
+    [InlineData("ON")] // As in the databases made by Setup.
+    [InlineData("OFF")]
+    public async Task Two_people_who_save_together_never_get_the_same_number(string snapshot)
+    {
+        await using var site = await StartAsync($"ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT {snapshot} WITH ROLLBACK IMMEDIATE;");
+        var together = await Task.WhenAll(((string[])["operatore", "gestore", "operatore", "gestore"]).Select(user => RecordAsync(site, user, ("Number", "1"))));
+        Assert.Single(together, r => r.Status == HttpStatusCode.Redirect);
+        Assert.All(together.Where(r => r.Status != HttpStatusCode.Redirect), r => Assert.Contains("il numero 1 è stato usato", r.Body, StringComparison.Ordinal));
+        await using var db = site.Database.NewContext();
+        Assert.Equal(1, await db.Calibrations.CountAsync(Token));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-020")]
     public async Task If_a_document_cannot_be_saved_nothing_is_saved()
     {
         await using var site = await StartAsync("ALTER TABLE app.CalibrationDocument ADD CONSTRAINT CK_Provoked CHECK (FileName <> N'certificato.pdf');");
@@ -184,7 +226,7 @@ public class CalibrationHttpTests
     public async Task The_same_form_sent_twice_makes_one_calibration()
     {
         await using var site = await StartAsync();
-        var fields = Fields();
+        var fields = Fields(("Number", "1"));
         var together = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => SendAsync(site, "operatore", Page, fields, "certificato.pdf", Pdf)));
         Assert.All(together, r => Assert.Equal(HttpStatusCode.Redirect, r.Status));
         Assert.Equal(HttpStatusCode.Redirect, (await SendAsync(site, "operatore", Page, fields, "certificato.pdf", Pdf)).Status);
@@ -441,6 +483,13 @@ public class CalibrationHttpTests
 
     private static async Task<Reply> SendAsync(Site site, string user, string page, Dictionary<string, string> fields, params (string Name, byte[] Content)[] files)
     {
+        if (!fields.ContainsKey("Number"))
+        {
+            // The one that the page would propose now.
+            await using var db = site.Database.NewContext();
+            fields["Number"] = $"{(await db.Calibrations.MaxAsync(c => c.Number, Token) ?? 0) + 1}";
+        }
+
         var form = new MultipartFormDataContent();
         foreach (var (name, value) in fields)
         {

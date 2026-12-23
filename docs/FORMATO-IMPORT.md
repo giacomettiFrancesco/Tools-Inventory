@@ -16,7 +16,7 @@ I dati reali non vanno mai nel repository, che è pubblico.
 
 ## Regole comuni
 
-- Testo in UTF-8, separatore `;`. La prima riga contiene i nomi delle colonne, tutte e solo quelle elencate qui, in qualsiasi ordine.
+- Testo in UTF-8, separatore `;`. La prima riga contiene i nomi delle colonne elencate qui, in qualsiasi ordine e nessun'altra. `condition_since`, `condition_note` e `number` possono mancare.
 - Date come `2026-01-31`.
 - Un testo che contiene `;`, un a capo, o che inizia con virgolette va tra virgolette. Le virgolette al suo interno si scrivono doppie: `"Sonda detta ""lunga"""`.
 - Codici, identificativi e voci di elenco si confrontano come fa SQL Server: maiuscole e minuscole sono uguali, e anche `Straße` e `Strasse`. Due codici uguali bloccano; di due voci di elenco uguali resta la prima.
@@ -35,7 +35,9 @@ I dati reali non vanno mai nel repository, che è pubblico.
 | `range` | No | Al massimo 200 caratteri |
 | `department`, `location` | Sì | Come `type` |
 | `interval_months` | No | Da 1 a 120. **Vuoto: lo strumento non è soggetto a taratura** |
-| `condition` | Sì | `in_use`, `out_of_service` o `retired` |
+| `condition` | Sì | `in_use`, `in_calibration`, `on_loan`, `untraceable`, `out_of_service` o `retired` |
+| `condition_since` | No | Da quando. Non futura |
+| `condition_note` | No | Al massimo 500 caratteri. Per un prestito: a chi e fino a quando |
 | `responsible_login` | No | `DOMINIO\nome`, `nome` o `nome@dominio` |
 | `notes` | No | Al massimo 4.000 caratteri |
 
@@ -47,6 +49,7 @@ Se un responsabile non è in Active Directory, o è di un altro dominio, lo stru
 |---|---|---|
 | `legacy_id` | Sì | Identificativo |
 | `instrument_legacy_id` | Sì | `legacy_id` dello strumento |
+| `number` | No | Numero progressivo della taratura, da 1 a 9.999.999. Unico, anche rispetto all'archivio. Le nuove tarature ripartono dal più alto |
 | `date` | Sì | Non futura, non prima del 1950 |
 | `in_tolerance` | No | Esito: `true` in tolleranza, `false` fuori tolleranza |
 | `suitable` | No | Decisione: `true` idoneo, `false` non idoneo |
@@ -76,8 +79,9 @@ Basta un errore bloccante perché non venga importato nulla. Il rapporto li elen
 | Bloccante | Solo segnalato |
 |---|---|
 | Colonna mancante o sconosciuta, file non in UTF-8 | File in `files` non citato in `documents.csv`, collegamento ad altre cartelle non citato |
+| | Numero di taratura molto più alto degli altri, o diverso da quello già in archivio |
 | Valore obbligatorio vuoto, troppo lungo o scritto in modo errato | File chiamato PDF che non lo è: si potrà solo scaricare |
-| `legacy_id` o `code` ripetuto, o codice già usato nell'archivio | Esito e decisione in contrasto senza note |
+| `legacy_id`, `code` o `number` ripetuto, o già usato nell'archivio | Esito e decisione in contrasto senza note |
 | Taratura di uno strumento che non c'è, documento di una taratura che non c'è | Responsabile non trovato, o con l'account disabilitato |
 | Documento mancante, vuoto, troppo grande o di tipo non ammesso; più di 100 per una taratura | Mail accese durante l'import |
 | Active Directory che non risponde, se ci sono responsabili | Documento diverso da quello già importato con lo stesso nome: resta il primo |

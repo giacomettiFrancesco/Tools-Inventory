@@ -586,6 +586,8 @@ L'import si può ripetere: aggiunge ciò che manca e non modifica ciò che c'è 
 2. Analizza con l'antimalware la cartella dei documenti: dopo l'import sono nel database, dove l'antimalware non guarda.
 3. Copia i file in `C:\ProgramData\ToolsInventory\import`. **Copia, non spostare**: un file spostato conserva i permessi di prima e i processi potrebbero non leggerlo.
 
+4. Avvisa chi registra tarature di non farlo durante l'import, e **non registrarne prima**: il numero 1 dato dal sito sarebbe già di una taratura vecchia, e l'import si fermerebbe.
+
 ### Prova a vuoto
 
 ```powershell

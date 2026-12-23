@@ -27,6 +27,10 @@ public static class Display
 
     public static string Label(InstrumentCondition condition) => Labels.Of(condition);
 
+    /// <summary>In prestito dal 05/10/2026.</summary>
+    public static string Condition(InstrumentCondition condition, DateOnly? since) =>
+        since is null ? Label(condition) : $"{Label(condition)} dal {Date(since)}";
+
     public static string Label(InstrumentSort sort) => Labels.Of(sort);
 
     public static string Label(MailKind kind) => kind switch

@@ -50,6 +50,8 @@ public sealed record ExportRow
     public required string? Responsible { get; init; }
     public required InstrumentStatus Status { get; init; }
     public required InstrumentCondition Condition { get; init; }
+    public required DateOnly? ConditionSince { get; init; }
+    public required string? ConditionNote { get; init; }
     public required bool SubjectToCalibration { get; init; }
     public required int? IntervalMonths { get; init; }
     public required DateOnly? FirstDueDate { get; init; }
@@ -93,6 +95,8 @@ public static class FieldCatalog
     public const string Responsible = "responsible";
     public const string Status = "status";
     public const string Condition = "condition";
+    public const string ConditionSince = "conditionSince";
+    public const string ConditionNote = "conditionNote";
     public const string Subject = "subject";
     public const string Interval = "interval";
     public const string FirstDueDate = "firstDueDate";
@@ -104,7 +108,7 @@ public static class FieldCatalog
 
     public static IReadOnlyList<ExportField> All { get; } =
     [
-        new(Search, "Codice, descrizione o matricola", FieldKind.Text, 0, null),
+        new(Search, "Ricerca libera", FieldKind.Text, 0, null),
         new(Code, "Codice", FieldKind.Text, 13, r => r.Code, CanBeEmpty: false),
         new(Description, "Descrizione", FieldKind.Text, 34, r => r.Description, CanBeEmpty: false),
         new(Type, "Tipo", FieldKind.Choice, 20, r => r.Type, CanBeEmpty: false),
@@ -117,7 +121,9 @@ public static class FieldCatalog
         new(Location, "Ubicazione", FieldKind.Choice, 16, r => r.Location, CanBeEmpty: false),
         new(Responsible, "Responsabile", FieldKind.Choice, 22, r => r.Responsible),
         new(Status, "Stato", FieldKind.Choice, 15, r => new ToneText(Labels.Of(r.Status), Labels.ToneOf(r.Status)), CanBeEmpty: false),
-        new(Condition, "Condizione", FieldKind.Choice, 15, r => Labels.Of(r.Condition), CanBeEmpty: false),
+        new(Condition, "Condizione", FieldKind.Choice, 18, r => Labels.Of(r.Condition), CanBeEmpty: false),
+        new(ConditionSince, "Condizione dal", FieldKind.Date, 12, r => r.ConditionSince),
+        new(ConditionNote, "Nota sulla condizione", FieldKind.Text, 30, r => r.ConditionNote),
         new(Subject, "Soggetto a taratura", FieldKind.Choice, 12, r => r.SubjectToCalibration ? "Sì" : "No", CanBeEmpty: false),
         new(Interval, "Intervallo (mesi)", FieldKind.Number, 11, r => r.IntervalMonths),
         new(FirstDueDate, "Prima scadenza", FieldKind.Date, 12, r => r.FirstDueDate),
