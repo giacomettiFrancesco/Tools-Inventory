@@ -33,9 +33,11 @@ Verifica indipendente di §13.3 sulla Fase 1, fatta il 23/12/2026: 8 difetti ser
 
 **Analisi delle Fasi 1-3**, il 23/12/2026: codice, interfaccia, sicurezza, manuali. Difetti corretti insieme alla Fase 4; il resto è in `BACKLOG.md`.
 
-**Fase 5: scritta** sul branch `feat/5-import`, provata solo con dati sintetici. Prova a vuoto, import ripetibile con documenti, rapporto in Excel con errori e quadratura, due attività pianificate a richiesta. Formato in [FORMATO-IMPORT.md](FORMATO-IMPORT.md), esempio in `samples/import`. Resta aperto FR-053: serve lo schema dell'export (D6, prova HW-8). Verifica indipendente di §13.3 fatta il 23/12/2026: 3 difetti seri e 11 minori, tutti corretti.
+**Fase 5: chiusa** (tag `v0.6.0`), unita in `main` con la pull request n. 6, provata solo con dati sintetici. Prova a vuoto, import ripetibile con documenti, rapporto in Excel con errori e quadratura, due attività pianificate a richiesta. Formato in [FORMATO-IMPORT.md](FORMATO-IMPORT.md), esempio in `samples/import`. Resta aperto FR-053: serve lo schema dell'export (D6, prova HW-8). Verifica indipendente di §13.3 fatta il 23/12/2026: 3 difetti seri e 11 minori, tutti corretti.
 
-**Prossimo passo:** merge della Fase 5, poi Fase 6 (aggiornamento, migrazione, consegna). L'invio dal relay reale è la prova HW-7. Prove `hw` appena c'è una macchina in dominio.
+**Fase 6: in corso** sul branch `feat/6-release`. Fatti: comandi `update`, `rollback`, `attach`, `activate`, `configure`, `move-database` (`src/ToolsInventory.Setup/Operations`), provati su IIS con interruzioni forzate (`tests/Setup/ServerChangeTests.cs`); avviso di ambiente di prova e di server non attivo; procedura guidata per tutti i comandi.
+
+**Prossimo passo, nell'ordine:** guardare le immagini della procedura guidata; impostazioni mancanti nella Panoramica (§8.2); confronto delle misure in `scripts/bench.ps1` (NFR-05); nuovi comandi in `scripts/test-release.ps1`; `docs/asvs.md`; `docs/operativita.md` §2, §9, §10, §13-§16; decisioni da DEC-062 (DEC-066, citata nel codice: niente rimozione dalle app di Windows); `PROGETTAZIONE.md`, `BACKLOG.md`, `TODO-HW.md`; `closedPhase` 6 e versione; `scripts/verify`, revisione indipendente, pull request.
 
 Verificato il 23/12/2026: `scripts/verify` verde anche su un clone pulito in modalità CI, su Windows. Verifica indipendente di §13.3 fatta lo stesso giorno sulla pull request n. 1: 2 difetti seri e 12 minori. Corretti tutti tranne uno, la disinstallazione che non distingue ciò che Setup ha creato: si chiude con il diario del blocco 1b.
 
