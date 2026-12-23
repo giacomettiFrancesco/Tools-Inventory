@@ -105,6 +105,9 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     b.Property<int>("CalibrationId")
                         .HasColumnType("int");
 
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
                     b.Property<byte[]>("Content")
                         .IsRequired()
                         .HasColumnType("varbinary(max)");
@@ -126,9 +129,15 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     b.Property<long>("Size")
                         .HasColumnType("bigint");
 
-                    b.HasKey("CalibrationId");
+                    b.HasKey("CalibrationId", "Number");
 
-                    b.ToTable("CalibrationDocument", "app");
+                    b.HasIndex("CalibrationId", "Sha256")
+                        .IsUnique();
+
+                    b.ToTable("CalibrationDocument", "app", t =>
+                        {
+                            t.HasCheckConstraint("CK_CalibrationDocument_Number", "[Number] > 0");
+                        });
                 });
 
             modelBuilder.Entity("ToolsInventory.Domain.Calibrations.CalibrationVoid", b =>
@@ -1011,8 +1020,8 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("ToolsInventory.Domain.Calibrations.CalibrationDocument", b =>
                 {
                     b.HasOne("ToolsInventory.Domain.Calibrations.Calibration", null)
-                        .WithOne()
-                        .HasForeignKey("ToolsInventory.Domain.Calibrations.CalibrationDocument", "CalibrationId")
+                        .WithMany()
+                        .HasForeignKey("CalibrationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

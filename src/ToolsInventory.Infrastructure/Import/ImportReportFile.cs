@@ -73,14 +73,14 @@ public static class ImportReportFile
         Columns =
         [
             new("Voce", ColumnKind.Text, 34), new("Righe valide nei file", ColumnKind.Number, 20), new("Già presenti", ColumnKind.Number, 14),
-            new(report.Written ? "Aggiunti" : "Da aggiungere", ColumnKind.Number, 16),
+            new(report.Written ? "Aggiunti" : "Da aggiungere", ColumnKind.Number, 16), new("Lasciati fuori", ColumnKind.Number, 16),
         ],
         Rows = Rows(
         [
-            .. report.Counts.Select(c => (IReadOnlyList<object?>)[c.Name, c.InFiles, c.AlreadyHere, c.Added]),
-            ["Errori bloccanti", report.Blocking, null, null],
-            ["Avvisi", report.Problems.Count - report.Blocking, null, null],
-            ["Strumenti con differenze", report.Differences, null, null],
+            .. report.Counts.Select(c => (IReadOnlyList<object?>)[c.Name, c.InFiles, c.AlreadyHere, c.Added, c.LeftOut]),
+            ["Errori bloccanti", report.Blocking, null, null, null],
+            ["Avvisi", report.Problems.Count - report.Blocking, null, null, null],
+            ["Strumenti con differenze", report.Differences, null, null, null],
         ]),
     };
 

@@ -361,14 +361,22 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
 
         await page.SetInputFilesAsync("#Document", new FilePayload { Name = "grande.pdf", MimeType = "application/pdf", Buffer = new byte[26 * 1024 * 1024] });
         await page.ClickAsync("main button[type=submit]");
-        Assert.Contains("supera il limite", await page.InnerTextAsync("#Document-help"), StringComparison.Ordinal);
+        Assert.Contains("superano il limite", await page.InnerTextAsync("#Document-error"), StringComparison.Ordinal);
 
-        await page.SetInputFilesAsync("#Document", pdf);
+        // The files already chosen stay, and each one can be taken away.
+        await page.GetByRole(AriaRole.Button, new() { Name = "Togli grande.pdf" }).ClickAsync();
+        Assert.Equal("", await page.InnerTextAsync("#Document-error"));
+        await page.SetInputFilesAsync("#Document", new FilePayload { Name = "rapporto.pdf", MimeType = "application/pdf", Buffer = "%PDF-1.4\n%2\n%%EOF"u8.ToArray() });
+        Assert.Equal(["certificato.pdf, 1 KB", "rapporto.pdf, 1 KB"], await page.Locator("[data-chosen] li span").AllInnerTextsAsync());
+        Assert.Empty(await ViolationsAsync(page));
+        await page.GetByRole(AriaRole.Button, new() { Name = "Togli rapporto.pdf" }).HoverAsync();
+        Assert.Empty(await ViolationsAsync(page));
         await page.ClickAsync("main button[type=submit]");
         await page.WaitForURLAsync("**/strumenti/11?salvato=Taratura");
         Assert.Contains("Taratura registrata. Ora lo stato è", await page.InnerTextAsync("main [role=status]"), StringComparison.Ordinal);
         var row = page.Locator("tr", new() { HasText = "Usato solo oltre 10 mm" });
         Assert.Contains("Fuori tolleranza", await row.InnerTextAsync(), StringComparison.Ordinal);
+        Assert.Equal(2, await row.GetByRole(AriaRole.Link, new() { Name = "Scarica" }).CountAsync());
 
         await row.GetByRole(AriaRole.Link, new() { Name = "Annulla la taratura" }).ClickAsync();
         await page.FillAsync("#reason", "Prova");
@@ -394,9 +402,10 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await page.CheckAsync("#Suitable-True");
         await page.SetInputFilesAsync("#Document", new FilePayload { Name = "grande.pdf", MimeType = "application/pdf", Buffer = new byte[26 * 1024 * 1024] });
         await page.ClickAsync("main button[type=submit]");
-        Assert.Contains("supera il limite", await page.InnerTextAsync("#Document-help"), StringComparison.Ordinal);
+        Assert.Contains("supera il limite", await page.InnerTextAsync("#Document-error"), StringComparison.Ordinal);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Togli grande.pdf" }).ClickAsync();
         await page.SetInputFilesAsync("#Document", new FilePayload { Name = "certificato.pdf", MimeType = "application/pdf", Buffer = "%PDF-1.4\n%%EOF"u8.ToArray() });
-        Assert.DoesNotContain("supera il limite", await page.InnerTextAsync("#Document-help"), StringComparison.Ordinal);
+        Assert.DoesNotContain("supera il limite", await page.InnerTextAsync("#Document-error"), StringComparison.Ordinal);
         await page.ClickAsync("main button[type=submit]");
         await page.WaitForURLAsync("**/strumenti/12?salvato=Taratura");
 
@@ -405,8 +414,53 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         Assert.False(await page.IsCheckedAsync("#Suitable-True"));
     }
 
+    [Fact]
+    [Trait("Req", "FR-020")]
+    public async Task Chosen_files_are_never_lost_without_notice()
+    {
+        await using var context = await running.SignInAsync("gestore"); // Without the back/forward cache, which would start the page afresh.
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/strumenti/12/taratura");
+        var names = page.Locator("[data-chosen] li span");
+
+        // Same name and size, other content: both stay. The same content again does not, and the page says so.
+        await page.SetInputFilesAsync("#Document", Pdf("certificato.pdf", 'a'));
+        await page.SetInputFilesAsync("#Document", Pdf("certificato.pdf", 'b'));
+        await page.SetInputFilesAsync("#Document", Pdf("copia.pdf", 'a'));
+        await Assertions.Expect(page.Locator("#Document-error")).ToContainTextAsync("Già scelto, non aggiunto di nuovo: copia.pdf");
+        await Assertions.Expect(names).ToHaveTextAsync(["certificato.pdf, 1 KB", "certificato.pdf, 1 KB"]);
+
+        // Coming back, the browser puts the files of the disk back in the field: the list must show them, and others can be added.
+        var folder = Directory.CreateTempSubdirectory("ti-pdf-").FullName;
+        try
+        {
+            string[] files = [Path.Combine(folder, "uno.pdf"), Path.Combine(folder, "due.pdf"), Path.Combine(folder, "tre.pdf")];
+            foreach (var file in files)
+            {
+                await File.WriteAllTextAsync(file, "%PDF-1.4 " + file, TestContext.Current.CancellationToken);
+            }
+
+            await page.GotoAsync("/strumenti/13/taratura");
+            await page.SetInputFilesAsync("#Document", files[..2]);
+            await page.GotoAsync("/strumenti/13");
+            await page.GoBackAsync();
+            await Assertions.Expect(names).ToHaveTextAsync(["uno.pdf, 1 KB", "due.pdf, 1 KB"]);
+            await page.SetInputFilesAsync("#Document", files[2]);
+            await Assertions.Expect(names).ToHaveCountAsync(3);
+            Assert.Equal(3, await page.EvaluateAsync<int>("document.getElementById('Document').files.length"));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        static FilePayload Pdf(string name, char content) => new() { Name = name, MimeType = "application/pdf", Buffer = System.Text.Encoding.ASCII.GetBytes($"%PDF-1.4\n%{content}\n%%EOF") };
+    }
+
     internal static async Task<List<string>> ViolationsAsync(IPage page)
     {
+        // What people read is the colour at the end of a transition, not one in the middle of it.
+        await page.EvaluateAsync("() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {})))");
         var result = await page.RunAxe();
         return [.. result.Violations.Select(v => $"{page.Url} {v.Id} ({v.Impact}): {string.Join(" | ", v.Nodes.Take(3).Select(n => n.Html))}")];
     }

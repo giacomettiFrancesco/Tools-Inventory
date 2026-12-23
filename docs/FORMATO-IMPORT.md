@@ -10,7 +10,7 @@ I dati reali non vanno mai nel repository, che è pubblico.
 |---|---|---|
 | `instruments.csv` | Uno strumento per riga | Sì |
 | `calibrations.csv` | Una taratura per riga | Sì, anche con la sola intestazione |
-| `documents.csv` | Quale documento appartiene a quale taratura | Sì, anche con la sola intestazione |
+| `documents.csv` | Quali documenti appartengono a quale taratura, uno per riga | Sì, anche con la sola intestazione |
 | `files` | I documenti, anche in sottocartelle | Solo se ci sono documenti |
 | `manifest.json` | `{ "version": 1 }` | No. Se manca, vale la versione 1 |
 
@@ -60,13 +60,14 @@ Se due tarature dello stesso strumento hanno la stessa data, vale quella scritta
 
 | Colonna | Obbligatoria | Valore |
 |---|---|---|
-| `calibration_legacy_id` | Sì | `legacy_id` della taratura. Un solo documento per taratura |
+| `calibration_legacy_id` | Sì | `legacy_id` della taratura. Con più documenti si ripete, una riga ciascuno, nell'ordine in cui devono comparire. Quelli aggiunti da un import successivo vanno in fondo. Al massimo 100 |
 | `relative_path` | Sì | Percorso **a partire da `files`**: per `files\2025\a.pdf` si scrive `2025/a.pdf` |
 | `original_name` | Sì | Nome che vedrà chi lo scarica, con l'estensione |
 
-- Tipi ammessi: PDF, JPG, PNG, TIFF, BMP, Word, Excel, testo. Al massimo 25 MB. Solo i PDF si aprono nel browser; gli altri si scaricano.
+- Tipi ammessi: PDF, JPG, PNG, TIFF, BMP, Word, Excel, testo. Al massimo 25 MB ciascuno. Solo i PDF si aprono nel browser; gli altri si scaricano.
 - Non sono ammessi percorsi assoluti, `..` e collegamenti ad altre cartelle.
-- Uno stesso file può essere citato da più tarature: viene conservato una volta per ciascuna.
+- Uno stesso file può essere citato da più tarature: viene conservato una volta per ciascuna. Due file identici nella stessa taratura contano per uno.
+- Un documento aggiunto in un import successivo si affianca a quelli già presenti. Se ha lo stesso nome di uno già importato ma un contenuto diverso, non viene aggiunto e il rapporto lo segnala: se è davvero un documento in più, dagli un altro `original_name`.
 
 ## Che cosa blocca l'import
 
@@ -78,6 +79,7 @@ Basta un errore bloccante perché non venga importato nulla. Il rapporto li elen
 | Valore obbligatorio vuoto, troppo lungo o scritto in modo errato | File chiamato PDF che non lo è: si potrà solo scaricare |
 | `legacy_id` o `code` ripetuto, o codice già usato nell'archivio | Esito e decisione in contrasto senza note |
 | Taratura di uno strumento che non c'è, documento di una taratura che non c'è | Responsabile non trovato, o con l'account disabilitato |
-| Documento mancante, vuoto, troppo grande o di tipo non ammesso | Mail accese durante l'import |
-| Active Directory che non risponde, se ci sono responsabili | Documento diverso da quello già importato: resta il primo |
+| Documento mancante, vuoto, troppo grande o di tipo non ammesso; più di 100 per una taratura | Mail accese durante l'import |
+| Active Directory che non risponde, se ci sono responsabili | Documento diverso da quello già importato con lo stesso nome: resta il primo |
+| | Documento identico a un altro della stessa taratura: ne resta uno |
 | Cartella dentro `files` che non si può leggere | |

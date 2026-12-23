@@ -7,7 +7,7 @@ using ToolsInventory.Domain.Instruments;
 
 namespace ToolsInventory.Application.Calibrations;
 
-public sealed record DocumentInfo(int CalibrationId, string FileName, string ContentType, long Size);
+public sealed record DocumentInfo(int Number, string FileName, string ContentType, long Size);
 
 public sealed record VoidInfo(string Reason, string VoidedBy, DateTime VoidedAt);
 
@@ -22,7 +22,9 @@ public sealed record CalibrationItem
     public required string? Operator { get; init; }
     public required CalibrationOrigin Origin { get; init; }
     public required DateTime CreatedAt { get; init; }
-    public required DocumentInfo? Document { get; init; }
+
+    /// <summary>In the order in which they were chosen. None only in the imported history.</summary>
+    public required IReadOnlyList<DocumentInfo> Documents { get; init; }
     public required VoidInfo? Void { get; init; }
 }
 
@@ -40,7 +42,11 @@ public sealed record CalibrationInput
 }
 
 /// <summary>Everything that makes two sendings of a form the same one.</summary>
-public sealed record SentContent(int InstrumentId, DateOnly Date, bool? InTolerance, bool? Suitable, string? Notes, string? OperatorSid, string Sha256);
+public sealed record SentContent(int InstrumentId, DateOnly Date, bool? InTolerance, bool? Suitable, string? Notes, string? OperatorSid, string Documents)
+{
+    /// <summary>The same files are the same documents, in any order.</summary>
+    public static string Of(IEnumerable<byte[]> hashes) => string.Join(' ', hashes.Select(Convert.ToHexStringLower).Order(StringComparer.Ordinal));
+}
 
 public sealed record SentCalibration(int Id, SentContent Content);
 
@@ -61,7 +67,7 @@ public interface ICalibrationStore
 
     Task<InstrumentCondition?> ConditionOfAsync(int instrumentId, CancellationToken cancellationToken);
 
-    /// <summary>Saves the row at once, because the document refers to it. Returns its identifier.</summary>
+    /// <summary>Saves the row at once, because the documents refer to it. Returns its identifier.</summary>
     Task<int> AddAsync(Calibration calibration, CancellationToken cancellationToken);
 
     /// <summary>Saves the row at once: from here on the status of the instrument is the new one.</summary>
@@ -83,12 +89,13 @@ public sealed class ReadCalibrations(ICaller caller, ICalibrationStore store)
     }
 }
 
-/// <summary>Records a calibration with its document: both or neither (FR-020).</summary>
+/// <summary>Records a calibration with its documents: everything or nothing (FR-020).</summary>
 public sealed class RecordCalibration(
     ICaller caller, IUnitOfWork unitOfWork, ICalibrationStore store, IDocumentStore documents, NotSuitableNotice notice, IPanelSettings settings,
     IClock clock, TimeProvider time)
 {
     public const string DocumentField = "Document";
+    public const int MaximumDocuments = 10;
     private const string Retired = "Lo strumento è dismesso: per registrare una taratura cambia prima la sua condizione.";
     private static readonly DateOnly Oldest = new(1970, 1, 1);
     private static readonly byte[] PdfSignature = "%PDF-"u8.ToArray();
@@ -97,9 +104,10 @@ public sealed class RecordCalibration(
     public void EnsureAllowed() => caller.Demand(Operation.RecordCalibration);
 
     /// <summary>Returns the identifier of the calibration. The same form sent twice returns the same one.</summary>
-    public async Task<int> ExecuteAsync(int instrumentId, CalibrationInput input, UploadedDocument? document, CancellationToken cancellationToken)
+    public async Task<int> ExecuteAsync(int instrumentId, CalibrationInput input, IReadOnlyList<UploadedDocument> files, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(files);
         caller.Demand(Operation.RecordCalibration);
         if (input.RequestId == Guid.Empty)
         {
@@ -110,7 +118,9 @@ public sealed class RecordCalibration(
         var notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.ReplaceLineEndings("\n").Trim();
         var problems = Problems(input, notes);
         var megabytes = (await settings.ReadRulesAsync(cancellationToken)).Value.MaximumDocumentMegabytes;
-        if (await ProblemOfAsync(document, megabytes, cancellationToken) is { } wrongDocument)
+        // The hashes are worked out before the transaction, because a stored document can never be updated.
+        var hashes = new List<byte[]>();
+        if (await ProblemOfAsync(files, megabytes, hashes, cancellationToken) is { } wrongDocument)
         {
             problems[DocumentField] = wrongDocument;
         }
@@ -120,11 +130,8 @@ public sealed class RecordCalibration(
             throw new InvalidFieldsException(problems);
         }
 
-        // Before the transaction, because a stored document can never be updated.
-        document!.Content.Position = 0;
-        var hash = await SHA256.HashDataAsync(document.Content, cancellationToken);
         var content = new SentContent(
-            instrumentId, input.Date!.Value, input.InTolerance, input.Suitable, notes, caller.Sid, Convert.ToHexStringLower(hash));
+            instrumentId, input.Date!.Value, input.InTolerance, input.Suitable, notes, caller.Sid, SentContent.Of(hashes));
         if (await AlreadyRecordedAsync(input.RequestId, content, cancellationToken) is { } already)
         {
             return already;
@@ -158,17 +165,22 @@ public sealed class RecordCalibration(
                             CreatedAt = time.GetUtcNow().UtcDateTime,
                         },
                         token);
-                    document.Content.Position = 0;
-                    await documents.AddAsync(
-                        new CalibrationDocument
-                        {
-                            CalibrationId = id,
-                            FileName = CleanName(document.FileName),
-                            ContentType = CalibrationDocument.Pdf,
-                            Size = document.Content.Length,
-                            Sha256 = hash,
-                        },
-                        document.Content, token);
+                    foreach (var (index, file) in files.Index())
+                    {
+                        file.Content.Position = 0;
+                        await documents.AddAsync(
+                            new CalibrationDocument
+                            {
+                                CalibrationId = id,
+                                Number = index + 1,
+                                FileName = CleanName(file.FileName),
+                                ContentType = CalibrationDocument.Pdf,
+                                Size = file.Content.Length,
+                                Sha256 = hashes[index],
+                            },
+                            file.Content, token);
+                    }
+
                     // An older one does not decide the status: there is nothing new to announce.
                     if (input.Suitable == false && (await store.ListAsync(instrumentId, token)).First(c => c.Void is null).Id == id)
                     {
@@ -194,7 +206,7 @@ public sealed class RecordCalibration(
         await store.FindRequestAsync(requestId, cancellationToken) is not { } sent ? null
         : sent.Content == content ? sent.Id
         : throw new BusinessRuleException(
-            "Questi dati NON sono stati salvati: da questa pagina era già stata registrata una taratura con altri dati. Controlla la scheda; se devi registrarne un'altra, scegli di nuovo il PDF e premi Registra.");
+            "Questi dati NON sono stati salvati: da questa pagina era già stata registrata una taratura con altri dati. Controlla la scheda; se devi registrarne un'altra, scegli di nuovo i PDF e premi Registra.");
 
     private Dictionary<string, string> Problems(CalibrationInput input, string? notes)
     {
@@ -243,32 +255,56 @@ public sealed class RecordCalibration(
         return problems;
     }
 
-    /// <summary>Extension, size and first bytes. The content is never opened or interpreted (SEC-07).</summary>
-    private static async Task<string?> ProblemOfAsync(UploadedDocument? document, int megabytes, CancellationToken cancellationToken)
+    /// <summary>
+    /// Number, size, extension and first bytes. The content is never opened or interpreted (SEC-07). The limit is for all of them
+    /// together, as the one of the request. Fills <paramref name="hashes"/>, in the same order.
+    /// </summary>
+    private static async Task<string?> ProblemOfAsync(IReadOnlyList<UploadedDocument> files, int megabytes, List<byte[]> hashes, CancellationToken cancellationToken)
     {
-        if (document is null)
+        if (files.Count == 0)
         {
             return "Il PDF è obbligatorio.";
         }
 
-        if (document.Content.Length == 0)
+        if (files.Count > MaximumDocuments)
         {
-            return "Il file è vuoto.";
+            return $"Al massimo {MaximumDocuments} file.";
         }
 
-        if (document.Content.Length > megabytes * 1024L * 1024)
+        if (files.Sum(f => f.Content.Length) > megabytes * 1024L * 1024)
         {
-            return $"Il file supera {megabytes} MB.";
+            return files.Count == 1 ? $"Il file supera {megabytes} MB." : $"I file insieme superano {megabytes} MB.";
         }
 
-        var start = new byte[PdfSignature.Length];
-        document.Content.Position = 0;
-        var read = await document.Content.ReadAtLeastAsync(start, start.Length, throwOnEndOfStream: false, cancellationToken);
-        return CleanName(document.FileName).EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) && read == start.Length && start.AsSpan().SequenceEqual(PdfSignature)
-            ? null
-            : "Il file non è un PDF.";
+        foreach (var file in files)
+        {
+            var name = CleanName(file.FileName);
+            var subject = files.Count == 1 ? "Il file" : $"\"{name}\"";
+            if (file.Content.Length == 0)
+            {
+                return $"{subject} è vuoto.";
+            }
+
+            var start = new byte[PdfSignature.Length];
+            file.Content.Position = 0;
+            var read = await file.Content.ReadAtLeastAsync(start, start.Length, throwOnEndOfStream: false, cancellationToken);
+            if (!name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) || read < start.Length || !start.AsSpan().SequenceEqual(PdfSignature))
+            {
+                return $"{subject} non è un PDF.";
+            }
+
+            file.Content.Position = 0;
+            var hash = await SHA256.HashDataAsync(file.Content, cancellationToken);
+            if (hashes.FindIndex(h => h.AsSpan().SequenceEqual(hash)) is >= 0 and var same)
+            {
+                return $"\"{name}\" e \"{CleanName(files[same].FileName)}\" sono lo stesso documento: togline uno.";
+            }
+
+            hashes.Add(hash);
+        }
+
+        return null;
     }
-
     /// <summary>Only the name, without folders and control characters. Long names lose the middle, never the extension.</summary>
     private static string CleanName(string fileName)
     {

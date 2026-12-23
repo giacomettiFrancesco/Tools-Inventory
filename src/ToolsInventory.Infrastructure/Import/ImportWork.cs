@@ -72,7 +72,7 @@ public sealed class ImportWork(JobRunner runner, IServiceScopeFactory scopes, Ti
         await output.WriteLineAsync($"{(trial ? "import-trial" : "import")}: {ImportReportFile.Outcome(report)}");
         foreach (var count in report.Counts)
         {
-            await output.WriteLineAsync($"  {count.Name}: {count.InFiles} nei file, {count.AlreadyHere} già presenti, {count.Added} {(report.Written ? "aggiunti" : "da aggiungere")}");
+            await output.WriteLineAsync($"  {count.Name}: {count.InFiles} nei file, {count.AlreadyHere} già presenti, {count.Added} {(report.Written ? "aggiunti" : "da aggiungere")}{(count.LeftOut > 0 ? $", {count.LeftOut} lasciati fuori (vedi gli avvisi)" : "")}");
         }
 
         var path = await ImportReportFile.WriteAsync(report, reportFolder, time.GetUtcNow(), cancellationToken);

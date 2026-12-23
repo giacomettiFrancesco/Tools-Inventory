@@ -50,6 +50,7 @@ public class ExportHttpTests
         Assert.Equal(["CAL-2", "", "12", "Da tarare", ""], rows[^1]);
         Assert.Equal(0, package.WorkbookPart.WorksheetParts.Sum(p => p.Worksheet!.Descendants<CellFormula>().Count()));
         var history = Rows(package, sheets[1]);
+        Assert.Contains(history, r => r.Contains("Certificato 1.pdf; Rapporto 1.pdf")); // Every document, in order.
         Assert.Contains("Registrata per errore", string.Join('|', history.SelectMany(r => r)), StringComparison.Ordinal);
 
         static string Serial(DateOnly date) => date.ToDateTime(default).ToOADate().ToString(CultureInfo.InvariantCulture);
@@ -367,5 +368,7 @@ public class ExportHttpTests
         INSERT INTO app.Calibration (Id, InstrumentId, Date, InTolerance, Suitable, Origin, CreatedAt)
         VALUES (1, 1, '{Today:yyyy-MM-dd}', 1, 1, 2, SYSUTCDATETIME()), (2, 1, '{Today:yyyy-MM-dd}', 0, 0, 2, SYSUTCDATETIME());
         INSERT INTO app.CalibrationVoid (CalibrationId, Reason, VoidedBy, VoidedAt) VALUES (2, N'Registrata per errore', N'x', SYSUTCDATETIME());
+        INSERT INTO app.CalibrationDocument (CalibrationId, Number, FileName, ContentType, Size, Sha256, Content)
+        VALUES (1, 2, N'Rapporto 1.pdf', N'application/pdf', 1, HASHBYTES('SHA2_256', 'b'), 0x02), (1, 1, N'Certificato 1.pdf', N'application/pdf', 1, HASHBYTES('SHA2_256', 'a'), 0x01);
         """ + more);
 }

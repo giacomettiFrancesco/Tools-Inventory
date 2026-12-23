@@ -17,7 +17,7 @@ namespace ToolsInventory.Web.Pages.Strumenti;
 [RequestFormLimits(MultipartBodyLengthLimit = MaximumRequest)]
 public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record, ReadUploadLimit limit, IClock clock) : PageModel
 {
-    // A little more than the limit of the document: slightly larger files get a message beside the field. IIS stops at 28.6 MB.
+    // A little more than the limit of the documents together: slightly larger ones get a message beside the field. IIS stops at 28.6 MB.
     private const int MaximumRequest = 28 * 1024 * 1024;
 
     public InstrumentListItem? Item { get; private set; }
@@ -61,7 +61,8 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
     }
 
     public async Task<IActionResult> OnPostAsync(
-        int id, [FromForm(Name = "")] CalibrationInput input, IFormFile? document, CancellationToken cancellationToken)
+        int id, [FromForm(Name = "")] CalibrationInput input, [FromForm(Name = RecordCalibration.DocumentField)] IReadOnlyList<IFormFile>? files,
+        CancellationToken cancellationToken)
     {
         Input = input;
         var unreadable = ModelState.Where(s => s.Value?.Errors.Count > 0).ToDictionary(s => s.Key, _ => "Valore non valido.");
@@ -73,9 +74,8 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
                 throw new InvalidFieldsException(unreadable);
             }
 
-            // Large files are already on disk, in a temporary file that ASP.NET Core removes at the end of the request.
-            await using var content = document?.OpenReadStream();
-            await record.ExecuteAsync(id, input, content is null ? null : new UploadedDocument(document!.FileName, content), cancellationToken);
+            // Large files are already on disk, in temporary files that ASP.NET Core closes and removes at the end of the request.
+            await record.ExecuteAsync(id, input, [.. (files ?? []).Select(f => new UploadedDocument(f.FileName, f.OpenReadStream()))], cancellationToken);
             return RedirectToPage("/Strumenti/Scheda", new { id, salvato = SavedChange.Taratura });
         }
         catch (InvalidFieldsException error)

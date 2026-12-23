@@ -4,6 +4,7 @@
 @{
     var item = Model.Item!;
     ViewData["Title"] = $"Taratura di {item.Code}";
+    var wrong = Model.Errors.GetValueOrDefault(RecordCalibration.DocumentField);
 }
 <h1>Taratura di <a href="/strumenti/@item.Id">@item.Code</a></h1>
 <p class="fs-5">@item.Description</p>
@@ -13,9 +14,9 @@
 }
 else if (Model.Errors.Count > 0)
 {
-    <p class="alert alert-danger" role="alert">Non è stato salvato nulla. Correggi i campi segnalati e <strong>scegli di nuovo il PDF</strong>.</p>
+    <p class="alert alert-danger" role="alert">Non è stato salvato nulla. Correggi i campi segnalati e <strong>scegli di nuovo i PDF</strong>.</p>
 }
-@* The browser checks what is missing before sending: after an answer of the server the PDF must be chosen again. *@
+@* The browser checks what is missing before sending: after an answer of the server the PDFs must be chosen again. *@
 <form method="post" enctype="multipart/form-data" class="row" data-calibration-form>
     <div class="col-lg-7">
         <input type="hidden" name="RequestId" value="@Model.Input.RequestId" autocomplete="off" />
@@ -44,20 +45,13 @@ else if (Model.Errors.Count > 0)
         </div>
         <partial name="_Field" model="Model.NotesField" />
         <div class="mb-3">
-            <label class="form-label" for="Document">Certificato in PDF (obbligatorio)</label>
-            <input class="form-control @(Model.Errors.ContainsKey(RecordCalibration.DocumentField) ? "is-invalid" : null)" type="file" id="Document" name="Document" required accept="application/pdf,.pdf" aria-invalid="@(Model.Errors.ContainsKey(RecordCalibration.DocumentField) ? "true" : null)" aria-describedby="Document-help" data-maximum="@(Model.MaximumMegabytes * 1024L * 1024)" />
-            <div id="Document-help" class="form-text">
-                @if (Model.Errors.TryGetValue(RecordCalibration.DocumentField, out var wrong))
-                {
-                    <span class="text-danger">@wrong</span>
-                }
-                else
-                {
-                    <span>Al massimo @Model.MaximumMegabytes MB.</span>
-                }
-            </div>
+            <label class="form-label" for="Document">Certificati in PDF (almeno uno)</label>
+            <input class="form-control @(wrong is null ? null : "is-invalid")" type="file" id="Document" name="Document" multiple required accept="application/pdf,.pdf" aria-invalid="@(wrong is null ? null : "true")" aria-describedby="Document-help Document-error" data-maximum="@(Model.MaximumMegabytes * 1024L * 1024)" data-maximum-files="@RecordCalibration.MaximumDocuments" />
+            <div id="Document-help" class="form-text">Puoi aggiungerne più di uno: al massimo @RecordCalibration.MaximumDocuments file e @Model.MaximumMegabytes MB in tutto.</div>
+            <div id="Document-error" class="text-danger small" role="alert">@wrong</div>
+            <ul class="list-group mt-2" aria-label="Certificati scelti" data-chosen hidden></ul>
         </div>
-        <p>Una taratura salvata non si modifica: se è sbagliata, il Gestore la annulla e se ne registra una nuova.</p>
+        <p>Controlla che i certificati ci siano tutti. Una taratura salvata non si modifica: se è sbagliata, il Gestore la annulla e se ne registra una nuova.</p>
         <button class="btn btn-primary" type="submit">Registra</button>
         <a class="btn btn-outline-secondary" href="/strumenti/@item.Id">Torna alla scheda</a>
     </div>

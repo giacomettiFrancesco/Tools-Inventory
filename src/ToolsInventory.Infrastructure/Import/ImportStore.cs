@@ -20,7 +20,7 @@ public sealed class ImportStore(InventoryDbContext db, IPeopleStore peopleStore)
         ArgumentNullException.ThrowIfNull(texts);
         var instruments = await db.Instruments.Select(i => new { i.Id, i.Code, i.LegacyId }).ToListAsync(cancellationToken);
         var calibrations = await db.Calibrations.Where(c => c.LegacyId != null)
-            .Select(c => new { c.Id, c.LegacyId, Sha256 = db.CalibrationDocuments.Where(d => d.CalibrationId == c.Id).Select(d => d.Sha256).FirstOrDefault() })
+            .Select(c => new { c.Id, c.LegacyId, Documents = db.CalibrationDocuments.Where(d => d.CalibrationId == c.Id).Select(d => new ArchivedDocument(d.Number, d.FileName, d.Sha256)).ToList() })
             .ToListAsync(cancellationToken);
         List<string> names =
         [
@@ -31,7 +31,7 @@ public sealed class ImportStore(InventoryDbContext db, IPeopleStore peopleStore)
             texts.Concat(names).Concat(instruments.SelectMany(i => new[] { i.Code, i.LegacyId ?? "" })).Concat(calibrations.Select(c => c.LegacyId!)), cancellationToken);
         return new ImportFacts(
             sameText, instruments.Where(i => i.LegacyId is not null).ToDictionary(i => i.LegacyId!, i => i.Id, sameText),
-            instruments.ToDictionary(i => i.Code, i => i.LegacyId, sameText), calibrations.ToDictionary(c => c.LegacyId!, c => (c.Id, c.Sha256), sameText));
+            instruments.ToDictionary(i => i.Code, i => i.LegacyId, sameText), calibrations.ToDictionary(c => c.LegacyId!, c => new ArchivedCalibration(c.Id, c.Documents), sameText));
     }
 
     /// <summary>Asks the database which texts are equal: nobody else knows its rules exactly.</summary>
@@ -135,9 +135,9 @@ public sealed class ImportStore(InventoryDbContext db, IPeopleStore peopleStore)
         return [.. added.Select(c => c.Id)];
     }
 
-    public async Task<bool> IsIntactAsync(int calibrationId, CancellationToken cancellationToken) =>
+    public async Task<bool> IsIntactAsync(int calibrationId, int number, CancellationToken cancellationToken) =>
         (await db.Database.SqlQuery<bool>(
-            $"SELECT CAST(CASE WHEN HASHBYTES('SHA2_256', Content) = Sha256 AND DATALENGTH(Content) = Size THEN 1 ELSE 0 END AS bit) AS Value FROM app.CalibrationDocument WHERE CalibrationId = {calibrationId}")
+            $"SELECT CAST(CASE WHEN HASHBYTES('SHA2_256', Content) = Sha256 AND DATALENGTH(Content) = Size THEN 1 ELSE 0 END AS bit) AS Value FROM app.CalibrationDocument WHERE CalibrationId = {calibrationId} AND Number = {number}")
             .ToListAsync(cancellationToken)) is [true];
 
     public async Task<IReadOnlyDictionary<string, ArchivedInstrument>> ReadOutcomeAsync(IEqualityComparer<string> sameText, CancellationToken cancellationToken)

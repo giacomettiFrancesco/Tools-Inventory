@@ -218,15 +218,16 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         });
         modelBuilder.Entity<CalibrationDocument>(e =>
         {
-            e.ToTable("CalibrationDocument");
-            e.HasKey(x => x.CalibrationId);
-            e.Property(x => x.CalibrationId).ValueGeneratedNever();
-            e.Property(x => x.FileName).HasMaxLength(260);
+            e.ToTable("CalibrationDocument", t => t.HasCheckConstraint("CK_CalibrationDocument_Number", "[Number] > 0"));
+            e.HasKey(x => new { x.CalibrationId, x.Number });
+            // The same document twice in one calibration is always a mistake, and the import recognizes by this what it has already done.
+            e.HasIndex(x => new { x.CalibrationId, x.Sha256 }).IsUnique();
+            e.Property(x => x.FileName).HasMaxLength(CalibrationDocument.FileNameMaximumLength);
             e.Property(x => x.ContentType).HasMaxLength(100);
             e.Property(x => x.Sha256).HasColumnType("binary(32)");
             // Declared only to create the column. IDocumentStore is the only code that reads or writes it.
             e.Property<byte[]>("Content").HasColumnType("varbinary(max)").IsRequired();
-            e.HasOne<Calibration>().WithOne().HasForeignKey<CalibrationDocument>(x => x.CalibrationId)
+            e.HasOne<Calibration>().WithMany().HasForeignKey(x => x.CalibrationId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
     }

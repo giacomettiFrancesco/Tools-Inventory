@@ -51,7 +51,7 @@ public sealed class CalibrationVoid
     public DateTime VoidedAt { get; init; }
 }
 
-/// <summary>Metadata of the document attached to a calibration. The content is only ever streamed.</summary>
+/// <summary>Metadata of one of the documents attached to a calibration. The content is only ever streamed.</summary>
 public sealed class CalibrationDocument
 {
     public const string Pdf = "application/pdf";
@@ -59,6 +59,9 @@ public sealed class CalibrationDocument
     public const int FileNameMaximumLength = 260;
 
     public int CalibrationId { get; init; }
+
+    /// <summary>From 1, in the order in which they were chosen. With the calibration it identifies the document.</summary>
+    public int Number { get; init; }
     public required string FileName { get; init; }
     public required string ContentType { get; init; }
     public long Size { get; init; }

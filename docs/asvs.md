@@ -31,7 +31,7 @@ Autovalutazione del 23/12/2026 sul codice della versione 0.7, fatta da chi ha sc
 |---|---|---|
 | 2.1.1–2.1.3 | Sì | Regole in `BRIEF.md` §5, limiti in §4 e SEC-14 |
 | 2.2.1–2.2.3 | Sì | Convalida nei casi d'uso, non nelle pagine, e vincoli nel database |
-| 2.3.1, 2.3.3 | Sì | Ogni scrittura è una transazione con il suo registro; una taratura e il suo PDF si salvano insieme |
+| 2.3.1, 2.3.3 | Sì | Ogni scrittura è una transazione con il suo registro; una taratura e i suoi PDF si salvano insieme |
 | 2.3.2, 2.4.1 | Sì | Limiti per utente su caricamenti, export, ricerche e prove di connessione (SEC-14) |
 | 2.3.4 | Sì | Controllo di concorrenza sulle modifiche, un solo responsabile attivo garantito dal database, doppio invio riconosciuto |
 

@@ -17,10 +17,11 @@ public sealed class CalibrationStore(InventoryDbContext db) : ICalibrationStore
     public async Task<SentCalibration?> FindRequestAsync(Guid requestId, CancellationToken cancellationToken)
     {
         var sent = await db.Calibrations.Where(c => c.RequestId == requestId)
-            .Join(db.CalibrationDocuments, c => c.Id, d => d.CalibrationId, (c, d) => new { Calibration = c, d.Sha256 }).SingleOrDefaultAsync(cancellationToken);
+            .Select(c => new { Calibration = c, Hashes = db.CalibrationDocuments.Where(d => d.CalibrationId == c.Id).Select(d => d.Sha256).ToList() })
+            .SingleOrDefaultAsync(cancellationToken);
         return sent is null ? null : new SentCalibration(sent.Calibration.Id, new SentContent(
             sent.Calibration.InstrumentId, sent.Calibration.Date, sent.Calibration.InTolerance, sent.Calibration.Suitable,
-            sent.Calibration.Notes, sent.Calibration.OperatorSid, Convert.ToHexStringLower(sent.Sha256)));
+            sent.Calibration.Notes, sent.Calibration.OperatorSid, SentContent.Of(sent.Hashes)));
     }
 
     public Task<InstrumentCondition?> ConditionOfAsync(int instrumentId, CancellationToken cancellationToken) =>
@@ -39,7 +40,7 @@ public sealed class CalibrationStore(InventoryDbContext db) : ICalibrationStore
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    // The document is read without its content, which is only ever streamed.
+    // The documents are read without their content, which is only ever streamed.
     private IQueryable<CalibrationItem> Items(IQueryable<Calibration> query) =>
         from c in query
         select new CalibrationItem
@@ -53,8 +54,8 @@ public sealed class CalibrationStore(InventoryDbContext db) : ICalibrationStore
             Operator = c.OperatorName,
             Origin = c.Origin,
             CreatedAt = c.CreatedAt,
-            Document = db.CalibrationDocuments.Where(d => d.CalibrationId == c.Id)
-                .Select(d => new DocumentInfo(d.CalibrationId, d.FileName, d.ContentType, d.Size)).SingleOrDefault(),
+            Documents = db.CalibrationDocuments.Where(d => d.CalibrationId == c.Id).OrderBy(d => d.Number)
+                .Select(d => new DocumentInfo(d.Number, d.FileName, d.ContentType, d.Size)).ToList(),
             Void = c.Void == null ? null : new VoidInfo(c.Void.Reason, c.Void.VoidedBy, c.Void.VoidedAt),
         };
 }
