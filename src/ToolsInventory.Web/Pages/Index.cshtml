@@ -6,6 +6,17 @@
 <h1>Pagina iniziale</h1>
 @if (Model.Own is { } own)
 {
+    <div class="row g-3 mb-4">
+        @foreach (var (status, count) in Model.ToFix)
+        {
+            <div class="col-6 col-lg-3">
+                <a class="ti-counter" href="/strumenti?stato=@status&ordine=DueDate">
+                    <span class="ti-counter-number">@count</span>
+                    <partial name="_Status" model="status" />
+                </a>
+            </div>
+        }
+    </div>
     <h2 class="fs-4">I miei strumenti</h2>
     if (own.Total == 0)
     {

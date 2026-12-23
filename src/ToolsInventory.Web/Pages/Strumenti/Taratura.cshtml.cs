@@ -1,0 +1,94 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Http.Timeouts;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.RateLimiting;
+using ToolsInventory.Application;
+using ToolsInventory.Application.Calibrations;
+using ToolsInventory.Application.Instruments;
+using ToolsInventory.Domain.Calibrations;
+
+namespace ToolsInventory.Web.Pages.Strumenti;
+
+[EnableRateLimiting(WebApp.UploadPolicy)]
+[RequestTimeout(WebApp.LongRequestPolicy)]
+[RequestSizeLimit(MaximumRequest)]
+[RequestFormLimits(MultipartBodyLengthLimit = MaximumRequest)]
+public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record, IClock clock) : PageModel
+{
+    // A little more than the limit of the document: slightly larger files get a message beside the field. IIS stops at 28.6 MB.
+    private const int MaximumRequest = 28 * 1024 * 1024;
+
+    public InstrumentListItem? Item { get; private set; }
+
+    public CalibrationInput Input { get; private set; } = new();
+
+    public IReadOnlyDictionary<string, string> Errors { get; private set; } = new Dictionary<string, string>();
+
+    public string? Problem { get; private set; }
+
+    public FormField DateField => new(nameof(Input.Date), "Data della taratura", Input.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
+    {
+        Type = "date",
+        Required = true,
+        Error = Errors.GetValueOrDefault(nameof(Input.Date)),
+        Help = $"Non oltre oggi, {Display.Date(clock.Today)}.",
+    };
+
+    public FormField NotesField => new(nameof(Input.Notes), "Note", Input.Notes)
+    {
+        Type = "textarea",
+        MaximumLength = Calibration.NotesMaximumLength,
+        Error = Errors.GetValueOrDefault(nameof(Input.Notes)),
+        Help = "Obbligatorie se esito e decisione sono in contrasto.",
+    };
+
+    public IEnumerable<(string Name, string Legend, (bool Value, string Label)[] Options, bool? Value)> Choices =>
+    [
+        (nameof(Input.InTolerance), "Esito", [(true, "In tolleranza"), (false, "Fuori tolleranza")], Input.InTolerance),
+        (nameof(Input.Suitable), "Decisione", [(true, "Idoneo"), (false, "Non idoneo")], Input.Suitable),
+    ];
+
+    public Task<IActionResult> OnGetAsync(int id, CancellationToken cancellationToken)
+    {
+        record.EnsureAllowed();
+        Input = new CalibrationInput { RequestId = Guid.NewGuid() };
+        return ShowAsync(id, cancellationToken);
+    }
+
+    public async Task<IActionResult> OnPostAsync(
+        int id, [FromForm(Name = "")] CalibrationInput input, IFormFile? document, CancellationToken cancellationToken)
+    {
+        Input = input;
+        var unreadable = ModelState.Where(s => s.Value?.Errors.Count > 0).ToDictionary(s => s.Key, _ => "Valore non valido.");
+        try
+        {
+            record.EnsureAllowed();
+            if (unreadable.Count > 0)
+            {
+                throw new InvalidFieldsException(unreadable);
+            }
+
+            // Large files are already on disk, in a temporary file that ASP.NET Core removes at the end of the request.
+            await using var content = document?.OpenReadStream();
+            await record.ExecuteAsync(id, input, content is null ? null : new UploadedDocument(document!.FileName, content), cancellationToken);
+            return RedirectToPage("/Strumenti/Scheda", new { id });
+        }
+        catch (InvalidFieldsException error)
+        {
+            Errors = error.Problems;
+        }
+        catch (BusinessRuleException error)
+        {
+            Problem = error.Message;
+        }
+
+        return await ShowAsync(id, cancellationToken);
+    }
+
+    private async Task<IActionResult> ShowAsync(int id, CancellationToken cancellationToken)
+    {
+        Item = (await open.ExecuteAsync(id, cancellationToken))?.Item;
+        return Item is null ? NotFound() : Page();
+    }
+}

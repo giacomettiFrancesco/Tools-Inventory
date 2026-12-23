@@ -122,6 +122,17 @@ public class InstrumentStoreTests(LargeDatabase large) : IClassFixture<LargeData
         await db.Database.ExecuteSqlRawAsync("UPDATE app.Assignment SET PersonId = 1 + InstrumentId % 200 WHERE InstrumentId BETWEEN 1 AND 40;", Token);
     }
 
+    [Fact]
+    [Trait("Req", "FR-022")]
+    public async Task The_counters_agree_with_the_status_of_every_instrument()
+    {
+        await using var db = large.Value.NewContext();
+        var counts = await new InstrumentStore(db).CountByStatusAsync(Today, Token);
+        Assert.Equal(
+            large.Data.ExpectedByInstrument.Values.GroupBy(e => e.Status).ToDictionary(g => g.Key, g => g.Count()).OrderBy(p => p.Key),
+            counts.OrderBy(p => p.Key));
+    }
+
     private IEnumerable<string> Expected(InstrumentFilter filter) => large.Data.Instruments
         .Where(i => filter.Text is null || new[] { i.Code, i.Description, i.Serial ?? "" }.Any(t => t.Contains(filter.Text, StringComparison.OrdinalIgnoreCase)))
         .Where(i => filter.Types.Count == 0 || filter.Types.Contains(i.TypeId))

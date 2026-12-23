@@ -15,6 +15,9 @@ public sealed class SqlDocumentStore(InventoryDbContext db) : IDocumentStore
 {
     private const int BufferSize = 81_920;
 
+    // A slow network must not cut a large document.
+    private const int TimeoutSeconds = 300;
+
     public async Task AddAsync(CalibrationDocument document, Stream content, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -29,7 +32,8 @@ public sealed class SqlDocumentStore(InventoryDbContext db) : IDocumentStore
             VALUES (@id, @fileName, @contentType, @size, @sha256, @content);
             """,
             (SqlConnection)db.Database.GetDbConnection(),
-            transaction);
+            transaction)
+        { CommandTimeout = TimeoutSeconds };
         command.Parameters.Add("@id", SqlDbType.Int).Value = document.CalibrationId;
         command.Parameters.Add("@fileName", SqlDbType.NVarChar, 260).Value = document.FileName;
         command.Parameters.Add("@contentType", SqlDbType.NVarChar, 100).Value = document.ContentType;
@@ -49,7 +53,8 @@ public sealed class SqlDocumentStore(InventoryDbContext db) : IDocumentStore
             await using var command = new SqlCommand(
                 "SELECT Content FROM app.CalibrationDocument WHERE CalibrationId = @id;",
                 (SqlConnection)db.Database.GetDbConnection(),
-                db.Database.CurrentTransaction?.GetDbTransaction() as SqlTransaction);
+                db.Database.CurrentTransaction?.GetDbTransaction() as SqlTransaction)
+            { CommandTimeout = TimeoutSeconds };
             command.Parameters.Add("@id", SqlDbType.Int).Value = calibrationId;
 
             await using var reader = await command.ExecuteReaderAsync(

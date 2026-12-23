@@ -23,6 +23,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
 
     public DbSet<Instrument> Instruments => Set<Instrument>();
     public DbSet<Calibration> Calibrations => Set<Calibration>();
+    public DbSet<CalibrationVoid> CalibrationVoids => Set<CalibrationVoid>();
+    public DbSet<CalibrationDocument> CalibrationDocuments => Set<CalibrationDocument>();
     public DbSet<Person> People => Set<Person>();
     public DbSet<Assignment> Assignments => Set<Assignment>();
     public DbSet<InstrumentConditionChange> ConditionChanges => Set<InstrumentConditionChange>();
@@ -176,7 +178,20 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     {
         modelBuilder.Entity<Calibration>(e =>
         {
-            e.ToTable("Calibration");
+            // 2 is the imported history, the only one where something may not have been recorded (brief §5.2).
+            // ISNULL is needed: a check that compares with NULL is unknown, and SQL Server lets the row pass.
+            e.ToTable("Calibration", t =>
+            {
+                t.HasCheckConstraint("CK_Calibration_Complete", "[Origin] = 2 OR ([InTolerance] IS NOT NULL AND [Suitable] IS NOT NULL AND [OperatorSid] IS NOT NULL)");
+                t.HasCheckConstraint("CK_Calibration_Notes", "[Origin] = 2 OR [InTolerance] = [Suitable] OR LEN(LTRIM(ISNULL([Notes], N''))) > 0");
+            });
+            e.Property(x => x.Notes).HasMaxLength(Calibration.NotesMaximumLength);
+            e.Property(x => x.OperatorSid).HasMaxLength(SidLength).IsUnicode(false);
+            e.Property(x => x.OperatorName).HasMaxLength(NameLength);
+            e.Property(x => x.LegacyId).HasMaxLength(100);
+            e.Property(x => x.CreatedAt).HasPrecision(0);
+            e.HasIndex(x => x.RequestId).IsUnique();
+            e.HasIndex(x => x.LegacyId).IsUnique();
             e.HasOne<Instrument>().WithMany().HasForeignKey(x => x.InstrumentId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.InstrumentId, x.Date, x.Id })
                 .IsDescending(false, true, true)
@@ -184,10 +199,12 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         });
         modelBuilder.Entity<CalibrationVoid>(e =>
         {
-            e.ToTable("CalibrationVoid");
+            e.ToTable("CalibrationVoid", t => t.HasCheckConstraint("CK_CalibrationVoid_Reason", "LEN(LTRIM([Reason])) > 0"));
             e.HasKey(x => x.CalibrationId);
             e.Property(x => x.CalibrationId).ValueGeneratedNever();
-            e.Property(x => x.Reason).HasMaxLength(500);
+            e.Property(x => x.Reason).HasMaxLength(CalibrationVoid.ReasonMaximumLength);
+            e.Property(x => x.VoidedBy).HasMaxLength(NameLength);
+            e.Property(x => x.VoidedAt).HasPrecision(0);
             e.HasOne<Calibration>().WithOne(x => x.Void).HasForeignKey<CalibrationVoid>(x => x.CalibrationId)
                 .OnDelete(DeleteBehavior.Restrict);
         });

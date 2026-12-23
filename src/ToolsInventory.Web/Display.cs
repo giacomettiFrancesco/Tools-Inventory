@@ -59,6 +59,24 @@ public static class Display
         _ => "Stato",
     };
 
+    public static string Result(bool? inTolerance) => inTolerance switch
+    {
+        true => "In tolleranza",
+        false => "Fuori tolleranza",
+        _ => "Non registrato",
+    };
+
+    public static string Decision(bool? suitable) => suitable switch
+    {
+        true => "Idoneo",
+        false => "Non idoneo",
+        _ => "Non registrata",
+    };
+
+    public static string Size(long bytes) => bytes < 1024 * 1024
+        ? string.Create(Italian, $"{Math.Max(1, bytes / 1024)} KB")
+        : string.Create(Italian, $"{bytes / (1024d * 1024d):0.0} MB");
+
     public static string Date(DateOnly? date) => date?.ToString("dd/MM/yyyy", Italian) ?? "";
 
     /// <summary>An instant of the database (UTC) in the time of Rome.</summary>

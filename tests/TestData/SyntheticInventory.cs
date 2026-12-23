@@ -131,7 +131,7 @@ public sealed class SyntheticInventory
                     Date = random.Next(4) == 0 && calibrationList.Count > 0 ? calibrationList[^1].Date : AnyDate(random),
                     InTolerance = NullableBool(random),
                     Suitable = NullableBool(random),
-                    Void = random.Next(4) == 0 ? new CalibrationVoid { CalibrationId = calibrationId, Reason = "Prova" } : null,
+                    Void = random.Next(4) == 0 ? new CalibrationVoid { CalibrationId = calibrationId, Reason = "Prova", VoidedBy = "x" } : null,
                 });
             }
         }
@@ -187,7 +187,7 @@ public sealed class SyntheticInventory
                 Date = date,
                 InTolerance = isSuitable,
                 Suitable = isSuitable,
-                Void = isVoided ? new CalibrationVoid { CalibrationId = id, Reason = "Registrata per errore" } : null,
+                Void = isVoided ? new CalibrationVoid { CalibrationId = id, Reason = "Registrata per errore", VoidedBy = "x" } : null,
             });
         }
     }

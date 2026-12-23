@@ -1,6 +1,7 @@
 using System.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Infrastructure.Persistence;
 using ToolsInventory.TestData;
 
@@ -101,12 +102,15 @@ public sealed class InventoryDatabase : IAsyncDisposable
             }));
         await CopyAsync(
             "Calibration",
-            ["Id", "InstrumentId", "Date", "InTolerance", "Suitable"],
-            data.Calibrations.Select(x => new object?[] { x.Id, x.InstrumentId, x.Date.ToDateTime(default), x.InTolerance, x.Suitable }));
+            ["Id", "InstrumentId", "Date", "InTolerance", "Suitable", "Origin", "CreatedAt"],
+            data.Calibrations.Select(x => new object?[]
+            {
+                x.Id, x.InstrumentId, x.Date.ToDateTime(default), x.InTolerance, x.Suitable, (int)CalibrationOrigin.Imported, x.Date.ToDateTime(default),
+            }));
         await CopyAsync(
             "CalibrationVoid",
-            ["CalibrationId", "Reason"],
-            data.Calibrations.Where(x => x.Void is not null).Select(x => new object?[] { x.Id, x.Void!.Reason }));
+            ["CalibrationId", "Reason", "VoidedBy", "VoidedAt"],
+            data.Calibrations.Where(x => x.Void is not null).Select(x => new object?[] { x.Id, x.Void!.Reason, x.Void.VoidedBy, x.Date.ToDateTime(default) }));
 
         async Task CopyAsync(string table, string[] columns, IEnumerable<object?[]> rows)
         {
