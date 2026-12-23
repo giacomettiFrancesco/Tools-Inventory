@@ -10,13 +10,18 @@
 }
 <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
     <h1 class="mb-0">@item.Code</h1>
-    <span class="me-auto fs-5"><partial name="_Status" model="item.Status" /></span>
+    <span class="fs-5"><partial name="_Status" model="item.Status" /></span>
+    <span class="me-auto fs-5">@(item.DueDate is null ? "" : $"Scadenza {Display.Date(item.DueDate)}")</span>
     <form method="post" action="/strumenti/@item.Id/pdf">
         <button class="btn btn-outline-primary" type="submit">Scheda in PDF</button>
     </form>
     @if (manager)
     {
-        <a class="btn btn-primary" href="/strumenti/@item.Id/modifica">Modifica</a>
+        <a class="btn btn-outline-primary" href="/strumenti/@item.Id/modifica">Modifica</a>
+    }
+    @if (recorder && instrument.Condition != InstrumentCondition.Retired)
+    {
+        <a class="btn btn-primary" href="/strumenti/@item.Id/taratura">Registra taratura</a>
     }
 </div>
 <p class="fs-5">@item.Description</p>
@@ -120,13 +125,7 @@
     </section>
 </div>
 <section class="mt-4" aria-labelledby="tarature">
-    <div class="d-flex align-items-center gap-3">
-        <h2 class="fs-4 me-auto" id="tarature">Tarature</h2>
-        @if (recorder && instrument.Condition != InstrumentCondition.Retired)
-        {
-            <a class="btn btn-primary btn-sm" href="/strumenti/@item.Id/taratura">Registra taratura</a>
-        }
-    </div>
+    <h2 class="fs-4" id="tarature">Tarature</h2>
     @if (Model.Calibrations.Count == 0)
     {
         <p>Nessuna taratura registrata.</p>
