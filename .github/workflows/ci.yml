@@ -131,12 +131,24 @@ jobs:
           "$env:RUNNER_TEMP/tools" >> $env:GITHUB_PATH
       - name: Build the release
         run: pwsh -NoProfile -File scripts/package.ps1
-      - name: Leave the server without IIS and without the ASP.NET Core runtime
+      - name: Leave the server without IIS and without ASP.NET Core
         run: |
           $ErrorActionPreference = 'Stop'
-          if ((Get-WindowsFeature Web-Server).Installed) { throw 'This image already has IIS: the trial would prove nothing.' }
-          Get-ChildItem 'C:\Program Files\dotnet\shared\Microsoft.AspNetCore.App' -Directory -Filter '10.0.*' | Remove-Item -Recurse -Force
-          if (Test-Path 'C:\Program Files\IIS\Asp.Net Core Module') { throw 'The ASP.NET Core Module is already here.' }
+          # The images of GitHub have IIS and the modules of Visual Studio. A new server has neither.
+          $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+          foreach ($product in Get-ItemProperty $keys | Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -match 'ASP\.NET Core.*(Module|Shared Framework|Hosting)|Windows Server Hosting' }) {
+            "removing $($product.DisplayName)"
+            if ($product.PSChildName -match '^\{[0-9A-F-]+\}$' -and $product.UninstallString -match 'msiexec') {
+              Start-Process msiexec.exe "/x $($product.PSChildName) /quiet /norestart" -Wait
+            }
+          }
+          Get-ChildItem 'C:\Program Files\dotnet\shared\Microsoft.AspNetCore.App' -Directory -ErrorAction Ignore | Remove-Item -Recurse -Force
+          $removed = Uninstall-WindowsFeature Web-Server
+          "IIS removed: $($removed.Success), restart needed: $($removed.RestartNeeded)"
+          Remove-Item 'C:\Program Files\IIS\Asp.Net Core Module' -Recurse -Force -ErrorAction Ignore
+          if (Get-Service W3SVC -ErrorAction Ignore) { throw 'IIS is still here: the trial would prove nothing.' }
+          if ((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\InetStp\Components' -ErrorAction Ignore).W3SVC -eq 1) { throw 'Windows still says that IIS is installed.' }
+          if (Test-Path 'C:\Program Files\IIS\Asp.Net Core Module\V2\aspnetcorev2.dll') { throw 'The ASP.NET Core Module is still here.' }
       - name: Put the Hosting Bundle beside Setup
         run: |
           $ErrorActionPreference = 'Stop'
