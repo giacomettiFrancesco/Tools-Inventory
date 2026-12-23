@@ -14,6 +14,8 @@ public static class DevDatabase
     {
         await using var db = new InventoryDbContext(InventoryDbContext.OptionsFor(connectionString));
         await SchemaInstaller.ApplyAsync(db, cancellationToken);
+        // Like the databases made by Setup: Express would close it at every pause.
+        await db.Database.ExecuteSqlRawAsync("ALTER DATABASE CURRENT SET AUTO_CLOSE OFF;", cancellationToken);
         await db.Database.ExecuteSqlAsync(
             $"""
             IF NOT EXISTS (SELECT 1 FROM ops.Installation)

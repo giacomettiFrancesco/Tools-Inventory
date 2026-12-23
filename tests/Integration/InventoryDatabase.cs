@@ -63,6 +63,8 @@ public sealed class InventoryDatabase : IAsyncDisposable
     {
         await using var db = NewContext();
         await SchemaInstaller.ApplyAsync(db, cancellationToken);
+        // Like the databases made by Setup: Express would close it at every pause.
+        await db.Database.ExecuteSqlRawAsync("ALTER DATABASE CURRENT SET AUTO_CLOSE OFF;", cancellationToken);
         await db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO ops.Installation (Id, InstallationId, IsTestCopy, ActiveHost, ActivationEpoch, MaintenanceOn)
