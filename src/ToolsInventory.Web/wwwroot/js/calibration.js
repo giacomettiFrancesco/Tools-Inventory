@@ -22,6 +22,7 @@
       help.classList.add("text-danger");
       help.dataset.size = "wrong";
       file.classList.add("is-invalid");
+      file.setAttribute("aria-invalid", "true");
       file.focus();
       return;
     }
@@ -36,6 +37,7 @@
       help.textContent = "";
       help.classList.remove("text-danger");
       event.target.classList.remove("is-invalid");
+      event.target.removeAttribute("aria-invalid");
     }
   });
   // Coming back with the browser button must not send again a form already used: the page starts afresh.

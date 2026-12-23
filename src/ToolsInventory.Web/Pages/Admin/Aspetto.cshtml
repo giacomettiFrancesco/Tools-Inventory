@@ -49,7 +49,7 @@
         {
             <div class="mb-3">
                 <label class="form-label" for="@color.Field">@color.Label</label>
-                <input class="form-control @(Model.Errors.ContainsKey(color.Field) ? "is-invalid" : null)" id="@color.Field" name="@color.Field" value="@color.Chosen" maxlength="7" autocomplete="off" aria-describedby="@color.Field-help" />
+                <input class="form-control @(Model.Errors.ContainsKey(color.Field) ? "is-invalid" : null)" id="@color.Field" name="@color.Field" value="@color.Chosen" maxlength="7" autocomplete="off" aria-invalid="@(Model.Errors.ContainsKey(color.Field) ? "true" : null)" aria-describedby="@color.Field-help" />
                 <div id="@color.Field-help" class="form-text">
                     @if (Model.Errors.TryGetValue(color.Field, out var error))
                     {
@@ -67,7 +67,7 @@
         {
             <div class="mb-3">
                 <label class="form-label" for="@slot">@label</label>
-                <input class="form-control @(Model.Errors.ContainsKey(slot.ToString()) ? "is-invalid" : null)" type="file" id="@slot" name="@slot" accept="@(slot == ImageSlot.Icon ? "image/png" : "image/png,image/jpeg")" aria-describedby="@slot-help" />
+                <input class="form-control @(Model.Errors.ContainsKey(slot.ToString()) ? "is-invalid" : null)" type="file" id="@slot" name="@slot" accept="@(slot == ImageSlot.Icon ? "image/png" : "image/png,image/jpeg")" aria-invalid="@(Model.Errors.ContainsKey(slot.ToString()) ? "true" : null)" aria-describedby="@slot-help" />
                 <div id="@slot-help" class="form-text">
                     @if (Model.Errors.TryGetValue(slot.ToString(), out var error))
                     {
