@@ -2,7 +2,7 @@
 
 ## Adesso
 
-**Fase 0: completa in locale, non ancora chiudibile.** Manca la CI verde (task 0.5), che richiede il push, cioè il repository privato (B3).
+**Fase 0: completa in locale, non ancora chiudibile.** Manca la CI verde (task 0.5). Il repository è pubblico per decisione del committente (DEC-019).
 
 | Task | Stato |
 |---|---|
@@ -15,7 +15,7 @@
 | 0.7 Dati sintetici | Fatto |
 | 0.8–0.11 Prove tecniche | Fatte, ADR 0001–0004 |
 
-**Prossimo passo:** push di `main` e `dev` appena il repository è privato, poi CI. Il blocco 1a può partire intanto da `dev`.
+**Prossimo passo:** push di `dev`, CI, blocco 1a. `main` su GitHub lo crea il committente: l'agente non vi scrive direttamente.
 
 Verificato il 23/12/2026: `scripts/verify` verde anche su un clone pulito in modalità CI, su Windows. **Il job Linux non è mai stato eseguito.** La verifica indipendente di §13.3 è da fare prima del merge in `main`.
 

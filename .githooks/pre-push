@@ -1,9 +1,10 @@
 #!/bin/sh
-# Blocks direct pushes to main and any push to a GitHub repository that is not verifiably private
-# (brief 13.2, 13.6, 13.9). Fails closed: when the visibility cannot be read, nothing is pushed.
+# Blocks direct pushes to main and pushes to any network address except the project repository, which is public by
+# decision of the customer (DEC-019), or a GitHub repository verified as private. Since what is pushed becomes
+# public, the whole history is scanned for secrets first. Fails closed.
 set -u
 url="${2:-}"
-PATH="$PATH:/c/Program Files/GitHub CLI"
+PATH="$PATH:/c/Program Files/GitHub CLI:/c/Tools/gitleaks"
 
 while read -r _local_ref _local_sha remote_ref _remote_sha; do
   if [ "$remote_ref" = "refs/heads/main" ]; then
@@ -13,12 +14,32 @@ while read -r _local_ref _local_sha remote_ref _remote_sha; do
 done
 
 case "$url" in
-  *github.com*)
-    repo=$(printf '%s' "$url" | sed -E 's#^.*github\.com[:/]+##; s#\.git/?$##')
+  https://github.com/giacomettiFrancesco/Tools-Inventory | \
+  https://github.com/giacomettiFrancesco/Tools-Inventory.git | \
+  git@github.com:giacomettiFrancesco/Tools-Inventory.git)
+    ;;
+  https://github.com/* | git@github.com:*)
+    repo=$(printf '%s' "$url" | sed -E 's#^(https://github\.com/|git@github\.com:)##; s#\.git/?$##')
     visibility=$(gh repo view "$repo" --json visibility --jq .visibility 2>/dev/null || true)
     if [ "$visibility" != "PRIVATE" ]; then
       echo "pre-push: $repo is not verifiably private (visibility: ${visibility:-unknown}), push blocked." >&2
       exit 1
     fi
     ;;
+  *://* | *@*:*)
+    echo "pre-push: $url is not an allowed destination, push blocked." >&2
+    exit 1
+    ;;
+  *)
+    exit 0 # A folder on this machine: nothing is published.
+    ;;
 esac
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-push: gitleaks not found, push blocked." >&2
+  exit 1
+fi
+if ! gitleaks git --redact --no-banner --log-level warn .; then
+  echo "pre-push: possible secret in the history, push blocked." >&2
+  exit 1
+fi

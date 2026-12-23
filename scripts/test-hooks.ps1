@@ -49,10 +49,25 @@ try {
 
     $sh = if ($IsWindows) { Join-Path (Split-Path (Split-Path (Get-Command git).Source)) 'bin/sh.exe' } else { 'sh' }
     $line = "refs/heads/dev $(git rev-parse HEAD) refs/heads/dev $('0' * 40)"
+    $project = 'https://github.com/giacomettiFrancesco/Tools-Inventory.git'
     $env:GH_CONFIG_DIR = "$work/gh"; $savedToken = $env:GH_TOKEN; $env:GH_TOKEN = ''
-    try { $out = $line | & $sh .githooks/pre-push origin 'https://github.com/example-invalid/none.git' 2>&1 | Out-String }
+    try {
+      $out = $line | & $sh .githooks/pre-push origin $project 2>&1 | Out-String
+      Assert 'a push to the project repository is accepted' ($LASTEXITCODE -eq 0) $out
+      $out = $line.Replace('refs/heads/dev 0', 'refs/heads/main 0') | & $sh .githooks/pre-push origin $project 2>&1 | Out-String
+      Assert 'a push to main of the project repository is blocked' ($LASTEXITCODE -ne 0 -and $out -match 'direct push to main') $out
+      $out = $line | & $sh .githooks/pre-push origin 'https://github.com/example-invalid/none.git' 2>&1 | Out-String
+      Assert 'a push to a repository not verifiably private is blocked' ($LASTEXITCODE -ne 0 -and $out -match 'not verifiably private') $out
+      $out = $line | & $sh .githooks/pre-push origin 'https://example.invalid/github.com/giacomettiFrancesco/Tools-Inventory.git' 2>&1 | Out-String
+      Assert 'a look-alike address is blocked' ($LASTEXITCODE -ne 0 -and $out -match 'not an allowed destination') $out
+
+      # A secret that is already in the history must not be published, even if a later commit removed it.
+      git config core.hooksPath .none
+      "token = `"$fake`"" | Set-Content c.txt; git add c.txt; git commit -q -m 'leak'; git rm -q c.txt; git commit -q -m 'remove'
+      $out = $line | & $sh .githooks/pre-push origin $project 2>&1 | Out-String
+      Assert 'a secret in the history blocks the push' ($LASTEXITCODE -ne 0 -and $out -match 'secret in the history') $out
+    }
     finally { $env:GH_TOKEN = $savedToken; Remove-Item Env:GH_CONFIG_DIR }
-    Assert 'a push to a repository not verifiably private is blocked' ($LASTEXITCODE -ne 0 -and $out -match 'not verifiably private') $out
   }
   finally { Pop-Location }
 }

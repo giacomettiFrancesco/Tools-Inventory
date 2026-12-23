@@ -19,7 +19,7 @@ La prova su IIS richiede una shell elevata. SQL: variabile `TI_TEST_SQL`, altrim
 
 ## Regole che contano di più
 
-- Limiti invalicabili: §13.6 del brief. Nessun push finché il repository non è privato, mai su `main`, mai `--force` o `--no-verify`.
+- Limiti invalicabili: §13.6 del brief. Il repository è **pubblico** (DEC-019): push solo lì, mai su `main`, mai `--force` o `--no-verify`.
 - Prima di toccare Active Directory o altri sistemi aziendali, anche in sola lettura: fermarsi e chiedere (DEC-014).
 - Nel repository nessun dato, nome, host o logo reale. Solo dati sintetici.
 - Pacchetti: solo linee e licenze di `scripts/allowed-components.json`. Verificare la licenza **sul pacchetto**, non a memoria: PDFsharp l'ha cambiata (DEC-015).
