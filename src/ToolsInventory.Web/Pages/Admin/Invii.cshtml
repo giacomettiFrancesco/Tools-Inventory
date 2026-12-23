@@ -35,6 +35,7 @@
 else
 {
     <p>@Model.Result.Total mail, pagina @Model.Result.Number di @Model.Result.Count</p>
+    <partial name="_Pager" model="new Pager(Model.Result.Number, Model.Result.Count, n => Model.LinkTo(n))" />
     <div class="table-responsive">
         <table class="table table-sm">
             <thead><tr><th scope="col">Preparata</th><th scope="col">Tipo</th><th scope="col">A</th><th scope="col">Oggetto</th><th scope="col">Stato</th><th scope="col">Dettaglio</th><th scope="col">Azioni</th></tr></thead>
@@ -72,16 +73,5 @@ else
             </tbody>
         </table>
     </div>
-    <nav aria-label="Pagine">
-        <ul class="pagination">
-            @if (Model.Result.Number > 1)
-            {
-                <li class="page-item"><a class="page-link" href="@Model.LinkTo(Model.Result.Number - 1)">Precedente</a></li>
-            }
-            @if (Model.Result.Number < Model.Result.Count)
-            {
-                <li class="page-item"><a class="page-link" href="@Model.LinkTo(Model.Result.Number + 1)">Successiva</a></li>
-            }
-        </ul>
-    </nav>
+    <partial name="_Pager" model="new Pager(Model.Result.Number, Model.Result.Count, n => Model.LinkTo(n), IsRepeated: true)" />
 }

@@ -62,6 +62,7 @@ Sotto, **I miei strumenti** elenca quelli di cui sei responsabile, dal più urge
 2. In **Cerca** scrivi una o più parole, anche a metà e in qualsiasi ordine: `ohm 100` trova "100 Ohm", `capto posiz` trova "Posizionamento Capto". La ricerca guarda codice, descrizione, matricola, costruttore, modello, campo di misura e tipo. `*` vale per qualsiasi testo: `c*pto`. Puoi anche scegliere **Tipo**, **Reparto**, **Ubicazione**, **Responsabile**, **Stato** e **Condizione**.
 3. Premi **Filtra**. Compaiono solo gli strumenti che rispettano tutte le scelte, 50 per pagina.
 4. Per ordinare, fai clic sul titolo di una colonna. Un secondo clic inverte l'ordine.
+5. Sopra e sotto la tabella ci sono i numeri di pagina: la prima, l'ultima e quelle vicine.
 
 Per vedere solo gli strumenti che sono al loro posto, scegli la condizione **In uso**. Per l'elenco dei prestiti scegli **In prestito**: l'export può avere anche le colonne **Condizione dal** e **Nota sulla condizione**.
 
@@ -98,12 +99,14 @@ La scelta vale solo per te, su ogni PC.
 Prepara i certificati in PDF: almeno uno, al massimo dieci. La dimensione massima è scritta sotto il campo: 25 MB in tutto, salvo un limite più basso deciso dall'Amministratore.
 
 1. Apri la scheda dello strumento e premi **Registra taratura**. In alto c'è il **Numero della taratura**, lo stesso per tutti gli strumenti: sale di uno ogni volta e non si riusa mai. Se lo riporti nei PDF, copialo da qui.
-2. Scrivi la **Data della taratura**. Può essere passata, non futura.
+2. Controlla la **Data della taratura**: è proposta quella di oggi. Può essere passata, non futura.
 3. Scegli l'**Esito**: **In tolleranza** o **Fuori tolleranza**.
 4. Scegli la **Decisione**: **Idoneo** o **Non idoneo**. È la decisione, non l'esito, a stabilire se lo strumento si può usare.
 5. Se serve, scrivi le **Note**.
 6. In **Certificati in PDF** scegli il file. Per aggiungerne altri ripeti la scelta: quelli già scelti restano. L'elenco sotto il campo mostra che cosa verrà salvato; **Togli** ne elimina uno.
 7. Controlla tutto e premi **Registra**.
+
+**Molte tarature di seguito.** Filtra l'elenco o lo scadenziario, apri il primo strumento e registra la taratura con **Registra e passa a**: il pulsante porta il codice dello strumento che viene dopo nella pagina. In alto leggi che cosa hai appena registrato. All'ultimo strumento della pagina il pulsante non c'è: torna all'elenco. **Se avevi filtrato per stato, per esempio gli scaduti, riparti dalla prima pagina:** quelli appena tarati sono usciti dall'elenco e gli altri si sono spostati avanti. Il pulsante manca anche se hai aperto la scheda in un'altra finestra del browser.
 
 **Che cosa succede dopo.** Torni alla scheda, con la nuova taratura, lo stato e la scadenza aggiornati. Come operatore resta scritto il tuo utente. Se la decisione è **Non idoneo** e la taratura è la più recente, parte un avviso (vedi §7).
 
@@ -151,7 +154,7 @@ Cambiare l'intervallo di un tipo non modifica gli strumenti esistenti.
 
 1. In **Strumenti** premi **Nuovo strumento**.
 2. Compila **Codice**, **Descrizione**, **Tipo**, **Reparto** e **Ubicazione**: sono obbligatori.
-3. Lascia la spunta su **Soggetto a taratura** se va tarato. L'**Intervallo di taratura, in mesi** va da 1 a 120; se lo lasci vuoto vale quello del tipo.
+3. Lascia la spunta su **Soggetto a taratura** se va tarato. L'**Intervallo di taratura, in mesi** va da 1 a 120; se lo lasci vuoto vale quello del tipo, scritto accanto a ogni voce dell'elenco dei tipi.
 4. Se conosci già la data entro cui tararlo, scrivila in **Prima scadenza**. Vale finché non registri una taratura.
 5. Premi **Salva**.
 
@@ -194,9 +197,10 @@ Il nuovo responsabile non riceve una mail subito. Se lo strumento sta per scader
 
 1. In **Strumenti** premi **Riassegna in blocco**.
 2. Accanto alla persona attuale premi **Riassegna**.
-3. Cerca la nuova persona e premi il pulsante accanto al suo nome, che dice quanti strumenti passano. La riassegnazione è immediata.
+3. Cerca la nuova persona e premi **Scegli** accanto al suo nome.
+4. Leggi quanti strumenti passano, da chi e a chi, poi conferma.
 
-Il passaggio parte subito, senza un'altra conferma. Passano tutti gli strumenti, anche quelli dismessi, oppure nessuno.
+Passano tutti gli strumenti, anche quelli dismessi, oppure nessuno. Se intanto il numero è cambiato, il programma te lo dice e chiede di confermare di nuovo. **Dopo non si distinguono più da quelli che la persona aveva già.**
 
 ### Sistemare gli strumenti di chi è uscito dall'azienda
 

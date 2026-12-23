@@ -8,6 +8,21 @@
 }
 <h1>Taratura di <a href="/strumenti/@item.Id">@item.Code</a></h1>
 <p class="fs-5">@item.Description</p>
+@if (Model.Before is var (number, code))
+{
+    <p class="alert @(Model.AlreadyDone is null ? "alert-success" : "alert-warning")" role="status">
+        Taratura n. @number di @code registrata.
+        @if (Model.AlreadyDone is { } done)
+        {
+            <strong>Anche questo strumento è già tarato, con la n. @done: non registrarla due volte.</strong>
+            <a href="/strumenti/@item.Id">Apri la scheda</a>
+        }
+        else if (Model.Problem is null)
+        {
+            <text>Ora tocca a questo strumento.</text>
+        }
+    </p>
+}
 @if (Model.Problem is { } problem)
 {
     <p class="alert alert-danger" role="alert">@problem</p>
@@ -17,7 +32,7 @@ else if (Model.Errors.Count > 0)
     <p class="alert alert-danger" role="alert">Non è stato salvato nulla. Correggi i campi segnalati e <strong>scegli di nuovo i PDF</strong>.</p>
 }
 @* The browser checks what is missing before sending: after an answer of the server the PDFs must be chosen again. *@
-<form method="post" enctype="multipart/form-data" class="row" data-calibration-form>
+<form method="post" enctype="multipart/form-data" class="row" data-calibration-form="@item.Id">
     <div class="col-lg-7">
         <input type="hidden" name="RequestId" value="@Model.Input.RequestId" autocomplete="off" />
         <input type="hidden" name="Number" value="@Model.Input.Number" autocomplete="off" />
@@ -54,7 +69,9 @@ else if (Model.Errors.Count > 0)
             <ul class="list-group mt-2" aria-label="Certificati scelti" data-chosen hidden></ul>
         </div>
         <p>Controlla che i certificati ci siano tutti. Una taratura salvata non si modifica: se è sbagliata, il Gestore la annulla e se ne registra una nuova.</p>
+        <input type="hidden" name="prossimo" autocomplete="off" />
         <button class="btn btn-primary" type="submit">Registra</button>
+        <button class="btn btn-outline-primary" type="submit" data-next hidden></button>
         <a class="btn btn-outline-secondary" href="/strumenti/@item.Id">Torna alla scheda</a>
     </div>
 </form>

@@ -219,7 +219,7 @@ public sealed class PeopleTests : IAsyncLifetime
     private async Task<int> MoveAsync(int fromPersonId, string sid)
     {
         await using var db = _database.NewContext();
-        return await Assigner(db).AllAsync(fromPersonId, sid, Token);
+        return (await Assigner(db).AllAsync(fromPersonId, sid, null, Token)).Count;
     }
 
     private AssignResponsible Assigner(InventoryDbContext db)

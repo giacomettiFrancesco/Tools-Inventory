@@ -182,6 +182,26 @@ public class CalibrationHttpTests
         Assert.Equal([22031, 22032, 22033], await db.Calibrations.Where(c => c.Number != null).Select(c => c.Number!.Value).Order().ToListAsync(Token));
     }
 
+    [Fact]
+    [Trait("Req", "FR-020")]
+    public async Task From_one_calibration_to_the_next_the_page_says_what_has_been_recorded()
+    {
+        await using var site = await StartAsync();
+        Assert.Contains($"value=\"{Iso(Today)}\"", (await site.GetAsync("operatore", Page)).RawBody, StringComparison.Ordinal); // The day is almost always today.
+        Assert.Equal(HttpStatusCode.Redirect, (await RecordAsync(site, "operatore", ("prossimo", "2"))).Status);
+        Assert.Contains("Taratura n. 1 di CAL-1 registrata", (await site.GetAsync("operatore", "/strumenti/2/taratura?dopo=1&numero=1")).Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("registrata.", (await site.GetAsync("operatore", "/strumenti/2/taratura?dopo=1&numero=7")).Body, StringComparison.Ordinal); // Nobody can make the page lie.
+
+        // Back with the browser, after the second one: it must not be done again.
+        Assert.Equal(HttpStatusCode.Redirect, (await SendAsync(site, "operatore", "/strumenti/2/taratura", Fields(), "certificato.pdf", Pdf)).Status);
+        var back = await site.GetAsync("operatore", "/strumenti/2/taratura?dopo=1&numero=1");
+        Assert.Contains("già tarato, con la n. 2", back.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ora tocca a questo", back.Body, StringComparison.Ordinal);
+
+        await site.ExecuteAsync("UPDATE app.Instrument SET Condition = 3 WHERE Id = 2;");
+        Assert.Contains("è dismesso", (await site.GetAsync("operatore", "/strumenti/2/taratura")).Body, StringComparison.Ordinal); // Before choosing the PDFs.
+    }
+
     [Theory]
     [Trait("Req", "FR-020")]
     [InlineData("ON")] // As in the databases made by Setup.

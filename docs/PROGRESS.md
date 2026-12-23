@@ -47,7 +47,9 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 
 **Robustezza:** scritta sul branch `feat/resilience`, versione 0.10.0 (DEC-079…081). Il sito riparte da solo dopo arresti, riavvii e interruzioni di SQL Server; una sorveglianza sostituisce il processo che non risponde.
 
-**Prossimo passo:** le risposte del committente a D16, D19 e D20 in [DOMANDE.md](DOMANDE.md), prima dell'import definitivo. Poi le proposte per l'interfaccia.
+**Interfaccia:** scritta sul branch `feat/ux`, versione 0.11.0 (DEC-082, DEC-083). Conferma della riassegnazione in blocco, tarature una dopo l'altra, pagine degli elenchi, intervallo dei tipi.
+
+**Prossimo passo:** le risposte del committente a D16, D19 e D20 in [DOMANDE.md](DOMANDE.md), prima dell'import definitivo.
 
 Verificato il 23/12/2026: `scripts/verify` verde anche su un clone pulito in modalità CI, su Windows. Verifica indipendente di §13.3 fatta lo stesso giorno sulla pull request n. 1: 2 difetti seri e 12 minori. Corretti tutti tranne uno, la disinstallazione che non distingue ciò che Setup ha creato: si chiude con il diario del blocco 1b.
 

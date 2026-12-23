@@ -25,6 +25,7 @@ else
 {
     <partial name="_ExportButtons" model="(export, true)" />
     <p role="status">@Display.Count(result.Total, "strumento", "strumenti"), pagina @result.Number di @result.Count</p>
+    <partial name="_Pager" model="new Pager(result.Number, result.Count, n => Model.LinkTo(n, Model.Sort, Model.Descending))" />
     <div class="table-responsive">
         <table class="table table-hover">
             <thead>
@@ -43,18 +44,7 @@ else
             </tbody>
         </table>
     </div>
-    <nav aria-label="Pagine">
-        <ul class="pagination">
-            @if (result.Number > 1)
-            {
-                <li class="page-item"><a class="page-link" href="@Model.LinkTo(result.Number - 1, Model.Sort, Model.Descending)">Precedente</a></li>
-            }
-            @if (result.Number < result.Count)
-            {
-                <li class="page-item"><a class="page-link" href="@Model.LinkTo(result.Number + 1, Model.Sort, Model.Descending)">Successiva</a></li>
-            }
-        </ul>
-    </nav>
+    <partial name="_Pager" model="new Pager(result.Number, result.Count, n => Model.LinkTo(n, Model.Sort, Model.Descending), IsRepeated: true)" />
 }
 @section Scripts {
     <script src="~/js/list.js" asp-append-version="true"></script>

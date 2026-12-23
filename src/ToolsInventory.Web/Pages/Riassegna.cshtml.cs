@@ -16,23 +16,50 @@ public sealed class RiassegnaModel(ReadAssignments assignments, SearchPeople sea
 
     public PersonSearch Search { get; private set; } = new("Riassegna", []);
 
-    /// <summary>How many instruments the last operation has moved.</summary>
-    public int? Done { get; private set; }
+    /// <summary>Who will receive them: what is left is to confirm.</summary>
+    public DirectoryPerson? To { get; private set; }
 
-    public async Task OnGetAsync([FromQuery] int? da, [FromQuery] string? persona, [FromQuery] int? fatti, CancellationToken cancellationToken)
+    /// <summary>How many instruments the last operation has moved, and to whom.</summary>
+    public (int Count, string? Name)? Done { get; private set; }
+
+    public async Task OnGetAsync(
+        [FromQuery] int? da, [FromQuery] string? a, [FromQuery] string? persona, [FromQuery] int? fatti, [FromQuery] int? nuovo, CancellationToken cancellationToken)
     {
         save.EnsureAllowed();
-        Done = fatti;
         await LoadAsync(da, cancellationToken);
+        Done = fatti is { } count ? (count, People.FirstOrDefault(p => p.PersonId == nuovo)?.Name) : null;
+        if (From is not null && a is not null)
+        {
+            await ChooseAsync(a, cancellationToken);
+            return;
+        }
+
         Search = await Search.RunAsync(search, persona, cancellationToken);
     }
 
-    public async Task<IActionResult> OnPostAsync(int da, string? sid, CancellationToken cancellationToken)
+    private async Task ChooseAsync(string sid, CancellationToken cancellationToken)
+    {
+        try
+        {
+            To = sid == From!.Sid ? null : await search.OneAsync(sid, cancellationToken);
+            if (To is null)
+            {
+                Search = Search with { Problem = sid == From.Sid ? "La persona di partenza e quella di arrivo sono la stessa." : "Questa persona non esiste più in Active Directory o il suo account è disabilitato." };
+            }
+        }
+        catch (DirectoryUnavailableException)
+        {
+            Search = Search with { Problem = PersonSearch.Unavailable };
+        }
+    }
+
+    public async Task<IActionResult> OnPostAsync(int da, string? sid, int? attesi, CancellationToken cancellationToken)
     {
         string problem;
         try
         {
-            return RedirectToPage(new { fatti = await assign.AllAsync(da, sid ?? "", cancellationToken) });
+            var (count, personId) = await assign.AllAsync(da, sid ?? "", attesi ?? 0, cancellationToken); // Without the confirmation nothing moves.
+            return RedirectToPage(new { fatti = count, nuovo = personId });
         }
         catch (BusinessRuleException error)
         {
@@ -43,7 +70,13 @@ public sealed class RiassegnaModel(ReadAssignments assignments, SearchPeople sea
             problem = PersonSearch.Unavailable;
         }
 
+        // The confirmation again, with the number of now: who has been chosen stays chosen.
         await LoadAsync(da, cancellationToken);
+        if (From is not null && sid is not null)
+        {
+            await ChooseAsync(sid, cancellationToken);
+        }
+
         Search = Search with { Problem = problem };
         return Page();
     }
@@ -56,8 +89,9 @@ public sealed class RiassegnaModel(ReadAssignments assignments, SearchPeople sea
             ? Search with { Hidden = [] }
             : Search with
             {
-                // One click moves everything: the button says how much.
-                Action = $"Passa {Display.Count(From.Instruments, "strumento", "strumenti")}",
+                Action = "Scegli",
+                IsOnlyChoice = true,
+                Except = From.Sid,
                 Hidden = [("da", From.PersonId.ToString(System.Globalization.CultureInfo.InvariantCulture))],
             };
     }

@@ -273,6 +273,12 @@ body {
   --bs-pagination-border-color: var(--ti-border);
   --bs-pagination-hover-color: var(--ti-link-hover);
   --bs-pagination-hover-bg: var(--ti-surface);
+  --bs-pagination-active-color: var(--ti-on-primary);
+  --bs-pagination-active-bg: var(--ti-primary);
+  --bs-pagination-active-border-color: var(--ti-primary);
+  --bs-pagination-disabled-color: var(--ti-text);
+  --bs-pagination-disabled-bg: var(--ti-background);
+  --bs-pagination-disabled-border-color: var(--ti-border);
 }
 
 /* Messages */

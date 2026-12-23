@@ -89,6 +89,7 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         ("lettore", "/strumenti"), ("lettore", "/strumenti?stato=Expired&ordine=DueDate"), ("lettore", "/strumenti?testo=nessuno"), ("lettore", "/strumenti/7"), ("lettore", "/strumenti/7?salvato=Taratura"),
         ("gestore", "/"), ("gestore", "/strumenti/7"), ("gestore", "/strumenti/nuovo"), ("gestore", "/strumenti/7/modifica"),
         ("gestore", "/strumenti/7/responsabile?persona=prova"), ("gestore", "/riassegna"), ("gestore", "/riassegna?da=2&persona=prova"),
+        ("gestore", "/riassegna?da=2&a=S-1-5-21-1000000001-1000000002-1000000003-1002"),
         ("operatore", "/strumenti/7/taratura"), ("gestore", "/tarature/1/annulla"),
         ("gestore", "/elenchi/tipi"), ("gestore", "/elenchi/reparti"), ("gestore", "/elenchi/ubicazioni"),
         ("amministratore", "/admin"), ("amministratore", "/admin/connessione"), ("amministratore", "/admin/ruoli?role=Reader&text=TI-"),
@@ -412,6 +413,41 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await page.EvaluateAsync("history.back()");
         await page.WaitForFunctionAsync("used => document.querySelector('input[name=RequestId]') && document.querySelector('input[name=RequestId]').value !== used", used);
         Assert.False(await page.IsCheckedAsync("#Suitable-True"));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-020")]
+    [Trait("Req", "FR-001")]
+    public async Task From_a_list_the_calibrations_are_recorded_one_after_the_other()
+    {
+        await using var context = await running.SignInAsync("operatore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/strumenti");
+        // First, last and near pages, above and below the table.
+        var pages = page.GetByRole(AriaRole.Navigation, new() { Name = "Pagine", Exact = true });
+        await pages.GetByRole(AriaRole.Link, new() { Name = "Pagina 2", Exact = true }).ClickAsync();
+        await Assertions.Expect(page.Locator("nav[aria-label=Pagine] [aria-current=page]")).ToHaveTextAsync("Pagina 2");
+        Assert.Equal(2, await page.Locator("ul.pagination").CountAsync());
+        Assert.Empty(await ViolationsAsync(page));
+
+        var rows = page.Locator("tr[data-instrument]");
+        var (first, second) = (await rows.Nth(0).GetAttributeAsync("data-code"), await rows.Nth(1).GetAttributeAsync("data-code"));
+        await rows.Nth(0).GetByRole(AriaRole.Link).First.ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Registra taratura" }).ClickAsync();
+        await page.CheckAsync("#InTolerance-True");
+        await page.CheckAsync("#Suitable-True");
+        await page.SetInputFilesAsync("#Document", new FilePayload { Name = "certificato.pdf", MimeType = "application/pdf", Buffer = "%PDF-1.4\n%%EOF"u8.ToArray() });
+        Assert.Empty(await ViolationsAsync(page));
+        await page.GetByRole(AriaRole.Button, new() { Name = $"Registra e passa a {second}" }).ClickAsync();
+        await Assertions.Expect(page.Locator("h1")).ToHaveTextAsync($"Taratura di {second}");
+        await Assertions.Expect(page.Locator("main [role=status]")).ToContainTextAsync($"di {first} registrata");
+
+        // The ordinary button leads to the card, as always.
+        await page.CheckAsync("#InTolerance-True");
+        await page.CheckAsync("#Suitable-True");
+        await page.SetInputFilesAsync("#Document", new FilePayload { Name = "certificato.pdf", MimeType = "application/pdf", Buffer = "%PDF-1.4\n%2\n%%EOF"u8.ToArray() });
+        await page.GetByRole(AriaRole.Button, new() { Name = "Registra", Exact = true }).ClickAsync();
+        await page.WaitForURLAsync("**?salvato=Taratura");
     }
 
     [Fact]

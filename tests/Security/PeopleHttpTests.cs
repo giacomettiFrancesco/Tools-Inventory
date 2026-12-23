@@ -61,9 +61,30 @@ public class PeopleHttpTests
         await using var db = site.Database.NewContext();
         var from = await db.People.Select(p => p.Id).SingleAsync(Token);
         Assert.Contains("Lettore Di Prova", (await site.GetAsync("gestore", "/riassegna")).Body, StringComparison.Ordinal);
-        Assert.Contains("sono la stessa", (await site.PostAsync("gestore", "/riassegna", ("da", $"{from}"), ("sid", Reader))).Body, StringComparison.Ordinal);
+        Assert.Contains("sono la stessa", (await site.PostAsync("gestore", "/riassegna", ("da", $"{from}"), ("sid", Reader), ("attesi", "3"))).Body, StringComparison.Ordinal);
         Assert.Contains("non esiste più", (await site.PostAsync("gestore", "/riassegna", ("da", $"{from}"))).Body, StringComparison.Ordinal);
-        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", "/riassegna", ("da", $"{from}"), ("sid", Operator))).Status);
+
+        // First a page that says what is about to happen, and changes nothing. The person who has them now is not offered.
+        var search = await site.GetAsync("gestore", $"/riassegna?da={from}&persona=prova");
+        Assert.Contains($"name=\"a\" value=\"{Operator}\"", search.RawBody, StringComparison.Ordinal);
+        Assert.DoesNotContain(Reader, search.RawBody, StringComparison.Ordinal);
+        var confirm = await site.GetAsync("gestore", $"/riassegna?da={from}&a={Operator}");
+        Assert.All(["3 strumenti", "Lettore Di Prova", "Operatore Di Prova", "name=\"attesi\" value=\"3\""], text => Assert.Contains(text, confirm.RawBody, StringComparison.Ordinal));
+        Assert.Contains("sono la stessa", (await site.GetAsync("gestore", $"/riassegna?da={from}&a={Reader}")).Body, StringComparison.Ordinal);
+        Assert.Contains("non esiste più", (await site.GetAsync("gestore", $"/riassegna?da={from}&a=S-1-5-21-0")).Body, StringComparison.Ordinal);
+        Assert.Contains("è la persona di partenza", (await site.GetAsync("gestore", $"/riassegna?da={from}&persona=lettore")).Body, StringComparison.Ordinal);
+        foreach (var fields in ((string, string)[][])[[("da", $"{from}"), ("sid", Operator), ("attesi", "2")], [("da", $"{from}"), ("sid", Operator)]])
+        {
+            // Another number, or a form without the confirmation: nothing moves, and the confirmation comes back with the number of now.
+            var again = await site.PostAsync("gestore", "/riassegna", fields);
+            Assert.Contains("sono diventati 3", again.Body, StringComparison.Ordinal);
+            Assert.Contains("name=\"attesi\" value=\"3\"", again.RawBody, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(3, await db.Assignments.CountAsync(a => a.PersonId == from && a.EndedAt == null, Token));
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", "/riassegna", ("da", $"{from}"), ("sid", Operator), ("attesi", "3"))).Status);
+        var to = await db.People.Where(p => p.Sid == Operator).Select(p => p.Id).SingleAsync(Token);
+        Assert.Contains("3 strumenti riassegnati a Operatore Di Prova", (await site.GetAsync("gestore", $"/riassegna?fatti=3&nuovo={to}")).Body, StringComparison.Ordinal);
 
         Assert.Contains("3 strumenti, i più urgenti", (await site.GetAsync("operatore", "/")).Body, StringComparison.Ordinal);
         Assert.Contains("non ha strumenti", (await site.PostAsync("gestore", "/riassegna", ("da", $"{from}"), ("sid", Operator))).Body, StringComparison.Ordinal);
