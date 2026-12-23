@@ -20,12 +20,20 @@
   const input = form.querySelector("input[type=file]");
   const list = form.querySelector("[data-chosen]");
   const message = document.getElementById("Document-error");
-  let files = [...input.files];
+  let files = [];
   const size = (bytes) =>
     bytes < 1024 * 1024
       ? `${Math.max(1, Math.floor(bytes / 1024))} KB`
       : `${(bytes / (1024 * 1024)).toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;
-  const same = (a, b) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
+  // Name, size and date are not enough: two offices may both have a "certificato.pdf". Only the content tells.
+  const same = async (a, b) => {
+    if (a.size !== b.size) {
+      return false;
+    }
+
+    const [first, second] = (await Promise.all([a.arrayBuffer(), b.arrayBuffer()])).map((buffer) => new Uint8Array(buffer));
+    return first.every((value, index) => value === second[index]);
+  };
   const problem = () =>
     files.length > Number(input.dataset.maximumFiles)
       ? `Al massimo ${input.dataset.maximumFiles} file: togline qualcuno.`
@@ -34,10 +42,11 @@
         : files.length === 1
           ? "Il file supera il limite: scegline uno più piccolo."
           : "I file insieme superano il limite: togline qualcuno.";
-  const complain = () => {
-    message.textContent = problem();
-    input.classList.toggle("is-invalid", message.textContent !== "");
-    if (message.textContent) {
+  const complain = (notice = "") => {
+    const wrong = problem();
+    message.textContent = wrong || notice;
+    input.classList.toggle("is-invalid", wrong !== "");
+    if (wrong) {
       input.setAttribute("aria-invalid", "true");
     } else {
       input.removeAttribute("aria-invalid");
@@ -71,10 +80,32 @@
     );
     list.hidden = files.length === 0;
   };
+  // The same document twice would be refused by the server, and all of them would have to be chosen again.
+  const removeCopies = async (added) => {
+    const copies = [];
+    for (const file of added) {
+      for (const other of files.slice(0, files.indexOf(file))) {
+        if (!copies.includes(other) && (await same(other, file))) {
+          copies.push(file);
+          break;
+        }
+      }
+    }
+
+    if (copies.length > 0) {
+      files = files.filter((file) => !copies.includes(file));
+      show();
+      complain(`Già scelto, non aggiunto di nuovo: ${copies.map((file) => file.name).join(", ")}.`);
+    }
+  };
   input.addEventListener("change", () => {
-    files = [...files, ...[...input.files].filter((file) => !files.some((other) => same(other, file)))];
+    const added = [...input.files];
+    files = [...files, ...added];
     show();
     complain();
+    if (!problem()) {
+      removeCopies(added).catch(() => {}); // A file that cannot be read any more: the browser or the server will say so.
+    }
   });
 
   form.addEventListener("submit", (event) => {
@@ -97,9 +128,12 @@
 
     form.querySelector("button[type=submit]").disabled = false;
     update();
+    // Coming back, some browsers put the chosen files back too, and only now: the list must show them.
+    if (input.files.length > 0) {
+      files = [...input.files];
+      show();
+      complain();
+    }
   });
   update();
-  if (files.length > 0) {
-    show();
-  }
 })();

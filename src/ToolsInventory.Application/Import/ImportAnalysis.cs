@@ -5,9 +5,16 @@ using ToolsInventory.Domain.Instruments;
 namespace ToolsInventory.Application.Import;
 
 /// <summary>What can be imported and everything that is wrong. Rows with a blocking problem are not in the lists.</summary>
+/// <param name="Facts">What the archive already has.</param>
+/// <param name="Instruments">Instruments.</param>
+/// <param name="Calibrations">Calibrations.</param>
+/// <param name="Documents">Documents.</param>
+/// <param name="DocumentsLeftOut">Rows of documents without mistakes that are not imported, each with its warning.</param>
+/// <param name="People">Responsible people found in the directory, by login.</param>
+/// <param name="Problems">Everything that is wrong.</param>
 public sealed record ImportPlan(
     ImportFacts Facts, IReadOnlyList<LegacyInstrument> Instruments, IReadOnlyList<LegacyCalibration> Calibrations, IReadOnlyList<LegacyDocument> Documents,
-    IReadOnlyDictionary<string, DirectoryPerson> People, IReadOnlyList<ImportProblem> Problems)
+    int DocumentsLeftOut, IReadOnlyDictionary<string, DirectoryPerson> People, IReadOnlyList<ImportProblem> Problems)
 {
     public bool IsBlocked => Problems.Any(p => p.IsBlocking);
 }
@@ -42,9 +49,9 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
 
         var instruments = ReadInstruments(instrumentLines, facts);
         var calibrations = ReadCalibrations(calibrationLines, facts, instruments);
-        var documents = await ReadDocumentsAsync(documentLines, facts, calibrations, cancellationToken);
+        var (documents, leftOut) = await ReadDocumentsAsync(documentLines, facts, calibrations, cancellationToken);
         var people = await FindPeopleAsync(instruments, cancellationToken);
-        return new ImportPlan(facts, instruments, calibrations, documents, people, _problems);
+        return new ImportPlan(facts, instruments, calibrations, documents, leftOut, people, _problems);
     }
 
     private List<LegacyInstrument> ReadInstruments(List<LegacyLine> lines, ImportFacts facts)
@@ -141,11 +148,12 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
         return found;
     }
 
-    private async Task<List<LegacyDocument>> ReadDocumentsAsync(
+    private async Task<(List<LegacyDocument> Found, int LeftOut)> ReadDocumentsAsync(
         List<LegacyLine> lines, ImportFacts facts, List<LegacyCalibration> calibrations, CancellationToken cancellationToken)
     {
         const string file = LegacyFormat.DocumentsFile;
-        var found = new List<LegacyDocument>();
+        var (found, leftOut) = (new List<LegacyDocument>(), 0);
+        // What will be stored for each calibration, by content.
         var (contents, paths) = (new Dictionary<string, HashSet<string>>(facts.SameText), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
         var known = calibrations.Select(c => c.LegacyId).Concat(facts.Calibrations.Keys).ToHashSet(facts.SameText);
         foreach (var line in lines)
@@ -193,18 +201,35 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
                     type = "application/octet-stream";
                 }
 
-                var fileName = Path.GetFileName(name.Replace('\\', '/'));
-                if (calibration is not null && facts.Calibrations.TryGetValue(calibration, out var stored) && stored.HasAnother(fileName, examined.Sha256!))
+                if (!row.IsValid)
                 {
-                    row.Warn("relative_path", $"Il documento {path} è diverso da quello già importato con lo stesso nome: nell'archivio resta quello di prima. Se è un documento in più, cambia original_name.");
+                    continue;
                 }
 
-                if (row.IsValid && !IsNew(calibration!, examined.Sha256!))
+                var fileName = Path.GetFileName(name.Replace('\\', '/'));
+                var hash = Convert.ToHexString(examined.Sha256!);
+                if (!contents.TryGetValue(calibration!, out var others))
                 {
+                    contents.Add(calibration!, others = []);
+                }
+
+                if (others.Contains(hash))
+                {
+                    leftOut++;
                     row.Warn("relative_path", $"Il documento {path} è identico a un altro della stessa taratura: ne viene importato uno solo.");
                 }
-                else if (row.IsValid)
+                else if (facts.Calibrations.TryGetValue(calibration!, out var stored) && stored.HasAnother(fileName, examined.Sha256!))
                 {
+                    leftOut++;
+                    row.Warn("relative_path", $"Il documento {path} è diverso da quello già importato con lo stesso nome: nell'archivio resta quello di prima. Se è un documento in più, cambia original_name.");
+                }
+                else if (others.Count == LegacyFormat.MaximumDocumentsOfCalibration)
+                {
+                    row.Block("calibration_legacy_id", $"La taratura {Row.Short(calibration!)} ha più di {LegacyFormat.MaximumDocumentsOfCalibration} documenti.");
+                }
+                else
+                {
+                    others.Add(hash);
                     found.Add(new LegacyDocument
                     {
                         Line = line.Number,
@@ -224,17 +249,7 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
             _problems.Add(new ImportProblem(LegacyFormat.DocumentsFolder, null, null, false, $"Il file {extra} non è citato in {file}: non viene importato."));
         }
 
-        return found;
-
-        bool IsNew(string calibration, byte[] sha256)
-        {
-            if (!contents.TryGetValue(calibration, out var hashes))
-            {
-                contents.Add(calibration, hashes = []);
-            }
-
-            return hashes.Add(Convert.ToHexString(sha256));
-        }
+        return (found, leftOut);
     }
 
     private async Task<Dictionary<string, DirectoryPerson>> FindPeopleAsync(List<LegacyInstrument> instruments, CancellationToken cancellationToken)

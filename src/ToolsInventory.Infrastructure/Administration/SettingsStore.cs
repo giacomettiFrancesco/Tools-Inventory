@@ -77,7 +77,9 @@ public sealed class AuditReader(InventoryDbContext db) : IAuditReader
 
         if (!string.IsNullOrWhiteSpace(filter.EntityId))
         {
-            query = query.Where(e => e.EntityId == filter.EntityId.Trim());
+            // The documents of calibration 12 are 12/1, 12/2...
+            var (id, inside) = (filter.EntityId.Trim(), filter.EntityId.Trim() + "/");
+            query = query.Where(e => e.EntityId == id || e.EntityId.StartsWith(inside));
         }
 
         var total = await query.CountAsync(cancellationToken);

@@ -28,7 +28,8 @@ public sealed record Reconciliation(
 /// <param name="InFiles">Valid rows in the files.</param>
 /// <param name="AlreadyHere">Already imported before.</param>
 /// <param name="Added">Added now. In a trial, those that would be added.</param>
-public sealed record ImportCount(string Name, int InFiles, int AlreadyHere, int Added);
+/// <param name="LeftOut">Neither here nor added: each one has a warning that says why.</param>
+public sealed record ImportCount(string Name, int InFiles, int AlreadyHere, int Added, int LeftOut = 0);
 
 public sealed record ImportReport(bool IsTrial, bool Written, IReadOnlyList<ImportCount> Counts, IReadOnlyList<ImportProblem> Problems, IReadOnlyList<Reconciliation> Reconciliation)
 {
@@ -63,12 +64,12 @@ public sealed class ImportHistory(
 
         LegacyInstrument[] instruments = [.. plan.Instruments.Where(i => !facts.Instruments.ContainsKey(i.LegacyId))];
         LegacyCalibration[] calibrations = [.. plan.Calibrations.Where(c => !facts.Calibrations.ContainsKey(c.LegacyId))];
-        LegacyDocument[] attachments = [.. plan.Documents.Where(d => !facts.Calibrations.TryGetValue(d.CalibrationLegacyId, out var c) || !(c.Has(d.Sha256) || c.HasAnother(d.FileName, d.Sha256)))];
+        LegacyDocument[] attachments = [.. plan.Documents.Where(d => !facts.Calibrations.TryGetValue(d.CalibrationLegacyId, out var c) || !c.Has(d.Sha256))];
         ImportCount[] counts =
         [
             new("Strumenti", plan.Instruments.Count, plan.Instruments.Count - instruments.Length, instruments.Length),
             new("Tarature", plan.Calibrations.Count, plan.Calibrations.Count - calibrations.Length, calibrations.Length),
-            new("Documenti", plan.Documents.Count, plan.Documents.Count - attachments.Length, attachments.Length),
+            new("Documenti", plan.Documents.Count + plan.DocumentsLeftOut, plan.Documents.Count - attachments.Length, attachments.Length, plan.DocumentsLeftOut),
         ];
         if (trial || plan.IsBlocked)
         {

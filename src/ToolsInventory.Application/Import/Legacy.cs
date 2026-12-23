@@ -12,6 +12,9 @@ public static class LegacyFormat
     public const string DocumentsFile = "documents.csv";
     public const string DocumentsFolder = "files";
 
+    /// <summary>Generous, but their names must fit in a cell of Excel and they are stored together.</summary>
+    public const int MaximumDocumentsOfCalibration = 100;
+
     public static IReadOnlyList<string> InstrumentColumns { get; } =
     [
         "legacy_id", "code", "description", "type", "manufacturer", "model", "serial", "range", "resolution", "department", "location", "interval_months",

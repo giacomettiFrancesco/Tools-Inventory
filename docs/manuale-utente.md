@@ -261,7 +261,7 @@ Quando riaccendi le mail non partono quelle vecchie. Dalle 7:00 successive ognun
 
 ### Leggere il registro delle modifiche
 
-Le colonne **Operazione** e **Oggetto** usano nomi tecnici in inglese. In **Oggetto** scrivi il nome intero, per esempio `Instrument` (strumento), `Calibration` (taratura), `CalibrationVoid` (annullo), `Assignment` (responsabile), `RoleMapping` (ruolo), `Setting` (regole e posta). In **Numero** va il numero interno: per uno strumento è quello nell'indirizzo della sua scheda. Il registro non si può modificare.
+Le colonne **Operazione** e **Oggetto** usano nomi tecnici in inglese. In **Oggetto** scrivi il nome intero, per esempio `Instrument` (strumento), `Calibration` (taratura), `CalibrationDocument` (certificato), `CalibrationVoid` (annullo), `Assignment` (responsabile), `RoleMapping` (ruolo), `Setting` (regole e posta). In **Numero** va il numero interno: per uno strumento è quello nell'indirizzo della sua scheda. I certificati hanno il numero della taratura e il loro, per esempio `12/1`: cercando `12` si trovano tutti. Il registro non si può modificare.
 
 ## 9. Domande frequenti
 
@@ -305,7 +305,7 @@ La taratura non è stata registrata, è annullata, oppure riguarda un altro codi
 Chiedi a un Gestore di assegnarlo a un'altra persona.
 
 **Il file viene rifiutato.**
-Il messaggio dice perché: non è un PDF, è vuoto o è troppo grande. Rinominare un altro file in `.pdf` non basta.
+Il messaggio dice perché: non è un PDF, è vuoto, è lo stesso documento già scelto con un altro nome, oppure i file sono più di dieci o troppo grandi tutti insieme. Rinominare un altro file in `.pdf` non basta.
 
 **Perché uno strumento non è nello scadenziario?**
 È non idoneo, da tarare, fuori servizio, dismesso o non soggetto. Lo trovi in **Strumenti**.

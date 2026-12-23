@@ -412,6 +412,49 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         Assert.False(await page.IsCheckedAsync("#Suitable-True"));
     }
 
+    [Fact]
+    [Trait("Req", "FR-020")]
+    public async Task Chosen_files_are_never_lost_without_notice()
+    {
+        await using var context = await running.SignInAsync("gestore"); // Without the back/forward cache, which would start the page afresh.
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/strumenti/12/taratura");
+        var names = page.Locator("[data-chosen] li span");
+
+        // Same name and size, other content: both stay. The same content again does not, and the page says so.
+        await page.SetInputFilesAsync("#Document", Pdf("certificato.pdf", 'a'));
+        await page.SetInputFilesAsync("#Document", Pdf("certificato.pdf", 'b'));
+        await page.SetInputFilesAsync("#Document", Pdf("copia.pdf", 'a'));
+        await Assertions.Expect(page.Locator("#Document-error")).ToContainTextAsync("Già scelto, non aggiunto di nuovo: copia.pdf");
+        await Assertions.Expect(names).ToHaveTextAsync(["certificato.pdf, 1 KB", "certificato.pdf, 1 KB"]);
+
+        // Coming back, the browser puts the files of the disk back in the field: the list must show them, and others can be added.
+        var folder = Directory.CreateTempSubdirectory("ti-pdf-").FullName;
+        try
+        {
+            string[] files = [Path.Combine(folder, "uno.pdf"), Path.Combine(folder, "due.pdf"), Path.Combine(folder, "tre.pdf")];
+            foreach (var file in files)
+            {
+                await File.WriteAllTextAsync(file, "%PDF-1.4 " + file, TestContext.Current.CancellationToken);
+            }
+
+            await page.GotoAsync("/strumenti/13/taratura");
+            await page.SetInputFilesAsync("#Document", files[..2]);
+            await page.GotoAsync("/strumenti/13");
+            await page.GoBackAsync();
+            await Assertions.Expect(names).ToHaveTextAsync(["uno.pdf, 1 KB", "due.pdf, 1 KB"]);
+            await page.SetInputFilesAsync("#Document", files[2]);
+            await Assertions.Expect(names).ToHaveCountAsync(3);
+            Assert.Equal(3, await page.EvaluateAsync<int>("document.getElementById('Document').files.length"));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        static FilePayload Pdf(string name, char content) => new() { Name = name, MimeType = "application/pdf", Buffer = System.Text.Encoding.ASCII.GetBytes($"%PDF-1.4\n%{content}\n%%EOF") };
+    }
+
     internal static async Task<List<string>> ViolationsAsync(IPage page)
     {
         var result = await page.RunAxe();

@@ -303,23 +303,54 @@ public sealed class ImportTests : IAsyncLifetime
         await PrepareAsync(GoodInstrument, GoodCalibration, "10;a.pdf;certificato.pdf\n10;b.pdf;certificato.pdf\n10;c.pdf;copia.pdf");
         var first = await ImportAsync(trial: false);
         Assert.Contains("identico", Assert.Single(first.Problems, p => p.File == "documents.csv").Message, StringComparison.Ordinal);
-        Assert.Equal((2, 0, 2), (first.Counts[2].InFiles, first.Counts[2].AlreadyHere, first.Counts[2].Added));
+        Assert.Equal(new ImportCount("Documenti", 3, 0, 2, 1), first.Counts[2]);
 
         await PrepareAsync(GoodInstrument, GoodCalibration, "10;d.pdf;rapporto.pdf\n10;b.pdf;certificato.pdf\n10;a.pdf;certificato.pdf");
         var second = await ImportAsync(trial: false);
         Assert.DoesNotContain(second.Problems, p => p.File == "documents.csv");
-        Assert.Equal((3, 2, 1), (second.Counts[2].InFiles, second.Counts[2].AlreadyHere, second.Counts[2].Added));
+        Assert.Equal(new ImportCount("Documenti", 3, 2, 1), second.Counts[2]);
 
         // A file changed after the import does not replace the one in the archive.
         await File.WriteAllTextAsync(Path.Combine(_folder, "files", "d.pdf"), "%PDF-1.4 cambiato", Token);
         var third = await ImportAsync(trial: false);
         Assert.Contains("resta quello di prima", Assert.Single(third.Problems, p => p.File == "documents.csv").Message, StringComparison.Ordinal);
-        Assert.Equal((3, 3, 0), (third.Counts[2].InFiles, third.Counts[2].AlreadyHere, third.Counts[2].Added));
+        Assert.Equal(new ImportCount("Documenti", 3, 2, 0, 1), third.Counts[2]);
 
         await using var db = _database.NewContext();
         var stored = await db.CalibrationDocuments.OrderBy(d => d.Number).ToListAsync(Token);
         Assert.Equal([(1, "certificato.pdf"), (2, "certificato.pdf"), (3, "rapporto.pdf")], stored.Select(d => (d.Number, d.FileName)));
         Assert.All(stored.Zip(["uno", "due", "tre"]), d => Assert.Equal(SHA256.HashData(Encoding.UTF8.GetBytes("%PDF-1.4 " + d.Second)), d.First.Sha256));
+    }
+
+    [Theory]
+    [Trait("Req", "FR-051")]
+    [InlineData("10;b.pdf;certificato.pdf\n10;b.pdf;rapporto.pdf")]
+    [InlineData("10;b.pdf;rapporto.pdf\n10;b.pdf;certificato.pdf")]
+    public async Task A_new_document_named_twice_is_stored_even_if_one_name_is_taken(string rows)
+    {
+        await File.WriteAllTextAsync(Path.Combine(_folder, "files", "a.pdf"), "%PDF-1.4 uno", Token);
+        await File.WriteAllTextAsync(Path.Combine(_folder, "files", "b.pdf"), "%PDF-1.4 due", Token);
+        await PrepareAsync(GoodInstrument, GoodCalibration, "10;a.pdf;certificato.pdf");
+        await ImportAsync(trial: false);
+        await PrepareAsync(GoodInstrument, GoodCalibration, rows);
+        Assert.Equal(new ImportCount("Documenti", 2, 0, 1, 1), (await ImportAsync(trial: false)).Counts[2]);
+        await using var db = _database.NewContext();
+        Assert.Equal(["certificato.pdf", "rapporto.pdf"], await db.CalibrationDocuments.OrderBy(d => d.Number).Select(d => d.FileName).ToListAsync(Token));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-050")]
+    public async Task Too_many_documents_for_one_calibration_are_refused()
+    {
+        var rows = Enumerable.Range(1, LegacyFormat.MaximumDocumentsOfCalibration + 1).ToList();
+        foreach (var number in rows)
+        {
+            await File.WriteAllTextAsync(Path.Combine(_folder, "files", $"{number}.pdf"), $"%PDF-1.4 {number}", Token);
+        }
+
+        await PrepareAsync(GoodInstrument, GoodCalibration, string.Join('\n', rows.Select(n => $"10;{n}.pdf;{n}.pdf")));
+        var problem = Assert.Single((await ImportAsync(trial: true)).Problems);
+        Assert.Equal((true, LegacyFormat.MaximumDocumentsOfCalibration + 2), (problem.IsBlocking, problem.Line));
     }
 
     [Fact]
