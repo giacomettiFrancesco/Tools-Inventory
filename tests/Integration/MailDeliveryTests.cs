@@ -86,6 +86,96 @@ public class MailDeliveryTests
 
     [Fact]
     [Trait("Req", "FR-034")]
+    public async Task A_message_that_cannot_be_prepared_does_not_stop_the_others()
+    {
+        await using var world = await MailWorld.CreateAsync(Token);
+        await using var db = world.Database.NewContext();
+        // The oldest ones: contents that cannot be read, and an address that was written directly in the database.
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            INSERT INTO ops.OutboxMail (Id, Kind, DedupKey, Recipient, Subject, Content, MessageKey, State, CreatedAt, NextAttemptAt, Attempts)
+            VALUES (1, 1, N'a', N'uno@example.invalid', N'Uno', N'[]', NEWID(), 1, '2026-01-01', '2026-01-01', 0),
+                   (2, 1, N'b', N'due.@example.invalid', N'Due', N'{{"Title":"x","Paragraphs":[],"Tables":[]}}', NEWID(), 1, '2026-01-01', '2026-01-01', 0);
+            """, Token);
+        Assert.Equal(JobOutcome.Completed, await world.RunAsync(ManualTime.At(FirstDay, 8)));
+        Assert.Equal([MailWorld.Manager], world.Received().Select(m => m.Recipient));
+        var stuck = (await world.QueueAsync()).Where(m => m.Id <= 2).ToList();
+        Assert.All(stuck, m => Assert.Equal((MailState.Pending, 1), (m.State, m.Attempts)));
+        Assert.All(stuck, m => Assert.Contains("non si può preparare", m.LastError, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-031")]
+    public async Task A_responsible_with_a_wrong_address_is_like_one_without()
+    {
+        await using var world = await MailWorld.CreateAsync(Token);
+        await world.AddPersonAsync(1, "anna.@example.invalid");
+        await world.AddInstrumentAsync(1, "A", FirstDay, person: 1);
+        await world.RunAsync(ManualTime.At(FirstDay, 8));
+        Assert.Equal([MailWorld.Manager, MailWorld.Manager], world.Received().Select(m => m.Recipient)); // The reminder and the summary.
+    }
+
+    [Fact]
+    [Trait("Req", "FR-062")]
+    public async Task Switching_the_mail_off_stops_a_run_in_progress()
+    {
+        await using var world = await MailWorld.CreateAsync(Token);
+        string[] addresses = [.. Enumerable.Range(1, 5).Select(n => $"gestore{n}@example.invalid")];
+        await world.SaveAsync(new Rules { MailOn = true, ManagerAddresses = addresses });
+        world.Relay.Refuse = _ =>
+        {
+            using var db = world.Database.NewContext();
+            db.Database.ExecuteSqlRaw("UPDATE app.Setting SET Value = JSON_MODIFY(Value, '$.MailOn', CAST(0 AS bit)) WHERE Section = N'rules';");
+            return null;
+        };
+        await world.RunAsync(ManualTime.At(FirstDay, 8));
+        Assert.Single(world.Relay.Received);
+        Assert.Equal(4, (await world.QueueAsync()).Count(m => m.State == MailState.Suppressed));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-067")]
+    public async Task A_server_that_does_not_greet_does_not_hold_the_installation()
+    {
+        await using var world = await MailWorld.CreateAsync(Token);
+        using var silent = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        silent.Start();
+        await world.SaveAsync(new MailServer
+        {
+            Server = "localhost",
+            Port = ((System.Net.IPEndPoint)silent.LocalEndpoint).Port,
+            Encryption = MailEncryption.None,
+            Sender = "strumenti@example.invalid",
+        });
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var test = world.AsAdministratorAsync(services => ActivatorUtilities.CreateInstance<SendTestMail>(services, new QuietMonitor()).ExecuteAsync(Anna, stop.Token));
+        var connected = silent.AcceptTcpClientAsync(Token).AsTask();
+        if (await Task.WhenAny(connected, test) == test)
+        {
+            await test; // It has not even tried: this says why.
+        }
+
+        using var client = await connected; // The message is now waiting for a greeting that never comes.
+
+        await using var db = world.Database.NewContext();
+        db.Database.SetCommandTimeout(5);
+        await db.Database.ExecuteSqlRawAsync("UPDATE ops.Installation SET MaintenanceOn = 1;", Token);
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => test);
+    }
+
+    private sealed class QuietMonitor : Application.Administration.IInstallationMonitor
+    {
+        public Task<Application.Administration.InstallationStatus> GetAsync(CancellationToken cancellationToken) => Task.FromResult(
+            new Application.Administration.InstallationStatus(true, true, false, null, new Application.Security.RoleMap(new Dictionary<Application.Security.AppRole, string> { [Application.Security.AppRole.Administrator] = "S-1-5-21-1-2-3-4" })));
+
+        public void Invalidate()
+        {
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "FR-034")]
     public async Task An_address_refused_for_good_does_not_stop_the_others()
     {
         await using var world = await MailWorld.CreateAsync(Token);
@@ -139,6 +229,22 @@ public class MailDeliveryTests
         await SaveAsync(server, password);
         await world.RunAsync(ManualTime.At(FirstDay, 8));
         Assert.Single(world.Relay.Received);
+
+        // It must still work after years: nothing renews the key.
+        await using (var keys = world.Database.NewContext())
+        {
+            var key = System.Xml.Linq.XElement.Parse(await keys.DataProtectionKeys.Select(k => k.Xml).SingleAsync(Token));
+            Assert.True((DateTimeOffset)key.Element("expirationDate")! > DateTimeOffset.UtcNow.AddYears(50));
+            foreach (var date in (string[])["creationDate", "activationDate", "expirationDate"])
+            {
+                key.Element(date)!.SetValue(((DateTimeOffset)key.Element(date)!).AddYears(-10));
+            }
+
+            var aged = key.ToString(System.Xml.Linq.SaveOptions.DisableFormatting);
+            await keys.Database.ExecuteSqlAsync($"UPDATE ops.DataProtectionKey SET Xml = {aged}; UPDATE ops.OutboxMail SET State = 1, NextAttemptAt = CreatedAt;", Token);
+            await world.RunAsync(ManualTime.At(FirstDay, 8, 30));
+            Assert.Equal(2, world.Relay.Received.Count);
+        }
 
         // Saving again without it keeps it; another server, port or user asks for it again.
         await SaveAsync(server with { Sender = "altro@example.invalid" }, null);

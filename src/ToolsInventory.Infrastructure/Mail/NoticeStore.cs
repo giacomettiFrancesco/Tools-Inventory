@@ -30,6 +30,14 @@ public sealed class NoticeStore(InventoryDbContext db) : INoticeStore
             .GroupBy(r => new { r.InstrumentId, r.DueDate }).Select(g => new { g.Key.InstrumentId, g.Key.DueDate, Last = g.Max(r => r.ThresholdDays) })
             .ToDictionaryAsync(r => (r.InstrumentId, r.DueDate), r => r.Last, cancellationToken);
 
+    public async Task SuppressAsync(DateTime preparedAt, string recipient, CancellationToken cancellationToken)
+    {
+        foreach (var row in await db.RemindersSent.AsTracking().Where(r => r.PreparedAt == preparedAt && r.Address == recipient).ToListAsync(cancellationToken))
+        {
+            row.IsSuppressed = true;
+        }
+    }
+
     public async Task MarkAsync(IReadOnlyCollection<SentReminder> reminders, bool suppressed, DateTime now, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(reminders);
@@ -41,12 +49,12 @@ public sealed class NoticeStore(InventoryDbContext db) : INoticeStore
         // The same threshold may already be there, prepared while the mail was off.
         var oldest = reminders.Min(r => r.DueDate);
         var known = await db.RemindersSent.AsTracking().Where(r => r.DueDate >= oldest && r.IsSuppressed)
-            .ToDictionaryAsync(r => new SentReminder(r.InstrumentId, r.DueDate, r.ThresholdDays), cancellationToken);
+            .ToDictionaryAsync(r => (r.InstrumentId, r.DueDate, r.ThresholdDays), cancellationToken);
         foreach (var reminder in reminders)
         {
-            if (known.TryGetValue(reminder, out var row))
+            if (known.TryGetValue((reminder.InstrumentId, reminder.DueDate, reminder.ThresholdDays), out var row))
             {
-                (row.IsSuppressed, row.PreparedAt) = (suppressed, now);
+                (row.IsSuppressed, row.PreparedAt, row.Address) = (suppressed, now, reminder.Address);
             }
             else
             {
@@ -56,6 +64,7 @@ public sealed class NoticeStore(InventoryDbContext db) : INoticeStore
                     DueDate = reminder.DueDate,
                     ThresholdDays = reminder.ThresholdDays,
                     PreparedAt = now,
+                    Address = reminder.Address,
                     IsSuppressed = suppressed,
                 });
             }

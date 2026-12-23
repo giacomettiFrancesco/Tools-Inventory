@@ -42,7 +42,7 @@ public sealed class ScadenziarioModel(ReadSchedule schedule, SearchInstruments s
         [FromQuery(Name = "")] InstrumentFilterQuery query, ScheduleView vista, string? mese, int pagina, CancellationToken cancellationToken)
     {
         DateOnly month = default;
-        if (!ModelState.IsValid || (mese is not null && !DateOnly.TryParseExact(mese, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out month)))
+        if (!ModelState.IsValid || (mese is not null && (!DateOnly.TryParseExact(mese, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out month) || month.Year is < 1900 or > 2300)))
         {
             return BadRequest();
         }

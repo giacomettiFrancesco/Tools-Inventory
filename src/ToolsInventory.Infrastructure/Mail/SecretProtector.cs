@@ -30,6 +30,7 @@ public sealed record KeyProtection(string? GroupSid, bool ThisMachine)
 /// <summary>ASP.NET Core Data Protection with the keys in the database, never in clear: without a way to protect them nothing is saved.</summary>
 public sealed class SecretProtector(InventoryDbContext db, ICaller caller, ServerIdentity server, KeyProtection protection, TimeProvider time) : ISecretProtector
 {
+    private static readonly TimeSpan KeyLifetime = TimeSpan.FromDays(365 * 100);
     private const string Purpose = "ToolsInventory.MailServer.Password.v1";
 
     public byte[] Protect(string secret)
@@ -64,7 +65,9 @@ public sealed class SecretProtector(InventoryDbContext db, ICaller caller, Serve
     private IDataProtector Create(bool mayAddKeys)
     {
         var services = new ServiceCollection();
-        var builder = services.AddDataProtection().SetApplicationName("ToolsInventory");
+        // The library changes key every 90 days, and without a current one it does not even read. Here nothing would create
+        // the next one: these keys protect one password, which is written again when somebody wants to change it.
+        var builder = services.AddDataProtection().SetApplicationName("ToolsInventory").SetDefaultKeyLifetime(KeyLifetime);
         services.Configure<KeyManagementOptions>(o => o.XmlRepository = new Repository(db, caller, server, time));
         if (!mayAddKeys)
         {

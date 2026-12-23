@@ -1,4 +1,4 @@
-using System.Net.Mail;
+using System.Text.RegularExpressions;
 using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Calibrations;
@@ -82,14 +82,18 @@ public interface ISecretProtector
 
 public sealed class SecretUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
 
-public static class MailAddresses
+public static partial class MailAddresses
 {
     public const int MaximumLength = 254;
 
-    /// <summary>Only a plain address: no name, no comments, nothing that could add a header.</summary>
-    public static bool IsValid(string? address) =>
-        address is { Length: > 0 and <= MaximumLength } && !address.Any(c => char.IsControl(c) || char.IsWhiteSpace(c))
-        && MailAddress.TryCreate(address, out var parsed) && parsed.Address == address;
+    /// <summary>
+    /// Only a plain address: no name, no comments, nothing that could add a header. Stricter than the standard on purpose:
+    /// what is accepted here must also be accepted by the library that writes the message and by the servers.
+    /// </summary>
+    public static bool IsValid(string? address) => address is { Length: <= MaximumLength } && Plain().IsMatch(address);
+
+    [GeneratedRegex(@"\A[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\z", RegexOptions.CultureInvariant)]
+    private static partial Regex Plain();
 }
 
 public sealed class ReadPanelSettings(ICaller caller, IPanelSettings settings)

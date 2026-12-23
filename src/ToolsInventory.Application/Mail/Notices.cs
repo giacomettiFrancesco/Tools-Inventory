@@ -1,4 +1,5 @@
 using System.Globalization;
+using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Instruments;
 using ToolsInventory.Domain.Reminders;
@@ -18,7 +19,11 @@ namespace ToolsInventory.Application.Mail;
 public sealed record NoticeItem(
     int Id, string Code, string Description, string Location, InstrumentStatus Status, DateOnly? DueDate, string? Responsible, bool HasActiveResponsible, string? Address);
 
-public sealed record SentReminder(int InstrumentId, DateOnly DueDate, int ThresholdDays);
+/// <param name="InstrumentId">Instrument.</param>
+/// <param name="DueDate">Due date.</param>
+/// <param name="ThresholdDays">Threshold.</param>
+/// <param name="Address">Who has been written to: the responsible person, or the first of the managers.</param>
+public sealed record SentReminder(int InstrumentId, DateOnly DueDate, int ThresholdDays, string Address);
 
 public interface INoticeStore
 {
@@ -30,6 +35,12 @@ public interface INoticeStore
     /// <param name="withSuppressed">Also those prepared while the mail was off.</param>
     /// <param name="cancellationToken">Cancellation.</param>
     Task<IReadOnlyDictionary<(int InstrumentId, DateOnly DueDate), int>> ListRemindersAsync(DateOnly oldest, bool withSuppressed, CancellationToken cancellationToken);
+
+    /// <summary>To be called inside a unit of work. The reminders of a message that has been withheld reach nobody.</summary>
+    /// <param name="preparedAt">When the message was prepared, together with its reminders.</param>
+    /// <param name="recipient">Address of the message.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    Task SuppressAsync(DateTime preparedAt, string recipient, CancellationToken cancellationToken);
 
     /// <summary>To be called inside a unit of work.</summary>
     Task MarkAsync(IReadOnlyCollection<SentReminder> reminders, bool suppressed, DateTime now, CancellationToken cancellationToken);
@@ -75,7 +86,8 @@ public sealed class SendReminders(
                 continue;
             }
 
-            foreach (var address in item.Address is { } own ? [own] : rules.ManagerAddresses)
+            IReadOnlyList<string> addresses = item.Address is { } own ? [own] : rules.ManagerAddresses;
+            foreach (var address in addresses)
             {
                 if (!letters.TryGetValue(address, out var letter))
                 {
@@ -83,7 +95,7 @@ public sealed class SendReminders(
                 }
 
                 (item.Address is null ? letter.Orphans : letter.Own).Add(item);
-                letter.Reminders.Add(new SentReminder(item.Id, due, threshold));
+                letter.Reminders.Add(new SentReminder(item.Id, due, threshold, addresses[0]));
             }
         }
 
@@ -174,7 +186,7 @@ public sealed class SendWeeklySummary(
         [
             With("Scaduti", InstrumentStatus.Expired), With("In scadenza", InstrumentStatus.DueSoon),
             With("Non idonei", InstrumentStatus.NotSuitable), With("Da tarare", InstrumentStatus.ToBeCalibrated),
-            Notice.Table("Senza responsabile attivo", [.. items.Where(i => !i.HasActiveResponsible)], RowsShown, "/strumenti?responsabile=0"),
+            Notice.Table("Senza responsabile attivo", [.. items.Where(i => !i.HasActiveResponsible)], RowsShown, Notice.WithoutActiveResponsible),
         ];
         return new MailContent(
             "Riepilogo settimanale",
@@ -193,6 +205,21 @@ public sealed class NotSuitableNotice(INoticeStore store, IOutbox queue, IPanelS
 {
     public async Task<bool> IsNotSuitableAsync(int instrumentId, CancellationToken cancellationToken) =>
         (await FindAsync(instrumentId, cancellationToken))?.Status == InstrumentStatus.NotSuitable;
+
+    /// <summary>For the changes that are not a calibration: announces the instrument if the change has made it unsuitable.</summary>
+    /// <param name="instrumentId">Instrument.</param>
+    /// <param name="change">Changes the instrument and saves it, still inside the unit of work.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    public async Task AroundAsync(int instrumentId, Func<Task> change, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        var already = await IsNotSuitableAsync(instrumentId, cancellationToken);
+        await change();
+        if (!already)
+        {
+            await PrepareAsync(instrumentId, $"change:{Guid.NewGuid():N}", cancellationToken);
+        }
+    }
 
     /// <param name="instrumentId">Instrument.</param>
     /// <param name="cause">What has happened, once: "calibration:12".</param>
@@ -222,6 +249,10 @@ public sealed class NotSuitableNotice(INoticeStore store, IOutbox queue, IPanelS
 
 internal static class Notice
 {
+    /// <summary>Like the section of the summary: retired instruments need nobody.</summary>
+    public static string WithoutActiveResponsible { get; } = $"/strumenti?responsabile={InstrumentFilter.NobodyActive}"
+        + string.Concat(Enum.GetValues<InstrumentStatus>().Where(s => s != InstrumentStatus.Retired).Select(s => $"&stato={s}"));
+
     public static string PathOf(InstrumentStatus status) => $"/strumenti?stato={status}&ordine=DueDate";
 
     public static MailTable Table(string title, IReadOnlyList<NoticeItem> items, int shown, string path) => new(

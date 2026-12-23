@@ -18,7 +18,7 @@
     @foreach (var state in Enum.GetValues<MailState>())
     {
         <li class="nav-item">
-            <a class="nav-link @(Model.State == state ? "active" : null)" href="/admin/invii?stato=@state" aria-current="@(Model.State == state ? "true" : null)">@Display.Label(state) (@Model.Summary.ByState.GetValueOrDefault(state))</a>
+            <a class="nav-link @(Model.State == state ? "active" : null)" href="/admin/invii?stato=@state" aria-current="@(Model.State == state ? "true" : null)">@Display.Label(state) (@Model.Summary.Shown.GetValueOrDefault(state))</a>
         </li>
     }
 </ul>

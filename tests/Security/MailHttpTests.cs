@@ -94,7 +94,7 @@ public partial class MailHttpTests
         tried = await site.PostAsync("amministratore", "/admin/posta?handler=Test", ("recipient", "prova@example.invalid"));
         Assert.Contains("Il server di posta non risponde", tried.Body, StringComparison.Ordinal);
         var list = await site.GetAsync("amministratore", "/admin/invii");
-        Assert.All(["Inviata", "Non inviata", "Il server di posta non risponde", "prova@example.invalid"], t => Assert.Contains(t, list.Body, StringComparison.Ordinal));
+        Assert.All(["Inviata (1)", "Non inviata (1)", "Il server di posta non risponde", "prova@example.invalid"], t => Assert.Contains(t, list.Body, StringComparison.Ordinal));
 
         relay.Start();
         await site.PostAsync("amministratore", "/admin/manutenzione", ("on", "true"));
@@ -111,6 +111,7 @@ public partial class MailHttpTests
     [InlineData("Server", "localhost.altrove.example", "non sono ammessi")]
     [InlineData("Port", "0", "non sono ammessi")]
     [InlineData("Sender", "a@example.invalid\r\nBcc: b@example.invalid", "indirizzo valido")]
+    [InlineData("Sender", "strumenti.@example.invalid", "indirizzo valido")]
     [InlineData("UserName", "utente", "serve la password")]
     [InlineData("Encryption", "7", "deve essere cifrata")]
     public async Task A_server_that_setup_does_not_allow_is_refused(string field, string value, string message)
@@ -183,6 +184,34 @@ public partial class MailHttpTests
         var good = await db.Calibrations.Where(c => c.Suitable == true).Select(c => c.Id).SingleAsync(Token);
         Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", $"/tarature/{good}/annulla", ("reason", "Strumento sbagliato"))).Status);
         Assert.Equal(2, (await QueueAsync(site)).Count);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-033")]
+    public async Task An_unsuitable_instrument_that_returns_to_use_is_announced()
+    {
+        await using var site = await StartAsync(MailOn);
+        await ConditionAsync("OutOfService");
+        await CalibrateAsync(site, suitable: false);
+        Assert.Empty(await QueueAsync(site)); // Nobody can use it now.
+        await ConditionAsync("InUse");
+        Assert.Equal(MailKind.NotSuitable, Assert.Single(await QueueAsync(site)).Kind);
+
+        // The same when it becomes subject to calibration again.
+        await SubjectAsync("false");
+        await SubjectAsync("true");
+        Assert.Equal(2, (await QueueAsync(site)).Count);
+
+        async Task ConditionAsync(string to) => Assert.Equal(
+            HttpStatusCode.Redirect, (await site.PostAsync("gestore", "/strumenti/1?handler=Condition", ("to", to), ("reason", "Prova"))).Status);
+
+        async Task SubjectAsync(string value)
+        {
+            var version = Version().Match((await site.GetAsync("gestore", "/strumenti/1/modifica")).Body).Groups[1].Value;
+            Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync(
+                "gestore", "/strumenti/1/modifica", ("version", version), ("Code", "CAL-1"), ("Description", "Calibro"), ("TypeId", "1"), ("DepartmentId", "1"), ("LocationId", "1"),
+                ("IntervalMonths", "12"), ("SubjectToCalibration", value))).Status);
+        }
     }
 
     [Fact]
@@ -273,12 +302,21 @@ public partial class MailHttpTests
         var filtered = await site.GetAsync("lettore", "/scadenziario?mese=2031-05&testo=CAL-1");
         Assert.DoesNotContain("CAL-2", filtered.Body, StringComparison.Ordinal);
         Assert.DoesNotContain("maggio 2031, ", filtered.Body, StringComparison.Ordinal);
-        foreach (var wrong in (string[])["mese=2031-13", "mese=x", "vista=Altro", "tipo=x"])
+        foreach (var wrong in (string[])["mese=2031-13", "mese=9999-12", "mese=0001-01", "mese=x", "vista=Altro", "tipo=x"])
         {
             Assert.Equal(HttpStatusCode.BadRequest, (await site.GetAsync("lettore", $"/scadenziario?{wrong}")).Status);
         }
 
         Assert.Equal(HttpStatusCode.Forbidden, (await site.GetAsync("amministratore", "/scadenziario")).Status);
+
+        // What a browser sends when the lists are left on "all".
+        foreach (var path in (string[])["/scadenziario", "/strumenti"])
+        {
+            var form = await site.GetAsync("lettore", $"{path}?testo=CAL-1&tipo=&reparto=&ubicazione=&responsabile=&stato=");
+            Assert.Equal(HttpStatusCode.OK, form.Status);
+            Assert.Contains("CAL-1", form.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("CAL-2", form.Body, StringComparison.Ordinal);
+        }
     }
 
     private const string MailOn =

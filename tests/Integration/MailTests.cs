@@ -2,7 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MimeKit;
 using ToolsInventory.Application;
+using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.Mail;
+using ToolsInventory.Domain.Instruments;
 using ToolsInventory.Infrastructure.Mail;
 using ToolsInventory.Infrastructure.Persistence;
 using ToolsInventory.TestData;
@@ -100,6 +102,11 @@ public class MailTests
         await world.SaveAsync(new Rules { MailOn = true, ManagerAddresses = [MailWorld.Manager] });
         await world.RunAsync(ManualTime.At(FirstDay.AddDays(5), 10));
         Assert.Equal(2, world.Relay.Received.Count);
+
+        // What was withheld has reached nobody: the next morning it is prepared again.
+        await world.RunAsync(ManualTime.At(FirstDay.AddDays(6), 8));
+        Assert.Equal(3, world.Relay.Received.Count);
+        Assert.Contains("- A,", world.Received()[^1].Message.TextBody!, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -177,6 +184,14 @@ public class MailTests
             }.OrderBy(p => p.Key),
             sections.OrderBy(p => p.Key));
         Assert.DoesNotContain("DISMESSO", text, StringComparison.Ordinal);
+
+        // The list opened from the last section has the same instruments.
+        await using var list = world.Database.NewContext();
+        var page = await new InstrumentStore(list).SearchAsync(
+            new InstrumentFilter { Responsible = [InstrumentFilter.NobodyActive], Statuses = [.. Enum.GetValues<InstrumentStatus>().Where(s => s != InstrumentStatus.Retired)] },
+            InstrumentSort.Code, false, 1, FirstDay, Token);
+        Assert.Equal(["VALIDO"], page.Items.Select(i => i.Code));
+        Assert.Contains("Senza responsabile attivo: 1", text, StringComparison.Ordinal);
     }
 
     [Fact]

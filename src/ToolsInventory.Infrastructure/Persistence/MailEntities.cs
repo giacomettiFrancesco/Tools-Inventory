@@ -33,6 +33,9 @@ public sealed class ReminderSent
     public int ThresholdDays { get; init; }
     public DateTime PreparedAt { get; set; }
 
+    /// <summary>Who has been written to: the responsible person, or the first of the managers.</summary>
+    public required string Address { get; set; }
+
     /// <summary>Prepared while the mail was off: it has reached nobody.</summary>
     public bool IsSuppressed { get; set; }
 }

@@ -12,7 +12,7 @@ using ToolsInventory.Infrastructure.Persistence;
 namespace ToolsInventory.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(InventoryDbContext))]
-    [Migration("20261223133357_Initial")]
+    [Migration("20261223141313_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -857,6 +857,11 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("ThresholdDays")
                         .HasColumnType("int");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
 
                     b.Property<bool>("IsSuppressed")
                         .HasColumnType("bit");

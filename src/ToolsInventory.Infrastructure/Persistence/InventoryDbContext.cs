@@ -304,6 +304,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         {
             e.ToTable("ReminderSent", "ops");
             e.HasKey(x => new { x.InstrumentId, x.DueDate, x.ThresholdDays });
+            e.Property(x => x.Address).HasMaxLength(320);
             e.Property(x => x.PreparedAt).HasPrecision(0);
             e.HasIndex(x => x.DueDate);
             e.HasOne<Instrument>().WithMany().HasForeignKey(x => x.InstrumentId).OnDelete(DeleteBehavior.Restrict);

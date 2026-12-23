@@ -73,16 +73,25 @@ public sealed class Outbox(InventoryDbContext db) : IOutbox
 
     internal static async Task<QueueSummary> SummariseAsync(InventoryDbContext db, CancellationToken cancellationToken)
     {
+        var groups = await db.OutboxMails.GroupBy(m => new { m.State, IsTest = m.Kind == MailKind.Test })
+            .Select(g => new { g.Key.State, g.Key.IsTest, Count = g.Count(), Oldest = g.Min(m => m.CreatedAt) }).ToListAsync(cancellationToken);
         // A failed test has been seen by whoever made it: it is not a message that somebody is missing.
-        var states = await db.OutboxMails.Where(m => m.Kind != MailKind.Test).GroupBy(m => m.State)
-            .Select(g => new { g.Key, Count = g.Count(), Oldest = g.Min(m => m.CreatedAt) }).ToListAsync(cancellationToken);
-        return new QueueSummary(states.ToDictionary(s => s.Key, s => s.Count), states.SingleOrDefault(s => s.Key == MailState.Pending)?.Oldest);
+        var real = groups.Where(g => !g.IsTest).ToList();
+        return new QueueSummary(
+            real.ToDictionary(g => g.State, g => g.Count), real.SingleOrDefault(g => g.State == MailState.Pending)?.Oldest,
+            groups.GroupBy(g => g.State).ToDictionary(g => g.Key, g => g.Sum(s => s.Count)));
     }
 
     private sealed class Queued(OutboxMail row) : IQueuedMail
     {
         public OutgoingMail Message => new(
             row.MessageKey, row.Recipient, row.Subject, JsonSerializer.Deserialize<MailContent>(row.Content, Json) ?? throw new InvalidDataException($"The message {row.Id} is empty."));
+
+        public MailKind Kind => row.Kind;
+
+        public DateTime CreatedAt => row.CreatedAt;
+
+        public string Recipient => row.Recipient;
 
         public MailState State => row.State;
 

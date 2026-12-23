@@ -47,7 +47,12 @@ public sealed record OutgoingMail(Guid MessageKey, string Recipient, string Subj
 /// <summary>A message in the queue, to be modified inside a unit of work.</summary>
 public interface IQueuedMail
 {
+    MailKind Kind { get; }
+    DateTime CreatedAt { get; }
+
+    /// <summary>Fails if what is stored cannot be read.</summary>
     OutgoingMail Message { get; }
+    string Recipient { get; }
     MailState State { get; }
     int Attempts { get; }
 
@@ -66,7 +71,8 @@ public sealed record MailListItem(
 
 /// <param name="ByState">How many messages in each state.</param>
 /// <param name="OldestPending">When the oldest one still waiting was created.</param>
-public sealed record QueueSummary(IReadOnlyDictionary<MailState, int> ByState, DateTime? OldestPending);
+/// <param name="Shown">The same with the test messages, as the page lists them.</param>
+public sealed record QueueSummary(IReadOnlyDictionary<MailState, int> ByState, DateTime? OldestPending, IReadOnlyDictionary<MailState, int> Shown);
 
 /// <summary>The writing methods are to be called inside a unit of work.</summary>
 public interface IOutbox
@@ -120,7 +126,8 @@ public sealed record DeliveryResult(int Sent, int NotSent, string? Problem);
 /// the change of server wait for it, and what they find is always true. If the process dies between the answer of the
 /// server and the commit, the message leaves again with the same identifier: the known limit of "at least once".
 /// </summary>
-public sealed class DeliverMail(ICaller caller, IUnitOfWork unitOfWork, IOutbox queue, IMailTransport transport, IPanelSettings settings, TimeProvider time)
+public sealed class DeliverMail(
+    ICaller caller, IUnitOfWork unitOfWork, IOutbox queue, IMailTransport transport, IPanelSettings settings, INoticeStore notices, TimeProvider time)
 {
     public async Task<DeliveryResult> ExecuteAsync(CancellationToken cancellationToken)
     {
@@ -133,7 +140,7 @@ public sealed class DeliverMail(ICaller caller, IUnitOfWork unitOfWork, IOutbox 
 
         if (!(await settings.ReadRulesAsync(cancellationToken)).Value.MailOn)
         {
-            await ForEachAsync(due, mail => mail.Suppress(), cancellationToken);
+            await ForEachAsync(due, SuppressAsync, cancellationToken);
             return new DeliveryResult(0, due.Count, null);
         }
 
@@ -145,7 +152,14 @@ public sealed class DeliverMail(ICaller caller, IUnitOfWork unitOfWork, IOutbox 
         catch (MailFailureException error)
         {
             // Nobody can be reached: all of them wait, without asking one at a time.
-            await ForEachAsync(due, mail => Fail(mail, error), cancellationToken);
+            await ForEachAsync(
+                due,
+                (mail, _) =>
+                {
+                    Fail(mail, error);
+                    return Task.CompletedTask;
+                },
+                cancellationToken);
             return new DeliveryResult(0, due.Count, error.Message);
         }
 
@@ -154,11 +168,9 @@ public sealed class DeliverMail(ICaller caller, IUnitOfWork unitOfWork, IOutbox 
             var sent = 0;
             foreach (var id in due)
             {
-                if (await SendAsync(session, id, cancellationToken) is not { } error)
-                {
-                    sent++;
-                }
-                else if (error.IsConnectionLost)
+                var (left, error) = await SendAsync(session, id, cancellationToken);
+                sent += left ? 1 : 0;
+                if (error?.IsConnectionLost == true)
                 {
                     return new DeliveryResult(sent, due.Count - sent, error.Message); // The others keep their turn.
                 }
@@ -170,8 +182,9 @@ public sealed class DeliverMail(ICaller caller, IUnitOfWork unitOfWork, IOutbox 
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
-    private async Task<MailFailureException?> SendAsync(IMailSession session, int id, CancellationToken cancellationToken)
+    private async Task<(bool Sent, MailFailureException? Failure)> SendAsync(IMailSession session, int id, CancellationToken cancellationToken)
     {
+        var sent = false;
         MailFailureException? failure = null;
         await unitOfWork.RunAsync(
             Operation.SendMail,
@@ -182,25 +195,42 @@ public sealed class DeliverMail(ICaller caller, IUnitOfWork unitOfWork, IOutbox 
                     return;
                 }
 
-                try
+                // Asked for each message: whoever switches the mail off does not expect a long run to go on.
+                if (!(await settings.ReadRulesAsync(token)).Value.MailOn)
                 {
-                    await session.SendAsync(mail.Message, token);
-                    mail.Succeed(Now);
+                    await SuppressAsync(mail, token);
+                    return;
                 }
-                catch (MailFailureException error)
+
+                failure = await Sending.TryAsync(session, mail, token);
+                if (failure is null)
                 {
-                    failure = error;
-                    Fail(mail, error);
+                    mail.Succeed(Now);
+                    sent = true;
+                }
+                else
+                {
+                    Fail(mail, failure);
                 }
             },
             cancellationToken);
-        return failure;
+        return (sent, failure);
+    }
+
+    /// <summary>The message reaches nobody, so its reminders do not count as sent: they come back once the mail is on (DEC-040).</summary>
+    private async Task SuppressAsync(IQueuedMail mail, CancellationToken cancellationToken)
+    {
+        mail.Suppress();
+        if (mail.Kind == MailKind.Reminder)
+        {
+            await notices.SuppressAsync(mail.CreatedAt, mail.Recipient, cancellationToken);
+        }
     }
 
     private void Fail(IQueuedMail mail, MailFailureException error) =>
         mail.Fail(error.Message, Now, (attempts, first) => error.IsPermanent ? null : RetryRule.Next(attempts, first, Now));
 
-    private Task ForEachAsync(IReadOnlyList<int> ids, Action<IQueuedMail> change, CancellationToken cancellationToken) => unitOfWork.RunAsync(
+    private Task ForEachAsync(IReadOnlyList<int> ids, Func<IQueuedMail, CancellationToken, Task> change, CancellationToken cancellationToken) => unitOfWork.RunAsync(
         Operation.SendMail,
         async token =>
         {
@@ -208,11 +238,37 @@ public sealed class DeliverMail(ICaller caller, IUnitOfWork unitOfWork, IOutbox 
             {
                 if (await queue.LoadAsync(id, token) is { State: MailState.Pending } mail)
                 {
-                    change(mail);
+                    await change(mail, token);
                 }
             }
         },
         cancellationToken);
+}
+
+internal static class Sending
+{
+    /// <summary>
+    /// Whatever goes wrong with a message is a failure of that message: it is counted, it can be seen, and it never stops
+    /// the ones behind it.
+    /// </summary>
+    public static async Task<MailFailureException?> TryAsync(IMailSession session, IQueuedMail mail, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await session.SendAsync(mail.Message, cancellationToken);
+            return null;
+        }
+        catch (MailFailureException error)
+        {
+            return error;
+        }
+#pragma warning disable CA1031 // See above. If the database is the problem, saving the result will say so.
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            return new MailFailureException("Questa mail non si può preparare: controlla indirizzo, mittente e aspetto.", connectionLost: false);
+        }
+    }
 }
 
 /// <summary>
@@ -238,29 +294,49 @@ public sealed class SendTestMail(
         }
 
         events.SettingChanged("Test mail", $"to {address}");
+        // Connected before the transaction, for which maintenance and every other change of the installation wait.
+        IMailSession? session = null;
         string? problem = null;
-        await unitOfWork.RunAsync(
-            Operation.Administer,
-            async token =>
+        try
+        {
+            session = await transport.OpenAsync(cancellationToken);
+        }
+        catch (MailFailureException error)
+        {
+            problem = error.Message;
+        }
+
+        try
+        {
+            await unitOfWork.RunAsync(
+                Operation.Administer,
+                async token =>
+                {
+                    var now = time.GetUtcNow().UtcDateTime;
+                    var key = $"test:{Guid.NewGuid():N}";
+                    var content = new MailContent("Mail di prova", ["Se leggi questo messaggio, il server di posta è configurato bene."], []);
+                    await queue.AddAsync([new NewMail(MailKind.Test, key, address!, "Mail di prova", content)], suppressed: false, now, token);
+                    var mail = queue.Added(key);
+                    problem ??= (await Sending.TryAsync(session!, mail, token))?.Message;
+                    if (problem is null)
+                    {
+                        mail.Succeed(now);
+                    }
+                    else
+                    {
+                        mail.Fail(problem, now, (_, _) => null); // The administrator is looking: no other attempts.
+                    }
+                },
+                cancellationToken);
+        }
+        finally
+        {
+            if (session is not null)
             {
-                var now = time.GetUtcNow().UtcDateTime;
-                var key = $"test:{Guid.NewGuid():N}";
-                var content = new MailContent("Mail di prova", ["Se leggi questo messaggio, il server di posta è configurato bene."], []);
-                await queue.AddAsync([new NewMail(MailKind.Test, key, address!, "Mail di prova", content)], suppressed: false, now, token);
-                var mail = queue.Added(key);
-                try
-                {
-                    await using var session = await transport.OpenAsync(token);
-                    await session.SendAsync(mail.Message, token);
-                    mail.Succeed(now);
-                }
-                catch (MailFailureException error)
-                {
-                    problem = error.Message;
-                    mail.Fail(problem, now, (_, _) => null); // The administrator is looking: no other attempts.
-                }
-            },
-            cancellationToken);
+                await session.DisposeAsync();
+            }
+        }
+
         return problem;
     }
 }

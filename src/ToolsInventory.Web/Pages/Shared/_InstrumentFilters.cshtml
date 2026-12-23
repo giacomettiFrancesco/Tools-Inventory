@@ -24,6 +24,7 @@
         <select class="form-select" id="responsabile" name="responsabile">
             <option value="">Tutti</option>
             <option value="0" selected="@Model.Filter.Responsible.Contains(InstrumentFilter.Nobody)">Nessuno</option>
+            <option value="@InstrumentFilter.NobodyActive" selected="@Model.Filter.Responsible.Contains(InstrumentFilter.NobodyActive)">Nessuno attivo</option>
             @foreach (var person in Model.People)
             {
                 <option value="@person.PersonId" selected="@Model.Filter.Responsible.Contains(person.PersonId)">@person.Name</option>

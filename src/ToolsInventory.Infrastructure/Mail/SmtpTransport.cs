@@ -128,9 +128,9 @@ public sealed class SmtpTransport(InventoryDbContext db, IPanelSettings settings
     {
         public async Task SendAsync(OutgoingMail message, CancellationToken cancellationToken)
         {
-            using var mail = await composer.ComposeAsync(message, sender, cancellationToken);
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             limit.CancelAfter(TimeoutMilliseconds);
+            using var mail = await composer.ComposeAsync(message, sender, cancellationToken);
             try
             {
                 await client.SendAsync(mail, limit.Token);

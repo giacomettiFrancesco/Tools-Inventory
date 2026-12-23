@@ -453,6 +453,7 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     DueDate = table.Column<DateOnly>(type: "date", nullable: false),
                     ThresholdDays = table.Column<int>(type: "int", nullable: false),
                     PreparedAt = table.Column<DateTime>(type: "datetime2(0)", precision: 0, nullable: false),
+                    Address = table.Column<string>(type: "nvarchar(320)", maxLength: 320, nullable: false),
                     IsSuppressed = table.Column<bool>(type: "bit", nullable: false)
                 },
                 constraints: table =>

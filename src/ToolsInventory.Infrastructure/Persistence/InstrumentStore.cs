@@ -4,6 +4,7 @@ using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Domain.Instruments;
+using ToolsInventory.Domain.People;
 using ToolsInventory.Infrastructure.Mail;
 
 namespace ToolsInventory.Infrastructure.Persistence;
@@ -81,6 +82,8 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
 
     public void Add(InstrumentConditionChange change) => db.ConditionChanges.Add(change);
 
+    public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
+
     private static IQueryable<InstrumentRow> Apply(
         IQueryable<InstrumentRow> query, InstrumentFilter filter, Expression<Func<InstrumentRow, InstrumentStatus>> status)
     {
@@ -115,7 +118,9 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
         if (filter.Responsible.Count > 0)
         {
             var nobody = filter.Responsible.Contains(InstrumentFilter.Nobody);
-            query = query.Where(r => (nobody && r.ResponsibleId == null) || (r.ResponsibleId != null && filter.Responsible.Contains(r.ResponsibleId.Value)));
+            var nobodyActive = filter.Responsible.Contains(InstrumentFilter.NobodyActive);
+            query = query.Where(r => (nobody && r.ResponsibleId == null) || (nobodyActive && (r.ResponsibleId == null || r.ResponsibleState != AccountState.Enabled))
+                || (r.ResponsibleId != null && filter.Responsible.Contains(r.ResponsibleId.Value)));
         }
 
         if (filter.Statuses.Count > 0)

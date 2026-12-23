@@ -10,7 +10,7 @@ public sealed class InviiModel(ReadOutbox outbox, RetryFailedMail retry) : PageM
 {
     public MailState? State { get; private set; }
 
-    public QueueSummary Summary { get; private set; } = new(new Dictionary<MailState, int>(), null);
+    public QueueSummary Summary { get; private set; } = new(new Dictionary<MailState, int>(), null, new Dictionary<MailState, int>());
 
     public PageOf<MailListItem> Result { get; private set; } = new([], 0, 1, 1);
 

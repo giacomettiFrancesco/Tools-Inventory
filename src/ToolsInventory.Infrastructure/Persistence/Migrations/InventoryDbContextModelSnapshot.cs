@@ -855,6 +855,11 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     b.Property<int>("ThresholdDays")
                         .HasColumnType("int");
 
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
                     b.Property<bool>("IsSuppressed")
                         .HasColumnType("bit");
 

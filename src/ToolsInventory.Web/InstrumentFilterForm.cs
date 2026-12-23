@@ -14,25 +14,28 @@ public sealed record InstrumentFilterForm(
     InstrumentFilter Filter, IReadOnlyList<(string Name, string Label, IReadOnlyList<LookupItem> Options, IReadOnlyList<int> Selected)> Lists,
     IReadOnlyList<ResponsibleSummary> People, bool WithStatus, string Path);
 
-/// <summary>What the browser sends. The names are those of the address.</summary>
+/// <summary>What the browser sends. The names are those of the address. A list left on "all" arrives as an empty value.</summary>
 public sealed record InstrumentFilterQuery
 {
     public string? Testo { get; init; }
-    public IReadOnlyList<int>? Tipo { get; init; }
-    public IReadOnlyList<int>? Reparto { get; init; }
-    public IReadOnlyList<int>? Ubicazione { get; init; }
-    public IReadOnlyList<int>? Responsabile { get; init; }
-    public IReadOnlyList<InstrumentStatus>? Stato { get; init; }
+    public IReadOnlyList<int?>? Tipo { get; init; }
+    public IReadOnlyList<int?>? Reparto { get; init; }
+    public IReadOnlyList<int?>? Ubicazione { get; init; }
+    public IReadOnlyList<int?>? Responsabile { get; init; }
+    public IReadOnlyList<InstrumentStatus?>? Stato { get; init; }
 
     public InstrumentFilter ToFilter() => new()
     {
         Text = Testo,
-        Types = Tipo ?? [],
-        Departments = Reparto ?? [],
-        Locations = Ubicazione ?? [],
-        Responsible = Responsabile ?? [],
-        Statuses = Stato ?? [],
+        Types = Chosen(Tipo),
+        Departments = Chosen(Reparto),
+        Locations = Chosen(Ubicazione),
+        Responsible = Chosen(Responsabile),
+        Statuses = Chosen(Stato),
     };
+
+    private static IReadOnlyList<T> Chosen<T>(IReadOnlyList<T?>? values)
+        where T : struct => [.. (values ?? []).OfType<T>()];
 }
 
 public sealed class InstrumentFilters(ReadInstrumentChoices choices, ReadAssignments assignments)

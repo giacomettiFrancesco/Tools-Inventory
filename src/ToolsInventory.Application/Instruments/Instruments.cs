@@ -1,4 +1,5 @@
 using ToolsInventory.Application.Administration;
+using ToolsInventory.Application.Mail;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Instruments;
 using ToolsInventory.Domain.People;
@@ -42,6 +43,9 @@ public sealed record InstrumentFilter
     public DateOnly? DueTo { get; init; }
 
     public const int Nobody = 0;
+
+    /// <summary>Nobody, or somebody whose account does not work any more.</summary>
+    public const int NobodyActive = -1;
 }
 
 public sealed record InstrumentListItem
@@ -130,6 +134,9 @@ public interface IInstrumentStore
     Task<Instrument?> LoadAsync(int id, byte[]? expectedVersion, CancellationToken cancellationToken);
 
     void Add(InstrumentConditionChange change);
+
+    /// <summary>Saves what has been changed so far: from here on the status is the new one.</summary>
+    Task SaveAsync(CancellationToken cancellationToken);
 }
 
 public sealed class SearchInstruments(ICaller caller, IInstrumentStore store, IClock clock)
@@ -222,7 +229,7 @@ public sealed class ReadInstrumentChoices(ICaller caller, ILookupStore lookups)
 }
 
 /// <summary>Creates an instrument, or modifies one (FR-002).</summary>
-public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInstrumentStore store, ILookupStore lookups)
+public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInstrumentStore store, ILookupStore lookups, NotSuitableNotice notice)
 {
     private const string Duplicate = "Questo codice è già usato, anche da uno strumento dismesso. I codici non si riutilizzano.";
 
@@ -270,6 +277,12 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
         {
             var instrument = await store.LoadAsync(id, version, token) ?? throw new BusinessRuleException("Lo strumento non esiste.");
             var valid = await ValidateAsync(input, instrument, token);
+            // An instrument that was not subject to calibration may have a bad one: now it counts.
+            await notice.AroundAsync(id, () => ChangeAsync(instrument, valid, token), token);
+        }, cancellationToken);
+
+        Task ChangeAsync(Instrument instrument, InstrumentInput valid, CancellationToken token)
+        {
             instrument.Code = valid.Code!;
             instrument.Description = valid.Description!;
             instrument.Manufacturer = valid.Manufacturer;
@@ -284,7 +297,8 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
             instrument.SubjectToCalibration = valid.SubjectToCalibration;
             instrument.IntervalMonths = valid.IntervalMonths;
             instrument.FirstDueDate = valid.FirstDueDate;
-        }, cancellationToken);
+            return store.SaveAsync(token);
+        }
     }
 
     private async Task RunAsync(Func<CancellationToken, Task> work, CancellationToken cancellationToken)
@@ -362,7 +376,7 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
 }
 
 /// <summary>In use, out of service, retired: always with a reason. An instrument is never deleted (FR-003).</summary>
-public sealed class ChangeCondition(ICaller caller, IUnitOfWork unitOfWork, IInstrumentStore store, TimeProvider time)
+public sealed class ChangeCondition(ICaller caller, IUnitOfWork unitOfWork, IInstrumentStore store, NotSuitableNotice notice, TimeProvider time)
 {
     public const int ReasonMaximumLength = 500;
 
@@ -399,7 +413,15 @@ public sealed class ChangeCondition(ICaller caller, IUnitOfWork unitOfWork, IIns
                     ChangedBy = caller.Name,
                     ChangedAt = time.GetUtcNow().UtcDateTime,
                 });
-                instrument.Condition = to;
+                // Back in use after a bad calibration: it is now that somebody could use it.
+                await notice.AroundAsync(
+                    id,
+                    () =>
+                    {
+                        instrument.Condition = to;
+                        return store.SaveAsync(token);
+                    },
+                    token);
             },
             cancellationToken);
     }

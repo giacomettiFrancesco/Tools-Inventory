@@ -27,7 +27,7 @@ Verifica indipendente di §13.3 sulla Fase 1, fatta il 23/12/2026: 8 difetti ser
 
 **Fase 1: chiusa** (tag `v0.2.0`), unita in `main` con la pull request n. 2.
 
-**Fase 3: scritta** sul branch `feat/3-mail`. Scadenziario, promemoria, riepilogo del lunedì, avviso di strumento non idoneo, coda con nuovi tentativi, pagine Regole, Posta e Invii, password di posta cifrata. Provata con un server di posta finto: nessun invio vero.
+**Fase 3: scritta** sul branch `feat/3-mail`. Scadenziario, promemoria, riepilogo del lunedì, avviso di strumento non idoneo, coda con nuovi tentativi, pagine Regole, Posta e Invii, password di posta cifrata. Provata con un server di posta finto: nessun invio vero. Verifica indipendente di §13.3 fatta il 23/12/2026: 4 difetti seri e 7 minori, tutti corretti.
 
 **Prossimo passo:** merge della Fase 3, poi Fase 4 (export). L'invio dal relay reale è la prova HW-7. Prove `hw` appena c'è una macchina in dominio.
 

@@ -189,6 +189,25 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await other.WaitForSelectorAsync("html[data-bs-theme=light]", new() { State = WaitForSelectorState.Attached });
     }
 
+    [Theory]
+    [Trait("Req", "FR-001")]
+    [Trait("Req", "FR-030")]
+    [InlineData("/strumenti")]
+    [InlineData("/scadenziario")]
+    public async Task The_filters_work_with_the_lists_left_on_all(string path)
+    {
+        await using var context = await running.SignInAsync("lettore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(path);
+        await page.SelectOptionAsync("#reparto", new SelectOptionValue { Index = 1 });
+        await page.ClickAsync("text=Filtra");
+        await page.WaitForURLAsync("**reparto=*");
+        var chosen = await page.Locator("#reparto option:checked").InnerTextAsync();
+        Assert.All(await page.Locator("tbody tr td:nth-child(4)").AllInnerTextsAsync(), text => Assert.Contains(text, (string[])[chosen, ""]));
+        Assert.True(await page.IsVisibleAsync("h1"));
+        Assert.Equal(path == "/strumenti" ? "Strumenti" : "Scadenziario", await page.InnerTextAsync("h1"));
+    }
+
     [Fact]
     [Trait("Req", "FR-002")]
     public async Task A_box_that_is_not_ticked_is_saved_as_no()
