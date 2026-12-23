@@ -165,6 +165,10 @@
         here.textContent = error.textContent.trim();
       }
     });
+    // Below date and notes the same place holds either the advice or the mistake.
+    answered.querySelectorAll("[id$='-help']").forEach((help) => {
+      document.getElementById(help.id)?.replaceChildren(...[...help.childNodes].map((node) => document.importNode(node, true)));
+    });
     answered.querySelectorAll("input[id], textarea[id]").forEach((field) => {
       const here = document.getElementById(field.id);
       here?.classList.toggle("is-invalid", field.classList.contains("is-invalid"));
@@ -179,12 +183,17 @@
       show();
     }
   };
+  const progress = document.createElement("p");
+  progress.setAttribute("role", "status");
+  form.append(progress);
   const send = async () => {
     const body = new FormData(form); // Before the buttons go off.
     buttons.forEach((button) => (button.disabled = true));
+    progress.textContent = "Invio in corso...";
     try {
       const response = await fetch(form.action, { method: "POST", body });
-      if (response.redirected && response.ok) {
+      if (response.redirected) {
+        // Only a calibration that has been saved sends elsewhere, also when the other page cannot be shown now.
         // Coming back, the browser would fill the page again with what has just been recorded.
         form.reset();
         files = [];
@@ -204,13 +213,23 @@
 
         warn(document.importNode(alert, true));
       } else {
-        const [title, text] = ["h1", "h1 + p"].map((part) => page.querySelector(`main ${part}`)?.textContent.trim());
-        say(title && text ? `${title}. ${text} I dati e i PDF scelti sono ancora qui.` : "Invio non riuscito. I dati e i PDF scelti sono ancora qui: riprova tra poco.");
+        // The advice of the page of errors is for who has left the form: here two answers need another one.
+        const [title, text, reference] = ["h1", "h1 + p", "p code"].map((part) => page.querySelector(`main ${part}`)?.textContent.trim());
+        say(
+          response.status === 400
+            ? "La pagina è rimasta aperta troppo a lungo e non può più essere inviata. Copia le note se ti servono, ricarica la pagina e scegli di nuovo i PDF."
+            : response.status === 413
+              ? "I PDF sono troppo grandi per il server: non è stato salvato nulla. Togline qualcuno e riprova."
+              : title && text
+                ? `${title}. ${text} I dati e i PDF scelti sono ancora qui. Codice di riferimento: ${reference ?? "nessuno"}`
+                : "Invio non riuscito. I dati e i PDF scelti sono ancora qui: riprova tra poco.",
+        );
       }
     } catch {
-      say("Il server non è raggiungibile, oppure un PDF è stato spostato o modificato dopo la scelta. I dati sono ancora qui: riprova. Una taratura già arrivata non viene registrata due volte.");
+      say("L'invio si è interrotto. I dati sono ancora qui: controlla la connessione e riprova, una taratura già arrivata non viene registrata due volte. Se hai modificato o spostato un PDF dopo averlo scelto, prima toglilo e sceglilo di nuovo.");
     }
 
+    progress.textContent = "";
     buttons.forEach((button) => (button.disabled = false));
   };
   // Coming back with the browser button must not send again a form already used: the page starts afresh.

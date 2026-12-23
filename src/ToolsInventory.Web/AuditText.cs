@@ -22,7 +22,10 @@ public sealed record AuditChange(string Field, string? Before, string? After);
 /// </summary>
 public static class AuditText
 {
-    private const string Empty = "vuoto";
+    private const string Empty = "(vuoto)";
+
+    /// <summary>Days. Another text that looks like one, such as a serial number, stays as it was written.</summary>
+    private static readonly HashSet<string> Days = ["Date", "FirstDueDate", "ConditionSince", "Since"];
 
     private static readonly Dictionary<string, string> Operations = new()
     {
@@ -222,12 +225,19 @@ public static class AuditText
             var label = Fields.GetValueOrDefault($"{entity}.{name}") ?? Fields.GetValueOrDefault(name, name);
             if (name == "Secret")
             {
-                return new AuditChange(label, null, now is { ValueKind: JsonValueKind.String } ? "cambiata" : "tolta");
+                // What matters is that there is one: neither its value nor its length is ever shown.
+                var isThere = now is { ValueKind: JsonValueKind.String };
+                return row.Before is not null ? new AuditChange(label, null, isThere ? "cambiata" : "tolta") : isThere ? new AuditChange(label, null, "impostata") : null;
+            }
+
+            if (old is { } one && now is { } other && JsonElement.DeepEquals(one, other))
+            {
+                return null;
             }
 
             var (first, second) = (Text(name, old), Text(name, now));
             // Of a new row, the empty fields say nothing.
-            return first == second || (row.Before is null && second is null or Empty) || (row.After is null && first is null or Empty) ? null : new AuditChange(label, first, second);
+            return (row.Before is null && second is null or Empty) || (row.After is null && first is null or Empty) ? null : new AuditChange(label, first, second);
         }
     }
 
@@ -277,7 +287,7 @@ public static class AuditText
         "Role" when Enum.TryParse<AppRole>(value, out var role) => RoleName(role),
         "Theme" or "DefaultTheme" when Enum.TryParse<ThemeMode>(value, out var theme) => theme switch { ThemeMode.Light => "chiaro", ThemeMode.Dark => "scuro", _ => "come il PC" },
         "Encryption" when Enum.TryParse<MailEncryption>(value, out var encryption) => encryption switch { MailEncryption.StartTls => "STARTTLS", MailEncryption.Tls => "TLS", _ => "nessuna" },
-        _ when DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) => Display.Date(date),
+        _ when Days.Contains(field) && DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) => Display.Date(date),
         // The instants are written in UTC, without saying it.
         "EndedAt" or "RetiredAt" when DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var instant) => Display.Time(instant),
         _ => value,

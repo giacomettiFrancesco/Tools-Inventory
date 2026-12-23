@@ -440,7 +440,7 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         Assert.Empty(await ViolationsAsync(page));
         await page.GetByRole(AriaRole.Button, new() { Name = $"Registra e passa a {second}" }).ClickAsync();
         await Assertions.Expect(page.Locator("h1")).ToHaveTextAsync($"Taratura di {second}");
-        await Assertions.Expect(page.Locator("main [role=status]")).ToContainTextAsync($"di {first} registrata");
+        await Assertions.Expect(page.Locator("main > [role=status]")).ToContainTextAsync($"di {first} registrata");
 
         // The ordinary button leads to the card, as always.
         await page.CheckAsync("#InTolerance-True");
@@ -518,10 +518,16 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         Assert.Empty(await ViolationsAsync(page));
         await page.GetByRole(AriaRole.Button, new() { Name = "Togli finto.pdf" }).ClickAsync();
 
+        // Below date and notes the advice gives way to the mistake, and comes back.
+        await page.FillAsync("#Date", "0202-03-04");
+        await record.ClickAsync();
+        await Assertions.Expect(page.Locator("#Date-help")).ToHaveTextAsync("Controlla l'anno.");
+        await page.FillAsync("#Date", "2026-12-02");
+
         // Without a connection.
         await context.SetOfflineAsync(true);
         await record.ClickAsync();
-        await Assertions.Expect(alert).ToContainTextAsync("Il server non è raggiungibile");
+        await Assertions.Expect(alert).ToContainTextAsync("L'invio si è interrotto");
         await Assertions.Expect(names).ToHaveTextAsync(["buono.pdf, 1 KB"]);
         await context.SetOfflineAsync(false);
 
@@ -548,6 +554,47 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         static FilePayload Pdf(string name, string content) => new() { Name = name, MimeType = "application/pdf", Buffer = System.Text.Encoding.ASCII.GetBytes(content) };
     }
 
+    [Fact]
+    [Trait("Req", "FR-020")]
+    public async Task What_the_server_answers_is_never_misunderstood()
+    {
+        await using var context = await running.SignInAsync("gestore");
+        var page = await context.NewPageAsync();
+        var record = page.GetByRole(AriaRole.Button, new() { Name = "Registra", Exact = true });
+        var alert = page.Locator("main > .alert-danger");
+        await FillAsync();
+
+        // Refused before being saved: the reason, the code to report, and everything is still there.
+        foreach (var (status, body, expected) in ((int, string, string)[])
+        [
+            (500, "<main><h1>Errore imprevisto</h1><p>Comunica il codice qui sotto.</p><p>Codice: <code>abc-1</code></p></main>", "Errore imprevisto. Comunica il codice qui sotto. I dati e i PDF scelti sono ancora qui. Codice di riferimento: abc-1"),
+            (413, "", "Togline qualcuno e riprova"), (400, "<main><h1>Richiesta non valida</h1><p>Ricaricala e riprova.</p></main>", "ricarica la pagina e scegli di nuovo i PDF"), (502, "", "Invio non riuscito"),
+        ])
+        {
+            await page.RouteAsync("**/strumenti/13/taratura", route => route.Request.Method == "POST" ? route.FulfillAsync(new() { Status = status, ContentType = "text/html", Body = body }) : route.ContinueAsync());
+            await record.ClickAsync();
+            await Assertions.Expect(alert).ToContainTextAsync(expected);
+            await Assertions.Expect(page.Locator("[data-chosen] li")).ToHaveCountAsync(1);
+            await page.UnrouteAsync("**/strumenti/13/taratura");
+        }
+
+        // Saved, but the page that follows cannot be shown: it must not look like a calibration to record again.
+        await page.EvaluateAsync("document.querySelector('[data-calibration-form]').elements.prossimo.value = '999999'");
+        await page.EvaluateAsync("document.querySelector('[data-calibration-form]').requestSubmit()");
+        await page.WaitForURLAsync("**/strumenti/999999/taratura?dopo=13*");
+        await page.GotoAsync("/strumenti/13");
+        Assert.Contains("Una volta sola", await page.InnerTextAsync("main"), StringComparison.Ordinal);
+
+        async Task FillAsync()
+        {
+            await page.GotoAsync("/strumenti/13/taratura");
+            await page.CheckAsync("#InTolerance-True");
+            await page.CheckAsync("#Suitable-True");
+            await page.FillAsync("#Notes", "Una volta sola");
+            await page.SetInputFilesAsync("#Document", new FilePayload { Name = "c.pdf", MimeType = "application/pdf", Buffer = "%PDF-1.4\n%%EOF"u8.ToArray() });
+        }
+    }
+
     [Theory]
     [Trait("Req", "FR-001")]
     [Trait("Req", "NFR-08")]
@@ -567,6 +614,9 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
             Assert.Equal(columns, await table.Locator("tbody tr").First.Locator("td:visible").CountAsync());
             Assert.True(await table.EvaluateAsync<bool>("t => t.parentElement.scrollWidth <= t.parentElement.clientWidth"), $"{path} at {width} has to be scrolled.");
             Assert.True(await table.Locator("thead th").Last.IsVisibleAsync());
+            await page.EmulateMediaAsync(new() { Media = Media.Print });
+            Assert.Equal(8, await table.Locator("thead th:visible").CountAsync()); // Paper has all of them.
+            await page.EmulateMediaAsync(new() { Media = Media.Screen });
         }
     }
 
