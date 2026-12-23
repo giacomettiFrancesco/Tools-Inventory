@@ -1,0 +1,69 @@
+using ToolsInventory.Domain.Instruments;
+
+namespace ToolsInventory.Application.Instruments;
+
+/// <summary>The meaning of a value, which decides its sign and colour. The words always say it too (brief §9).</summary>
+public enum Tone
+{
+    Neutral = 1,
+    Good,
+    Warning,
+    Error,
+}
+
+/// <summary>Italian words for the values of the domain, the same in pages, messages and documents.</summary>
+public static class Labels
+{
+    public static string Of(InstrumentStatus status) => status switch
+    {
+        InstrumentStatus.Retired => "Dismesso",
+        InstrumentStatus.OutOfService => "Fuori servizio",
+        InstrumentStatus.NotSubject => "Non soggetto",
+        InstrumentStatus.NotSuitable => "Non idoneo",
+        InstrumentStatus.ToBeCalibrated => "Da tarare",
+        InstrumentStatus.Expired => "Scaduto",
+        InstrumentStatus.DueSoon => "In scadenza",
+        _ => "Valido",
+    };
+
+    public static Tone ToneOf(InstrumentStatus status) => status switch
+    {
+        InstrumentStatus.Valid => Tone.Good,
+        InstrumentStatus.DueSoon or InstrumentStatus.ToBeCalibrated => Tone.Warning,
+        InstrumentStatus.Expired or InstrumentStatus.NotSuitable => Tone.Error,
+        _ => Tone.Neutral,
+    };
+
+    public static string Of(InstrumentCondition condition) => condition switch
+    {
+        InstrumentCondition.InUse => "In uso",
+        InstrumentCondition.OutOfService => "Fuori servizio",
+        _ => "Dismesso",
+    };
+
+    public static string Of(InstrumentSort sort) => sort switch
+    {
+        InstrumentSort.Code => "Codice",
+        InstrumentSort.Description => "Descrizione",
+        InstrumentSort.Type => "Tipo",
+        InstrumentSort.Department => "Reparto",
+        InstrumentSort.Location => "Ubicazione",
+        InstrumentSort.DueDate => "Scadenza",
+        InstrumentSort.Responsible => "Responsabile",
+        _ => "Stato",
+    };
+
+    public static string Result(bool? inTolerance) => inTolerance switch
+    {
+        true => "In tolleranza",
+        false => "Fuori tolleranza",
+        _ => "Non registrato",
+    };
+
+    public static string Decision(bool? suitable) => suitable switch
+    {
+        true => "Idoneo",
+        false => "Non idoneo",
+        _ => "Non registrata",
+    };
+}

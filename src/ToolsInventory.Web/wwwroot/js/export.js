@@ -1,0 +1,80 @@
+// Makes the export page quicker: shows only the values that an operator needs, moves the columns without reloading, and
+// remembers the rows chosen by hand while the pages change. Without scripts everything but the choice of the rows still works.
+(() => {
+  const form = document.querySelector("[data-export-form]");
+  if (!form) {
+    return;
+  }
+
+  for (const condition of form.querySelectorAll("[data-condition]")) {
+    const operator = condition.querySelector("[data-operator]");
+    const update = () => {
+      for (const part of condition.querySelectorAll("[data-for]")) {
+        part.hidden = !part.dataset.for.split(" ").includes(operator.value);
+      }
+    };
+    operator.addEventListener("change", update);
+    update();
+  }
+
+  form.querySelector("[data-columns]").addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    const item = button?.closest("li");
+    if (!item) {
+      return;
+    }
+
+    event.preventDefault();
+    const up = button.value.startsWith("su-");
+    const other = up ? item.previousElementSibling : item.nextElementSibling;
+    if (other) {
+      (up ? other : item).before(up ? item : other);
+      button.focus();
+    }
+  });
+
+  // The choice belongs to these conditions: with others it would mix rows that are no longer shown.
+  const table = document.querySelector("[data-selection]");
+  const field = form.querySelector("[data-chosen-rows]");
+  const text = form.querySelector("[data-chosen-text]");
+  const clear = form.querySelector("[data-chosen-clear]");
+  const store = "ti-export-rows";
+  const key = table?.dataset.selection ?? "";
+  let chosen = new Set();
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(store));
+    if (saved?.key === key) {
+      chosen = new Set(saved.rows);
+    }
+  } catch {
+    // Nothing usable: starts empty.
+  }
+
+  const show = () => {
+    field.value = [...chosen].join(",");
+    text.textContent = chosen.size === 0 ? "" : chosen.size === 1 ? "Solo la riga scelta" : `Solo le ${chosen.size} righe scelte`;
+    clear.hidden = chosen.size === 0;
+    sessionStorage.setItem(store, JSON.stringify({ key, rows: [...chosen] }));
+  };
+  if (table) {
+    document.querySelectorAll("[data-select], [data-selection-help]").forEach((part) => (part.hidden = false));
+    for (const box of table.querySelectorAll("tbody input[type=checkbox]")) {
+      box.checked = chosen.has(box.value);
+      box.addEventListener("change", () => {
+        if (box.checked) {
+          chosen.add(box.value);
+        } else {
+          chosen.delete(box.value);
+        }
+        show();
+      });
+    }
+  }
+
+  clear.addEventListener("click", () => {
+    chosen.clear();
+    table?.querySelectorAll("tbody input[type=checkbox]").forEach((box) => (box.checked = false));
+    show();
+  });
+  show();
+})();

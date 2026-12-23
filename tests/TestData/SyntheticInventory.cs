@@ -30,6 +30,7 @@ public sealed class SyntheticInventory
         // A seeded Random is reproducible, which is the point here: nothing in this class is a secret.
 #pragma warning disable CA5394
         var random = new Random(seed);
+        var details = new Random(seed + 1); // Apart, so these fields do not change the statuses.
         var types = Kinds.Select((name, i) => new InstrumentType { Id = i + 1, Name = name }).ToList();
         var departments = Enumerable.Range(1, 12).Select(i => new Department { Id = i, Name = $"Reparto {i:00}" }).ToList();
         var locations = Enumerable.Range(1, 40).Select(i => new Location { Id = i, Name = $"Armadio {i:00}" }).ToList();
@@ -78,6 +79,7 @@ public sealed class SyntheticInventory
                 },
             });
 
+            Describe(instrumentList[^1], details);
             AddHistory(calibrationList, random, id, count, target, ShiftMonths(due ?? ReferenceDate, -interval));
             var hasDue = target is not (InstrumentStatus.NotSubject or InstrumentStatus.NotSuitable or InstrumentStatus.ToBeCalibrated);
             expected[id] = new Expected(target, hasDue ? due : null);
@@ -145,6 +147,16 @@ public sealed class SyntheticInventory
             Calibrations = calibrationList,
             ExpectedByInstrument = new Dictionary<int, Expected>(),
         };
+    }
+
+    /// <summary>The fields that nothing calculates: sometimes empty, sometimes equal in several instruments.</summary>
+    private static void Describe(Instrument instrument, Random random)
+    {
+        instrument.Manufacturer = random.Next(5) == 0 ? null : new[] { "Alfa Misure", "Beta Strumenti", "Gamma & Figli", "Delta" }[random.Next(4)];
+        instrument.Model = random.Next(4) == 0 ? null : string.Create(CultureInfo.InvariantCulture, $"M{random.Next(1, 60)}-{(char)('A' + random.Next(5))}");
+        instrument.Range = random.Next(4) == 0 ? null : string.Create(CultureInfo.InvariantCulture, $"0-{random.Next(1, 20) * 25} mm");
+        instrument.Resolution = random.Next(4) == 0 ? null : new[] { "0,01 mm", "0,02 mm", "0,001 mm" }[random.Next(3)];
+        instrument.Notes = random.Next(3) != 0 ? null : new[] { "Usato in produzione", "Conservare all'asciutto", "Cambiare la batteria" }[random.Next(3)];
     }
 
     private static void AddHistory(

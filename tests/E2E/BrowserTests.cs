@@ -95,6 +95,8 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         ("amministratore", "/admin/aspetto"), ("amministratore", "/admin/aspetto/anteprima"),
         ("amministratore", "/admin/manutenzione"), ("amministratore", "/admin/audit"),
         ("amministratore", "/admin/regole"), ("amministratore", "/admin/posta"), ("amministratore", "/admin/invii"),
+        ("amministratore", "/admin/documenti"), ("lettore", "/export"), ("gestore", "/export?f0=status&o0=AnyOf&v0=Valid&f1=dueDate&o1=NextDays&f2=interval&o2=Between&v2=1&w2=20&contenuto=InstrumentsAndHistory"),
+        ("gestore", "/export/modelli"),
         ("lettore", "/scadenziario"), ("gestore", "/scadenziario?mese=2027-04"),
     ];
 
@@ -153,7 +155,7 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
 
             if (Environment.GetEnvironmentVariable("TI_SCREENSHOTS") is { Length: > 0 } folder && group.Key is "gestore" or "amministratore")
             {
-                foreach (var (path, name) in group.Key == "amministratore" ? [("/admin/regole", "regole"), ("/admin/posta", "posta"), ("/admin/invii", "invii"), ("/admin", "admin")] : new[] { ("/strumenti", "elenco"), ("/strumenti/7", "scheda"), ("/strumenti/7/modifica", "modifica"), ("/elenchi/tipi", "tipi"), ("/", "miei"), ("/strumenti/7/taratura", "taratura"), ("/riassegna?da=2&persona=prova", "riassegna"), ("/scadenziario", "scadenziario") })
+                foreach (var (path, name) in group.Key == "amministratore" ? [("/admin/regole", "regole"), ("/admin/posta", "posta"), ("/admin/invii", "invii"), ("/admin", "admin")] : new[] { ("/strumenti", "elenco"), ("/strumenti/7", "scheda"), ("/strumenti/7/modifica", "modifica"), ("/elenchi/tipi", "tipi"), ("/", "miei"), ("/strumenti/7/taratura", "taratura"), ("/riassegna?da=2&persona=prova", "riassegna"), ("/scadenziario", "scadenziario"), ("/export?f0=status&o0=AnyOf&v0=Valid&f1=dueDate&o1=NextDays&n1=90", "export"), ("/export/modelli", "modelli") })
                 {
                     await page.GotoAsync(path);
                     await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"{name}-{scheme}.png"), FullPage = true });
@@ -187,6 +189,48 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await other.CheckAsync("#theme-System");
         await other.ClickAsync("text=Salva");
         await other.WaitForSelectorAsync("html[data-bs-theme=light]", new() { State = WaitForSelectorState.Attached });
+    }
+
+    [Fact]
+    [Trait("Req", "FR-044")]
+    [Trait("Req", "FR-043")]
+    public async Task An_export_is_built_step_by_step_and_keeps_the_rows_chosen_on_every_page()
+    {
+        await using var context = await running.SignInAsync("lettore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/export");
+        await page.SelectOptionAsync("#aggiungi", "interval");
+        await page.ClickAsync("button[value=aggiungi]");
+        Assert.True(await page.IsVisibleAsync("text=Da completare"));
+        await page.SelectOptionAsync("#o0", "Greater");
+        Assert.False(await page.IsVisibleAsync("#w0")); // Only "between" has a second value.
+        await page.FillAsync("#v0", "3");
+        await page.ClickAsync("text=Aggiorna l'anteprima");
+        await page.WaitForURLAsync("**v0=3*");
+
+        // One row here, one on the next page, then only those two in the file.
+        await page.CheckAsync("tbody tr:nth-child(1) input");
+        var first = await page.Locator("tbody tr:nth-child(1) td:nth-child(2)").InnerTextAsync();
+        await page.ClickAsync("text=Successiva");
+        await page.WaitForURLAsync("**pagina=2*");
+        await page.CheckAsync("tbody tr:nth-child(2) input");
+        var second = await page.Locator("tbody tr:nth-child(2) td:nth-child(2)").InnerTextAsync();
+        Assert.Equal("Solo le 2 righe scelte", await page.InnerTextAsync("[data-chosen-text]"));
+
+        // The code goes after the description, without reloading.
+        await page.ClickAsync("button[value=giu-code]");
+        var download = await page.RunAndWaitForDownloadAsync(() => page.ClickAsync("button[value=Csv]"));
+        Assert.EndsWith(".csv", download.SuggestedFilename, StringComparison.Ordinal);
+        var lines = (await File.ReadAllLinesAsync(await download.PathAsync(), Token)).SkipWhile(l => l.Length > 0).Skip(1).ToList();
+        Assert.StartsWith("Descrizione;Codice;", lines[0], StringComparison.Ordinal);
+        Assert.Equal([first, second], lines.Skip(1).Select(l => l.Split(';')[1]));
+
+        await page.FillAsync("#modello", "Intervalli lunghi");
+        await page.ClickAsync("button[value=salva]");
+        await page.WaitForURLAsync("**salvato=true*");
+        await page.GotoAsync("/export/modelli");
+        await page.ClickAsync("text=Intervalli lunghi");
+        Assert.Equal("3", await page.InputValueAsync("#v0"));
     }
 
     [Theory]

@@ -18,6 +18,7 @@ GRANT SELECT, INSERT, UPDATE ON SCHEMA::app TO ti_web;
 GRANT DELETE ON app.RoleMapping TO ti_web;
 GRANT DELETE ON app.Appearance TO ti_web;
 GRANT DELETE ON app.AppearanceImage TO ti_web;
+GRANT DELETE ON app.ExportTemplate TO ti_web;
 GRANT SELECT ON ops.Installation TO ti_web;
 GRANT UPDATE ON ops.Installation (MaintenanceOn, MaintenanceMessage) TO ti_web;
 GRANT SELECT ON ops.JobRun TO ti_web;

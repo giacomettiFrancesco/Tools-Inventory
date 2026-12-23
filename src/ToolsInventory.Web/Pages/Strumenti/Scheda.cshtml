@@ -11,6 +11,9 @@
 <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
     <h1 class="mb-0">@item.Code</h1>
     <span class="me-auto fs-5"><partial name="_Status" model="item.Status" /></span>
+    <form method="post" action="/strumenti/@item.Id/pdf">
+        <button class="btn btn-outline-primary" type="submit">Scheda in PDF</button>
+    </form>
     @if (manager)
     {
         <a class="btn btn-primary" href="/strumenti/@item.Id/modifica">Modifica</a>

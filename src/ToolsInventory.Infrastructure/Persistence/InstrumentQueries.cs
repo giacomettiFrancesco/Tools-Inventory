@@ -9,6 +9,7 @@ public sealed class InstrumentRow
 {
     public required Instrument Instrument { get; init; }
     public required CalibrationFacts Facts { get; init; }
+    public required bool? LastInTolerance { get; init; }
     public required string TypeName { get; init; }
     public required string DepartmentName { get; init; }
     public required string LocationName { get; init; }
@@ -51,7 +52,7 @@ public static class InstrumentQueries
             from last in db.Calibrations
                 .Where(c => c.InstrumentId == i.Id && c.InstrumentId >= i.Id && c.Void == null)
                 .OrderByDescending(c => c.Date).ThenByDescending(c => c.Id)
-                .Select(c => new { c.Date, c.Suitable })
+                .Select(c => new { c.Date, c.Suitable, c.InTolerance })
                 .Take(1).DefaultIfEmpty()
             join type in db.InstrumentTypes on i.TypeId equals type.Id
             join department in db.Departments on i.DepartmentId equals department.Id
@@ -61,6 +62,7 @@ public static class InstrumentQueries
             select new InstrumentRow
             {
                 Instrument = i,
+                LastInTolerance = last == null ? null : last.InTolerance,
                 TypeName = type.Name,
                 DepartmentName = department.Name,
                 LocationName = location.Name,

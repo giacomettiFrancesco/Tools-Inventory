@@ -96,10 +96,10 @@ public sealed class InventoryDatabase : IAsyncDisposable
         await CopyAsync("Location", ["Id", "Name"], data.Locations.Select(x => new object?[] { x.Id, x.Name }));
         await CopyAsync(
             "Instrument",
-            ["Id", "Code", "Description", "Serial", "TypeId", "DepartmentId", "LocationId", "SubjectToCalibration", "IntervalMonths", "FirstDueDate", "Condition"],
+            ["Id", "Code", "Description", "Serial", "Manufacturer", "Model", "Range", "Resolution", "Notes", "TypeId", "DepartmentId", "LocationId", "SubjectToCalibration", "IntervalMonths", "FirstDueDate", "Condition"],
             data.Instruments.Select(x => new object?[]
             {
-                x.Id, x.Code, x.Description, x.Serial, x.TypeId, x.DepartmentId, x.LocationId, x.SubjectToCalibration,
+                x.Id, x.Code, x.Description, x.Serial, x.Manufacturer, x.Model, x.Range, x.Resolution, x.Notes, x.TypeId, x.DepartmentId, x.LocationId, x.SubjectToCalibration,
                 x.IntervalMonths, x.FirstDueDate?.ToDateTime(default), (int)x.Condition,
             }));
         await CopyAsync(

@@ -12,26 +12,10 @@ public static class Display
     private static readonly CultureInfo Italian = CultureInfo.GetCultureInfo("it-IT");
     private static readonly TimeZoneInfo Rome = TimeZoneInfo.FindSystemTimeZoneById("Europe/Rome");
 
-    public static string Label(InstrumentStatus status) => status switch
-    {
-        InstrumentStatus.Retired => "Dismesso",
-        InstrumentStatus.OutOfService => "Fuori servizio",
-        InstrumentStatus.NotSubject => "Non soggetto",
-        InstrumentStatus.NotSuitable => "Non idoneo",
-        InstrumentStatus.ToBeCalibrated => "Da tarare",
-        InstrumentStatus.Expired => "Scaduto",
-        InstrumentStatus.DueSoon => "In scadenza",
-        _ => "Valido",
-    };
+    public static string Label(InstrumentStatus status) => Labels.Of(status);
 
     /// <summary>Good, warning, error or neutral: decides sign and colour of a status.</summary>
-    public static string Level(InstrumentStatus status) => status switch
-    {
-        InstrumentStatus.Valid => "good",
-        InstrumentStatus.DueSoon or InstrumentStatus.ToBeCalibrated => "warning",
-        InstrumentStatus.Expired or InstrumentStatus.NotSuitable => "error",
-        _ => "neutral",
-    };
+    public static string Level(InstrumentStatus status) => Labels.ToneOf(status).ToString().ToLowerInvariant();
 
     /// <summary>What must be said about the account of a responsible person. Null when all is well.</summary>
     public static string? Problem(AccountState? state) => state switch
@@ -41,24 +25,9 @@ public static class Display
         _ => null,
     };
 
-    public static string Label(InstrumentCondition condition) => condition switch
-    {
-        InstrumentCondition.InUse => "In uso",
-        InstrumentCondition.OutOfService => "Fuori servizio",
-        _ => "Dismesso",
-    };
+    public static string Label(InstrumentCondition condition) => Labels.Of(condition);
 
-    public static string Label(InstrumentSort sort) => sort switch
-    {
-        InstrumentSort.Code => "Codice",
-        InstrumentSort.Description => "Descrizione",
-        InstrumentSort.Type => "Tipo",
-        InstrumentSort.Department => "Reparto",
-        InstrumentSort.Location => "Ubicazione",
-        InstrumentSort.DueDate => "Scadenza",
-        InstrumentSort.Responsible => "Responsabile",
-        _ => "Stato",
-    };
+    public static string Label(InstrumentSort sort) => Labels.Of(sort);
 
     public static string Label(MailKind kind) => kind switch
     {
@@ -83,19 +52,9 @@ public static class Display
         _ => "neutral",
     };
 
-    public static string Result(bool? inTolerance) => inTolerance switch
-    {
-        true => "In tolleranza",
-        false => "Fuori tolleranza",
-        _ => "Non registrato",
-    };
+    public static string Result(bool? inTolerance) => Labels.Result(inTolerance);
 
-    public static string Decision(bool? suitable) => suitable switch
-    {
-        true => "Idoneo",
-        false => "Non idoneo",
-        _ => "Non registrata",
-    };
+    public static string Decision(bool? suitable) => Labels.Decision(suitable);
 
     public static string Size(long bytes) => bytes < 1024 * 1024
         ? string.Create(Italian, $"{Math.Max(1, bytes / 1024)} KB")

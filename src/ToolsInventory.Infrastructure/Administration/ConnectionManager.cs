@@ -228,7 +228,7 @@ public sealed partial class ConnectionManager(
                     EXEC (N'
                         SELECT 1, InstallationId, RetiredAt, ActivationEpoch,
                             -- The change of database writes in both: only the entries about the data tell which one is newer.
-                            (SELECT MAX(At) FROM audit.Entry WHERE Entity <> ''Installation'' AND NOT (Entity = ''Setting'' AND EntityId = N''connection'')),
+                            (SELECT MAX(At) FROM audit.Entry WHERE Entity NOT IN (''Installation'', ''Export'') AND NOT (Entity = ''Setting'' AND EntityId = N''connection'')),
                             (SELECT COUNT(*) FROM app.Instrument), (SELECT COUNT(*) FROM app.Calibration),
                             (SELECT STRING_AGG(MigrationId, '','') FROM ops.MigrationHistory),
                             CAST(CONNECTIONPROPERTY(''auth_scheme'') AS nvarchar(40)),

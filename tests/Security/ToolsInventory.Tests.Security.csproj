@@ -19,5 +19,6 @@
     <Compile Include="../Integration/InventoryDatabase.cs" />
     <Compile Include="../Integration/TestCaller.cs" />
     <ProjectReference Include="../TestData/ToolsInventory.TestData.csproj" />
+    <None Include="../../samples/logo-placeholder.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

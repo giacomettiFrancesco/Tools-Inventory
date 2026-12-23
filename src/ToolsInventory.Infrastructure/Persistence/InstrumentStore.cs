@@ -141,7 +141,7 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
         return query;
     }
 
-    private static IQueryable<InstrumentRow> Order(
+    internal static IQueryable<InstrumentRow> Order(
         IQueryable<InstrumentRow> query, InstrumentSort sort, bool descending, Expression<Func<InstrumentRow, InstrumentStatus>> status)
     {
         var ordered = sort switch

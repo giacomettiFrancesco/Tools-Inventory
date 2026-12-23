@@ -4,7 +4,7 @@ Le esegue il committente, oppure l'agente dopo conferma (DEC-014). Non bloccano 
 
 | # | Prova | Nata in | Quando | Perché non qui |
 |---|---|---|---|---|
-| HW-1 | Aprire in Excel il file XLSX di prova: nessun avviso di riparazione, logo non deformato, filtri e stampa | Fase 0 | Appena possibile | Excel non è installato sulla macchina di sviluppo |
+| HW-1 | Aprire in Excel i file XLSX di prova, anche quello con lo storico in un secondo foglio: nessun avviso di riparazione, logo non deformato, filtri e stampa | Fase 0 | Appena possibile | Excel non è installato sulla macchina di sviluppo |
 | HW-2 | Accesso Kerberos a IIS con gMSA, provider `Negotiate:Kerberos`, Extended Protection | Fase 0 | Appena chiuso il blocco 1b | La macchina non è in dominio |
 | HW-5 | Attività pianificata eseguita con il gMSA dei processi | Fase 1 | Come HW-2 | Come HW-2 |
 | HW-6 | Active Directory con gli account veri: ricerca di gruppi e persone, assegnazione, allineamento giornaliero | Fase 1 | Come HW-2 | Come HW-2 |
@@ -12,4 +12,4 @@ Le esegue il committente, oppure l'agente dopo conferma (DEC-014). Non bloccano 
 | HW-4 | Password di posta con DPAPI-NG legato al gruppo dei due gMSA (`secretsGroup`, Allegato C.1): salvarla dal pannello, poi farla usare all'attività pianificata | Fase 0 | Solo se il relay chiede una password | Come sopra |
 | HW-7 | Invio dal relay vero: mail di prova dalla pagina Posta, poi una mail dell'attività pianificata. Controllare aspetto e logo in Outlook | Fase 3 | Quando il relay accetta la VM (D1) | Qui c'è solo un server di posta finto |
 
-**File per HW-1:** `tests/Benchmarks/bin/Release/net10.0/samples/trial.xlsx`, creato da `ToolsInventory.Benchmarks export docs/benchmark`.
+**File per HW-1:** `tests/Benchmarks/bin/Release/net10.0/samples/*.xlsx`, creati da `ToolsInventory.Benchmarks export docs/benchmark`.

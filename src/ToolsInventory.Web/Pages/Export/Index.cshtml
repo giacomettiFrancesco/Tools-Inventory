@@ -1,0 +1,261 @@
+@page "/export"
+@using ToolsInventory.Application.Export
+@using ToolsInventory.Application.Instruments
+@model ToolsInventory.Web.Pages.Export.IndexModel
+@{
+    ViewData["Title"] = "Export";
+    var definition = Model.Definition;
+    var fields = definition.Columns.Select(c => FieldCatalog.Find(c)!).ToList();
+}
+<div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+    <h1 class="me-auto mb-0">Export</h1>
+    <a class="btn btn-outline-primary" href="/export/modelli">Modelli (@Model.Templates.Count)</a>
+</div>
+@if (Model.Problem is { } problem)
+{
+    <p class="alert alert-danger" role="alert">@problem</p>
+}
+else if (Model.Saved)
+{
+    <p class="alert alert-success" role="status">Modello salvato. Lo trovi nella pagina <a href="/export/modelli">Modelli</a>.</p>
+}
+<form method="post" id="export" novalidate data-export-form>
+    @* The first button of a form is the one that answers to the Enter key. *@
+    <button class="visually-hidden" type="submit" name="azione" value="aggiorna" tabindex="-1" aria-hidden="true">Aggiorna</button>
+    <section aria-labelledby="condizioni">
+        <h2 class="fs-4" id="condizioni">1. Quali strumenti</h2>
+        @if (definition.Conditions.Count == 0)
+        {
+            <p>Tutti. Aggiungi una condizione per restringere.</p>
+        }
+        else
+        {
+            <p>Valgono solo gli strumenti che rispettano tutte le condizioni.</p>
+        }
+        @for (var i = 0; i < definition.Conditions.Count; i++)
+        {
+            var condition = definition.Conditions[i];
+            var field = FieldCatalog.Find(condition.Field)!;
+            var complete = ExportRules.IsComplete(condition);
+            <fieldset class="ti-condition" data-condition>
+                <legend class="fs-6">@field.Label</legend>
+                <input type="hidden" name="f@(i)" value="@field.Key" />
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label" for="o@(i)">Condizione</label>
+                        <select class="form-select" id="o@(i)" name="o@(i)" data-operator>
+                            @foreach (var option in field.Operators)
+                            {
+                                <option value="@option" selected="@(option == condition.Operator)">@FieldCatalog.LabelOf(option)</option>
+                            }
+                        </select>
+                    </div>
+                    @if (field.Kind == FieldKind.Choice)
+                    {
+                        <div class="col-md-6" data-for="AnyOf NoneOf">
+                            <label class="form-label" for="v@(i)">Valori (con Ctrl se ne scelgono più di uno)</label>
+                            <select class="form-select" id="v@(i)" name="v@(i)" multiple size="4">
+                                @foreach (var option in Model.Choices[field.Key])
+                                {
+                                    <option value="@option.Value" selected="@condition.Values.Contains(option.Value)">@option.Label</option>
+                                }
+                            </select>
+                        </div>
+                    }
+                    else
+                    {
+                        var days = condition.Operator is FilterOperator.NextDays or FilterOperator.LastDays;
+                        var type = field.Kind switch { FieldKind.Date => "date", FieldKind.Number => "number", _ => "text" };
+                        <div class="col-md-3" data-for="Contains StartsWith Is IsNot Before After Between Greater Less">
+                            <label class="form-label" for="v@(i)">Valore</label>
+                            <input class="form-control" id="v@(i)" name="v@(i)" type="@type" min="@(type == "number" ? "0" : null)" maxlength="@(type == "text" ? "200" : null)" value="@(days ? null : condition.Values.ElementAtOrDefault(0))" autocomplete="off" />
+                        </div>
+                        @if (field.Operators.Contains(FilterOperator.Between))
+                        {
+                            <div class="col-md-3" data-for="Between">
+                                <label class="form-label" for="w@(i)">e (solo per "tra")</label>
+                                <input class="form-control" id="w@(i)" name="w@(i)" type="@type" min="@(type == "number" ? "0" : null)" value="@(condition.Operator == FilterOperator.Between ? condition.Values.ElementAtOrDefault(1) : null)" autocomplete="off" />
+                            </div>
+                        }
+                        @if (field.Operators.Contains(FilterOperator.NextDays))
+                        {
+                            <div class="col-md-2" data-for="NextDays LastDays">
+                                <label class="form-label" for="n@(i)">Quanti giorni</label>
+                                <input class="form-control" id="n@(i)" name="n@(i)" type="number" min="0" value="@(days ? condition.Values.ElementAtOrDefault(0) : null)" autocomplete="off" />
+                            </div>
+                        }
+                    }
+                    <div class="col-auto">
+                        <button class="btn btn-outline-secondary" type="submit" name="azione" value="togli-@i" aria-label="Togli la condizione su @field.Label">Togli</button>
+                    </div>
+                </div>
+                @if (!complete)
+                {
+                    <p class="ti-status ti-status-warning mb-0 mt-2">Da completare: per ora non conta</p>
+                }
+            </fieldset>
+        }
+        <div class="d-flex flex-wrap align-items-end gap-2 mb-4">
+            <div>
+                <label class="form-label" for="aggiungi">Nuova condizione su</label>
+                <select class="form-select" id="aggiungi" name="aggiungi">
+                    @foreach (var field in FieldCatalog.All)
+                    {
+                        <option value="@field.Key">@field.Label</option>
+                    }
+                </select>
+            </div>
+            <button class="btn btn-outline-primary" type="submit" name="azione" value="aggiungi">Aggiungi</button>
+            <button class="btn btn-primary" type="submit" name="azione" value="aggiorna">Aggiorna l'anteprima</button>
+            <a class="btn btn-outline-secondary" href="/export">Ricomincia</a>
+        </div>
+    </section>
+    <div class="row g-4">
+        <section class="col-lg-5" aria-labelledby="colonne">
+            <h2 class="fs-4" id="colonne">2. Quali colonne</h2>
+            @* Says that the list has been sent, also when every box is empty. *@
+            <input type="hidden" name="col" value="" />
+            <ol class="ti-columns" data-columns>
+                @foreach (var (field, chosen) in Model.Columns)
+                {
+                    <li>
+                        <div class="form-check me-auto mb-0">
+                            <input class="form-check-input" type="checkbox" id="col-@field.Key" name="col" value="@field.Key" checked="@chosen" />
+                            <label class="form-check-label" for="col-@field.Key">@field.Label</label>
+                        </div>
+                        <button class="btn btn-sm btn-outline-secondary" type="submit" name="azione" value="su-@field.Key" aria-label="Su: @field.Label">Su</button>
+                        <button class="btn btn-sm btn-outline-secondary" type="submit" name="azione" value="giu-@field.Key" aria-label="Giù: @field.Label">Giù</button>
+                    </li>
+                }
+            </ol>
+        </section>
+        <section class="col-lg-7" aria-labelledby="documento">
+            <h2 class="fs-4" id="documento">3. Il documento</h2>
+            <div class="mb-3">
+                <label class="form-label" for="titolo">Titolo</label>
+                <input class="form-control" id="titolo" name="titolo" value="@definition.Title" maxlength="@ExportDefinition.TitleMaximumLength" autocomplete="off" />
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="contenuto">Contenuto</label>
+                    <select class="form-select" id="contenuto" name="contenuto">
+                        @foreach (var (value, label) in new[] { (ExportContent.Instruments, "Strumenti"), (ExportContent.InstrumentsAndHistory, "Strumenti e storico tarature"), (ExportContent.History, "Solo lo storico tarature") })
+                        {
+                            <option value="@value" selected="@(value == definition.Content)">@label</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="orientamento">Pagina</label>
+                    <select class="form-select" id="orientamento" name="orientamento">
+                        <option value="orizzontale" selected="@definition.Landscape">Orizzontale</option>
+                        <option value="verticale" selected="@(!definition.Landscape)">Verticale</option>
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="ordine">In ordine di</label>
+                    <select class="form-select" id="ordine" name="ordine">
+                        @foreach (var sort in Enum.GetValues<InstrumentSort>().Where(s => s != InstrumentSort.Urgency))
+                        {
+                            <option value="@sort" selected="@(sort == definition.Sort)">@Display.Label(sort)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-6 align-self-end">
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" id="inverso" name="inverso" value="true" checked="@definition.Descending" />
+                        <label class="form-check-label" for="inverso">Al contrario</label>
+                    </div>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-4">
+                <input type="hidden" name="righe" value="" data-chosen-rows />
+                <button class="btn btn-primary" type="submit" formaction="/export/genera" name="formato" value="Xlsx">Scarica in Excel</button>
+                <button class="btn btn-outline-primary" type="submit" formaction="/export/genera" name="formato" value="Pdf">PDF</button>
+                <button class="btn btn-outline-primary" type="submit" formaction="/export/genera" name="formato" value="Csv">CSV</button>
+                <span data-chosen-text role="status"></span>
+                <button class="btn btn-sm btn-outline-secondary" type="button" data-chosen-clear hidden>Togli la scelta</button>
+            </div>
+            <fieldset class="ti-condition">
+                <legend class="fs-6">Salva come modello</legend>
+                <div class="d-flex flex-wrap align-items-end gap-2">
+                    <div>
+                        <label class="form-label" for="modello">Nome del modello</label>
+                        <input class="form-control" id="modello" name="modello" maxlength="@SaveTemplate.NameMaximumLength" autocomplete="off" aria-describedby="modello-help" />
+                    </div>
+                    @if (Model.MayShare)
+                    {
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="condiviso" name="condiviso" value="true" />
+                            <label class="form-check-label" for="condiviso">Condiviso con tutti</label>
+                        </div>
+                    }
+                    <button class="btn btn-outline-primary" type="submit" name="azione" value="salva">Salva il modello</button>
+                </div>
+                <p class="form-text mb-0" id="modello-help">Conserva condizioni, colonne, ordine, titolo e pagina, non le righe scelte a mano. Se il nome esiste già, il modello viene sostituito.</p>
+            </fieldset>
+        </section>
+    </div>
+</form>
+@if (Model.Preview is { } result)
+{
+    <h2 class="fs-4 mt-4">Anteprima</h2>
+    if (result.Total == 0)
+    {
+        <p>Nessuno strumento corrisponde alle condizioni.</p>
+    }
+    else
+    {
+        <p>@result.Total strumenti, pagina @result.Number di @result.Count. <span data-selection-help hidden>Spunta le righe per esportare solo quelle: la scelta resta anche cambiando pagina.</span></p>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover" data-selection="@Model.SelectionKey">
+                <thead>
+                    <tr>
+                        <th scope="col" data-select hidden><span class="visually-hidden">Scegli</span></th>
+                        @foreach (var field in fields)
+                        {
+                            <th scope="col">@field.Label</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in result.Items)
+                    {
+                        <tr>
+                            <td data-select hidden><input class="form-check-input" type="checkbox" value="@row.Id" aria-label="Scegli @row.Code" /></td>
+                            @foreach (var field in fields)
+                            {
+                                var (text, level) = ToolsInventory.Web.Pages.Export.IndexModel.Show(field.Value!(row));
+                                <td>
+                                    @if (level is null)
+                                    {
+                                        @text
+                                    }
+                                    else
+                                    {
+                                        <span class="ti-status ti-status-@level">@text</span>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <nav aria-label="Pagine">
+            <ul class="pagination">
+                @if (result.Number > 1)
+                {
+                    <li class="page-item"><a class="page-link" href="@ExportQuery.Address(definition, result.Number - 1)">Precedente</a></li>
+                }
+                @if (result.Number < result.Count)
+                {
+                    <li class="page-item"><a class="page-link" href="@ExportQuery.Address(definition, result.Number + 1)">Successiva</a></li>
+                }
+            </ul>
+        </nav>
+    }
+}
+@section Scripts {
+    <script src="~/js/export.js" asp-append-version="true"></script>
+}

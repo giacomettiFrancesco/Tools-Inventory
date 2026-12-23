@@ -16,7 +16,7 @@ namespace ToolsInventory.Tests.Security;
 /// <summary>The administration panel. Each test has its own database: roles and maintenance concern everybody.</summary>
 public class AdminTests
 {
-    private static readonly string[] Pages = ["/admin", "/admin/connessione", "/admin/ruoli", "/admin/aspetto", "/admin/aspetto/anteprima", "/admin/manutenzione", "/admin/audit", "/admin/regole", "/admin/posta", "/admin/invii"];
+    private static readonly string[] Pages = ["/admin", "/admin/connessione", "/admin/ruoli", "/admin/aspetto", "/admin/aspetto/anteprima", "/admin/manutenzione", "/admin/audit", "/admin/documenti", "/admin/regole", "/admin/posta", "/admin/invii"];
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

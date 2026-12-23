@@ -27,9 +27,11 @@ Verifica indipendente di §13.3 sulla Fase 1, fatta il 23/12/2026: 8 difetti ser
 
 **Fase 1: chiusa** (tag `v0.2.0`), unita in `main` con la pull request n. 2.
 
-**Fase 3: scritta** sul branch `feat/3-mail`. Scadenziario, promemoria, riepilogo del lunedì, avviso di strumento non idoneo, coda con nuovi tentativi, pagine Regole, Posta e Invii, password di posta cifrata. Provata con un server di posta finto: nessun invio vero. Verifica indipendente di §13.3 fatta il 23/12/2026: 4 difetti seri e 7 minori, tutti corretti.
+**Fase 3: chiusa** (tag `v0.4.0`), unita in `main` con la pull request n. 4. Scadenziario, promemoria, riepilogo del lunedì, avviso di strumento non idoneo, coda con nuovi tentativi, pagine Regole, Posta e Invii, password di posta cifrata. Provata con un server di posta finto: nessun invio vero. Verifica indipendente di §13.3 fatta il 23/12/2026: 4 difetti seri e 7 minori, tutti corretti.
 
-**Prossimo passo:** merge della Fase 3, poi Fase 4 (export). L'invio dal relay reale è la prova HW-7. Prove `hw` appena c'è una macchina in dominio.
+**Fase 4: scritta** sul branch `feat/4-export`. Export di elenco, scadenziario, storico ed elenco per responsabile in Excel, PDF e CSV; export massivo con condizioni libere, scelta di righe e colonne e modelli; scheda dello strumento in PDF; testi dei documenti dal pannello.
+
+**Prossimo passo:** merge della Fase 4, poi le correzioni emerse dall'analisi delle Fasi 1-3 e la Fase 5 (import). L'invio dal relay reale è la prova HW-7. Prove `hw` appena c'è una macchina in dominio.
 
 Verificato il 23/12/2026: `scripts/verify` verde anche su un clone pulito in modalità CI, su Windows. Verifica indipendente di §13.3 fatta lo stesso giorno sulla pull request n. 1: 2 difetti seri e 12 minori. Corretti tutti tranne uno, la disinstallazione che non distingue ciò che Setup ha creato: si chiude con il diario del blocco 1b.
 

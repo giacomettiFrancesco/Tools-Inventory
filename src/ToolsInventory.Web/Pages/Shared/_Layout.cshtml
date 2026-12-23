@@ -37,6 +37,7 @@
                 {
                     <a class="nav-link" href="/strumenti" aria-current="@(path.StartsWith("/strumenti", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Strumenti</a>
                     <a class="nav-link" href="/scadenziario" aria-current="@(path.StartsWith("/scadenziario", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Scadenziario</a>
+                    <a class="nav-link" href="/export" aria-current="@(path.StartsWith("/export", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Export</a>
                 }
                 @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Manager)))
                 {
