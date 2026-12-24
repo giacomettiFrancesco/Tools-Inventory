@@ -60,6 +60,38 @@ public class ListTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         }
     }
 
+    [Fact]
+    [Trait("Req", "FR-001")]
+    [Trait("Req", "NFR-08")]
+    public async Task A_code_reached_with_the_keyboard_leaves_the_header_also_when_the_browser_does_not_scroll()
+    {
+        await using var context = await running.SignInAsync("lettore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/strumenti");
+        // Beyond the link that leads to the content: when it leaves, the page moves.
+        await page.Keyboard.PressAsync("Tab");
+        await page.Keyboard.PressAsync("Tab");
+        // Half of the code is under the header, and the focus arrives without the scroll of the browser, that at times skips it.
+        const string HalfCovered =
+            """
+            const link = document.querySelectorAll('table.ti-instruments tbody a')[20];
+            const header = document.querySelector('table.ti-instruments thead th');
+            const place = () => link.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+            window.scrollTo({ top: window.scrollY + link.getBoundingClientRect().top - header.offsetHeight + 8, behavior: 'instant' });
+            """;
+        var (before, after) = (
+            await page.EvaluateAsync<double>($"() => {{ {HalfCovered} return place(); }}"),
+            await page.EvaluateAsync<double>($"() => {{ {HalfCovered} link.focus({{ preventScroll: true }}); return place(); }}"));
+        Assert.InRange(before, -9, -7);
+        Assert.InRange(after, 0, 100);
+
+        // Not with the mouse: the row would move away between the press and the release, and the click would be lost.
+        await page.EvaluateAsync("() => document.activeElement.blur()");
+        var point = await page.EvaluateAsync<double[]>($"() => {{ {HalfCovered} const box = link.getBoundingClientRect(); return [box.left + 5, box.bottom - 3]; }}");
+        await page.Mouse.ClickAsync((float)point[0], (float)point[1], new() { Delay = 200 });
+        await page.WaitForURLAsync("**/strumenti/*");
+    }
+
     [Theory]
     [Trait("Req", "NFR-08")]
     [Trait("Req", "FR-001")]
