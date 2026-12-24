@@ -556,8 +556,11 @@ public sealed class SqlLoginTests(SqlLoginInstallation installation) : IClassFix
         Assert.Equal(before, Kept);
         await RequireWorkingAsync(_context);
 
-        // A process that does not end must not leave the site stopped.
+        // A process that does not end must not leave the site stopped, and neither must an error that nobody has thought of.
         Assert.Equal(SetupOutcome.RolledBack, await Commands(log, failAt: "stopping").ChangePasswordsAsync(Token));
+        Assert.Equal(before, Kept);
+        await RequireWorkingAsync(_context);
+        Assert.Equal(SetupOutcome.RolledBack, await Commands(log, failAt: "kept", failure: new System.Security.Cryptography.CryptographicException("Guasto della prova.")).ChangePasswordsAsync(Token));
         Assert.Equal(before, Kept);
         await RequireWorkingAsync(_context);
 
@@ -848,7 +851,7 @@ public sealed class SqlLoginTests(SqlLoginInstallation installation) : IClassFix
         }
     }
 
-    private SetupCommands Commands(TextWriter log, SqlPasswords? passwords = null, string? crashAt = null, SetupOptions? options = null, bool noRights = false, string? failAt = null)
+    private SetupCommands Commands(TextWriter log, SqlPasswords? passwords = null, string? crashAt = null, SetupOptions? options = null, bool noRights = false, string? failAt = null, Exception? failure = null)
     {
         var context = new SetupContext(_context.Answers, _context.Payload) { Passwords = passwords ?? new SqlPasswords { Setup = installation.InstallerPassword } };
         return new SetupCommands(context, new SetupJournal(context.JournalPath), installation.Work, log, options ?? new SetupOptions())
@@ -862,7 +865,7 @@ public sealed class SqlLoginTests(SqlLoginInstallation installation) : IClassFix
                     Crash(stage, crashAt);
                     if (stage == failAt)
                     {
-                        throw new InvalidOperationException("Guasto della prova.");
+                        throw failure ?? new InvalidOperationException("Guasto della prova.");
                     }
                 },
             },
