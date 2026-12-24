@@ -4,6 +4,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
@@ -13,6 +14,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.EventLog;
+using Microsoft.Extensions.Options;
 using Serilog;
 using Serilog.Formatting.Compact;
 using ToolsInventory.Application;
@@ -159,7 +161,7 @@ public static class WebApp
     /// <summary>Setup only tells the site where its folder is; everything else is in the files inside it.</summary>
     private static void ReadInstallation(ConfigurationManager configuration, InstallationFiles files)
     {
-        var hash = LoadedSettings.HashOf(files.HostFile); // Before reading: a change in between is noticed.
+        var hash = InstallationFiles.WhenFree(() => LoadedSettings.HashOf(files.HostFile)); // Before reading: a change in between is noticed.
         var host = files.ReadHost();
         // After a change from the panel the new database has one minute to answer; then the previous one comes back.
         var connection = ConnectionManager.ConfirmAsync(files, host, TimeSpan.FromSeconds(60), CancellationToken.None).GetAwaiter().GetResult();
@@ -333,9 +335,9 @@ public static class WebApp
         // connection must work without the database. Setup creates the folder and sets its permissions.
         if (OperatingSystem.IsWindows() && builder.Configuration["Keys:Directory"] is { Length: > 0 } directory)
         {
+            builder.Services.AddSingleton<IConfigureOptions<KeyManagementOptions>>(s => new KeyFiles(new DirectoryInfo(directory), s.GetRequiredService<ILoggerFactory>()));
             builder.Services.AddDataProtection()
                 .SetApplicationName("ToolsInventory")
-                .PersistKeysToFileSystem(new DirectoryInfo(directory))
                 .ProtectKeysWithDpapi(protectToLocalMachine: true); // A gMSA has no loaded profile; the folder permissions do the rest.
         }
     }

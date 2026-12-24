@@ -9,4 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="../ToolsInventory.Infrastructure/ToolsInventory.Infrastructure.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ToolsInventory.Tests.Security" />
+  </ItemGroup>
 </Project>

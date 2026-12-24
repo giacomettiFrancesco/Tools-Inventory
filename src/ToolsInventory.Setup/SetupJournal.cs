@@ -182,7 +182,7 @@ public sealed class SetupJournal
             JsonSerializer.Serialize(file, content);
         }
 
-        File.Move(temporary, _path, overwrite: true);
+        InstallationFiles.Replace(temporary, _path);
     }
 
     private sealed record JournalContent(

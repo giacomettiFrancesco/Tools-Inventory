@@ -16,11 +16,11 @@ public sealed class InventoryDatabase : IAsyncDisposable
 
     public string ConnectionString { get; }
 
-    public static async Task<InventoryDatabase> CreateAsync(SyntheticInventory? data, CancellationToken cancellationToken)
+    public static async Task<InventoryDatabase> CreateAsync(SyntheticInventory? data, CancellationToken cancellationToken, string? name = null)
     {
         var connectionString = new SqlConnectionStringBuilder(TestDatabase.ServerConnectionString)
         {
-            InitialCatalog = TestDatabase.NewName(),
+            InitialCatalog = name ?? TestDatabase.NewName(),
         }.ConnectionString;
         var database = new InventoryDatabase(connectionString);
         try

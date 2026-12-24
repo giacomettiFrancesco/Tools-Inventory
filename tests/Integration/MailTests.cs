@@ -151,6 +151,29 @@ public class MailTests
     }
 
     [Fact]
+    [Trait("Req", "FR-031")]
+    [Trait("Req", "NFR-06")]
+    public async Task After_a_run_with_the_clock_ahead_the_reminders_go_on()
+    {
+        // A server may start with a wrong clock and correct it some minutes later: one run is enough.
+        await using var world = await MailWorld.CreateAsync(Token);
+        await world.AddInstrumentAsync(1, "CLOCK-1", new DateOnly(2027, 1, 20));
+        await world.RunAsync(ManualTime.At(new DateOnly(2030, 1, 4), 8));
+        world.Relay.Refuse = _ => 450; // For the moment: the next attempt is decided with the same clock.
+        await world.RunAsync(ManualTime.At(new DateOnly(2030, 1, 11), 8));
+        world.Relay.Refuse = _ => null;
+        Assert.Contains(await world.QueueAsync(), m => m.State == MailState.Pending);
+
+        await world.RunAsync(ManualTime.At(new DateOnly(2027, 1, 13), 8));
+        Assert.Single(world.Received(), m => m.Message.Subject == "Tarature in scadenza: 1");
+        Assert.DoesNotContain(await world.QueueAsync(), m => m.State == MailState.Pending);
+        await world.RunAsync(ManualTime.At(new DateOnly(2027, 1, 14), 8)); // Already told.
+        Assert.Single(world.Received(), m => m.Message.Subject == "Tarature in scadenza: 1");
+        await world.RunAsync(ManualTime.At(new DateOnly(2027, 1, 20), 8));
+        Assert.Equal(2, world.Received().Count(m => m.Message.Subject == "Tarature in scadenza: 1"));
+    }
+
+    [Fact]
     [Trait("Req", "FR-032")]
     public async Task The_summary_leaves_once_a_week_even_if_empty_and_after_a_stop()
     {

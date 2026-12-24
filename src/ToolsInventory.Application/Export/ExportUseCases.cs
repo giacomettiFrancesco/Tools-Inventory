@@ -155,7 +155,8 @@ public sealed class DocumentMaker(
     internal static string Plain(string title)
     {
         var name = new StringBuilder();
-        foreach (var c in title.Normalize(NormalizationForm.FormD))
+        // Two code points are not characters: with one of them the text cannot be normalised.
+        foreach (var c in title.Replace('\uFFFE', ' ').Replace('\uFFFF', ' ').Normalize(NormalizationForm.FormD))
         {
             if (char.IsAsciiLetterOrDigit(c))
             {

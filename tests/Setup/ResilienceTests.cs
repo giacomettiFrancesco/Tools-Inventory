@@ -111,6 +111,31 @@ public sealed class ResilienceTests(Installation installation) : IClassFixture<I
         await AnswersAsync("/health/live", HttpStatusCode.OK, "at the end");
     }
 
+    [Fact]
+    [Trait("Req", "FR-070")]
+    public async Task A_pool_that_windows_has_closed_because_its_account_could_not_sign_in_starts_again()
+    {
+        // As when the server starts before the domain controllers: IIS says "stopped", as if somebody had done it.
+        RequireInstallation();
+        await AnswersAsync("/health/live", HttpStatusCode.OK, "at the beginning");
+        Run("inetsrv\\appcmd.exe", "set", "apppool", Pool, "/processModel.identityType:SpecificUser", "/processModel.userName:ti-test-nobody", "/processModel.password:x");
+        try
+        {
+            await AnswersAsync("/health/live", HttpStatusCode.ServiceUnavailable, "with an account that cannot sign in");
+            await UntilAsync(() => Task.FromResult(PoolState() == "Stopped"), "Windows has not closed the pool.");
+        }
+        finally
+        {
+            Run("inetsrv\\appcmd.exe", "set", "apppool", Pool, "/processModel.identityType:ApplicationPoolIdentity", "/processModel.userName:", "/processModel.password:");
+        }
+
+        Assert.Equal("Stopped", PoolState()); // The account is right again, and nothing happens by itself.
+        Run("schtasks.exe", "/Run", "/TN", _context.TaskNameOf(SetupContext.WatchCommand));
+        await AnswersAsync("/health/live", HttpStatusCode.OK, "after the control");
+    }
+
+    private string PoolState() => Run("inetsrv\\appcmd.exe", "list", "apppool", $"/name:{Pool}", "/text:state").Trim();
+
     /// <summary>Replacements written by the watchdog of this installation, whose name is unique.</summary>
     private int Replacements()
     {

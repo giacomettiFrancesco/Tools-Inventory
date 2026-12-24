@@ -14,6 +14,9 @@ public sealed class Outbox(InventoryDbContext db) : IOutbox
 
     /// <summary>For one run: the others wait for the next one, a quarter of an hour later.</summary>
     private const int MaximumForRun = 500;
+
+    /// <summary>No attempt is ever put off for so long (RetryRule): a later one was decided while the clock was ahead.</summary>
+    private static readonly TimeSpan LongestWait = TimeSpan.FromHours(5);
     private const int ErrorMaximumLength = 500;
     private static readonly JsonSerializerOptions Json = new() { Encoder = JavaScriptEncoder.Create(UnicodeRanges.All) };
 
@@ -48,7 +51,7 @@ public sealed class Outbox(InventoryDbContext db) : IOutbox
     public async Task<IReadOnlyList<int>> ListDueAsync(DateTime now, CancellationToken cancellationToken) =>
         // The column has whole seconds and SQL Server rounds up: what was prepared a moment ago would wait for the next run.
         // A message that has already failed goes last: if it is the one that breaks the connection, the others leave first.
-        await db.OutboxMails.Where(m => m.State == MailState.Pending && m.Kind != MailKind.Test && m.NextAttemptAt <= now.AddSeconds(1))
+        await db.OutboxMails.Where(m => m.State == MailState.Pending && m.Kind != MailKind.Test && (m.NextAttemptAt <= now.AddSeconds(1) || m.NextAttemptAt > now + LongestWait))
             .OrderBy(m => m.Attempts).ThenBy(m => m.CreatedAt).ThenBy(m => m.Id).Select(m => m.Id).Take(MaximumForRun).ToListAsync(cancellationToken);
 
     public async Task<IQueuedMail?> LoadAsync(int id, CancellationToken cancellationToken) =>
