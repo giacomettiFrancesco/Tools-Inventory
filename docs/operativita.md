@@ -1,6 +1,6 @@
 # Tools Inventory, manuale operativo
 
-Per il reparto ICT. Versione 0.19 del programma. Tutti i nomi sono inventati: sostituiscili con i tuoi, ma non scriverli nel repository, che è pubblico.
+Per il reparto ICT. Versione 0.20 del programma. Tutti i nomi sono inventati: sostituiscili con i tuoi, ma non scriverli nel repository, che è pubblico.
 
 `[DA VERIFICARE]` indica ciò che è stato letto nel codice ma si può confermare solo sull'ambiente reale: dominio, gMSA, relay di posta, istanza SQL.
 
@@ -379,7 +379,7 @@ La scelta consigliata è un relay interno senza password.
 2. In **Mail di prova** scrivi il tuo indirizzo e premi **Invia la prova**. Parte anche a mail spente, ma non in manutenzione.
 3. Controlla che il messaggio arrivi `[DA VERIFICARE]`.
 
-- **STARTTLS (porte 25 e 587)** oppure **TLS dall'inizio (porta 465)**. Il certificato del server di posta deve essere attendibile per il server applicativo.
+- **STARTTLS (porte 25 e 587)** oppure **TLS dall'inizio (porta 465)**. Il certificato del server di posta deve essere attendibile per il server applicativo. Se è di un'autorità aziendale, il suo certificato radice deve essere già su questo computer; il server di posta deve presentare anche gli intermedi. La lista dei certificati revocati non serve.
 - Il nome del server deve finire con un suffisso ammesso con Setup.
 - Con un nome utente servono la password, una connessione cifrata e `secretsGroup` `[DA VERIFICARE]`. La password salvata non si può rileggere. Se cambi server, porta o utente devi riscriverla.
 
@@ -769,7 +769,12 @@ Se l'attivazione si interrompe, esegui `rollback` sul nuovo server: la annulla s
 
 ### Server perso
 
-Come sopra, senza il server vecchio. `activate` si accorge che non risponde e chiede di ripetere con `--confirm`. Se il vecchio dovesse riaccendersi, il database gli impedirà di scrivere.
+Come sopra, senza il server vecchio: Windows nuovo, `attach`, poi `activate`, che si accorge che il vecchio non risponde e chiede di ripetere con `--confirm`. Provato: 24 secondi in tutto, dopo aver preparato Windows e il certificato.
+
+- **Tornano da soli**, perché sono nel database: strumenti, tarature, PDF, responsabili, ruoli, regole, server di posta, coda delle mail, aspetto, modelli, registro modifiche. Nessuno riceve due volte lo stesso promemoria.
+- **Servono di nuovo**: il certificato del sito con la chiave privata, i gMSA autorizzati sul nuovo computer, il DNS. Se le cartelle non erano quelle iniziali, riscrivi `installDirectory` e `dataDirectory` nel file.
+- **Si perdono**: i log del vecchio server. Un modulo lasciato aperto va ricaricato. 
+Se il vecchio dovesse riaccendersi, il database gli impedirà di scrivere.
 
 ### Cambiano server e istanza SQL
 

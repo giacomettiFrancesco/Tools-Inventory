@@ -69,6 +69,8 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 
 **SQL Server con utente e password:** scritta sul branch `feat/sql-login`, versione 0.19.0 (DEC-103…107). Per un'istanza fuori dal dominio. Provata su IIS con un'istanza locale; resta da provare con un server remoto e un certificato verificato.
 
+**Server perso e posta:** scritta sul branch `fix/mail-and-recovery`, versione 0.20.0 (DEC-118, DEC-119). Server ricostruito dal solo database in 24 secondi, con dati, PDF e posta uguali a prima. Corretto un difetto: su un server senza Internet la posta cifrata rifiutava anche un certificato buono.
+
 **Prova su un server:** la guida è in [PROVA-SERVER.md](PROVA-SERVER.md), con e senza dominio.
 
 **Prossimo passo:** le risposte del committente a D16, D19 e D20 in [DOMANDE.md](DOMANDE.md), prima dell'import definitivo.
