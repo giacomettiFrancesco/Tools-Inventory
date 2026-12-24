@@ -183,6 +183,8 @@ public class SetupAnswersTests
     [Theory]
     [Trait("Req", "SEC-02")]
     [InlineData("S-1-5-11", null, 1)]
+    [InlineData("S-1-5-2", null, 1)]
+    [InlineData("S-1-5-15", null, 1)]
     [InlineData("S-1-5-21-1-2-3-513", null, 1)]
     [InlineData("S-1-5-21-1-2-3-1105", "S-1-1-0", 1)]
     [InlineData("S-1-5-21-1-2-3-1105", "S-1-5-21-1-2-3-1106", 0)]
