@@ -85,6 +85,17 @@ public sealed record InstrumentFilterQuery
     public IReadOnlyList<InstrumentStatus?>? Stato { get; init; }
     public IReadOnlyList<InstrumentCondition?>? Condizione { get; init; }
 
+    /// <summary>
+    /// Far more than any page sends. Each value is shown with an address that repeats all the others, so the page grows with their square.
+    /// </summary>
+    private const int MaximumValues = 100;
+
+    public static bool IsTooLong(InstrumentFilter filter)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        return filter.Types.Count + filter.Departments.Count + filter.Locations.Count + filter.Responsible.Count + filter.Statuses.Count + filter.Conditions.Count > MaximumValues;
+    }
+
     public InstrumentFilter ToFilter() => new()
     {
         Text = Testo,

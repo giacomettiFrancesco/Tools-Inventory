@@ -68,6 +68,20 @@ public class ReadingRequestTests
         Assert.DoesNotContain("example.invalid", page, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [Trait("Req", "SEC-14")]
+    [InlineData("/strumenti")]
+    [InlineData("/scadenziario")]
+    public async Task The_values_of_the_filters_have_a_limit_that_no_page_reaches(string path)
+    {
+        await using var site = await StartAsync();
+        Assert.Equal(HttpStatusCode.OK, (await site.GetAsync("lettore", $"{path}?{Values("tipo", 60)}&{Values("reparto", 40)}")).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await site.GetAsync("lettore", $"{path}?{Values("tipo", 60)}&{Values("reparto", 41)}")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await site.GetAsync("lettore", $"{path}?{string.Join('&', Enumerable.Repeat("tipo=1", 200))}")).Status); // One value, repeated.
+
+        static string Values(string name, int count) => string.Join('&', Enumerable.Range(1, count).Select(id => $"{name}={id}"));
+    }
+
     private static async Task<HttpStatusCode> AskAsync(Site site, HttpMethod method, string path, string? from, string? mode, string? into)
     {
         using var request = new HttpRequestMessage(method, path);

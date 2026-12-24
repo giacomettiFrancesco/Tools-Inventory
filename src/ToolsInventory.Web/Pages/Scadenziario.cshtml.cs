@@ -55,8 +55,13 @@ public sealed class ScadenziarioModel(ReadSchedule schedule, SearchInstruments s
             return BadRequest();
         }
 
-        (View, Month) = (vista, mese is null ? null : month);
         var filter = query.ToFilter() with { Statuses = [] };
+        if (InstrumentFilterQuery.IsTooLong(filter))
+        {
+            return BadRequest();
+        }
+
+        (View, Month) = (vista, mese is null ? null : month);
         Schedule = await schedule.ExecuteAsync(filter, cancellationToken);
         var shown = Month is { } first
             ? filter with { Statuses = ReadSchedule.WithDueDate, DueFrom = first, DueTo = first.AddMonths(1).AddDays(-1) }
