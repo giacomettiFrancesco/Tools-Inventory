@@ -65,7 +65,7 @@ public sealed class ExportStore(InventoryDbContext db) : IExportStore
     public Task<int> CountHistoryAsync(IReadOnlyCollection<int> instrumentIds, CancellationToken cancellationToken) =>
         db.Calibrations.CountAsync(c => instrumentIds.Contains(c.InstrumentId), cancellationToken);
 
-    public IAsyncEnumerable<HistoryRow> ReadHistoryAsync(IReadOnlyCollection<int> instrumentIds, CancellationToken cancellationToken) =>
+    public IAsyncEnumerable<HistoryRow> ReadHistoryAsync(IReadOnlyCollection<int> instrumentIds) =>
         (from c in db.Calibrations.Where(c => instrumentIds.Contains(c.InstrumentId))
          join i in db.Instruments on c.InstrumentId equals i.Id
          orderby i.Code, c.Date descending, c.CreatedAt descending, c.Id descending

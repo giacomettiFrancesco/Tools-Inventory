@@ -751,6 +751,9 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                     b.HasIndex("At", "Id")
                         .IsDescending();
 
+                    b.HasIndex("ActorName", "At", "Id")
+                        .IsDescending(false, true, true);
+
                     b.HasIndex("Entity", "EntityId", "At");
 
                     b.ToTable("Entry", "audit");

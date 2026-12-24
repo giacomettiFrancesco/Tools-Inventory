@@ -146,13 +146,15 @@ public sealed class InstallationFiles(string dataDirectory)
     private static T Read<T>(string path) =>
         JsonSerializer.Deserialize<T>(WhenFree(() => File.ReadAllText(path)), Json) ?? throw new InvalidDataException($"{path} is empty.");
 
-    // Written beside and then swapped: whoever reads finds the old content or the new one, never half of it.
-    private static void Write<T>(string path, T value)
+    private static void Write<T>(string path, T value) => Write(path, JsonSerializer.SerializeToUtf8Bytes(value, Json));
+
+    /// <summary>Written beside and then swapped: whoever reads finds the old content or the new one, never half of it.</summary>
+    internal static void Write(string path, byte[] content)
     {
         var temporary = path + ".new";
         using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
         {
-            JsonSerializer.Serialize(file, value, Json);
+            file.Write(content);
         }
 
         Replace(temporary, path); // The permissions are those of the folder.

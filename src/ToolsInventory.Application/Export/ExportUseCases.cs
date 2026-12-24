@@ -37,8 +37,6 @@ public sealed record ExportRecord(string Id, string Title, string Format, string
 
 public interface IExportStore
 {
-    Task<int> CountAsync(IReadOnlyList<FilterCondition> conditions, DateOnly today, CancellationToken cancellationToken);
-
     Task<PageOf<ExportRow>> PreviewAsync(ExportDefinition definition, int page, DateOnly today, CancellationToken cancellationToken);
 
     /// <param name="definition">What and in which order.</param>
@@ -52,7 +50,7 @@ public interface IExportStore
     Task<int> CountHistoryAsync(IReadOnlyCollection<int> instrumentIds, CancellationToken cancellationToken);
 
     /// <summary>By code, from the most recent. Streamed: it can be long.</summary>
-    IAsyncEnumerable<HistoryRow> ReadHistoryAsync(IReadOnlyCollection<int> instrumentIds, CancellationToken cancellationToken);
+    IAsyncEnumerable<HistoryRow> ReadHistoryAsync(IReadOnlyCollection<int> instrumentIds);
 
     /// <summary>To be called inside a unit of work: writes in the audit that data has left the application.</summary>
     void Record(ExportRecord record);
@@ -248,7 +246,7 @@ public sealed class GenerateExport(ICaller caller, IExportStore store, ReadExpor
             {
                 Name = "Storico tarature",
                 Columns = HistoryColumns,
-                Rows = store.ReadHistoryAsync(ids, cancellationToken).Select(Cells),
+                Rows = store.ReadHistoryAsync(ids).Select(Cells),
                 ShowsName = listed > 0,
             });
         }
@@ -270,10 +268,14 @@ public sealed class GenerateExport(ICaller caller, IExportStore store, ReadExpor
     /// <summary>The documents of a calibration in one cell.</summary>
     internal static string? Names(IReadOnlyCollection<string> documents) => documents.Count == 0 ? null : string.Join("; ", documents);
 
+    /// <summary>The colour is only for the decisions that still count.</summary>
+    internal static ToneText Decision(bool? suitable, bool isVoided) =>
+        new(Labels.Decision(suitable), isVoided ? Tone.Neutral : suitable switch { true => Tone.Good, false => Tone.Error, _ => Tone.Neutral });
+
     private static IReadOnlyList<object?> Cells(HistoryRow row) =>
     [
         row.Code, row.Description, row.Number, row.Date, Labels.Result(row.InTolerance),
-        new ToneText(Labels.Decision(row.Suitable), row.VoidReason is not null ? Tone.Neutral : row.Suitable switch { true => Tone.Good, false => Tone.Error, _ => Tone.Neutral }),
+        Decision(row.Suitable, row.VoidReason is not null),
         row.Operator, row.Notes, Names(row.Documents), row.VoidReason,
     ];
 
@@ -322,7 +324,7 @@ public sealed class ExportInstrumentCard(
                 history.Select(c => (IReadOnlyList<object?>)
                 [
                     c.Number, c.Date, Labels.Result(c.InTolerance),
-                    new ToneText(Labels.Decision(c.Suitable), c.Void is not null ? Tone.Neutral : c.Suitable switch { true => Tone.Good, false => Tone.Error, _ => Tone.Neutral }),
+                    GenerateExport.Decision(c.Suitable, c.Void is not null),
                     c.Operator, c.Notes, GenerateExport.Names([.. c.Documents.Select(d => d.FileName)]), c.Void is { } voided ? $"ANNULLATA il {Day(voided.VoidedAt)} da {voided.VoidedBy}: {voided.Reason}" : null,
                 ])),
             Section("Responsabili", [new("Nome", ColumnKind.Text, 40), new("Dal", ColumnKind.Text, 15), new("Al", ColumnKind.Text, 15), new("Assegnato da", ColumnKind.Text, 30)],
