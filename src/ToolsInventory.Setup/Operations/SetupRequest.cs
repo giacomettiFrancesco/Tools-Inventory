@@ -55,8 +55,14 @@ public static class SetupRequest
             // Every server has its own logins of SQL Server, and whoever installs it their own.
             ? (settings with
             {
-                SqlServer = probe.SqlServer, Database = probe.Database, AllowUntrustedSqlCertificate = trust, InstallDirectory = Defaults().InstallDirectory,
-                DataDirectory = Defaults().DataDirectory, SqlWebLogin = null, SqlJobsLogin = null, SqlSetupLogin = null,
+                SqlServer = probe.SqlServer,
+                Database = probe.Database,
+                AllowUntrustedSqlCertificate = trust,
+                InstallDirectory = Defaults().InstallDirectory,
+                DataDirectory = Defaults().DataDirectory,
+                SqlWebLogin = null,
+                SqlJobsLogin = null,
+                SqlSetupLogin = null,
             }).With(fields)
             : SetupAnswers.Parse(fields.ToJsonString());
         return fields.ContainsKey("certificateThumbprint") ? answers : answers with { CertificateThumbprint = CertificateFor(answers) };

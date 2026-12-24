@@ -526,8 +526,16 @@ public sealed class SqlLoginTests(SqlLoginInstallation installation) : IClassFix
         var other = installation.NewContext($"TI-Test-{Guid.NewGuid():N}"[..20]).Answers;
         var fields = new JsonObject
         {
-            ["sqlServer"] = Current.Server, ["database"] = Current.Database, ["sqlSetupLogin"] = SqlLoginInstallation.Installer, ["allowUntrustedSqlCertificate"] = true, ["testEnvironment"] = true,
-            ["siteName"] = other.SiteName, ["httpsPort"] = other.HttpsPort, ["httpPort"] = other.HttpPort, ["installDirectory"] = other.InstallDirectory, ["dataDirectory"] = other.DataDirectory,
+            ["sqlServer"] = Current.Server,
+            ["database"] = Current.Database,
+            ["sqlSetupLogin"] = SqlLoginInstallation.Installer,
+            ["allowUntrustedSqlCertificate"] = true,
+            ["testEnvironment"] = true,
+            ["siteName"] = other.SiteName,
+            ["httpsPort"] = other.HttpsPort,
+            ["httpPort"] = other.HttpPort,
+            ["installDirectory"] = other.InstallDirectory,
+            ["dataDirectory"] = other.DataDirectory,
         };
         var passwords = new SqlPasswords { Setup = installation.InstallerPassword };
         var second = new SetupContext(await SetupRequest.OfDatabaseAsync(fields, Token, passwords), _context.Payload) { Passwords = passwords };
@@ -568,7 +576,8 @@ public sealed class SqlLoginTests(SqlLoginInstallation installation) : IClassFix
         {
             await Assert.ThrowsAsync<PowerFailureException>(() => new SetupCommands(to, new SetupJournal(to.JournalPath), installation.Work, log, new SetupOptions())
             {
-                UndoOnFailure = false, Mover = new ServerMover(log) { Stage = stage => Crash(stage, "started") },
+                UndoOnFailure = false,
+                Mover = new ServerMover(log) { Stage = stage => Crash(stage, "started") },
             }.MoveDatabaseAsync(Token));
             Assert.True(await Commands(log).RollbackAsync(Token) == SetupOutcome.Completed, log.ToString());
             Assert.Equal((original, before), (Current, Kept));
