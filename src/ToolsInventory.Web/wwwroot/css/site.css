@@ -640,6 +640,44 @@ td.ti-now {
   border-color: var(--ti-primary);
 }
 
+/* Card, calibration and instrument forms: labels above their values, as many beside each other as there is room for */
+.ti-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.5rem 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.ti-facts dt {
+  font-size: 0.875em;
+  font-weight: 400;
+  color: var(--ti-text-secondary);
+}
+
+.ti-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ti-facts-wide {
+  grid-column: 1 / -1;
+}
+
+.ti-lines {
+  white-space: pre-line;
+}
+
+.ti-recap {
+  padding: 1rem;
+  background-color: var(--ti-surface);
+  border: 1px solid var(--ti-border);
+  border-radius: 0.5rem;
+}
+
+.ti-recap .ti-facts {
+  margin-bottom: 0;
+}
+
 /* Appearance page */
 .ti-swatch {
   display: inline-block;

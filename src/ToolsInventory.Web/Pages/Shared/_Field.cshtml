@@ -17,7 +17,7 @@
     }
     else if (Model.Type == "textarea")
     {
-        <textarea class="form-control @(wrong ? "is-invalid" : null)" id="@Model.Name" name="@Model.Name" rows="4" maxlength="@Model.MaximumLength" aria-invalid="@(wrong ? "true" : null)" aria-describedby="@help">@Model.Value</textarea>
+        <textarea class="form-control @(wrong ? "is-invalid" : null)" id="@Model.Name" name="@Model.Name" rows="@Model.Rows" maxlength="@Model.MaximumLength" aria-invalid="@(wrong ? "true" : null)" aria-describedby="@help">@Model.Value</textarea>
     }
     else
     {

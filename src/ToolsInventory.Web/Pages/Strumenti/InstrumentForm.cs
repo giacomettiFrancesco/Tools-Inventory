@@ -27,31 +27,32 @@ public abstract class InstrumentForm(ReadInstrumentChoices choices) : PageModel
 
     protected virtual bool IsNew => false;
 
-    public IEnumerable<FormField> LeftFields =>
+    /// <summary>Each field with its width, in twelfths: at the smallest screen the whole form fits, with the button.</summary>
+    public IEnumerable<(FormField Field, int Width)> DescribingFields =>
     [
-        Text(nameof(Input.Code), "Codice", Input.Code, Instrument.CodeMaximumLength, "Non si può riutilizzare, nemmeno dopo la dismissione.") with { Required = true },
-        Text(nameof(Input.Description), "Descrizione", Input.Description, Instrument.DescriptionMaximumLength) with { Required = true },
-        Choice(nameof(Input.TypeId), "Tipo", Input.TypeId, IsNew
+        (Text(nameof(Input.Code), "Codice", Input.Code, Instrument.CodeMaximumLength, "Non si può riutilizzare, nemmeno dopo la dismissione.") with { Required = true }, 3),
+        (Text(nameof(Input.Description), "Descrizione", Input.Description, Instrument.DescriptionMaximumLength) with { Required = true }, 6),
+        (Choice(nameof(Input.TypeId), "Tipo", Input.TypeId, IsNew
             // Written in the list, it is known before choosing and also without scripts.
             ? [.. _lists.Types.Select(t => t with { Name = t.DefaultIntervalMonths is { } months ? $"{t.Name}, ogni {Display.Count(months, "mese", "mesi")}" : $"{t.Name}, senza intervallo previsto" })]
-            : _lists.Types),
-        Text(nameof(Input.Manufacturer), "Costruttore", Input.Manufacturer, Instrument.NameMaximumLength),
-        Text(nameof(Input.Model), "Modello", Input.Model, Instrument.NameMaximumLength),
-        Text(nameof(Input.Serial), "Matricola", Input.Serial, Instrument.NameMaximumLength),
-        Text(nameof(Input.Range), "Campo di misura", Input.Range, Instrument.DescriptionMaximumLength),
-        Text(nameof(Input.Resolution), "Risoluzione", Input.Resolution, Instrument.NameMaximumLength),
+            : _lists.Types), 3),
+        (Text(nameof(Input.Manufacturer), "Costruttore", Input.Manufacturer, Instrument.NameMaximumLength), 3),
+        (Text(nameof(Input.Model), "Modello", Input.Model, Instrument.NameMaximumLength), 3),
+        (Text(nameof(Input.Serial), "Matricola", Input.Serial, Instrument.NameMaximumLength), 3),
+        (Text(nameof(Input.Range), "Campo di misura", Input.Range, Instrument.DescriptionMaximumLength), 3),
+        (Text(nameof(Input.Resolution), "Risoluzione", Input.Resolution, Instrument.NameMaximumLength), 3),
+        (Choice(nameof(Input.DepartmentId), "Reparto", Input.DepartmentId, _lists.Departments), 3),
+        (Choice(nameof(Input.LocationId), "Ubicazione", Input.LocationId, _lists.Locations), 3),
     ];
 
-    public IEnumerable<FormField> RightFields =>
+    public IEnumerable<(FormField Field, int Width)> CalibrationFields =>
     [
-        Text(nameof(Input.IntervalMonths), "Intervallo di taratura, in mesi", Input.IntervalMonths?.ToString(CultureInfo.InvariantCulture), null,
+        (Text(nameof(Input.IntervalMonths), "Intervallo di taratura, in mesi", Input.IntervalMonths?.ToString(CultureInfo.InvariantCulture), null,
             IsNew ? "Se lo lasci vuoto vale quello scritto accanto al tipo. Se il tipo non ne ha uno, scrivilo qui." : "Obbligatorio se lo strumento è soggetto a taratura.")
-            with { Type = "number", Minimum = Instrument.MinimumInterval, Maximum = Instrument.MaximumInterval },
-        Text(nameof(Input.FirstDueDate), "Prima scadenza", Input.FirstDueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), null,
-            "Vale solo finché non c'è una taratura.") with { Type = "date" },
-        Choice(nameof(Input.DepartmentId), "Reparto", Input.DepartmentId, _lists.Departments),
-        Choice(nameof(Input.LocationId), "Ubicazione", Input.LocationId, _lists.Locations),
-        Text(nameof(Input.Notes), "Note", Input.Notes, Instrument.NotesMaximumLength) with { Type = "textarea" },
+            with { Type = "number", Minimum = Instrument.MinimumInterval, Maximum = Instrument.MaximumInterval }, 5),
+        (Text(nameof(Input.FirstDueDate), "Prima scadenza", Input.FirstDueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), null,
+            "Vale solo finché non c'è una taratura.") with { Type = "date" }, 4),
+        (Text(nameof(Input.Notes), "Note", Input.Notes, Instrument.NotesMaximumLength) with { Type = "textarea", Rows = 2 }, 12),
     ];
 
     protected async Task<IActionResult> SaveAsync(InstrumentInput input, Func<Task<int>> save, CancellationToken cancellationToken)

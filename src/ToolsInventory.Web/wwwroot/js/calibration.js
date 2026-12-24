@@ -109,6 +109,25 @@
     }
   });
 
+  // The new due date is worked out by the server, where the rule is. Without scripts the one of the proposed date stays, and says so.
+  const due = form.querySelector("[data-new-due]");
+  const date = form.elements.Date;
+  const foresee = async () => {
+    const day = date.value;
+    try {
+      const response = await fetch(`${window.location.pathname}?handler=Scadenza&data=${encodeURIComponent(day)}`);
+      const text = response.ok ? await response.text() : "";
+      if (date.value === day) {
+        due.textContent = text;
+      }
+    } catch {
+      due.textContent = ""; // Better nothing than the due date of another day.
+    }
+  };
+  if (due) {
+    date.addEventListener("change", foresee);
+  }
+
   // From a list, the instrument that follows this one: whoever has a pile of certificates does not go back every time.
   const next = form.elements.prossimo;
   const nextButton = form.querySelector("[data-next]");
@@ -183,9 +202,7 @@
       show();
     }
   };
-  const progress = document.createElement("p");
-  progress.setAttribute("role", "status");
-  form.append(progress);
+  const progress = form.querySelector("[data-progress]");
   const send = async () => {
     const body = new FormData(form); // Before the buttons go off.
     buttons.forEach((button) => (button.disabled = true));
