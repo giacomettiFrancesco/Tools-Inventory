@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text.Json;
 using ToolsInventory.Setup;
 using ToolsInventory.Setup.Operations;
+using ToolsInventory.Setup.Steps;
 using Xunit;
 
 namespace ToolsInventory.Tests.Setup;
@@ -177,6 +178,18 @@ public class SetupAnswersTests
         {
             File.Delete(file);
         }
+    }
+
+    [Theory]
+    [Trait("Req", "SEC-02")]
+    [InlineData("S-1-5-11", null, 1)]
+    [InlineData("S-1-5-21-1-2-3-513", null, 1)]
+    [InlineData("S-1-5-21-1-2-3-1105", "S-1-1-0", 1)]
+    [InlineData("S-1-5-21-1-2-3-1105", "S-1-5-21-1-2-3-1106", 0)]
+    public void A_group_that_holds_everybody_neither_administers_nor_reads_the_password_of_the_mail(string administrators, string? secrets, int problems)
+    {
+        var answers = Valid with { WebAccount = "S-1-5-21-1-2-3-1201", JobsAccount = "S-1-5-21-1-2-3-1202", AdministratorsGroup = administrators, SecretsGroup = secrets };
+        Assert.Equal(problems, PrerequisitesStep.AccountProblems(answers).Count);
     }
 
     [Fact]

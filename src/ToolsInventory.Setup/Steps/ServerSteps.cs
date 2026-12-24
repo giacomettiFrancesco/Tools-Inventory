@@ -6,6 +6,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Xml.Linq;
 using Microsoft.Win32;
+using ToolsInventory.Application.Security;
 using ToolsInventory.Infrastructure;
 
 namespace ToolsInventory.Setup.Steps;
@@ -42,24 +43,7 @@ public sealed class PrerequisitesStep(SetupContext context, SetupAnswers? inUse 
         }
 
         problems.AddRange(CertificateProblems(answers));
-        foreach (var (field, account) in ((string, string)[])
-            [("webAccount", answers.WebAccount), ("jobsAccount", answers.JobsAccount), ("administratorsGroup", answers.AdministratorsGroup), ("secretsGroup", answers.SecretsGroup ?? "")])
-        {
-            if (account is "" or SetupAnswers.PoolIdentity or SetupAnswers.LocalService)
-            {
-                continue;
-            }
-
-            try
-            {
-                SetupContext.SidOf(account);
-            }
-            catch (Exception error) when (error is IdentityNotMappedException or SystemException)
-            {
-                problems.Add($"{field}: {account} non trovato. Controlla il nome e che il server sia in dominio.");
-            }
-        }
-
+        problems.AddRange(AccountProblems(answers));
         var busy = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(e => e.Port).ToHashSet();
         foreach (var port in (int[])[answers.HttpsPort, answers.HttpPort])
         {
@@ -82,6 +66,35 @@ public sealed class PrerequisitesStep(SetupContext context, SetupAnswers? inUse 
     public void Undo()
     {
         // Only checks.
+    }
+
+    internal static IReadOnlyList<string> AccountProblems(SetupAnswers answers)
+    {
+        var problems = new List<string>();
+        foreach (var (field, account, isGroup) in ((string, string, bool)[])
+            [("webAccount", answers.WebAccount, false), ("jobsAccount", answers.JobsAccount, false),
+             ("administratorsGroup", answers.AdministratorsGroup, true), ("secretsGroup", answers.SecretsGroup ?? "", true)])
+        {
+            if (account is "" or SetupAnswers.PoolIdentity or SetupAnswers.LocalService)
+            {
+                continue;
+            }
+
+            try
+            {
+                // Everybody would administer the application, or could read the password of the mail server.
+                if (WellKnownGroups.IsTooBroad(SetupContext.SidOf(account).Value) && isGroup && !answers.TestEnvironment)
+                {
+                    problems.Add($"{field}: {account} contiene tutti gli utenti. Indica un gruppo creato per l'applicativo.");
+                }
+            }
+            catch (Exception error) when (error is IdentityNotMappedException or SystemException)
+            {
+                problems.Add($"{field}: {account} non trovato. Controlla il nome e che il server sia in dominio.");
+            }
+        }
+
+        return problems;
     }
 
     private static IEnumerable<string> CertificateProblems(SetupAnswers answers)

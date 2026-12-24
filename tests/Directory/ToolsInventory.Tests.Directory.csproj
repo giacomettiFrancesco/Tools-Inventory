@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The code of the directory against an invented domain: see .github/workflows/directory.yml. Elsewhere every test is skipped. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPublishable>false</IsPublishable>
+    <UsesSqlClient>true</UsesSqlClient>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/ToolsInventory.Infrastructure/ToolsInventory.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

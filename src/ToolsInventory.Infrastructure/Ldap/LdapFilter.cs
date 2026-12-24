@@ -12,7 +12,7 @@ public static class LdapFilter
         var result = new StringBuilder(value.Length);
         foreach (var c in value)
         {
-            if (c is '*' or '(' or ')' or '\\' || char.IsControl(c))
+            if (c is '*' or '(' or ')' or '\\' or < ' ' or '\x7f') // One byte each. The others are longer, and legal as they are.
             {
                 result.Append(CultureInfo.InvariantCulture, $"\\{(int)c:x2}");
             }

@@ -2,6 +2,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using ToolsInventory.Application;
 using ToolsInventory.Application.Export;
 using ToolsInventory.Domain.Appearance;
 using ToolsInventory.Domain.Calibrations;
@@ -21,7 +22,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
 {
     public const string MigrationsTable = "MigrationHistory";
     private const string CaseInsensitive = "Latin1_General_100_CI_AS";
-    private const int NameLength = 200;
+    private const int NameLength = DirectorySearch.NameMaximumLength;
     private const int SidLength = 184;
 
     public DbSet<Instrument> Instruments => Set<Instrument>();

@@ -1,0 +1,93 @@
+# The code that reads Active Directory, against a real but invented domain (DEC-122). Everything is thrown away with the runner.
+name: Directory
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/directory.yml
+      - src/ToolsInventory.Application/Ports.cs
+      - src/ToolsInventory.Application/Security/WellKnownGroups.cs
+      - src/ToolsInventory.Infrastructure/Ldap/**
+      - src/ToolsInventory.Setup/Steps/IisSteps.cs
+      - tests/Directory/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: directory-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  samba:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TESTS: tests/Directory/bin/Debug/net10.0/ToolsInventory.Tests.Directory
+      TI_TEST_DIRECTORY: ti.example.invalid
+      # Signed and encrypted, or nothing: what production asks with the switches of Windows.
+      LDAPSASL_SECPROPS: minssf=56
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Build the tests
+        run: dotnet build tests/Directory
+      - name: Choose where things go
+        run: |
+          set -euo pipefail
+          password="Ti1-$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          {
+            echo "TI_SERVICE_PASSWORD=$password"
+            echo "TI_TEST_DIRECTORY_CONTENT=$RUNNER_TEMP/content.json"
+            echo "KRB5CCNAME=FILE:$RUNNER_TEMP/ticket"
+          } >> "$GITHUB_ENV"
+      - name: Install Samba
+        run: bash tests/Directory/provision.sh install
+      - name: Create the domain
+        run: bash tests/Directory/provision.sh create
+      - name: Create people and groups
+        run: bash tests/Directory/provision.sh fill "$TI_TEST_DIRECTORY_CONTENT"
+      - name: Start the domain controller and sign in as the service account
+        run: bash tests/Directory/provision.sh start
+      - name: Check the sign-in without the product
+        run: bash tests/Directory/provision.sh check
+      - name: Try the ordinary domain
+        run: $TESTS --progress off --no-ansi --filter-class ToolsInventory.Tests.Directory.DomainTests
+      - name: Try without a ticket
+        run: KRB5CCNAME="FILE:$RUNNER_TEMP/none" $TESTS --progress off --no-ansi --filter-class ToolsInventory.Tests.Directory.WithoutTicketTests
+      - name: Take from ordinary accounts the right to read everything
+        run: bash tests/Directory/provision.sh harden
+      - name: Try the hardened domain
+        run: $TESTS --progress off --no-ansi --filter-class ToolsInventory.Tests.Directory.HardenedDomainTests
+      - name: What the domain controller says
+        if: failure()
+        run: bash tests/Directory/provision.sh diagnose
+
+  iis:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Enable the hostable core of IIS and its Windows sign-in
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Install-WindowsFeature Web-Server, Web-Windows-Auth, Web-WHC | Format-Table Success, RestartNeeded, ExitCode
+      - name: Prove that NTLM is not accepted
+        run: ./tests/Directory/iis-provider.ps1

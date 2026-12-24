@@ -1,6 +1,6 @@
 # Tools Inventory, manuale operativo
 
-Per il reparto ICT. Versione 0.20 del programma. Tutti i nomi sono inventati: sostituiscili con i tuoi, ma non scriverli nel repository, che è pubblico.
+Per il reparto ICT. Versione 0.21 del programma. Tutti i nomi sono inventati: sostituiscili con i tuoi, ma non scriverli nel repository, che è pubblico.
 
 `[DA VERIFICARE]` indica ciò che è stato letto nel codice ma si può confermare solo sull'ambiente reale: dominio, gMSA, relay di posta, istanza SQL.
 
@@ -56,7 +56,7 @@ Senza argomenti si apre la procedura guidata, che chiede che cosa vuoi fare. Gli
 ### Server
 
 - Windows Server 2025, aggiornato e in dominio. Il brief indica 2 processori virtuali, 8 GB di RAM e un disco dati da 40 GB.
-- Un utente amministratore del server per eseguire Setup.
+- Un utente amministratore del server per eseguire Setup. Non un amministratore del dominio: vedi [SICUREZZA-DOMINIO.md](SICUREZZA-DOMINIO.md).
 - ASP.NET Core 10 Hosting Bundle, il componente di Microsoft che fa funzionare il sito su IIS. Se manca lo installa Setup, dopo IIS, in uno di questi modi:
   - **Il server raggiunge internet:** Setup lo scarica da `builds.dotnet.microsoft.com`, ma solo se glielo permetti. La procedura guidata te lo chiede; da riga di comando aggiungi `--download` a `install` o `attach`. Prende l'ultima versione 10.0 e ne controlla impronta e firma. Lo fa prima di ogni altra cosa: se lo scaricamento non riesce, il server resta com'era.
   - **Il server non raggiunge internet:** scarica il file dal sito di Microsoft da un altro computer e mettilo accanto a Setup. Il nome deve essere del tipo `dotnet-hosting-10.*-win.exe`. Se il file c'è, Setup usa quello e non scarica nulla.

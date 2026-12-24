@@ -71,6 +71,8 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 
 **Server perso e posta:** scritta sul branch `fix/mail-and-recovery`, versione 0.20.0 (DEC-118, DEC-119). Server ricostruito dal solo database in 24 secondi, con dati, PDF e posta uguali a prima. Corretto un difetto: su un server senza Internet la posta cifrata rifiutava anche un certificato buono.
 
+**Active Directory, seconda analisi:** scritta sul branch `test/directory`, versione 0.21.0 (DEC-120…122). Nessuna via per ottenere diritti sul dominio, ruoli o credenziali. Un domain controller che non risponde ferma una richiesta al massimo 15 secondi, prima 4 minuti. La lettura della directory si prova su GitHub contro un dominio inventato; quello vero resta da provare.
+
 **Prova su un server:** la guida è in [PROVA-SERVER.md](PROVA-SERVER.md), con e senza dominio.
 
 **Prossimo passo:** le risposte del committente a D16, D19 e D20 in [DOMANDE.md](DOMANDE.md), prima dell'import definitivo.

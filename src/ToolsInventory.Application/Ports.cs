@@ -10,12 +10,27 @@ public interface IClock
 
 /// <summary>A person as read from the directory. No other attribute is read or stored (brief §5.5, DEC-003).</summary>
 public sealed record DirectoryPerson(
-    Guid ObjectGuid, string Sid, string DisplayName, string? Mail, string? Department, bool Enabled);
+    Guid ObjectGuid, string Sid, string DisplayName, string? Mail, string? Department, bool Enabled)
+{
+    public string DisplayName { get; init; } = DirectorySearch.Shorten(DisplayName);
+
+    public string? Department { get; init; } = Department is null ? null : DirectorySearch.Shorten(Department);
+}
 
 public static class DirectorySearch
 {
     public const int MinimumLength = 3;
     public const int MaximumResults = 20;
+
+    /// <summary>Names are stored up to this length. Active Directory allows longer ones, and one of them must not stop everybody else.</summary>
+    public const int NameMaximumLength = 200;
+
+    public static string Shorten(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return name.Length <= NameMaximumLength ? name
+            : name[..(char.IsHighSurrogate(name[NameMaximumLength - 1]) ? NameMaximumLength - 1 : NameMaximumLength)];
+    }
 }
 
 public interface IPeopleDirectory

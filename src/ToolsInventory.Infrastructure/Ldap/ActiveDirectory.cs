@@ -1,8 +1,6 @@
 using System.DirectoryServices.Protocols;
 using System.Globalization;
-using System.Net.NetworkInformation;
 using System.Runtime.Versioning;
-using System.Security.Principal;
 using ToolsInventory.Application;
 using ToolsInventory.Application.Administration;
 
@@ -10,9 +8,8 @@ namespace ToolsInventory.Infrastructure.Ldap;
 
 /// <summary>
 /// Reads Active Directory with the identity of the service, signed and encrypted (SEC-12). It only searches: nothing is
-/// ever written. Not reachable from the development machine: to be tried in the domain (TODO-HW.md, HW-6).
+/// ever written. tests/Directory tries it against an invented domain; the real one is still to be tried (TODO-HW.md, HW-6).
 /// </summary>
-[SupportedOSPlatform("windows")]
 public sealed class ActiveDirectory : IGroupDirectory, IPeopleDirectory
 {
     private const int AccountDisabled = 2;
@@ -22,6 +19,19 @@ public sealed class ActiveDirectory : IGroupDirectory, IPeopleDirectory
     // The only attributes that are read (brief §5.5).
     private static readonly string[] GroupAttributes = ["objectSid", "sAMAccountName"];
     private static readonly string[] PersonAttributes = ["objectGUID", "objectSid", "displayName", "sAMAccountName", "mail", "department", "userAccountControl"];
+
+    private readonly IDirectoryHost _host;
+
+    [SupportedOSPlatform("windows")]
+    public ActiveDirectory()
+        : this(new WindowsHost())
+    {
+    }
+
+    internal ActiveDirectory(IDirectoryHost host) => _host = host;
+
+    /// <summary>For a whole request. The library has a time limit for each part of it but not for the sign-in, which can last four minutes.</summary>
+    internal TimeSpan Limit { get; init; } = TimeSpan.FromSeconds(15);
 
     public async Task<IReadOnlyList<DirectoryGroup>> SearchGroupsAsync(string text, CancellationToken cancellationToken)
     {
@@ -53,7 +63,7 @@ public sealed class ActiveDirectory : IGroupDirectory, IPeopleDirectory
     public async Task<DirectoryPerson?> FindByLoginAsync(string login, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(login);
-        return LdapFilter.ForLogin(login, Environment.UserDomainName, IPGlobalProperties.GetIPGlobalProperties().DomainName) is { } filter
+        return LdapFilter.ForLogin(login, _host.ShortDomain, _host.Domain) is { } filter
             && await SearchAsync($"(&(objectCategory=person)(objectClass=user){filter})", PersonAttributes, 1, ToPerson, cancellationToken) is [var found, ..]
             ? found
             : null;
@@ -71,35 +81,23 @@ public sealed class ActiveDirectory : IGroupDirectory, IPeopleDirectory
         return people;
     }
 
-    private static string? SidFilter(string sid)
-    {
-        try
-        {
-            var identifier = new SecurityIdentifier(sid);
-            var bytes = new byte[identifier.BinaryLength];
-            identifier.GetBinaryForm(bytes, 0);
-            return $"(objectSid={LdapFilter.Escape(bytes)})";
-        }
-        catch (ArgumentException)
-        {
-            return null;
-        }
-    }
+    private string? SidFilter(string sid) => _host.SidBytes(sid) is { } bytes ? $"(objectSid={LdapFilter.Escape(bytes)})" : null;
 
-    private static DirectoryGroup ToGroup(SearchResultEntry entry) => new(Sid(entry), Text(entry, "sAMAccountName")!);
+    private DirectoryGroup ToGroup(SearchResultEntry entry) => new(Sid(entry), Text(entry, "sAMAccountName")!);
 
-    private static DirectoryPerson ToPerson(SearchResultEntry entry) => new(
+    internal DirectoryPerson ToPerson(SearchResultEntry entry) => new(
         new Guid(Bytes(entry, "objectGUID")), Sid(entry), Text(entry, "displayName") ?? Text(entry, "sAMAccountName")!, Text(entry, "mail"), Text(entry, "department"),
-        (int.Parse(Text(entry, "userAccountControl") ?? "0", CultureInfo.InvariantCulture) & AccountDisabled) == 0);
+        // Some domains hide it from ordinary accounts: nobody may be taken for enabled without knowing.
+        (int.Parse(Text(entry, "userAccountControl") ?? throw new DirectoryUnavailableException("The service account may not read userAccountControl."), CultureInfo.InvariantCulture) & AccountDisabled) == 0);
 
-    private static string Sid(SearchResultEntry entry) => new SecurityIdentifier(Bytes(entry, "objectSid"), 0).Value;
+    private string Sid(SearchResultEntry entry) => _host.SidText(Bytes(entry, "objectSid"));
 
     private static byte[] Bytes(SearchResultEntry entry, string name) => (byte[])entry.Attributes[name].GetValues(typeof(byte[]))[0];
 
     private static string? Text(SearchResultEntry entry, string name) =>
         entry.Attributes[name]?.GetValues(typeof(string)) is [string value, ..] && value.Length > 0 ? value : null;
 
-    private static Task<List<T>> SearchAsync<T>(
+    private Task<List<T>> SearchAsync<T>(
         string filter, string[] attributes, int limit, Func<SearchResultEntry, T> convert, CancellationToken cancellationToken) =>
         RunAsync(connection =>
         {
@@ -124,9 +122,9 @@ public sealed class ActiveDirectory : IGroupDirectory, IPeopleDirectory
         return Text(response.Entries[0], "defaultNamingContext")!;
     }
 
-    private static async Task<T> RunAsync<T>(Func<LdapConnection, T> work, CancellationToken cancellationToken)
+    private async Task<T> RunAsync<T>(Func<LdapConnection, T> work, CancellationToken cancellationToken)
     {
-        var domain = IPGlobalProperties.GetIPGlobalProperties().DomainName;
+        var domain = _host.Domain;
         if (domain.Length == 0)
         {
             throw new DirectoryUnavailableException("This server is not in a domain.");
@@ -134,19 +132,18 @@ public sealed class ActiveDirectory : IGroupDirectory, IPeopleDirectory
 
         try
         {
-            // The library has no asynchronous API: the request leaves its thread while it waits.
-            return await Task.Run(() =>
+            // The library has no asynchronous API. A thread of its own: with a domain controller that hangs, those of the site would run out.
+            return await Task.Factory.StartNew(() =>
             {
-                using var connection = new LdapConnection(new LdapDirectoryIdentifier(domain)) { AuthType = AuthType.Kerberos, Timeout = Timeout };
+                using var connection = new LdapConnection(new LdapDirectoryIdentifier(domain, _host.Port)) { AuthType = AuthType.Kerberos, Timeout = Timeout };
                 connection.SessionOptions.ProtocolVersion = 3;
-                connection.SessionOptions.Signing = true;
-                connection.SessionOptions.Sealing = true;
+                _host.Protect(connection.SessionOptions);
                 connection.SessionOptions.ReferralChasing = ReferralChasingOptions.None;
                 connection.Bind();
                 return work(connection);
-            }, cancellationToken);
+            }, cancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(Limit, cancellationToken);
         }
-        catch (Exception error) when (error is LdapException or DirectoryException)
+        catch (Exception error) when (error is LdapException or DirectoryException or TimeoutException)
         {
             throw new DirectoryUnavailableException("Active Directory does not answer.", error);
         }

@@ -231,6 +231,7 @@ public class AdministrationRulesTests
     [InlineData(@"a\b", @"a\5cb")]
     [InlineData("a\0b", @"a\00b")]
     [InlineData("Niccolò", "Niccolò")]
+    [InlineData("a\u0085b", "a\u0085b")] // A control character, but its byte alone would not be text.
     public void Ldap_values_cannot_change_the_filter(string value, string expected) => Assert.Equal(expected, LdapFilter.Escape(value));
 
     [Theory]

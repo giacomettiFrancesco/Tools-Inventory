@@ -144,7 +144,7 @@ FROM ops.Installation WITH (HOLDLOCK);
 |---|---|
 | Sito principale | 443 con nome host; autenticazione Windows, anonima disattivata |
 | Provider | Solo `Negotiate:Kerberos`; NTLM rimosso |
-| Decifratura dei ticket | Con l'identità dell'app pool, perché lo SPN è sul gMSA. La combinazione esatta tra `useKernelMode`, `useAppPoolCredentials` e `Negotiate:Kerberos` è `[DA VERIFICARE]` in `hw`; `verify` (FR-075) controlla che l'accesso reale sia Kerberos |
+| Decifratura dei ticket | Con l'identità dell'app pool, perché lo SPN è sul gMSA. Con `Negotiate:Kerberos` IIS rifiuta NTLM, con la modalità kernel accesa o spenta: lo prova `tests/Directory/iis-provider.ps1`. Che l'accesso Kerberos riesca è `[DA VERIFICARE]` in `hw` (HW-2) |
 | Health check | Percorso `/health` con accesso anonimo, sullo stesso indirizzo del sito (DEC-022). Un middleware risponde 404 a chi non è sul server |
 | Porta 80 | Sito separato, solo reindirizzamento |
 | App pool | Sempre attivo, una sola istanza, gMSA web |
