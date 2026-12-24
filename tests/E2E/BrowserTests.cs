@@ -221,12 +221,12 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await page.ClickAsync("text=Aggiorna l'anteprima");
         await page.WaitForURLAsync("**v0=999*");
         await page.ClickAsync("button[value=Csv]");
-        Assert.True(await page.IsVisibleAsync("text=non c'è nulla da esportare"));
+        await Assertions.Expect(page.Locator("[data-download-status] [role=alert]")).ToContainTextAsync("non c'è nulla da esportare");
 
         // With a condition to be completed nothing is exported either: it would be more than what the page announces.
         await page.GotoAsync("/export?f0=code&o0=Is");
         await page.ClickAsync("button[value=Csv]");
-        Assert.True(await page.IsVisibleAsync("text=C'è una condizione da completare"));
+        await Assertions.Expect(page.Locator("[data-download-status] [role=alert]")).ToContainTextAsync("C'è una condizione da completare");
         await page.GotoAsync("/export");
         Assert.NotNull(await page.GetByLabel("Contenuto").GetAttributeAsync("name"));
     }
