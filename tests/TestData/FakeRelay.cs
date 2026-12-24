@@ -128,7 +128,8 @@ public sealed class FakeRelay : IAsyncDisposable
                     case "STARTTLS" when Certificate is not null:
                         await SayAsync("220 go ahead");
                         var secure = new SslStream(stream);
-                        await secure.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = Certificate }, cancellationToken);
+                        // Offline: whatever else is contacted is the work of the client under test.
+                        await secure.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificateContext = SslStreamCertificateContext.Create(Certificate, null, offline: true) }, cancellationToken);
                         (stream, encrypted) = (secure, true);
                         break;
                     case "AUTH":

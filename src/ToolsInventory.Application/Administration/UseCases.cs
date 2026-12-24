@@ -83,6 +83,11 @@ public sealed class SetRoleGroup(
         DirectoryGroup? group = null;
         if (sid is not null)
         {
+            if (WellKnownGroups.IsTooBroad(sid))
+            {
+                throw new BusinessRuleException("Questo gruppo contiene tutti gli utenti del dominio: scegli un gruppo specifico.");
+            }
+
             // The name comes from the directory, never from the browser.
             group = await directory.FindGroupAsync(sid, cancellationToken)
                 ?? throw new BusinessRuleException("Il gruppo non esiste più in Active Directory. Cercalo di nuovo.");
