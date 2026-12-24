@@ -21,7 +21,6 @@ internal sealed class ReadAgain(ExecutionStrategyDependencies dependencies) : IE
 
     /// <summary>"A severe error occurred on the current command": it has been closed in the middle of the answer.</summary>
     private const int Severe = 0;
-    private static readonly TimeSpan Instant = TimeSpan.FromMilliseconds(500);
     private readonly DbContext _context = dependencies.CurrentContext.Context;
 
     /// <summary>
@@ -68,11 +67,17 @@ internal sealed class ReadAgain(ExecutionStrategyDependencies dependencies) : IE
     }
 
     /// <summary>Only a connection that had been established: with SQL Server stopped, trying again would make everybody wait for longer.</summary>
-    private static bool MayBegin(int attempt, Exception error, long start) => attempt < Attempts && (error as SqlException ?? error.InnerException as SqlException) switch
+    private bool MayBegin(int attempt, Exception error, long start) => attempt < Attempts && (error as SqlException ?? error.InnerException as SqlException) switch
     {
         { } cut => (cut.Class >= Closed || cut.Number == Severe) && cut.ClientConnectionId != Guid.Empty,
         // Over the network the driver may notice an instant before sending: then it only says that the connection is not open. It uses
-        // the same exception when no connection becomes free, but only after having waited.
-        null => error is InvalidOperationException { Source: "Microsoft.Data.SqlClient" } && Stopwatch.GetElapsedTime(start) < Instant,
+        // the same exception when no connection becomes free, but only after having waited as long as it may.
+        null => error is InvalidOperationException { Source: "Microsoft.Data.SqlClient" } && Stopwatch.GetElapsedTime(start) < Patience,
     };
+
+    /// <summary>
+    /// Half of the wait for a free connection: a server under load may take a while to notice, and nobody who has waited in vain
+    /// is made to wait again.
+    /// </summary>
+    private TimeSpan Patience => TimeSpan.FromSeconds(_context.GetService<IRelationalConnection>().DbConnection.ConnectionTimeout / 2d);
 }

@@ -68,8 +68,46 @@ public class ReadAgainTests
         Assert.False(held.Database.CreateExecutionStrategy().RetriesOnFailure);
     }
 
-    private static InventoryDbContext Site(InventoryDatabase database) =>
-        new(InventoryDbContext.OptionsFor(new SqlConnectionStringBuilder(database.ConnectionString) { ApplicationName = Nobody }.ConnectionString, readsAgain: true));
+    [Fact]
+    public async Task Nor_when_a_server_under_load_is_slow_to_notice()
+    {
+        await using var database = await InventoryDatabase.CreateAsync(null, Token);
+        await using var db = Site(database);
+        var attempts = 0;
+        var read = await db.Database.CreateExecutionStrategy().ExecuteAsync(
+            async token =>
+            {
+                if (++attempts > 1)
+                {
+                    return 7;
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(1), token);
+                await using var closed = new SqlConnection(database.ConnectionString);
+                await using var command = new SqlCommand("SELECT 1", closed);
+                await command.ExecuteReaderAsync(token); // What the driver says of a connection that has just been closed.
+                return 0;
+            },
+            Token);
+        Assert.Equal((7, 2), (read, attempts));
+    }
+
+    /// <summary>The driver uses the same exception: with everything busy, asking again would only make it worse.</summary>
+    [Fact]
+    public async Task Who_has_waited_for_a_free_connection_does_not_wait_again()
+    {
+        await using var database = await InventoryDatabase.CreateAsync(null, Token);
+        await using var busy = Site(database, waitSeconds: 3, connections: 1);
+        await busy.Database.OpenConnectionAsync(Token);
+        await using var db = Site(database, waitSeconds: 3, connections: 1);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(() => db.Installations.CountAsync(Token));
+        Assert.InRange(watch.Elapsed.TotalSeconds, 2, 5.5);
+    }
+
+    private static InventoryDbContext Site(InventoryDatabase database, int waitSeconds = 15, int connections = 100) =>
+        new(InventoryDbContext.OptionsFor(
+            new SqlConnectionStringBuilder(database.ConnectionString) { ApplicationName = Nobody, ConnectTimeout = waitSeconds, MaxPoolSize = connections }.ConnectionString, readsAgain: true));
 
     private static async Task<SqlConnection> OpenMasterAsync(InventoryDatabase database)
     {
