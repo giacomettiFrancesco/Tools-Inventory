@@ -54,7 +54,7 @@ public sealed record InstrumentFilterForm(
             {
                 InstrumentFilter.Nobody => "nessuno",
                 InstrumentFilter.NobodyActive => "nessuno attivo",
-                _ => People.FirstOrDefault(p => p.PersonId == id)?.Name ?? Unknown(id),
+                _ => People.FirstOrDefault(p => p.PersonId == id)?.Name ?? $"persona {Text(id)}, senza strumenti",
             };
             yield return ($"Responsabile: {name}", "responsabile", Text(id));
         }

@@ -121,7 +121,9 @@
         due.textContent = text;
       }
     } catch {
-      due.textContent = ""; // Better nothing than the due date of another day.
+      if (date.value === day) {
+        due.textContent = ""; // Better nothing than the due date of another day.
+      }
     }
   };
   if (due) {

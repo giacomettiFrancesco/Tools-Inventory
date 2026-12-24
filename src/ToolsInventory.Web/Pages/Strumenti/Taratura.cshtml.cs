@@ -7,6 +7,7 @@ using ToolsInventory.Application;
 using ToolsInventory.Application.Calibrations;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.Mail;
+using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Domain.Instruments;
 
@@ -16,7 +17,7 @@ namespace ToolsInventory.Web.Pages.Strumenti;
 [RequestTimeout(WebApp.LongRequestPolicy)]
 [RequestSizeLimit(MaximumRequest)]
 [RequestFormLimits(MultipartBodyLengthLimit = MaximumRequest)]
-public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record, ReadCalibrations calibrations, ReadUploadLimit limit, IClock clock) : PageModel
+public sealed class TaraturaModel(ICaller caller, OpenInstrument open, RecordCalibration record, ReadCalibrations calibrations, ReadUploadLimit limit, IClock clock) : PageModel
 {
     // A little more than the limit of the documents together: slightly larger ones get a message beside the field. IIS stops at 28.6 MB.
     private const int MaximumRequest = 28 * 1024 * 1024;
@@ -90,8 +91,11 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
     /// <param name="id">Instrument.</param>
     /// <param name="data">Date of the calibration.</param>
     /// <param name="cancellationToken">Cancellation.</param>
-    public async Task<IActionResult> OnGetScadenzaAsync(int id, DateOnly? data, CancellationToken cancellationToken) =>
-        !await ReadInstrumentAsync(id, cancellationToken) ? NotFound() : Content(NewDueDate(ModelState.IsValid ? data : null));
+    public async Task<IActionResult> OnGetScadenzaAsync(int id, DateOnly? data, CancellationToken cancellationToken)
+    {
+        caller.Demand(Operation.RecordCalibration); // Like the page it belongs to.
+        return await ReadInstrumentAsync(id, cancellationToken) ? Content(NewDueDate(ModelState.IsValid ? data : null)) : NotFound();
+    }
 
     /// <summary>What becomes of the due date with a calibration of that day. It says so with its condition: the decision is still to be made.</summary>
     public string NewDueDate(DateOnly? date)
@@ -120,7 +124,7 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
             LastDate = day,
             LastSuitable = true,
         });
-        return $"{Display.Date(due)}, con data {Display.Date(day)} e decisione Idoneo";
+        return $"{Display.Date(due)}, con data {Display.Date(day)} e decisione Idoneo. Nessuna, se è Non idoneo";
     }
 
     public async Task<IActionResult> OnPostAsync(

@@ -105,7 +105,7 @@ La scelta vale solo per te, su ogni PC.
 Prepara i certificati in PDF: almeno uno, al massimo dieci. La dimensione massima è scritta sotto il campo: 25 MB in tutto, salvo un limite più basso deciso dall'Amministratore.
 
 1. Apri la scheda dello strumento e premi **Registra taratura**. In alto c'è il **Numero della taratura**, unico per tutti gli strumenti. È riservato a te per 12 ore: puoi scriverlo nei PDF con calma, anche se intanto altri registrano. Se chiudi e riapri il modulo dello stesso strumento lo ritrovi. Se non lo usi, dopo 12 ore passa a un'altra taratura: per questo i numeri non sono sempre in ordine di registrazione.
-2. Controlla la **Data della taratura**: è proposta quella di oggi. Può essere passata, non futura. Accanto al modulo, **Scadenza dopo questa taratura** dice quale sarà la nuova scadenza con quella data, se la decisione è Idoneo.
+2. Controlla la **Data della taratura**: è proposta quella di oggi. Può essere passata, non futura. Sotto, **Nuova scadenza** dice quale sarà con quella data, secondo la decisione.
 3. Scegli l'**Esito**: **In tolleranza** o **Fuori tolleranza**.
 4. Scegli la **Decisione**: **Idoneo** o **Non idoneo**. È la decisione, non l'esito, a stabilire se lo strumento si può usare.
 5. Se serve, scrivi le **Note**.
