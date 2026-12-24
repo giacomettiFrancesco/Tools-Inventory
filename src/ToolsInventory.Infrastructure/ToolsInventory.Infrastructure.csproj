@@ -22,6 +22,5 @@
   <ItemGroup>
     <InternalsVisibleTo Include="ToolsInventory.Tests.Directory" />
     <InternalsVisibleTo Include="ToolsInventory.Tests.Integration" />
-    <InternalsVisibleTo Include="ToolsInventory.Tests.Security" />
   </ItemGroup>
 </Project>

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using ToolsInventory.Application;
+using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Export;
 using ToolsInventory.Domain.Appearance;
 using ToolsInventory.Domain.Calibrations;
@@ -150,14 +151,14 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             e.ToTable("Instrument", t => t.HasCheckConstraint(
                 "CK_Instrument_Interval",
                 "([SubjectToCalibration] = 0 OR [IntervalMonths] IS NOT NULL) AND ([IntervalMonths] IS NULL OR [IntervalMonths] BETWEEN 1 AND 120)"));
-            UniqueText(e, x => x.Code, 50);
-            e.Property(x => x.Description).HasMaxLength(200).UseCollation(CaseInsensitive);
-            e.Property(x => x.Manufacturer).HasMaxLength(100).UseCollation(CaseInsensitive);
-            e.Property(x => x.Model).HasMaxLength(100).UseCollation(CaseInsensitive);
-            e.Property(x => x.Serial).HasMaxLength(100).UseCollation(CaseInsensitive);
-            e.Property(x => x.Range).HasMaxLength(200).UseCollation(CaseInsensitive);
-            e.Property(x => x.Resolution).HasMaxLength(100).UseCollation(CaseInsensitive);
-            e.Property(x => x.Notes).HasMaxLength(4_000).UseCollation(CaseInsensitive);
+            UniqueText(e, x => x.Code, Instrument.CodeMaximumLength);
+            e.Property(x => x.Description).HasMaxLength(Instrument.DescriptionMaximumLength).UseCollation(CaseInsensitive);
+            e.Property(x => x.Manufacturer).HasMaxLength(Instrument.NameMaximumLength).UseCollation(CaseInsensitive);
+            e.Property(x => x.Model).HasMaxLength(Instrument.NameMaximumLength).UseCollation(CaseInsensitive);
+            e.Property(x => x.Serial).HasMaxLength(Instrument.NameMaximumLength).UseCollation(CaseInsensitive);
+            e.Property(x => x.Range).HasMaxLength(Instrument.DescriptionMaximumLength).UseCollation(CaseInsensitive);
+            e.Property(x => x.Resolution).HasMaxLength(Instrument.NameMaximumLength).UseCollation(CaseInsensitive);
+            e.Property(x => x.Notes).HasMaxLength(Instrument.NotesMaximumLength).UseCollation(CaseInsensitive);
             e.Property(x => x.ConditionNote).HasMaxLength(Instrument.ConditionNoteMaximumLength).UseCollation(CaseInsensitive);
             e.Property(x => x.LegacyId).HasMaxLength(100).UseCollation(CaseInsensitive);
             e.HasIndex(x => x.LegacyId).IsUnique();
@@ -170,7 +171,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         {
             e.ToTable("InstrumentConditionChange", t => t.HasCheckConstraint(
                 "CK_InstrumentConditionChange_Reason", "LEN(LTRIM([Reason])) > 0"));
-            e.Property(x => x.Reason).HasMaxLength(500);
+            e.Property(x => x.Reason).HasMaxLength(Instrument.ConditionNoteMaximumLength);
             e.Property(x => x.ChangedBy).HasMaxLength(NameLength);
             e.Property(x => x.ChangedAt).HasPrecision(0);
             e.HasOne<Instrument>().WithMany().HasForeignKey(x => x.InstrumentId).OnDelete(DeleteBehavior.Restrict);
@@ -298,7 +299,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             });
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.ActiveHost).HasMaxLength(255).UseCollation(CaseInsensitive);
-            e.Property(x => x.MaintenanceMessage).HasMaxLength(500);
+            e.Property(x => x.MaintenanceMessage).HasMaxLength(SetMaintenance.MessageMaximumLength);
             e.Property(x => x.RetiredAt).HasPrecision(0);
         });
         modelBuilder.Entity<JobRun>(e =>
