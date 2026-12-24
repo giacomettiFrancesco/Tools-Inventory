@@ -19,15 +19,18 @@ public sealed class RiassegnaModel(ReadAssignments assignments, SearchPeople sea
     /// <summary>Who will receive them: what is left is to confirm.</summary>
     public DirectoryPerson? To { get; private set; }
 
-    /// <summary>How many instruments the last operation has moved, and to whom.</summary>
-    public (int Count, string? Name)? Done { get; private set; }
+    /// <summary>How many instruments the last operation has moved, from whom and to whom.</summary>
+    public (int Count, string From, ResponsibleSummary To)? Done { get; private set; }
 
     public async Task OnGetAsync(
-        [FromQuery] int? da, [FromQuery] string? a, [FromQuery] string? persona, [FromQuery] int? fatti, [FromQuery] int? nuovo, CancellationToken cancellationToken)
+        [FromQuery] int? da, [FromQuery] string? a, [FromQuery] string? persona, [FromQuery] int? fatti, [FromQuery] int? prima, [FromQuery] int? nuovo, CancellationToken cancellationToken)
     {
         save.EnsureAllowed();
         await LoadAsync(da, cancellationToken);
-        Done = fatti is { } count ? (count, People.FirstOrDefault(p => p.PersonId == nuovo)?.Name) : null;
+        // Who had them has none left, and is no longer in the list.
+        Done = fatti is { } count && prima is { } before && People.FirstOrDefault(p => p.PersonId == nuovo) is { } now && await assignments.NameAsync(before, cancellationToken) is { } name
+            ? (count, name, now)
+            : null;
         if (From is not null && a is not null)
         {
             await ChooseAsync(a, cancellationToken);
@@ -59,7 +62,7 @@ public sealed class RiassegnaModel(ReadAssignments assignments, SearchPeople sea
         try
         {
             var (count, personId) = await assign.AllAsync(da, sid ?? "", attesi ?? 0, cancellationToken); // Without the confirmation nothing moves.
-            return RedirectToPage(new { fatti = count, nuovo = personId });
+            return RedirectToPage(new { fatti = count, prima = da, nuovo = personId });
         }
         catch (BusinessRuleException error)
         {

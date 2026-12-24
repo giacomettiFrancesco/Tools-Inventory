@@ -1,6 +1,6 @@
 # Tools Inventory, manuale operativo
 
-Per il reparto ICT. Versione 0.16 del programma. Tutti i nomi sono inventati: sostituiscili con i tuoi, ma non scriverli nel repository, che è pubblico.
+Per il reparto ICT. Versione 0.17 del programma. Tutti i nomi sono inventati: sostituiscili con i tuoi, ma non scriverli nel repository, che è pubblico.
 
 `[DA VERIFICARE]` indica ciò che è stato letto nel codice ma si può confermare solo sull'ambiente reale: dominio, gMSA, relay di posta, istanza SQL.
 
@@ -283,7 +283,7 @@ Accedi da un PC con un utente del gruppo degli amministratori e apri **Amministr
 3. **Aspetto**: nome, logo e colori. Facoltativo.
 4. **Posta**: server e mail di prova.
 5. **Regole**: indirizzi dei gestori e soglie. Lascia spento **Invia le mail**.
-6. Un Gestore compila **Elenchi**, poi inserisce strumenti e responsabili.
+6. Un Gestore compila **Tipi, reparti, ubicazioni**, poi inserisce strumenti e responsabili.
 7. Quando i dati sono completi, in **Regole** spunta **Invia le mail** e premi **Salva**.
 
 Accendere le mail all'ultimo evita promemoria su dati parziali. I promemoria non partono subito: arrivano dalle 7:00 successive, con la situazione del giorno. Il primo riepilogo arriva il lunedì dopo.
@@ -574,7 +574,7 @@ La pagina funziona anche con il database fermo. In quel caso non può confrontar
 2. Premi **Attiva la manutenzione**.
 3. Alla fine premi **Termina la manutenzione**.
 
-Mentre è attiva gli utenti vedono solo il messaggio, entro 10 secondi. Resta aperto il pannello, all'indirizzo `/admin`. Nessuna mail parte e i processi non lavorano: dopo 35 minuti la **Panoramica** segnala i processi, dopo 2 ore li mette in errore. È normale. La pagina **Manutenzione** mostra che cosa leggono gli utenti. Le mail in coda partono dopo la fine.
+Mentre è attiva gli utenti vedono solo il messaggio, entro 10 secondi. Resta aperto il pannello, all'indirizzo `/admin`. Nessuna mail parte e i processi non lavorano: la **Panoramica** li dà fermi per la manutenzione: è un avviso, non un errore. La pagina degli utenti si riapre da sola. La pagina **Manutenzione** mostra che cosa leggono gli utenti. Le mail in coda partono dopo la fine.
 
 La manutenzione si scrive nel database. Se il database è fermo non si può attivare.
 

@@ -200,20 +200,39 @@ public static class ExportWords
     private static string Describe(FilterCondition condition, IReadOnlyDictionary<string, IReadOnlyList<ChoiceOption>> choices)
     {
         var field = FieldCatalog.Find(condition.Field)!;
-        var words = $"{field.Label} {FieldCatalog.LabelOf(condition.Operator)}";
-        var values = condition.Values.Select(v => field.Kind switch
+        string[] values = [.. condition.Values.Select(v => field.Kind switch
         {
             FieldKind.Date when DateOnly.TryParseExact(v, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) =>
                 date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
             FieldKind.Choice => choices.GetValueOrDefault(field.Key)?.FirstOrDefault(o => o.Value == v)?.Label ?? $"voce {v} non più esistente",
             FieldKind.Text => $"\"{v}\"",
             _ => v,
-        });
-        return condition.Operator switch
+        })];
+        var first = values.Length > 0 ? values[0] : "";
+        return $"{field.Label}: " + condition.Operator switch
         {
-            FilterOperator.Empty or FilterOperator.NotEmpty => words,
-            FilterOperator.Between => $"{words} {string.Join(" e ", values)}",
-            _ => $"{words} {string.Join(", ", values)}",
+            FilterOperator.AnyOf => List(values, "o"),
+            FilterOperator.NoneOf => $"qualsiasi tranne {List(values, "e")}",
+            FilterOperator.Empty when field.Key == FieldCatalog.Responsible => Labels.Nobody,
+            FilterOperator.Empty => "campo vuoto",
+            FilterOperator.NotEmpty => "campo compilato",
+            FilterOperator.Is => first,
+            FilterOperator.IsNot => $"diverso da {first}",
+            // The free search has no other operator: there is nothing to tell apart.
+            FilterOperator.Contains => field.Key == FieldCatalog.Search ? first : $"contiene {first}",
+            FilterOperator.StartsWith => $"inizia con {first}",
+            FilterOperator.Before => $"prima del {first}",
+            FilterOperator.After => $"dopo il {first}",
+            FilterOperator.Between => field.Kind == FieldKind.Date ? $"dal {first} al {values[1]}" : $"da {first} a {values[1]}",
+            // Today is always included.
+            FilterOperator.NextDays => first switch { "0" => "oggi", "1" => "oggi o domani", _ => $"nei prossimi {first} giorni" },
+            FilterOperator.LastDays => first switch { "0" => "oggi", "1" => "ieri o oggi", _ => $"negli ultimi {first} giorni" },
+            FilterOperator.Greater => $"più di {first}",
+            _ => $"meno di {first}",
         };
     }
+
+    /// <summary>Scaduto, In scadenza o Valido.</summary>
+    private static string List(string[] values, string last) =>
+        values.Length < 2 ? string.Concat(values) : $"{string.Join(", ", values[..^1])} {last} {values[^1]}";
 }

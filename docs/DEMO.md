@@ -46,14 +46,14 @@ Dopo circa un minuto gli strumenti sono nel sito, e in `C:\ProgramData\ToolsInve
 
 | Minuti | Che cosa mostrare | Il punto |
 |---|---|---|
-| 2 | **Gestore**, pagina iniziale: scaduti, in scadenza, non idonei, da tarare. Clic su "Scaduto" | La situazione di oggi si legge in un colpo d'occhio |
+| 2 | **Lettore**, pagina iniziale: tutti gli strumenti dell'azienda, reparto per reparto. Clic sugli scaduti di un reparto | La situazione di oggi si legge in un colpo d'occhio |
 | 2 | Ricerca con parti di parole in qualsiasi ordine, per esempio `chiave 200`, poi una scheda | Dove si trova, chi ne risponde, tutta la storia con i certificati |
 | 3 | **Operatore**: apri uno strumento scaduto, **Registra taratura**, allega il PDF. La scheda passa subito a "Valido" | Una schermata. Nessuna taratura senza certificato |
 | 1 | Stessa pagina, allega un file che non è un PDF, rinominato `.pdf` | Viene rifiutato, e ciò che è stato scritto resta |
 | 2 | **Scadenziario**: i mesi, poi il mese prossimo | Il lavoro si pianifica invece di rincorrerlo |
-| 2 | **Esporta** in Excel e in PDF. Poi **Export**, una condizione e un modello salvato | Il documento per un audit in pochi secondi, sempre con dati aggiornati |
-| 1 | **Lettore**: gli stessi dati, senza pulsanti di modifica | Ognuno fa solo ciò che gli spetta |
-| 2 | **Amministratore**: **Aspetto** con i colori aziendali, poi **Registro modifiche** | Chi ha fatto che cosa e quando. Una taratura non si cancella: si annulla, con un motivo |
+| 2 | **Esporta** in Excel e in PDF. Poi **Esporta**, una condizione e un modello salvato | Il documento per un audit in pochi secondi, sempre con dati aggiornati |
+| 1 | Una scheda da **Gestore** e la stessa da **Lettore**, senza pulsanti di modifica | Ognuno fa solo ciò che gli spetta |
+| 2 | **Amministratore**: **Aspetto** con i colori aziendali, poi **Registro modifiche**: il codice dello strumento appena tarato | Chi ha fatto che cosa e quando. Una taratura non si cancella: si annulla, con un motivo |
 
 ## Domande probabili
 

@@ -8,7 +8,7 @@
 }
 @if (Model.Errors.Count > 0)
 {
-    <p class="alert alert-danger" role="alert">Controlla i campi segnalati: non è stato salvato nulla.</p>
+    <p class="alert alert-danger" role="alert">Non è stato salvato nulla. Correggi i campi segnalati.</p>
 }
 @* What comes back after an error or a conflict has not been saved yet: leaving loses it. *@
 <form method="post" class="row gx-4" novalidate data-unsaved="@(Model.Conflict || Model.Errors.Count > 0 ? "yes" : "no")">
@@ -18,7 +18,7 @@
         <div class="col-sm-6 col-lg-@width"><partial name="_Field" model="field" /></div>
     }
     <div class="col-sm-6 col-lg-3">
-        <div class="form-check mt-lg-4 pt-lg-2 mb-3">
+        <div class="form-check ti-check-beside mb-3">
             <input class="form-check-input" type="checkbox" id="SubjectToCalibration" name="SubjectToCalibration" value="true" checked="@Model.Input.SubjectToCalibration" />
             @* A box that is not ticked is not sent: this second value says so. *@
             <input type="hidden" name="SubjectToCalibration" value="false" />
@@ -31,6 +31,6 @@
     }
     <div class="col-12">
         <button class="btn btn-primary" type="submit">Salva</button>
-        <a class="btn btn-outline-secondary" href="@Model.CancelUrl" data-leave>Annulla</a>
+        <a class="btn btn-outline-secondary" href="@Model.CancelUrl" data-leave>Esci senza salvare</a>
     </div>
 </form>

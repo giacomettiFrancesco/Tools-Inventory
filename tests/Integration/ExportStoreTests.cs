@@ -1,9 +1,15 @@
 using System.Globalization;
+using ToolsInventory.Application;
 using ToolsInventory.Application.Export;
 using ToolsInventory.Application.Instruments;
+using ToolsInventory.Application.Security;
+using ToolsInventory.Domain.Appearance;
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Domain.Instruments;
+using ToolsInventory.Infrastructure.Appearance;
 using ToolsInventory.Infrastructure.Export;
+using ToolsInventory.Infrastructure.Mail;
+using ToolsInventory.Infrastructure.Persistence;
 using ToolsInventory.TestData;
 using Xunit;
 
@@ -133,6 +139,93 @@ public class ExportStoreTests(LargeDatabase large) : IClassFixture<LargeDatabase
         var chosen = await store.ReadAsync(
             new ExportDefinition { Conditions = [new FilterCondition(FieldCatalog.Code, FilterOperator.Is, ["str-00007"])] }, ids, 10, Today, Token);
         Assert.Equal([7], chosen.Select(r => r.Id));
+    }
+
+    [Theory]
+    [Trait("Req", "FR-040")]
+    [Trait("Req", "FR-041")]
+    [Trait("Req", "FR-042")]
+    [InlineData(FontChoice.SourceSans)]
+    [InlineData(FontChoice.PlexSans)]
+    public async Task On_paper_dates_numbers_and_codes_never_break(FontChoice font)
+    {
+        await using var db = large.Value.NewContext();
+        var (caller, clock, writer) = (new TestCaller(AppRole.Reader), new Clock(), new Capture());
+        var (store, people, calibrations) = (new ExportStore(db), new PeopleStore(db), new CalibrationStore(db));
+        var maker = new DocumentMaker(
+            caller, TestCaller.UnitOfWork(db, AppRole.Reader), store, writer, new AppearanceStore(db, TimeProvider.System), new PanelSettingsStore(db, caller, TimeProvider.System), TimeProvider.System);
+        var generate = new GenerateExport(caller, store, new ReadExportChoices(caller, new LookupStore(db), people), maker, clock);
+        FilterCondition[] some = [new(FieldCatalog.Code, FilterOperator.StartsWith, ["STR-0001"])];
+        ExportDefinition[] definitions =
+        [
+            new() { Conditions = some, Landscape = false }, new() { Conditions = some, Content = ExportContent.History, Landscape = false },
+            new() { Conditions = some, Columns = [.. FieldCatalog.Exportable.Select(f => f.Key)] }, new() { Conditions = some, Columns = [.. FieldCatalog.Exportable.Select(f => f.Key)], Landscape = false },
+        ];
+        foreach (var definition in definitions)
+        {
+            await generate.ExecuteAsync(definition, null, ExportFormat.Pdf, Stream.Null, Token);
+        }
+
+        var id = large.Data.Calibrations.First(c => c.Void is not null).InstrumentId;
+        await new ExportInstrumentCard(caller, new InstrumentStore(db), calibrations, people, maker, clock).ExecuteAsync(id, Stream.Null, Token);
+
+        using var pen = new PdfTableWriter.Pen(new() { Font = font });
+        var cells = 0;
+        foreach (var (document, sections) in writer.Documents)
+        {
+            foreach (var (columns, rows) in sections)
+            {
+                var table = PdfTableWriter.Arrange(columns, rows, document.Landscape ? 769.89f : 523.28f, pen);
+                foreach (var (row, r) in table.Rows.Select((row, r) => (row, r)))
+                {
+                    for (var c = 0; c < columns.Count; c++)
+                    {
+                        // Every word with a digit is found whole in one of the lines.
+                        var expected = (rows[r][c] is DateOnly day ? day.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : rows[r][c]?.ToString() ?? "").Split(' ').Where(w => w.Any(char.IsAsciiDigit));
+                        Assert.All(expected, word => Assert.True(row.Cells[c].Any(line => line.Split(' ').Contains(word)), $"{document.Title}, {columns[c].Header}: {string.Join('|', row.Cells[c])}"));
+                        Assert.True((columns[c].Kind == ColumnKind.Text && !columns[c].IsWhole) || row.Cells[c].Count == 1, $"{columns[c].Header}: {string.Join('|', row.Cells[c])}");
+                        cells++;
+                    }
+                }
+            }
+        }
+
+        Assert.True(cells > 1_000);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-041")]
+    [Trait("Req", "FR-010")]
+    public async Task Whoever_reads_the_list_by_person_finds_nobody_written()
+    {
+        await using var db = large.Value.NewContext();
+        var rows = await new ExportStore(db).ReadAsync(new ExportDefinition { Sort = InstrumentSort.Responsible }, null, 100_000, Today, Token);
+        var responsible = FieldCatalog.Find(FieldCatalog.Responsible)!.Value!;
+        Assert.Equal("Nessuno", responsible(rows[^1]));
+        Assert.Equal(rows.Count(r => r.Id % 10 == 0), rows.Count(r => responsible(r) is "Nessuno"));
+        Assert.DoesNotContain(rows, r => string.IsNullOrEmpty(responsible(r) as string));
+    }
+
+    private sealed class Clock : IClock
+    {
+        public DateOnly Today => SyntheticInventory.ReferenceDate;
+    }
+
+    /// <summary>Keeps what would be written, instead of writing it.</summary>
+    private sealed class Capture : ITableWriter
+    {
+        public List<(TableDocument Document, List<(IReadOnlyList<TableColumn> Columns, List<IReadOnlyList<object?>> Rows)> Sections)> Documents { get; } = [];
+
+        public async Task WriteAsync(TableDocument document, ExportFormat format, Stream output, CancellationToken cancellationToken)
+        {
+            var sections = new List<(IReadOnlyList<TableColumn>, List<IReadOnlyList<object?>>)>();
+            foreach (var section in document.Sections)
+            {
+                sections.Add((section.Columns, await section.Rows.ToListAsync(cancellationToken)));
+            }
+
+            Documents.Add((document, sections));
+        }
     }
 
     /// <summary>One instrument, with its values worked out here from the data of the generator.</summary>

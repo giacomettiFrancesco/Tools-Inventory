@@ -14,6 +14,9 @@ public interface IPeopleStore
     /// <summary>People who answer for at least one instrument now.</summary>
     Task<IReadOnlyList<ResponsibleSummary>> ListResponsibleAsync(CancellationToken cancellationToken);
 
+    /// <summary>Also of who no longer answers for anything. Null if never known.</summary>
+    Task<string?> NameOfAsync(int personId, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<AssignmentPeriod>> ReadHistoryAsync(int instrumentId, CancellationToken cancellationToken);
 
     /// <summary>Copies the person from the directory, or updates the copy, and returns its identifier.</summary>
@@ -66,6 +69,12 @@ public sealed class ReadAssignments(ICaller caller, IPeopleStore store)
     {
         caller.Demand(Operation.ViewInstruments);
         return store.ListResponsibleAsync(cancellationToken);
+    }
+
+    public Task<string?> NameAsync(int personId, CancellationToken cancellationToken)
+    {
+        caller.Demand(Operation.ViewInstruments);
+        return store.NameOfAsync(personId, cancellationToken);
     }
 }
 

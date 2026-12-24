@@ -7,11 +7,13 @@
     ViewData["Title"] = $"Taratura di {item.Code}";
     var wrong = Model.Errors.GetValueOrDefault(RecordCalibration.DocumentField);
 }
-<h1>Taratura di <a href="/strumenti/@item.Id">@item.Code</a></h1>
-<p class="fs-5">@item.Description</p>
+<div class="d-flex flex-wrap align-items-baseline gap-2 mb-2">
+    <h1 class="mb-0">Taratura di <a href="/strumenti/@item.Id">@item.Code</a></h1>
+    <span class="fs-5">@item.Description</span>
+</div>
 @if (Model.Before is var (number, code))
 {
-    <p class="alert @(Model.AlreadyDone is null ? "alert-success" : "alert-warning")" role="status">
+    <p class="alert py-2 mb-2 @(Model.AlreadyDone is null ? "alert-success" : "alert-warning")" role="status">
         Taratura n. @number di @code registrata.
         @if (Model.AlreadyDone is { } done)
         {
@@ -33,7 +35,7 @@ else if (Model.Errors.Count > 0)
     <p class="alert alert-danger" role="alert">Non è stato salvato nulla. Correggi i campi segnalati<span data-without-script> e <strong>scegli di nuovo i PDF</strong></span>.</p>
 }
 @* Without scripts, after an answer of the server the PDFs must be chosen again. With them they stay, unless the number is another one: it may be written inside. *@
-<form method="post" enctype="multipart/form-data" class="row g-4" data-calibration-form="@item.Id" data-keep-files="@(Model.Problem is null ? "yes" : null)">
+<form method="post" enctype="multipart/form-data" class="row gx-4 gy-2 ti-record" data-calibration-form="@item.Id" data-keep-files="@(Model.Problem is null ? "yes" : null)">
     <div class="col-lg-7">
         <input type="hidden" name="RequestId" value="@Model.Input.RequestId" autocomplete="off" />
         <input type="hidden" name="Number" value="@Model.Input.Number" autocomplete="off" />
@@ -50,12 +52,13 @@ else if (Model.Errors.Count > 0)
             {
                 <p class="col-12 small mb-2" aria-live="polite">Nuova scadenza: <strong data-new-due>@Model.NewDueDate(Model.Input.Date)</strong></p>
             }
-            @foreach (var (name, legend, options, value) in Model.Choices)
+            @foreach (var (name, legend, help, options, value) in Model.Choices)
             {
                 var error = Model.Errors.GetValueOrDefault(name);
                 <div class="col-sm-6">
-                    <fieldset class="mb-3" aria-describedby="@name-error">
-                        <legend class="fs-6 mb-1">@legend (obbligatorio)</legend>
+                    <fieldset class="mb-3" aria-describedby="@name-about @name-error">
+                        <legend class="fs-6 mb-0">@legend (obbligatorio)</legend>
+                        <div id="@name-about" class="form-text mt-0 mb-1">@help</div>
                         @foreach (var (option, label) in options)
                         {
                             <div class="form-check form-check-inline mb-0">
@@ -68,10 +71,11 @@ else if (Model.Errors.Count > 0)
                 </div>
             }
         </div>
-        <div class="alert alert-warning" data-contradiction>
+        <div class="alert alert-warning py-2 mb-3" data-contradiction>
             <div class="form-check">
                 <input class="form-check-input" type="checkbox" id="Confirmed" name="Confirmed" value="true" checked="@Model.Input.Confirmed" aria-describedby="Confirmed-error" />
-                <label class="form-check-label" for="Confirmed">Se esito e decisione sono in contrasto: confermo che sono proprio questi e ne spiego il motivo nelle note.</label>
+                @* Without scripts the box is always there, also when there is nothing to confirm. *@
+                <label class="form-check-label" for="Confirmed" data-when-shown="Esito e decisione sono in contrasto: confermo, e spiego il motivo nelle note.">Se esito e decisione sono in contrasto: confermo, e spiego il motivo nelle note.</label>
             </div>
             <div id="Confirmed-error" class="text-danger small">@Model.Errors.GetValueOrDefault(nameof(CalibrationInput.Confirmed))</div>
         </div>
@@ -79,11 +83,10 @@ else if (Model.Errors.Count > 0)
         <div class="mb-3">
             <label class="form-label" for="Document">Certificati in PDF (almeno uno)</label>
             <input class="form-control @(wrong is null ? null : "is-invalid")" type="file" id="Document" name="Document" multiple required accept="application/pdf,.pdf" aria-invalid="@(wrong is null ? null : "true")" aria-describedby="Document-help Document-error" data-maximum="@(Model.MaximumMegabytes * 1024L * 1024)" data-maximum-files="@RecordCalibration.MaximumDocuments" />
-            <div id="Document-help" class="form-text">Puoi aggiungerne più di uno: al massimo @RecordCalibration.MaximumDocuments file e @Model.MaximumMegabytes MB in tutto.</div>
+            <div id="Document-help" class="form-text">Fino a @RecordCalibration.MaximumDocuments file, @Model.MaximumMegabytes MB in tutto. Controllali: una taratura salvata non si modifica, si annulla e si rifà.</div>
             <div id="Document-error" class="text-danger small" role="alert">@wrong</div>
             <ul class="list-group mt-2" aria-label="Certificati scelti" data-chosen hidden></ul>
         </div>
-        <p class="small mb-2">Controlla che i certificati ci siano tutti: una taratura salvata non si modifica, si annulla e si rifà.</p>
         <input type="hidden" name="prossimo" autocomplete="off" />
         <button class="btn btn-primary" type="submit">Registra</button>
         <button class="btn btn-outline-primary" type="submit" data-next hidden></button>
@@ -99,7 +102,7 @@ else if (Model.Errors.Count > 0)
                 <div><dt>Stato</dt><dd><partial name="_Status" model="item.Status" /></dd></div>
                 <div><dt>Scadenza attuale</dt><dd>@(item.DueDate is null ? "Nessuna" : Display.Date(item.DueDate))</dd></div>
                 <div><dt>Intervallo di taratura</dt><dd>@(!Model.Instrument!.SubjectToCalibration ? "Non soggetto a taratura" : Model.Instrument.IntervalMonths is { } months ? Display.Count(months, "mese", "mesi") : "Non indicato")</dd></div>
-                <div><dt>Ultima taratura valida</dt><dd>@(Model.Last is { } last ? $"{Display.Date(last.Date)}: {Display.Result(last.InTolerance).ToLowerInvariant()}, {Display.Decision(last.Suitable).ToLowerInvariant()}" : "Nessuna")</dd></div>
+                <div><dt>Ultima taratura</dt><dd>@(Model.Last is { } last ? $"{Display.Date(last.Date)}: {Display.Result(last.InTolerance).ToLowerInvariant()}, {Display.Decision(last.Suitable).ToLowerInvariant()}" : "Nessuna")</dd></div>
             </dl>
         </div>
     </aside>

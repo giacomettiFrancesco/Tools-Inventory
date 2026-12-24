@@ -46,19 +46,27 @@ public sealed class SchedaModel(OpenInstrument open, ChangeCondition change, Rea
     /// <summary>What to say after a change has been saved. Null when the card is simply opened.</summary>
     public string? Done { get; private set; }
 
+    /// <summary>How the instrument is now, after that change. Null when the change already says it.</summary>
+    public string? State { get; private set; }
+
     public async Task<IActionResult> OnGetAsync(int id, SavedChange? salvato, CancellationToken cancellationToken)
     {
         var result = await ShowAsync(id, cancellationToken);
         Done = salvato switch
         {
-            SavedChange.Strumento => "Strumento creato.",
-            SavedChange.Dati => "Dati salvati.",
-            SavedChange.Condizione => "Condizione cambiata.",
-            SavedChange.Responsabile => "Responsabile aggiornato.",
+            _ when Details is null => null,
+            SavedChange.Strumento => $"Strumento {Details.Item.Code} creato.",
+            SavedChange.Dati => $"Dati di {Details.Item.Code} salvati.",
+            SavedChange.Condizione => $"{Details.Item.Code} {Display.Sentence(Details.Instrument.Condition, Details.Instrument.ConditionSince)}.",
+            SavedChange.Responsabile => Details.Item.Responsible is { } name ? $"Ora il responsabile di {Details.Item.Code} è {name}." : $"Ora {Details.Item.Code} non ha un responsabile.",
             SavedChange.Taratura => $"Taratura n. {Calibrations.Max(c => c.Number)} registrata.",
             SavedChange.Annullo => "Taratura annullata.",
             _ => null,
         };
+        // An instrument out of use has already been said to be so, by its condition.
+        State = Details is null || (salvato == SavedChange.Condizione && Details.Item.Status is InstrumentStatus.Retired or InstrumentStatus.OutOfService)
+            ? null
+            : Display.Sentence(Details.Item.Status, Details.Item.DueDate);
         return result;
     }
 

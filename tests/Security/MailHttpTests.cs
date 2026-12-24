@@ -33,7 +33,7 @@ public partial class MailHttpTests
         var saved = await SaveRulesAsync(site, ("DueSoonDays", "45"), ("MaximumDocumentMegabytes", "1"));
         Assert.Equal(HttpStatusCode.Redirect, saved.Status);
         Assert.Contains("In scadenza", (await site.GetAsync("lettore", "/strumenti/1")).Body, StringComparison.Ordinal);
-        Assert.Contains("e 1 MB in tutto", (await site.GetAsync("operatore", "/strumenti/1/taratura")).Body, StringComparison.Ordinal);
+        Assert.Contains("file, 1 MB in tutto", (await site.GetAsync("operatore", "/strumenti/1/taratura")).Body, StringComparison.Ordinal);
         Assert.Contains("Il file supera 1 MB", (await CalibrateAsync(site, suitable: true, bytes: 1_100_000)).Body, StringComparison.Ordinal);
 
         await using var db = site.Database.NewContext();

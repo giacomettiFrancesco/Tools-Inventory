@@ -7,6 +7,9 @@ public sealed record FormField(string Name, string Label, string? Value)
     public bool Required { get; init; }
     public string? Help { get; init; }
     public string? Error { get; init; }
+
+    /// <summary>Address and words of a link after the error, to see what it is about.</summary>
+    public (string Address, string Text)? ErrorLink { get; init; }
     public int? MaximumLength { get; init; }
 
     /// <summary>Height of a field of type textarea.</summary>
@@ -19,4 +22,7 @@ public sealed record FormField(string Name, string Label, string? Value)
 
     /// <summary>When present the field is a list of choices.</summary>
     public IReadOnlyList<(string Value, string Text)>? Options { get; init; }
+
+    /// <summary>What to say below the list when a choice is made, by its value. Shown by form.js: it is only advice.</summary>
+    public IReadOnlyDictionary<string, string> Notes { get; init; } = new Dictionary<string, string>();
 }

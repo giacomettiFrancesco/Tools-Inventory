@@ -205,9 +205,9 @@ public class AdminTests
         var text = System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(page.Body, "<details>.*?</details>|<[^>]+>", " ", System.Text.RegularExpressions.RegexOptions.Singleline), "\\s+", " ");
         Assert.All(
             [
-                "Gestione degli strumenti Strumento 7 Condizione: da In uso a In prestito Prima scadenza: da (vuoto) a 01/05/2027 Soggetto a taratura: da sì a no",
-                "Taratura 9 Esito: In tolleranza Decisione: Non idoneo Numero: 12 ", "Impostazioni regole Mail accese: da no a sì ", "Ruolo Operatore Ruolo: da Operatore a eliminato Gruppo: da TI-Vecchi a eliminato",
-                "SomethingNew Unknown 1 ", "Impostazioni posta Password: cambiata", "Impostazioni documenti Sezione: documents Intestazione: Prova ", "Impostazioni posta Sezione: mail Password: impostata", "Matricola: da (vuoto) a 2026-01-05 Note: da (vuoto) a (vuoto)",
+                "Cambio di condizione Strumento (numero interno 7) Condizione: da In uso a In prestito Prima scadenza: da (vuoto) a 01/05/2027 Soggetto a taratura: da sì a no",
+                "Registrazione di una taratura Taratura (numero interno 9) Esito: In tolleranza Decisione: Non idoneo Numero: 12 ", "Cambio delle regole Impostazioni regole Mail accese: da no a sì ", "Gruppo tolto da un ruolo Ruolo Operatore Ruolo: da Operatore a eliminato Gruppo: da TI-Vecchi a eliminato",
+                "SomethingNew Unknown 1 ", "Impostazioni posta Password: cambiata", "Impostazioni documenti Sezione: documenti Intestazione: Prova ", "Impostazioni posta Sezione: posta Password: impostata", "Matricola: da (vuoto) a 2026-01-05 Note: da (vuoto) a (vuoto)",
             ],
             expected => Assert.Contains(expected, text, StringComparison.Ordinal));
         Assert.DoesNotContain("In scadenza da", text, StringComparison.Ordinal); // It has not changed.

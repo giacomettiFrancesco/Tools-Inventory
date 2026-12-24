@@ -31,6 +31,29 @@ public static class Display
     public static string Condition(InstrumentCondition condition, DateOnly? since) =>
         since is null ? Label(condition) : $"{Label(condition)} dal {Date(since)}";
 
+    /// <summary>Beside a number: 18 scaduti.</summary>
+    public static string Label(InstrumentStatus status, int count) => Labels.Of(status, count);
+
+    /// <summary>
+    /// What happens to an instrument, as a sentence. The day of the due date is still a good one, so an instrument has expired "il" that day
+    /// and not "dal": the two would disagree by one day (brief §5.3).
+    /// </summary>
+    public static string Sentence(InstrumentStatus status, DateOnly? due) => status switch
+    {
+        InstrumentStatus.Retired => "Lo strumento è dismesso.",
+        InstrumentStatus.OutOfService => "Lo strumento è fuori servizio.",
+        InstrumentStatus.NotSubject => "Lo strumento non è soggetto a taratura.",
+        InstrumentStatus.NotSuitable => "Lo strumento non è idoneo: non va usato.",
+        InstrumentStatus.ToBeCalibrated => "Lo strumento è da tarare.",
+        InstrumentStatus.Expired => $"Lo strumento è scaduto il {Date(due)}.",
+        InstrumentStatus.DueSoon => $"Lo strumento è in scadenza: scade il {Date(due)}.",
+        _ => $"Lo strumento è valido: scade il {Date(due)}.",
+    };
+
+    /// <summary>After the code of an instrument: è in prestito dal 05/10/2026.</summary>
+    public static string Sentence(InstrumentCondition condition, DateOnly? since) =>
+        (condition == InstrumentCondition.Untraceable ? "non è rintracciabile" : $"è {Label(condition).ToLowerInvariant()}") + (since is null ? "" : $" dal {Date(since)}");
+
     public static string Label(InstrumentSort sort) => Labels.Of(sort);
 
     public static string Label(MailKind kind) => kind switch
