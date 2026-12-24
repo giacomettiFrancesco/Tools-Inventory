@@ -33,8 +33,9 @@ public interface INoticeStore
     /// <summary>The highest threshold already used for each instrument and due date.</summary>
     /// <param name="oldest">Oldest due date of interest.</param>
     /// <param name="withSuppressed">Also those prepared while the mail was off.</param>
+    /// <param name="now">Those prepared later than this do not count: the clock was ahead, and nobody would be reminded until then.</param>
     /// <param name="cancellationToken">Cancellation.</param>
-    Task<IReadOnlyDictionary<(int InstrumentId, DateOnly DueDate), int>> ListRemindersAsync(DateOnly oldest, bool withSuppressed, CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<(int InstrumentId, DateOnly DueDate), int>> ListRemindersAsync(DateOnly oldest, bool withSuppressed, DateTime now, CancellationToken cancellationToken);
 
     /// <summary>To be called inside a unit of work. The reminders of a message that has been withheld reach nobody.</summary>
     /// <param name="preparedAt">When the message was prepared, together with its reminders.</param>
@@ -75,7 +76,8 @@ public sealed class SendReminders(
         }
 
         // What was prepared with the mail off has reached nobody: once it is on, it does not count as sent.
-        var sent = await store.ListRemindersAsync(items.Min(i => i.DueDate!.Value), withSuppressed: !rules.MailOn, cancellationToken);
+        var now = time.GetUtcNow().UtcDateTime;
+        var sent = await store.ListRemindersAsync(items.Min(i => i.DueDate!.Value), withSuppressed: !rules.MailOn, now, cancellationToken);
         var letters = new Dictionary<string, Letter>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in items)
         {
@@ -99,7 +101,6 @@ public sealed class SendReminders(
             }
         }
 
-        var now = time.GetUtcNow().UtcDateTime;
         var keys = letters.ToDictionary(l => l.Key, l => string.Create(CultureInfo.InvariantCulture, $"reminder:{today:yyyy-MM-dd}:{l.Key.ToLowerInvariant()}"));
         var added = await queue.AddAsync(
             [.. letters.Select(l => new NewMail(MailKind.Reminder, keys[l.Key], l.Key, l.Value.Subject(), l.Value.Content()))], !rules.MailOn, now, cancellationToken);

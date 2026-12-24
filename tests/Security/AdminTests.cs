@@ -131,6 +131,8 @@ public class AdminTests
         await AssertFaultAsync(site, "Processi pianificati", HealthLevel.Warning);
         await db.Database.ExecuteSqlRawAsync("UPDATE ops.JobRun SET EndedAt = DATEADD(minute, -121, SYSUTCDATETIME());", Token);
         await AssertFaultAsync(site, "Processi pianificati", HealthLevel.Error);
+        await db.Database.ExecuteSqlRawAsync("UPDATE ops.JobRun SET EndedAt = DATEADD(day, 30, SYSUTCDATETIME());", Token); // The clock was wrong.
+        await AssertFaultAsync(site, "Processi pianificati", HealthLevel.Error);
         await db.Database.ExecuteSqlRawAsync("UPDATE ops.JobRun SET EndedAt = SYSUTCDATETIME();", Token);
 
         await db.Database.ExecuteSqlRawAsync("UPDATE ops.Installation SET ActiveHost = N'altro';", Token);
@@ -323,7 +325,7 @@ internal sealed class Site(InventoryDatabase? database, WebApplication app, List
     /// <summary>Messages of the security category.</summary>
     public IReadOnlyList<string> Events => events;
 
-    public static async Task<Site> StartAsync(string? prepare = null, TestData.SyntheticInventory? data = null)
+    public static async Task<Site> StartAsync(string? prepare = null, TestData.SyntheticInventory? data = null, Action<IServiceCollection>? services = null)
     {
         var database = await InventoryDatabase.CreateAsync(data, CancellationToken.None);
         if (prepare is not null)
@@ -338,6 +340,7 @@ internal sealed class Site(InventoryDatabase? database, WebApplication app, List
             {
                 b.WebHost.UseTestServer();
                 b.Logging.ClearProviders().AddProvider(new SecurityLogProvider(events));
+                services?.Invoke(b.Services);
             });
         await app.StartAsync();
         return new Site(database, app, events);

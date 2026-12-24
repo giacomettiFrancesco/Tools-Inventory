@@ -49,7 +49,9 @@ public sealed class JobRunner(InventoryDbContext db, ServerIdentity server, Time
     public async Task<bool> OnceADayAsync(string command, DateOnly today, TimeZoneInfo zone, Func<CancellationToken, Task> work, CancellationToken cancellationToken)
     {
         var start = TimeZoneInfo.ConvertTimeToUtc(today.ToDateTime(default), zone);
-        if (await db.JobRuns.AnyAsync(r => r.Command == command && r.Succeeded == true && r.StartedAt >= start, cancellationToken))
+        var end = TimeZoneInfo.ConvertTimeToUtc(today.AddDays(1).ToDateTime(default), zone);
+        // Not "from today on": a run made while the clock was ahead would leave the work undone until that day.
+        if (await db.JobRuns.AnyAsync(r => r.Command == command && r.Succeeded == true && r.StartedAt >= start && r.StartedAt < end, cancellationToken))
         {
             return false;
         }

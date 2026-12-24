@@ -33,8 +33,8 @@ public sealed class NoticeStore(InventoryDbContext db) : INoticeStore
     }
 
     public async Task<IReadOnlyDictionary<(int InstrumentId, DateOnly DueDate), int>> ListRemindersAsync(
-        DateOnly oldest, bool withSuppressed, CancellationToken cancellationToken) =>
-        await db.RemindersSent.Where(r => r.DueDate >= oldest && (withSuppressed || !r.IsSuppressed))
+        DateOnly oldest, bool withSuppressed, DateTime now, CancellationToken cancellationToken) =>
+        await db.RemindersSent.Where(r => r.DueDate >= oldest && (withSuppressed || !r.IsSuppressed) && r.PreparedAt <= now.AddSeconds(1)) // The column has whole seconds.
             .GroupBy(r => new { r.InstrumentId, r.DueDate }).Select(g => new { g.Key.InstrumentId, g.Key.DueDate, Last = g.Max(r => r.ThresholdDays) })
             .ToDictionaryAsync(r => (r.InstrumentId, r.DueDate), r => r.Last, cancellationToken);
 
@@ -54,9 +54,9 @@ public sealed class NoticeStore(InventoryDbContext db) : INoticeStore
             return;
         }
 
-        // The same threshold may already be there, prepared while the mail was off.
+        // The same threshold may already be there, prepared while the mail was off or the clock ahead.
         var oldest = reminders.Min(r => r.DueDate);
-        var known = await db.RemindersSent.AsTracking().Where(r => r.DueDate >= oldest && r.IsSuppressed)
+        var known = await db.RemindersSent.AsTracking().Where(r => r.DueDate >= oldest && (r.IsSuppressed || r.PreparedAt > now.AddSeconds(1)))
             .ToDictionaryAsync(r => (r.InstrumentId, r.DueDate, r.ThresholdDays), cancellationToken);
         foreach (var reminder in reminders)
         {
