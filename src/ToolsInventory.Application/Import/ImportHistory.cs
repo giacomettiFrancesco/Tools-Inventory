@@ -8,7 +8,6 @@ namespace ToolsInventory.Application.Import;
 
 /// <summary>One instrument, as the previous application had it and as the new one has it (FR-052).</summary>
 /// <param name="Code">Code.</param>
-/// <param name="LegacyId">Identifier in the previous application.</param>
 /// <param name="ExpectedCalibrations">Calibrations in the files.</param>
 /// <param name="Calibrations">Calibrations here.</param>
 /// <param name="ExpectedLastDate">Last calibration in the files.</param>
@@ -19,7 +18,7 @@ namespace ToolsInventory.Application.Import;
 /// <param name="DueDate">Due date worked out here.</param>
 /// <param name="Note">Why it differs, when it is known.</param>
 public sealed record Reconciliation(
-    string Code, string LegacyId, int ExpectedCalibrations, int Calibrations, DateOnly? ExpectedLastDate, DateOnly? LastDate, bool? ExpectedSuitable, bool? Suitable,
+    string Code, int ExpectedCalibrations, int Calibrations, DateOnly? ExpectedLastDate, DateOnly? LastDate, bool? ExpectedSuitable, bool? Suitable,
     DateOnly? ExpectedDueDate, DateOnly? DueDate, string? Note)
 {
     public bool Matches => ExpectedCalibrations == Calibrations && ExpectedLastDate == LastDate && ExpectedSuitable == Suitable && (ExpectedDueDate is null || ExpectedDueDate == DueDate);
@@ -252,7 +251,7 @@ public sealed class ImportHistory(
             .. plan.Instruments.Select(i => i.LegacyId).Concat(history.Select(g => g.Key)).Distinct(plan.Facts.SameText)
                 .Select(id => (Id: id, Here: archive[id], Last: LastOf(history[id]), Count: history[id].Count())).OrderBy(x => x.Here.Code, StringComparer.OrdinalIgnoreCase)
                 .Select(x => new Reconciliation(
-                    x.Here.Code, x.Id, x.Count, x.Here.Calibrations, x.Last?.Date, x.Here.Facts.LastDate, x.Last?.Suitable, x.Here.Facts.LastSuitable, x.Last?.DueDate,
+                    x.Here.Code, x.Count, x.Here.Calibrations, x.Last?.Date, x.Here.Facts.LastDate, x.Last?.Suitable, x.Here.Facts.LastSuitable, x.Last?.DueDate,
                     StatusRule.DueDateOf(x.Here.Facts), Explain(x.Last, x.Count, x.Here))),
         ];
     }

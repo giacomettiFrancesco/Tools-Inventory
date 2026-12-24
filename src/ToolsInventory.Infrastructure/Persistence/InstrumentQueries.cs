@@ -14,7 +14,6 @@ public sealed class InstrumentRow
     public required string DepartmentName { get; init; }
     public required string LocationName { get; init; }
     public required int? ResponsibleId { get; init; }
-    public required string? ResponsibleSid { get; init; }
     public required string? ResponsibleName { get; init; }
     public required AccountState? ResponsibleState { get; init; }
     public required string? ResponsibleMail { get; init; }
@@ -67,7 +66,6 @@ public static class InstrumentQueries
                 DepartmentName = department.Name,
                 LocationName = location.Name,
                 ResponsibleId = person == null ? null : person.Id,
-                ResponsibleSid = person == null ? null : person.Sid,
                 ResponsibleName = person == null ? null : person.DisplayName,
                 ResponsibleState = person == null ? null : person.AccountState,
                 ResponsibleMail = person == null ? null : person.Mail,

@@ -254,7 +254,6 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
                     others.Add(hash);
                     found.Add(new LegacyDocument
                     {
-                        Line = line.Number,
                         CalibrationLegacyId = calibration!,
                         Path = path,
                         FileName = fileName,

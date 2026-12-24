@@ -114,8 +114,7 @@ public static class ImportReportFile
         ])),
     };
 
-    private static string? Decision(DateOnly? date, bool? suitable) =>
-        date is null ? null : suitable switch { true => "Idoneo", false => "Non idoneo", null => "Non registrata" };
+    private static string? Decision(DateOnly? date, bool? suitable) => date is null ? null : Labels.Decision(suitable);
 
     private static async IAsyncEnumerable<IReadOnlyList<object?>> Rows(IEnumerable<IReadOnlyList<object?>> rows)
     {
