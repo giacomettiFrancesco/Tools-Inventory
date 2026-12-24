@@ -109,7 +109,7 @@ git push -u origin main
 | Suffissi DNS e porte ammessi, eccezioni TLS | Solo Setup | `host.json`, copia nel database |
 
 **File locali**, in `C:\ProgramData\ToolsInventory\`:
-- `connection.json`: scrivibile dall'account web. Nessuna password: l'accesso a SQL usa solo l'identità Windows del servizio.
+- `connection.json`: scrivibile dall'account web. Nessuna password: l'accesso a SQL usa l'identità Windows del servizio oppure, se scelto con Setup, un utente di SQL Server la cui password sta altrove, cifrata (SEC-11).
 - `host.json`: in sola lettura per gli account di servizio. Contiene anche l'identificativo di installazione, da confrontare con quello nel database.
 
 **Cambio della connessione dal pannello**

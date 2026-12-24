@@ -58,7 +58,7 @@ public sealed class Verification(SetupContext context)
             ("database", "Il sito raggiunge il database", DatabaseFromSiteAsync),
             ("schema", "Database, schema e ruoli degli account", SchemaAsync),
             ("sqltls", "Connessione cifrata a SQL Server", SqlEncryptionAsync),
-            ("sqlsignin", "Accesso a SQL Server con Kerberos", token => SqlSignInAsync(jobs.Value, token)),
+            ("sqlsignin", _answers.UseSqlLogins ? "Accesso a SQL Server con utente e password" : "Accesso a SQL Server con Kerberos", token => SqlSignInAsync(jobs.Value, token)),
             ("jobs", "L'attività pianificata lavora sul database", _ => jobs.Value),
             ("events", "Eventi di sicurezza nel Registro eventi", _ => Task.FromResult(Events())),
             ("mail", "Il sito raggiunge il server di posta", MailAsync),
@@ -164,10 +164,22 @@ public sealed class Verification(SetupContext context)
             .Concat(Permissions.WritersOf(data, recursive: false))
             .Concat(Permissions.WritersOf(new FileInfo(context.Files.HostFile)))
             .Concat(Permissions.WritersOf(new DirectoryInfo(context.Files.ImportDirectory), recursive: false))
+            .Concat(_answers.UseSqlLogins ? Permissions.WritersOf(new DirectoryInfo(context.Files.SqlDirectory)) : [])
             .Concat(Permissions.WritersOf(new DirectoryInfo(Path.GetDirectoryName(context.JournalPath)!))).Distinct().ToList();
-        return writers.Count == 0
+        if (writers.Count > 0)
+        {
+            return (CheckStatus.Failed, $"possono scrivere: {string.Join(", ", writers)}. Togli i loro diritti.");
+        }
+
+        // Each account may read only its own password of SQL Server.
+        var readers = !_answers.UseSqlLogins ? [] : Permissions.ReadersOf(new DirectoryInfo(context.Files.SqlDirectory))
+            .Concat(ReadersOf(SqlAccount.Web, context.WebLogin)).Concat(ReadersOf(SqlAccount.Jobs, context.JobsLogin)).Distinct().ToList();
+        return readers.Count == 0
             ? (CheckStatus.Passed, "possono solo il sistema e gli amministratori.")
-            : (CheckStatus.Failed, $"possono scrivere: {string.Join(", ", writers)}. Togli i loro diritti.");
+            : (CheckStatus.Failed, $"possono leggere password di SQL Server non loro, in {context.Files.SqlDirectory}: {string.Join(", ", readers)}. Esegui configure, poi sql-passwords.");
+
+        IReadOnlyList<string> ReadersOf(SqlAccount account, string login) =>
+            new FileInfo(context.Files.PasswordOf(account).Path) is { Exists: true } file ? Permissions.ReadersOf(file, SetupContext.SidOf(login)) : [];
     }
 
     private (CheckStatus, string) Certificate()
@@ -253,7 +265,7 @@ public sealed class Verification(SetupContext context)
         using var client = NewClient(_answers.HttpsPort);
         using var response = await client.GetAsync(new Uri(context.SiteUrl + "/health/ready"), cancellationToken);
         return response.IsSuccessStatusCode
-            ? (CheckStatus.Passed, $"con l'account {context.WebLogin}.")
+            ? (CheckStatus.Passed, $"con {(_answers.UseSqlLogins ? "l'utente di SQL Server" : "l'account")} {context.WebSqlLogin}.")
             : (CheckStatus.Failed, $"ha risposto {(int)response.StatusCode}. Il motivo è in {context.Files.LogsDirectory}. "
                 + "Cause frequenti: accesso dell'account, nome di servizio (SPN) o certificato di SQL Server. "
                 + $"Se nei log non c'è nulla di recente, riavvia il pool di applicazioni {_answers.SiteName}.");
@@ -279,7 +291,7 @@ public sealed class Verification(SetupContext context)
     private async Task<(CheckStatus, string)> SchemaAsync(CancellationToken cancellationToken)
     {
         var host = context.Files.ReadHost();
-        await using var connection = await OpenDatabaseAsync(host, cancellationToken);
+        await using var connection = await OpenDatabaseAsync(cancellationToken);
         await using var command = new SqlCommand(
             """
             SELECT
@@ -301,7 +313,7 @@ public sealed class Verification(SetupContext context)
                 (SELECT COUNT(*) FROM sys.database_role_members m
                     JOIN sys.database_principals r ON r.principal_id = m.role_principal_id
                     JOIN sys.database_principals u ON u.principal_id = m.member_principal_id
-                    WHERE u.sid IN (SUSER_SID(@web), SUSER_SID(@jobs)) AND r.name NOT IN ('ti_web', 'ti_jobs'))
+                    WHERE (u.sid = SUSER_SID(@web) AND r.name <> 'ti_web') OR (u.sid = SUSER_SID(@jobs) AND r.name <> 'ti_jobs'))
                 + (SELECT COUNT(*) FROM sys.server_role_members m
                     JOIN sys.server_principals u ON u.principal_id = m.member_principal_id
                     WHERE u.sid IN (SUSER_SID(@web), SUSER_SID(@jobs))),
@@ -309,8 +321,8 @@ public sealed class Verification(SetupContext context)
                 (SELECT is_auto_close_on FROM sys.databases WHERE database_id = DB_ID());
             """, connection);
         command.Parameters.AddWithValue("@id", host.InstallationId);
-        command.Parameters.AddWithValue("@web", context.WebLogin);
-        command.Parameters.AddWithValue("@jobs", context.JobsLogin);
+        command.Parameters.AddWithValue("@web", context.WebSqlLogin);
+        command.Parameters.AddWithValue("@jobs", context.JobsSqlLogin);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         await reader.ReadAsync(cancellationToken);
 
@@ -336,7 +348,7 @@ public sealed class Verification(SetupContext context)
 
         if (reader.GetInt32(2) != 2)
         {
-            problems.Add($"{context.WebLogin} e {context.JobsLogin} devono stare nei ruoli ti_web e ti_jobs");
+            problems.Add($"{context.WebSqlLogin} e {context.JobsSqlLogin} devono stare nei ruoli ti_web e ti_jobs");
         }
 
         if (!reader.GetBoolean(6))
@@ -351,7 +363,7 @@ public sealed class Verification(SetupContext context)
 
         if (reader.GetInt32(5) > 0)
         {
-            problems.Add($"{context.WebLogin} o {context.JobsLogin} stanno anche in altri ruoli di SQL Server: toglili");
+            problems.Add($"{context.WebSqlLogin} o {context.JobsSqlLogin} stanno anche in altri ruoli di SQL Server: toglili");
         }
 
         // Five tables, two operations, two accounts.
@@ -379,31 +391,46 @@ public sealed class Verification(SetupContext context)
         }
 
         // Without the exception the connection opens only if the certificate is good.
-        await using var connection = await OpenDatabaseAsync(host, cancellationToken);
+        await using var connection = await OpenDatabaseAsync(cancellationToken);
         return (CheckStatus.Passed, "con certificato verificato.");
     }
 
     private async Task<(CheckStatus, string)> SqlSignInAsync(Task run, CancellationToken cancellationToken)
     {
+        if (_answers.UseSqlLogins && await SqlLoginProblemsAsync(cancellationToken) is { Count: > 0 } problems)
+        {
+            return (CheckStatus.Failed, string.Join(" ", problems));
+        }
+
         await run; // Whatever its result: its own check tells it.
         using var client = NewClient(_answers.HttpsPort);
         var site = await client.GetStringAsync(new Uri(context.SiteUrl + "/health/sql-signin"), cancellationToken) == "Healthy";
-        await using var connection = await OpenDatabaseAsync(context.Files.ReadHost(), cancellationToken);
+        await using var connection = await OpenDatabaseAsync(cancellationToken);
         await using var command = new SqlCommand(
             "SELECT TOP (1) JSON_VALUE(Counters, '$.signIn') FROM ops.JobRun WHERE Succeeded = 1 AND Command = 'run' ORDER BY Id DESC", connection);
         // On a server that is not active the last run is of another one.
-        var jobs = await command.ExecuteScalarAsync(cancellationToken) as string == "KERBEROS" || await InactiveAsync(cancellationToken) is not null;
-        var wrong = string.Join(" e ", new[] { site ? null : context.WebLogin, jobs ? null : context.JobsLogin }.Where(a => a is not null));
-        return wrong.Length == 0 ? (CheckStatus.Passed, "per il sito e per i processi.")
+        var jobs = await command.ExecuteScalarAsync(cancellationToken) as string == SqlSignIn.Expected(context.Files.ReadHost()) || await InactiveAsync(cancellationToken) is not null;
+        var wrong = string.Join(" e ", new[] { site ? null : context.WebSqlLogin, jobs ? null : context.JobsSqlLogin }.Where(a => a is not null));
+        return wrong.Length == 0 ? (CheckStatus.Passed, _answers.UseSqlLogins ? $"{context.WebSqlLogin} per il sito, {context.JobsSqlLogin} per i processi, con i soli diritti necessari." : "per il sito e per i processi.")
+            : _answers.UseSqlLogins ? (CheckStatus.Failed, $"non entrano con la password salvata: {wrong}. Riavvia il pool di applicazioni {_answers.SiteName} e ripeti la verifica.")
             : _answers.TestEnvironment ? (CheckStatus.Warning, $"ambiente di prova: {wrong} non usano Kerberos. Mai in produzione.")
             : (CheckStatus.Failed, $"senza Kerberos: {wrong}. Registra il nome di servizio (SPN) dell'istanza SQL Server.");
+    }
+
+    /// <summary>Tries what the site and the jobs would do: the passwords are those kept on this server.</summary>
+    private async Task<IReadOnlyList<string>> SqlLoginProblemsAsync(CancellationToken cancellationToken)
+    {
+        var database = InstallationDatabase.InUse(context);
+        return new DataFolderStep(context).ReadPasswords(database.Target.Server) is { } passwords
+            ? await SqlAccounts.ProblemsAsync(context, database, passwords, cancellationToken)
+            : [$"in {context.Files.SqlDirectory} non ci sono password valide per {database.Target.Server} su questo computer. Esegui sql-passwords."];
     }
 
     /// <summary>Null when this server is the active one, otherwise why its jobs do nothing.</summary>
     private async Task<string?> InactiveAsync(CancellationToken cancellationToken)
     {
         var host = context.Files.ReadHost();
-        var facts = await new InstallationDatabase(context.Files.ReadConnection().Current, host.TrustSqlCertificate).ReadAsync(cancellationToken);
+        var facts = await InstallationDatabase.InUse(context).ReadAsync(cancellationToken);
         return facts is null || (string.Equals(facts.ActiveHost, Environment.MachineName, StringComparison.OrdinalIgnoreCase) && facts.Epoch == host.ActivationEpoch) ? null
             : host.ActivationEpoch == 0 ? $"questo server è in attesa di attivazione. Quello attivo è {facts.ActiveHost}."
             : $"questo server non è più quello attivo, che ora è {facts.ActiveHost}.";
@@ -428,7 +455,7 @@ public sealed class Verification(SetupContext context)
             return (CheckStatus.Warning, $"non provata: {reason}");
         }
 
-        await using var connection = await OpenDatabaseAsync(context.Files.ReadHost(), cancellationToken);
+        await using var connection = await OpenDatabaseAsync(cancellationToken);
         var before = await LastRunAsync(connection, cancellationToken);
         var (exitCode, output) = SystemTool.Try(SystemTool.TaskScheduler, "/Run", "/TN", context.TaskName);
         if (exitCode != 0)
@@ -484,13 +511,8 @@ public sealed class Verification(SetupContext context)
         return (int)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 
-    private async Task<SqlConnection> OpenDatabaseAsync(HostSettings host, CancellationToken cancellationToken)
-    {
-        // The one in use, which the panel may have changed since the installation.
-        var connection = new SqlConnection(InstallationFiles.ConnectionString(context.Files.ReadConnection().Current, host) + ";Pooling=false");
-        await connection.OpenAsync(cancellationToken);
-        return connection;
-    }
+    /// <summary>The one in use, which the panel may have changed since the installation.</summary>
+    private Task<SqlConnection> OpenDatabaseAsync(CancellationToken cancellationToken) => InstallationDatabase.InUse(context).OpenAsync(master: false, cancellationToken);
 
     /// <summary>
     /// Reaches the site from this machine without the DNS, which may still point to another server. The certificate must

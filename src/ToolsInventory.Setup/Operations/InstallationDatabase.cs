@@ -5,6 +5,7 @@ using Microsoft.Data.SqlClient;
 using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Mail;
 using ToolsInventory.Infrastructure;
+using ToolsInventory.Infrastructure.Administration;
 using ToolsInventory.Infrastructure.Persistence;
 
 namespace ToolsInventory.Setup.Operations;
@@ -32,22 +33,114 @@ public sealed record DatabaseRights(bool Owner, bool Backup, bool Maintain);
 /// What Setup does in the database of an installation, with the identity of whoever runs it. It never deletes a database,
 /// and only <see cref="RestoreAsync"/> replaces data: with the copy made a moment before, while nobody could write.
 /// </summary>
-public sealed class InstallationDatabase(SqlTarget target, bool trustCertificate)
+/// <remarks>
+/// Every connection of Setup is opened here, and only towards a server chosen by an administrator. The file with the connection in
+/// use can be written by the site: whoever has taken the site could have the installer sign in to a server of theirs (SEC-16).
+/// </remarks>
+public sealed class InstallationDatabase
 {
+    private readonly bool _trustCertificate;
+    private readonly SqlLogin? _login;
+
+    private InstallationDatabase(SqlTarget target, bool trustCertificate, SqlLogin? login) => (Target, _trustCertificate, _login) = (target, trustCertificate, login);
+
+    /// <summary>The database written in the answers: by whoever runs Setup now, or in the journal, that only administrators can write.</summary>
+    public static InstallationDatabase Chosen(SetupContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return new InstallationDatabase(context.Answers.Sql, context.Answers.AllowUntrustedSqlCertificate, context.SetupLogin);
+    }
+
+    /// <summary>
+    /// The database that the site uses now. With a password only the server chosen with Setup is good; with Windows accounts, that
+    /// give away nothing, also those that Setup lets the panel choose.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The file names another server. Nothing has been sent to it.</exception>
+    public static InstallationDatabase InUse(SetupContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var (current, host) = (context.Files.ReadConnection().Current, context.Files.ReadHost());
+        if (!(context.SetupLogin is null ? ConnectionManager.IsAllowed(current.Server, host) : string.Equals(current.Server, host.SqlServer, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException(ConnectionManager.IsAllowed(current.Server, host)
+                ? $"il sito usa ora {current.Server}, scelto dal pannello. Con un utente di SQL Server Setup entra solo in {host.SqlServer}: esegui prima configure con il tuo account di Windows, che lo conferma."
+                : $"{context.Files.ConnectionFile} indica il server {current.Server}, che questa installazione non ammette. Setup non lo ha contattato. Scopri chi ha cambiato il file, poi riscrivi {host.SqlServer}.");
+        }
+
+        return new InstallationDatabase(current, host.TrustSqlCertificate, context.SetupLogin);
+    }
+
+    /// <summary>The database that was in use when a change began: the journal has kept it.</summary>
+    public static InstallationDatabase Before(SetupContext used, ServerChange change)
+    {
+        ArgumentNullException.ThrowIfNull(used);
+        ArgumentNullException.ThrowIfNull(change);
+        return change.Database is { } database ? new InstallationDatabase(database, used.Answers.AllowUntrustedSqlCertificate, used.SetupLogin) : InUse(used);
+    }
+
+    /// <summary>The same database for another login: the site or the jobs, to try what they would do.</summary>
+    internal InstallationDatabase As(SqlLogin login) => new(Target, _trustCertificate, login);
+
     /// <summary>Shown to the users. It also tells the maintenance started by Setup from that of an administrator.</summary>
     public const string MaintenanceMessage = SetMaintenance.SetupMessage;
     private const int LongTimeoutSeconds = 3 * 60 * 60;
 
-    public SqlTarget Target { get; } = target;
+    public SqlTarget Target { get; }
+
+    private string ConnectionString(bool master) =>
+        new SqlConnectionStringBuilder(InstallationFiles.ConnectionString(master ? Target with { Database = "master" } : Target, _trustCertificate, _login))
+        {
+            Pooling = false,
+            ConnectTimeout = 10,
+        }.ConnectionString;
+
+    /// <summary>
+    /// A login changes its own password: no right is needed, only the old one. The driver does it while signing in, without a
+    /// statement that a trace could record.
+    /// </summary>
+    public Task ChangeOwnPasswordAsync(string next) => Task.Run(() => SqlConnection.ChangePassword(ConnectionString(master: true), next));
+
+    /// <summary>
+    /// Ends the sessions of some logins. A session lasts as long as whoever has opened it wants, whatever happens to the password.
+    /// False if some are left, or if whoever runs Setup may not see or end them.
+    /// </summary>
+    public async Task<bool> CloseSessionsAsync(IReadOnlyList<string> logins, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(logins);
+        const string open = "SELECT STRING_AGG(CAST(session_id AS varchar(max)), ',') FROM sys.dm_exec_sessions WHERE original_login_name = @p0";
+        await using var connection = await OpenAsync(master: true, cancellationToken);
+        if (await ScalarAsync<int>(connection, "SELECT HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER STATE') * HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY CONNECTION')", cancellationToken) != 1)
+        {
+            return false;
+        }
+
+        foreach (var login in logins)
+        {
+            foreach (var session in (await ScalarAsync<object?>(connection, open, cancellationToken, login) as string)?.Split(',') ?? [])
+            {
+                try
+                {
+                    await ExecuteAsync(connection, $"KILL {int.Parse(session, CultureInfo.InvariantCulture)}", cancellationToken);
+                }
+                catch (SqlException)
+                {
+                    // It has just ended by itself.
+                }
+            }
+        }
+
+        return true;
+    }
+    /// <summary>The same for the same instance, by whatever name it is reached, until it is restarted.</summary>
+    public async Task<string> InstanceAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(master: true, cancellationToken);
+        return await ScalarAsync<string>(connection, "SELECT CONCAT(@@SERVERNAME, '|', CONVERT(varchar(30), create_date, 126)) FROM sys.databases WHERE name = 'tempdb'", cancellationToken);
+    }
 
     public async Task<SqlConnection> OpenAsync(bool master, CancellationToken cancellationToken)
     {
-        var connection = new SqlConnection(
-            new SqlConnectionStringBuilder(InstallationFiles.ConnectionString(master ? Target with { Database = "master" } : Target, trustCertificate))
-            {
-                Pooling = false,
-                ConnectTimeout = 10,
-            }.ConnectionString);
+        var connection = new SqlConnection(ConnectionString(master));
         try
         {
             await connection.OpenAsync(cancellationToken);
@@ -149,10 +242,19 @@ public sealed class InstallationDatabase(SqlTarget target, bool trustCertificate
     }
 
     /// <summary>Runs one of the scripts of Setup, which choose their database by themselves.</summary>
-    public async Task RunAsync(string script, CancellationToken cancellationToken)
+    /// <param name="script">The script.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <param name="passwords">Of the logins of site and jobs, if the script makes them.</param>
+    public async Task RunAsync(string script, CancellationToken cancellationToken, (string Web, string Jobs)? passwords = null)
     {
         await using var connection = await OpenAsync(master: true, cancellationToken);
-        await InstallationScript.RunAsync(connection, script, cancellationToken);
+        await InstallationScript.RunAsync(connection, script, cancellationToken, passwords);
+    }
+
+    public async Task<bool> AcceptsOnlyWindowsAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(master: true, cancellationToken);
+        return await ScalarAsync<int>(connection, "SELECT CAST(SERVERPROPERTY('IsIntegratedSecurityOnly') AS int)", cancellationToken) == 1;
     }
 
     /// <summary>A copy that does not disturb the backups of the instance, read again to be sure that it is good.</summary>
@@ -296,6 +398,12 @@ public sealed class InstallationDatabase(SqlTarget target, bool trustCertificate
     {
         await using var connection = await OpenAsync(master: true, cancellationToken);
         return await ScalarAsync<int>(connection, "SELECT CAST(SERVERPROPERTY('ProductMajorVersion') AS int)", cancellationToken);
+    }
+
+    public async Task<bool> CanCreateLoginsAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(master: true, cancellationToken);
+        return await ScalarAsync<int>(connection, "SELECT ISNULL(HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY LOGIN'), 0)", cancellationToken) == 1;
     }
 
     public async Task<bool> CanCreateAsync(CancellationToken cancellationToken)

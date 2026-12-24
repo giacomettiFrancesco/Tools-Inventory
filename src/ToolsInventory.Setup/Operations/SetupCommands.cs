@@ -31,7 +31,10 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
     private static readonly string[] NotDuringChange = ["jobs", "sqlsignin", "mail"];
 
     /// <summary>Fixed for the life of an installation on a server: something else on the server or in the database has their name.</summary>
-    private static readonly string[] Fixed = ["siteName", "installDirectory", "dataDirectory", "webAccount", "jobsAccount", "testEnvironment"];
+    private static readonly string[] Fixed = ["siteName", "installDirectory", "dataDirectory", "webAccount", "jobsAccount", "testEnvironment", "useSqlLogins", "sqlWebLogin", "sqlJobsLogin"];
+
+    /// <summary>Who runs Setup today: not a setting of the installation.</summary>
+    private const string SetupLogin = "sqlSetupLogin";
     private static readonly string[] OfDatabase = ["sqlServer", "database"];
     private static readonly string[] OfMove = ["sqlServer", "database", "backupDirectory", "allowUntrustedSqlCertificate"];
 
@@ -321,7 +324,7 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         await ReopenAsync(used, cancellationToken);
         var to = Same(used, requested.Answers, used.Payload);
         var source = DatabaseOf(used);
-        var target = new InstallationDatabase(to.Answers.Sql, to.Answers.AllowUntrustedSqlCertificate);
+        var target = InstallationDatabase.Chosen(to);
         if (source.Target == target.Target)
         {
             log.WriteLine("È già il database in uso.");
@@ -340,7 +343,8 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
             problems.Add("questo server non è quello attivo: lo spostamento si fa dal server attivo.");
         }
 
-        var exists = problems.Count == 0 && await CheckTargetAsync(source, target, to, state!, problems, cancellationToken);
+        var (passwords, logins) = to.Answers.UseSqlLogins && problems.Count == 0 ? await PasswordsForAsync(used, to, source, target, problems, cancellationToken) : (null, LoginPasswords.None);
+        var exists = problems.Count == 0 && await CheckTargetAsync(source, target, to, state!, passwords, problems, cancellationToken);
         if (problems.Count == 0 && !exists && state!.Facts.RetiredAt is not null)
         {
             problems.Add($"{Text(source)} è già chiuso, ma la copia non c'è: esegui anche {MoveTargetScript}, oppure riaprilo come spiegato all'inizio di {MoveSourceScript}.");
@@ -372,13 +376,19 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
             }
 
             Mover.Stage?.Invoke("retired");
+            if (passwords is { } chosen)
+            {
+                // Before they are set there. Those of the server in use stay beside them: the way back needs them.
+                new DataFolderStep(to).KeepPasswords(target.Target.Server, chosen);
+            }
+
             if (!exists)
             {
                 log.WriteLine($"[eseguo] Copia di {Text(source)}");
                 var file = await source.BackupAsync(Empty(to.Answers.BackupDirectory), cancellationToken);
                 log.WriteLine($"[eseguo] Ripristino in {Text(target)}");
                 await target.CreateFromAsync(file, cancellationToken);
-                await target.RunAsync(AccountsScript(to, null), cancellationToken);
+                await target.RunAsync(AccountsScript(to, null, logins), cancellationToken, passwords);
                 log.WriteLine($"La copia resta in {file}: contiene tutti i dati, eliminala quando non serve più.");
             }
 
@@ -393,12 +403,209 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
             }
 
             Mover.Stage?.Invoke("compared");
+            if (passwords is { } tried && await SqlAccounts.ProblemsAsync(to, target, tried, cancellationToken) is { Count: > 0 } refused)
+            {
+                throw new InvalidOperationException(string.Join(" ", refused));
+            }
+
             await target.ReinstateAsync(cancellationToken);
             Mover.Move(used, to, target.Target, used.ActivationEpoch);
             // With the scripts the old database was already closed: its faults are not those of the new one.
             await RequireNoNewFaultAsync(to, [.. before.Except(["database", "schema"])], cancellationToken);
             await FinishAsync(to, target, $"database spostato da {Text(source)} a {Text(target)}", cancellationToken);
         }, cancellationToken);
+    }
+
+    /// <summary>
+    /// The passwords for the database of a move, and what to do with the logins there. On the same instance they are the logins in use:
+    /// changing them would stop the site before the move is decided. Another instance has passwords of its own.
+    /// </summary>
+    private static async Task<((string Web, string Jobs)? Passwords, LoginPasswords Logins)> PasswordsForAsync(
+        SetupContext used, SetupContext to, InstallationDatabase source, InstallationDatabase target, List<string> problems, CancellationToken cancellationToken)
+    {
+        var folder = new DataFolderStep(used);
+        try
+        {
+            if (await source.InstanceAsync(cancellationToken) != await target.InstanceAsync(cancellationToken))
+            {
+                return (to.Passwords.Application ?? folder.ReadPasswords(target.Target.Server) ?? (SqlPasswords.NewPassword(), SqlPasswords.NewPassword()), to.LoginPasswords);
+            }
+        }
+        catch (SqlException error)
+        {
+            problems.Add($"{DatabaseStep.Explain(error)} ({error.Message})");
+            return (null, LoginPasswords.None);
+        }
+
+        if (folder.ReadPasswords(source.Target.Server) is not { } current)
+        {
+            problems.Add("le password degli utenti di SQL Server non sono leggibili: prima esegui sql-passwords.");
+            return (null, LoginPasswords.None);
+        }
+
+        return (current, LoginPasswords.None);
+    }
+
+    /// <summary>
+    /// New passwords for the logins of site and jobs, whoever has made them. The site is stopped first: going on with the old ones it
+    /// would have its login locked. Whoever runs Setup may set them with the right on the logins; without it each login changes its
+    /// own. It has no entry in the journal: if it stops half way, it is enough to run it again.
+    /// </summary>
+    public async Task<SetupOutcome> ChangePasswordsAsync(CancellationToken cancellationToken)
+    {
+        if (Unavailable() is { } reason)
+        {
+            return Refuse([reason]);
+        }
+
+        var used = InUse();
+        if (!used.Answers.UseSqlLogins)
+        {
+            return Refuse(["questa installazione entra in SQL Server con gli account di Windows: non ha password."]);
+        }
+
+        await ReopenAsync(used, cancellationToken);
+        var database = DatabaseOf(used);
+        var folder = new DataFolderStep(used);
+        var given = used.Passwords.Application;
+        var kept = folder.ReadPasswords(database.Target.Server);
+        var next = folder.ReadPasswords(SqlPasswordFile.NextOf(database.Target.Server)); // Of a run that has stopped half way.
+        (string? Web, string? Jobs) working;
+        var maySet = !AssumeNoRights;
+        try
+        {
+            if (await database.AcceptsOnlyWindowsAsync(cancellationToken))
+            {
+                return Refuse([SqlAccounts.OnlyWindows]); // No password would work, and the good ones would be thrown away.
+            }
+
+            maySet = maySet && await database.CanCreateLoginsAsync(cancellationToken);
+            working = await WorkingAsync([kept, next, given]);
+        }
+        catch (SqlException error)
+        {
+            return Refuse([$"{DatabaseStep.Explain(error)} ({error.Message})"]);
+        }
+
+        var isAlreadyChanged = given is { } already && working == already;
+        if (!isAlreadyChanged && SqlAccounts.TooShort(given) is { } tooShort)
+        {
+            return Refuse([tooShort]);
+        }
+
+        if (!maySet && (working.Web is null || working.Jobs is null))
+        {
+            return Refuse(
+            [
+                $"nessuna password conosciuta funziona più per {string.Join(" e ", new[] { working.Web is null ? used.WebSqlLogin : null, working.Jobs is null ? used.JobsSqlLogin : null }.OfType<string>())}, e il tuo utente non può darne una nuova. "
+                    + $"Ferma il sito, chiedi a chi gestisce SQL Server di dare a quegli utenti una password nuova e di sbloccarli, poi ripeti con le password nelle variabili d'ambiente {SqlPasswords.WebVariable} e {SqlPasswords.JobsVariable}.",
+            ]);
+        }
+
+        if (Planned([$"Password nuove per {used.WebSqlLogin} e {used.JobsSqlLogin}", "Il sito resta fermo per qualche secondo"]))
+        {
+            return SetupOutcome.Planned;
+        }
+
+        var wanted = given ?? (SqlPasswords.NewPassword(), SqlPasswords.NewPassword());
+        var changed = false;
+        try
+        {
+            log.WriteLine($"[eseguo] Arresto di {used.SiteUrl} e dei processi");
+            Mover.Stage?.Invoke("stopping");
+            ServerMover.Stop(used);
+            folder.KeepPasswords(SqlPasswordFile.NextOf(database.Target.Server), wanted); // Before they are set: whatever happens, they are not lost.
+            Mover.Stage?.Invoke("kept");
+            log.WriteLine("[eseguo] Password in SQL Server");
+            if (isAlreadyChanged)
+            {
+                log.WriteLine("Sono già quelle nuove.");
+            }
+            else if (maySet)
+            {
+                await database.RunAsync(
+                    InstallationScript.LoginsScript(used.WebSqlLogin, used.JobsSqlLogin, used.LoginPasswords == LoginPasswords.Replaced ? LoginPasswords.Replaced : LoginPasswords.Changed), cancellationToken, wanted);
+            }
+            else
+            {
+                await ChangeOwnAsync(used.WebSqlLogin, working.Web!, wanted.Item1);
+                Mover.Stage?.Invoke("half");
+                await ChangeOwnAsync(used.JobsSqlLogin, working.Jobs!, wanted.Item2);
+            }
+
+            Mover.Stage?.Invoke("set");
+            folder.KeepPasswords(database.Target.Server, wanted, onlyThese: true);
+            changed = true;
+        }
+        catch (Exception error) when (UndoOnFailure && error is SqlException or TimeoutException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            log.WriteLine($"[errore] {error.Message}");
+            changed = await KeepWhatWorksAsync();
+        }
+
+        if (changed && !await CloseSessionsAsync())
+        {
+            log.WriteLine("[attenzione] Il tuo utente non può vedere né chiudere le sessioni aperte con le password di prima. Se qualcun altro poteva conoscerle, fallo fare a chi gestisce SQL Server.");
+        }
+
+        Start(used);
+        if (!changed)
+        {
+            log.WriteLine("Le password non sono cambiate, o non tutte. Risolvi la causa e ripeti il comando.");
+            return SetupOutcome.RolledBack;
+        }
+
+        Record(used, "password degli utenti di SQL Server cambiate");
+        return SetupOutcome.Completed;
+
+        // Its rules may refuse a password that is already in use.
+        Task ChangeOwnAsync(string login, string old, string next) => old == next ? Task.CompletedTask : database.As(new SqlLogin(login, old)).ChangeOwnPasswordAsync(next);
+
+        async Task<(string? Web, string? Jobs)> WorkingAsync(IReadOnlyList<(string Web, string Jobs)?> candidates) => (
+            await SqlAccounts.FirstGoodAsync(database, used.WebSqlLogin, candidates.Select(c => c?.Web), cancellationToken),
+            await SqlAccounts.FirstGoodAsync(database, used.JobsSqlLogin, candidates.Select(c => c?.Jobs), cancellationToken));
+
+        // Those of the site and of the jobs have ended with their processes. Others would be of somebody who knew the old passwords.
+        async Task<bool> CloseSessionsAsync()
+        {
+            try
+            {
+                return await database.CloseSessionsAsync([used.WebSqlLogin, used.JobsSqlLogin], cancellationToken);
+            }
+            catch (SqlException error)
+            {
+                log.WriteLine($"[errore] {error.Message}"); // The site must start again all the same.
+                return false;
+            }
+        }
+
+        // An error does not say whether SQL Server has changed them: only signing in does. True if both are the new ones.
+        async Task<bool> KeepWhatWorksAsync()
+        {
+            try
+            {
+                if (await WorkingAsync([wanted, kept, next]) is ({ } web, { } jobs))
+                {
+                    folder.KeepPasswords(database.Target.Server, (web, jobs), onlyThese: true);
+                    return (web, jobs) == wanted;
+                }
+            }
+            catch (Exception error) when (error is SqlException or IOException or UnauthorizedAccessException)
+            {
+                log.WriteLine($"[errore] {error.Message}");
+            }
+
+            return false; // Both the old and the new ones stay on this server, for the next run.
+        }
+    }
+
+    private void Start(SetupContext context)
+    {
+        log.WriteLine($"[eseguo] Avvio di {context.SiteUrl}");
+        var tasks = new ScheduledTaskStep(context);
+        tasks.Undo(); // Stopped, they are disabled: made again they work.
+        tasks.Apply();
+        new StartSiteStep(context).Apply();
     }
 
     /// <summary>Before a removal: an interrupted change may have left parts that the answers in use do not name.</summary>
@@ -439,23 +646,19 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
     };
 
     /// <summary>What the context of another version or other answers has in common with the installation.</summary>
-    private SetupContext Same(SetupContext used, SetupAnswers answers, Payload payload) => new(answers, payload)
+    private SetupContext Same(SetupContext used, SetupAnswers answers, Payload payload)
     {
-        InstallationId = used.InstallationId,
-        ActivationEpoch = used.ActivationEpoch,
-        SchemaScript = requested.SchemaScript,
-    };
+        var same = requested.With(answers, payload);
+        (same.InstallationId, same.ActivationEpoch) = (used.InstallationId, used.ActivationEpoch);
+        return same;
+    }
 
     private SetupContext InUse()
     {
         var host = requested.Files.ReadHost();
-        var used = new SetupContext(journal.Recorded!, requested.Payload);
-        return new SetupContext(journal.Recorded!, PayloadOf(used, journal.Version!))
-        {
-            InstallationId = host.InstallationId,
-            ActivationEpoch = host.ActivationEpoch,
-            SchemaScript = requested.SchemaScript,
-        };
+        var used = requested.With(journal.Recorded!, PayloadOf(new SetupContext(journal.Recorded!, requested.Payload), journal.Version!));
+        (used.InstallationId, used.ActivationEpoch) = (host.InstallationId, host.ActivationEpoch);
+        return used;
     }
 
     private Payload PayloadOf(SetupContext context, string version) =>
@@ -467,12 +670,10 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
     /// <summary>The site can write its connection file: Setup, with more rights, does not follow it where the site itself may not go.</summary>
     private static InstallationDatabase DatabaseOf(SetupContext context)
     {
-        var (connection, host) = (context.Files.ReadConnection(), context.Files.ReadHost());
-        ConnectionManager.EnsureAllowed(connection, host);
-        return new InstallationDatabase(connection.Current, host.TrustSqlCertificate);
+        return InstallationDatabase.InUse(context);
     }
 
-    private IReadOnlyList<string> Different(params string[] except) => [.. requested.Answers.DifferencesFrom(journal.Recorded!).Except(except)];
+    private IReadOnlyList<string> Different(params string[] except) => [.. requested.Answers.DifferencesFrom(journal.Recorded!).Except(except).Where(d => d != SetupLogin)];
 
     private string? Unavailable() =>
         !journal.IsComplete || journal.Recorded is null || journal.Version is null ? "su questo server non c'è un'installazione completa. Usa install o attach."
@@ -592,7 +793,7 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
             var file = Path.Combine(scriptDirectory, UpdateScript);
             await File.WriteAllTextAsync(
                 file,
-                DatabaseScripts.Update(database.Target.Database, Empty(requested.Answers.BackupDirectory), SchemaScript(to, WindowsIdentity.GetCurrent().Name), isBreaking), cancellationToken);
+                DatabaseScripts.Update(database.Target.Database, Empty(requested.Answers.BackupDirectory), SchemaScript(to, to.SetupAccount), isBreaking), cancellationToken);
             problems.Add($"il tuo utente non può modificare lo schema. Chiedi a chi gestisce SQL Server di eseguire {file}: ferma gli utenti, fa una copia e cambia lo schema. Poi riavvia Setup con --backup-done."
                 + (isBreaking ? " Attenzione: dopo quello script la versione in uso non può più lavorare con il database." : ""));
         }
@@ -610,10 +811,16 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
 
     /// <summary>True when the target already exists and is the copy prepared with the scripts.</summary>
     private async Task<bool> CheckTargetAsync(
-        InstallationDatabase source, InstallationDatabase target, SetupContext to, DatabaseState state, List<string> problems, CancellationToken cancellationToken)
+        InstallationDatabase source, InstallationDatabase target, SetupContext to, DatabaseState state, (string Web, string Jobs)? passwords, List<string> problems, CancellationToken cancellationToken)
     {
         try
         {
+            if (to.Answers.UseSqlLogins && await target.AcceptsOnlyWindowsAsync(cancellationToken))
+            {
+                problems.Add($"destinazione: {SqlAccounts.OnlyWindows}");
+                return false;
+            }
+
             if (await target.ProductVersionAsync(cancellationToken) < await source.ProductVersionAsync(cancellationToken))
             {
                 problems.Add("la destinazione è una versione di SQL Server più vecchia: non può aprire il database.");
@@ -629,7 +836,7 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
                 {
                     problems.Add($"{Text(target)} esiste già e non è una copia preparata per lo spostamento. Scegli un altro nome: Setup non sostituisce mai un database.");
                 }
-                else if (!await target.KnowsAccountsAsync(to.WebLogin, to.JobsLogin, cancellationToken))
+                else if (!await target.KnowsAccountsAsync(to.WebSqlLogin, to.JobsSqlLogin, cancellationToken))
                 {
                     problems.Add($"in {Text(target)} mancano gli accessi: esegui tutto lo script {MoveTargetScript}.");
                 }
@@ -639,6 +846,11 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
                 {
                     // Who cannot read the data trusts the comparison of the scripts, which must be about this copy.
                     problems.Add($"{Text(target)} non risulta confrontato con il database in uso: esegui di nuovo {MoveSourceScript} e poi, dopo aver eliminato quella copia, {MoveTargetScript}.");
+                }
+                else if (passwords is { } used && await SqlAccounts.ProblemsAsync(to, target, used, cancellationToken) is { Count: > 0 } refused)
+                {
+                    problems.AddRange(refused);
+                    problems.Add($"Se le password scritte in {MoveTargetScript} sono altre, mettile nelle variabili d'ambiente {SqlPasswords.WebVariable} e {SqlPasswords.JobsVariable} e ripeti.");
                 }
 
                 return true;
@@ -653,9 +865,10 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
             {
                 var file = $"{(Empty(to.Answers.BackupDirectory) ?? @"C:\DA-COMPLETARE").TrimEnd('\\')}\\{source.Target.Database}-spostamento.bak";
                 await File.WriteAllTextAsync(Path.Combine(scriptDirectory, MoveSourceScript), DatabaseScripts.MoveSource(source.Target.Database, file), cancellationToken);
-                await File.WriteAllTextAsync(Path.Combine(scriptDirectory, MoveTargetScript), DatabaseScripts.MoveTarget(target.Target.Database, file, AccountsScript(to, WindowsIdentity.GetCurrent().Name)), cancellationToken);
+                await File.WriteAllTextAsync(Path.Combine(scriptDirectory, MoveTargetScript), DatabaseScripts.MoveTarget(target.Target.Database, file, AccountsScript(to, to.SetupAccount, to.WrittenPasswords)), cancellationToken);
                 problems.Add($"il tuo utente non ha i diritti per copiare o creare il database. Chiedi a chi gestisce SQL Server di eseguire {MoveSourceScript} e poi {MoveTargetScript}, "
-                    + $"in {scriptDirectory}, poi riavvia Setup. Dal primo script gli utenti vedono la manutenzione.");
+                    + $"in {scriptDirectory}, poi riavvia Setup. Dal primo script gli utenti vedono la manutenzione."
+                    + (to.Answers.UseSqlLogins ? $" Nel secondo deve scrivere due password: mettile nelle variabili d'ambiente {SqlPasswords.WebVariable} e {SqlPasswords.JobsVariable}." : ""));
             }
             else if (await target.FreeSpaceAsync(cancellationToken) is { } free && free < await source.SizeAsync(cancellationToken) * 11 / 10)
             {
@@ -708,11 +921,11 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
     {
         var database = to.Files.ReadConnection().Current.Database;
         return InstallationScript.Build(new InstallationScriptOptions(
-            database, to.WebLogin, to.JobsLogin, to.InstallationId, Environment.MachineName, to.Answers.TestEnvironment, setupLogin, KeepsAccounts: true)) + to.SchemaScript;
+            database, to.WebSqlLogin, to.JobsSqlLogin, to.InstallationId, Environment.MachineName, to.Answers.TestEnvironment, setupLogin, KeepsAccounts: true)) + to.SchemaScript;
     }
 
-    private static string AccountsScript(SetupContext to, string? setupLogin) => InstallationScript.Build(new InstallationScriptOptions(
-        to.Answers.Database, to.WebLogin, to.JobsLogin, to.InstallationId, Environment.MachineName, to.Answers.TestEnvironment, setupLogin, Existing: true));
+    private static string AccountsScript(SetupContext to, string? setupLogin, LoginPasswords passwords) => InstallationScript.Build(new InstallationScriptOptions(
+        to.Answers.Database, to.WebSqlLogin, to.JobsSqlLogin, to.InstallationId, Environment.MachineName, to.Answers.TestEnvironment, setupLogin, Existing: true, Passwords: passwords));
 
     /// <summary>Records the change, makes it, and undoes it if anything fails.</summary>
     private async Task<SetupOutcome> ChangeAsync(SetupContext used, ServerChange change, Func<IReadOnlyList<string>, Task> work, CancellationToken cancellationToken)
@@ -747,7 +960,7 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         try
         {
             var used = InUse();
-            var database = new InstallationDatabase(change.Database ?? used.Files.ReadConnection().Current, used.Answers.AllowUntrustedSqlCertificate);
+            var database = InstallationDatabase.Before(used, change);
             if (change is { Kind: ChangeKind.Activate, Epochs: { } epochs, Restoring: false }
                 && await database.ReadAsync(cancellationToken) is { } now && IsThisServer(now.ActiveHost) && now.Epoch == epochs.Active + 1)
             {

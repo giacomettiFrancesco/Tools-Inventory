@@ -32,10 +32,14 @@ public static class Program
           rollback        torna alla versione precedente, o annulla un intervento interrotto
           configure       applica le risposte cambiate, per esempio un nuovo certificato, e ripara
           move-database   sposta i dati su un'altra istanza o con un altro nome
+          sql-passwords   cambia le password degli utenti di SQL Server, se l'applicativo usa quelli
           verify          controlla l'installazione e scrive il rapporto
           uninstall       rimuove tutto da questo server; non tocca mai il database
 
           --plan          con tutti, tranne verify e uninstall: mostra cosa farebbe, senza modificare nulla
+
+        Le password di SQL Server, se servono, Setup le chiede. In un'esecuzione automatica vanno nelle variabili d'ambiente
+        TI_SQL_SETUP_PASSWORD (chi installa), TI_SQL_WEB_PASSWORD e TI_SQL_JOBS_PASSWORD (sito e processi): mai nel file, né nel comando.
         """;
 
     /// <summary>Commands and the options that each one accepts. A plan of anything else would not be a plan: it is refused.</summary>
@@ -48,6 +52,7 @@ public static class Program
         ["rollback"] = ["--plan"],
         ["configure"] = ["--plan"],
         ["move-database"] = ["--plan"],
+        ["sql-passwords"] = ["--plan"],
         ["verify"] = [],
         ["uninstall"] = [],
     };
@@ -69,15 +74,23 @@ public static class Program
 
         SetupAnswers answers;
         Payload? payload;
+        SqlPasswords passwords;
         try
         {
+            passwords = SqlPasswords.FromEnvironment();
             var fields = request.Answers is null ? new JsonObject(new JsonNodeOptions { PropertyNameCaseInsensitive = true }) : SetupAnswers.ReadFields(request.Answers);
+            if (request.Command == "attach" && SetupRequest.SetupLoginOf(fields) is { } login)
+            {
+                passwords.Setup ??= SqlPasswords.AskAtConsole(login, SqlPasswords.SetupVariable); // Needed to read the other answers.
+            }
+
             answers = request.Command switch
             {
                 "install" => SetupAnswers.Read(request.Answers!),
-                "attach" => await SetupRequest.OfDatabaseAsync(fields, CancellationToken.None),
+                "attach" => await SetupRequest.OfDatabaseAsync(fields, CancellationToken.None, passwords),
                 _ => SetupRequest.OfThisServer(fields),
             };
+            passwords.Complete(request.Command, answers, SqlPasswords.AskAtConsole);
             payload = request.Package is { } file ? Payload.FromFile(file) : Payload.Embedded();
         }
         catch (Exception error) when (error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException or SqlException or InvalidOperationException or ArgumentException)
@@ -102,7 +115,7 @@ public static class Program
         var directory = request.Answers is null ? Environment.CurrentDirectory : Path.GetDirectoryName(Path.GetFullPath(request.Answers))!;
         try
         {
-            return await ExecuteAsync(request.Command, new SetupContext(answers, payload), directory, Console.Out, request.Options);
+            return await ExecuteAsync(request.Command, new SetupContext(answers, payload) { Passwords = passwords }, directory, Console.Out, request.Options);
         }
         catch (Exception error) when (error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or SqlException or TimeoutException)
         {
@@ -180,6 +193,7 @@ public static class Program
             "rollback" => await commands.RollbackAsync(CancellationToken.None),
             "configure" => await commands.ConfigureAsync(CancellationToken.None),
             "move-database" => await commands.MoveDatabaseAsync(CancellationToken.None),
+            "sql-passwords" => await commands.ChangePasswordsAsync(CancellationToken.None),
             _ => throw new ArgumentOutOfRangeException(nameof(command)),
         };
     }
@@ -190,7 +204,7 @@ public static class Program
         ArgumentNullException.ThrowIfNull(context);
         var journal = new SetupJournal(context.JournalPath);
         return journal is { Recorded: { } answers, Version: { } version }
-            ? new SetupContext(answers, version == context.Payload.Version ? context.Payload : Payload.FromInstalled(new SetupContext(answers, context.Payload).ReleaseDirectoryOf(version)))
+            ? context.With(answers, version == context.Payload.Version ? context.Payload : Payload.FromInstalled(new SetupContext(answers, context.Payload).ReleaseDirectoryOf(version)))
             : context;
     }
 

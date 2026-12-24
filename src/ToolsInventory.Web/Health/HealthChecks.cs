@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using ToolsInventory.Application.Mail;
+using ToolsInventory.Infrastructure;
 using ToolsInventory.Infrastructure.Administration;
 using ToolsInventory.Infrastructure.Persistence;
 
@@ -42,15 +43,15 @@ public sealed class SettingsHealthCheck(LoadedSettings loaded) : IHealthCheck
             : HealthCheckResult.Unhealthy("host.json has changed since the site started."));
 }
 
-/// <summary>Healthy with Kerberos, degraded with any other way of signing in to SQL Server (SEC-12).</summary>
-public sealed class SqlSignInHealthCheck(IServiceScopeFactory scopes) : IHealthCheck
+/// <summary>Healthy with the way of signing in to SQL Server chosen with Setup, Kerberos or a password, degraded with any other (SEC-12).</summary>
+public sealed class SqlSignInHealthCheck(IServiceScopeFactory scopes, OverviewOptions options) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
         var scheme = await db.Database.SqlQuery<string>($"SELECT CAST(CONNECTIONPROPERTY('auth_scheme') AS nvarchar(40)) AS Value").ToListAsync(cancellationToken);
-        return scheme is ["KERBEROS"] ? HealthCheckResult.Healthy() : HealthCheckResult.Degraded();
+        return scheme is [var used] && used == SqlSignIn.Expected(options.Host) ? HealthCheckResult.Healthy() : HealthCheckResult.Degraded();
     }
 }
 

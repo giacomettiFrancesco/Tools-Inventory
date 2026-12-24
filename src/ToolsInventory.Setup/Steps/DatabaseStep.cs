@@ -1,7 +1,7 @@
-using System.Security.Principal;
 using Microsoft.Data.SqlClient;
 using ToolsInventory.Infrastructure;
 using ToolsInventory.Infrastructure.Persistence;
+using ToolsInventory.Setup.Operations;
 
 namespace ToolsInventory.Setup.Steps;
 
@@ -42,9 +42,7 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
 
         try
         {
-            using var connection = new SqlConnection(InstallationFiles.ConnectionString(
-                _answers.Sql with { Database = "master" }, _answers.AllowUntrustedSqlCertificate));
-            connection.Open();
+            using var connection = InstallationDatabase.Chosen(context).OpenAsync(master: true, CancellationToken.None).GetAwaiter().GetResult();
             return Check(connection);
         }
         catch (SqlException error)
@@ -55,21 +53,32 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
 
     public void Apply()
     {
-        using var connection = new SqlConnection(InstallationFiles.ConnectionString(
-            _answers.Sql with { Database = "master" }, _answers.AllowUntrustedSqlCertificate) + ";Pooling=false");
-        connection.Open();
-        if (Find(connection, out _) == Found.PreparedForThisServer && IsReady(connection))
+        var database = InstallationDatabase.Chosen(context);
+        using var connection = database.OpenAsync(master: true, CancellationToken.None).GetAwaiter().GetResult();
+        if (!MakesPasswords && Find(connection, out _) == Found.PreparedForThisServer && IsReady(connection))
         {
             return; // The administrator of SQL Server has already run the same script.
         }
 
-        InstallationScript.RunAsync(connection, Script(null), CancellationToken.None).GetAwaiter().GetResult();
+        if (MakesPasswords)
+        {
+            context.Passwords.Application = (SqlPasswords.NewPassword(), SqlPasswords.NewPassword());
+        }
+
+        InstallationScript.RunAsync(connection, Script(null, context.LoginPasswords), CancellationToken.None, context.Passwords.Application).GetAwaiter().GetResult();
+        if (context.Passwords.Application is { } passwords && SqlAccounts.ProblemsAsync(context, database, passwords, CancellationToken.None).GetAwaiter().GetResult() is { Count: > 0 } problems)
+        {
+            throw new InvalidOperationException(string.Join(" ", problems));
+        }
     }
 
     public void Undo()
     {
         // Data is never removed by Setup.
     }
+
+    /// <summary>The logins are of Setup, and nobody knows their passwords: there are always new ones to set.</summary>
+    private bool MakesPasswords => context.LoginPasswords == LoginPasswords.Replaced;
 
     private List<string> Check(SqlConnection connection)
     {
@@ -78,11 +87,29 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
             return ["serve SQL Server 2019 o successivo: 2016 e 2017 sono fuori supporto o quasi."];
         }
 
+        if (_answers.UseSqlLogins && Scalar<int>(connection, "SELECT CAST(SERVERPROPERTY('IsIntegratedSecurityOnly') AS int)") == 1)
+        {
+            return [SqlAccounts.OnlyWindows];
+        }
+
         var state = Find(connection, out var installation);
+        if (context.LoginPasswords == LoginPasswords.Given)
+        {
+            // Those that exist are not touched: they must already be right.
+            var exist = Scalar<int>(connection, "SELECT IIF(SUSER_ID(@web) IS NOT NULL AND SUSER_ID(@jobs) IS NOT NULL, 1, 0)") == 1;
+            IReadOnlyList<string> wrong = exist
+                ? SqlAccounts.ProblemsAsync(context, InstallationDatabase.Chosen(context), context.Passwords.Application ?? ("", ""), CancellationToken.None, master: state != Found.PreparedForThisServer).GetAwaiter().GetResult()
+                : SqlAccounts.TooShort(context.Passwords.Application) is { } tooShort ? [tooShort] : [];
+            if (wrong.Count > 0)
+            {
+                return [.. wrong];
+            }
+        }
+
         if (state == Found.PreparedForThisServer)
         {
             context.InstallationId = installation;
-            if (IsReady(connection))
+            if (!MakesPasswords && IsReady(connection))
             {
                 return [];
             }
@@ -96,8 +123,8 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
                 return ["il database contiene altre tabelle. Scegli un altro nome."];
             case var found when assumeNoRights || !CanCreate(connection, found):
                 var file = Path.Combine(scriptDirectory, ScriptName);
-                File.WriteAllText(file, Script(WindowsIdentity.GetCurrent().Name));
-                return [$"il tuo utente non può creare database e accessi. Chiedi a chi gestisce SQL Server di eseguire {file}, poi riavvia Setup."];
+                File.WriteAllText(file, Script(context.SetupAccount, context.WrittenPasswords));
+                return [$"il tuo utente non può creare database e accessi. Chiedi a chi gestisce SQL Server di eseguire {file}, poi riavvia Setup.{WhoWritesPasswords(context)}"];
             default:
                 return [];
         }
@@ -198,8 +225,13 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
         }
     }
 
-    private string Script(string? setupLogin) => InstallationScript.Build(new InstallationScriptOptions(
-        _answers.Database, context.WebLogin, context.JobsLogin, context.InstallationId, Environment.MachineName, _answers.TestEnvironment, setupLogin, _answers.ToJson()));
+    private string Script(string? setupLogin, LoginPasswords passwords) => InstallationScript.Build(new InstallationScriptOptions(
+        _answers.Database, context.WebSqlLogin, context.JobsSqlLogin, context.InstallationId, Environment.MachineName, _answers.TestEnvironment, setupLogin, _answers.ToJson(),
+        Passwords: passwords));
+
+    /// <summary>What to do after somebody else has chosen the passwords. Empty with Windows accounts.</summary>
+    internal static string WhoWritesPasswords(SetupContext context) => !context.Answers.UseSqlLogins ? ""
+        : $" Nello script deve scrivere due password e poi dartele. Nelle risposte metti sqlWebLogin \"{context.WebSqlLogin}\" e sqlJobsLogin \"{context.JobsSqlLogin}\": Setup ti chiederà le password.";
 
     private T Scalar<T>(SqlConnection connection, string query)
     {
@@ -209,16 +241,16 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
         command.Parameters.AddWithValue("@name", _answers.Database);
         command.Parameters.AddWithValue("@host", Environment.MachineName);
         command.Parameters.AddWithValue("@test", _answers.TestEnvironment);
-        command.Parameters.AddWithValue("@web", context.WebLogin);
-        command.Parameters.AddWithValue("@jobs", context.JobsLogin);
+        command.Parameters.AddWithValue("@web", context.WebSqlLogin);
+        command.Parameters.AddWithValue("@jobs", context.JobsSqlLogin);
         return (T)command.ExecuteScalar()!;
     }
 
     internal static string Explain(SqlException error) => error.Number switch
     {
-        -2146893019 => "il certificato di SQL Server non è attendibile. Installane uno della CA aziendale, oppure accetta il rischio con allowUntrustedSqlCertificate.",
-        18456 or 18452 => "SQL Server ha rifiutato il tuo utente. Chiedi a chi lo gestisce un accesso, e nel database il ruolo ti_setup.",
+        -2146893019 => "il certificato di SQL Server non è attendibile. Installane uno della CA aziendale, oppure accetta il rischio con allowUntrustedSqlCertificate, che però non vale con una password di SQL Server.",
+        18456 or 18452 => "SQL Server ha rifiutato il tuo utente. Chiedi a chi lo gestisce un accesso, e nel database il ruolo ti_setup. Se è un utente di SQL Server controlla la password, e che l'istanza accetti anche questi utenti (autenticazione mista).",
         4060 or 916 => "il database non esiste, oppure il tuo utente non può aprirlo. Nel secondo caso chiedi a chi gestisce SQL Server di aggiungerlo al ruolo ti_setup del database.",
-        _ => "SQL Server non è raggiungibile. Controlla nome, porta, firewall e che TCP/IP sia attivo.",
+        _ => SqlSignIn.Explain(error.Number) ?? "SQL Server non è raggiungibile. Controlla nome, porta, firewall e che TCP/IP sia attivo.",
     };
 }

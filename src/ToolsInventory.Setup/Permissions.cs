@@ -139,6 +139,15 @@ internal static class Permissions
 
     public static IReadOnlyList<string> WritersOf(FileInfo file) => WritersOf(file.GetAccessControl());
 
+    /// <summary>Accounts, other than system, administrators and the given one, that may read a file or see what is in a folder.</summary>
+    public static IReadOnlyList<string> ReadersOf(FileSystemInfo item, SecurityIdentifier? expected = null) =>
+    [
+        .. (item is DirectoryInfo folder ? (FileSystemSecurity)folder.GetAccessControl() : ((FileInfo)item).GetAccessControl())
+            .GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
+            .Where(rule => rule.AccessControlType == AccessControlType.Allow && (rule.FileSystemRights & FileSystemRights.ReadData) != 0)
+            .Select(rule => (SecurityIdentifier)rule.IdentityReference).Where(account => !IsTrusted(account) && account != expected).Select(NameOf).Distinct(),
+    ];
+
     private static IReadOnlyList<string> WritersOf(FileSystemSecurity security)
     {
         const FileSystemRights writing = FileSystemRights.WriteData | FileSystemRights.AppendData | FileSystemRights.Delete

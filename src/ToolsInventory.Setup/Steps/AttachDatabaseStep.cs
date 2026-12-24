@@ -1,4 +1,3 @@
-using System.Security.Principal;
 using Microsoft.Data.SqlClient;
 using ToolsInventory.Infrastructure.Persistence;
 using ToolsInventory.Setup.Operations;
@@ -15,7 +14,7 @@ namespace ToolsInventory.Setup.Steps;
 public sealed class AttachDatabaseStep(SetupContext context, string scriptDirectory, bool testCopy) : ISetupStep
 {
     public const string ScriptName = "attach-database.sql";
-    private readonly InstallationDatabase _database = new(context.Answers.Sql, context.Answers.AllowUntrustedSqlCertificate);
+    private readonly InstallationDatabase _database = InstallationDatabase.Chosen(context);
 
     /// <summary>The same as the step of a new installation: the removal treats them in the same way.</summary>
     public string Id => "database";
@@ -45,6 +44,11 @@ public sealed class AttachDatabaseStep(SetupContext context, string scriptDirect
                 return ["il database non è di Tools Inventory."];
             }
 
+            if (context.Answers.UseSqlLogins && await _database.AcceptsOnlyWindowsAsync(CancellationToken.None))
+            {
+                return [SqlAccounts.OnlyWindows];
+            }
+
             var problems = new List<string>();
             // Changes that only add something stay after a return to the previous version, which works with them.
             if (facts.Applied.Except(context.Payload.Migrations).Any(InstallationScript.IsBreaking))
@@ -65,11 +69,17 @@ public sealed class AttachDatabaseStep(SetupContext context, string scriptDirect
             }
 
             (context.InstallationId, context.ActivationEpoch) = (facts.InstallationId, 0);
-            if (!await _database.KnowsAccountsAsync(context.WebLogin, context.JobsLogin, CancellationToken.None) && !await CanAddAccountsAsync())
+            if (await MustAddAccountsAsync() && !await CanAddAccountsAsync())
             {
                 var file = Path.Combine(scriptDirectory, ScriptName);
-                await File.WriteAllTextAsync(file, Script(WindowsIdentity.GetCurrent().Name));
-                problems.Add($"il tuo utente non può aggiungere gli account di questo server. Chiedi a chi gestisce SQL Server di eseguire {file}, poi riavvia Setup.");
+                await File.WriteAllTextAsync(file, InstallationScript.Build(Options(context.SetupAccount, context.WrittenPasswords)));
+                problems.Add($"il tuo utente non può aggiungere gli account di questo server. Chiedi a chi gestisce SQL Server di eseguire {file}, poi riavvia Setup.{DatabaseStep.WhoWritesPasswords(context)}");
+            }
+            else if (context.LoginPasswords == LoginPasswords.Given)
+            {
+                problems.AddRange(!await MustAddAccountsAsync()
+                    ? await SqlAccounts.ProblemsAsync(context, _database, context.Passwords.Application ?? ("", ""), CancellationToken.None)
+                    : SqlAccounts.TooShort(context.Passwords.Application) is { } tooShort ? [tooShort] : []);
             }
 
             return problems;
@@ -111,22 +121,37 @@ public sealed class AttachDatabaseStep(SetupContext context, string scriptDirect
 
     private async Task ApplyAsync()
     {
+        if (context.LoginPasswords == LoginPasswords.Replaced)
+        {
+            context.Passwords.Application = (SqlPasswords.NewPassword(), SqlPasswords.NewPassword());
+        }
+
+        var options = Options(null, context.LoginPasswords);
         if (testCopy)
         {
             await _database.BecomeTestCopyAsync(context.InstallationId, CancellationToken.None);
-            await _database.RunAsync(InstallationScript.Build(Options(null) with { IsTestCopy = true, Existing = false, ServerSettings = context.Answers.ToJson() }) + context.SchemaScript, CancellationToken.None);
+            await _database.RunAsync(
+                InstallationScript.Build(options with { IsTestCopy = true, Existing = false, ServerSettings = context.Answers.ToJson() }) + context.SchemaScript, CancellationToken.None, context.Passwords.Application);
         }
-        else if (!await _database.KnowsAccountsAsync(context.WebLogin, context.JobsLogin, CancellationToken.None))
+        else if (await MustAddAccountsAsync())
         {
-            await _database.RunAsync(Script(null), CancellationToken.None);
+            await _database.RunAsync(InstallationScript.Build(options), CancellationToken.None, context.Passwords.Application);
+        }
+
+        if (context.Passwords.Application is { } passwords && await SqlAccounts.ProblemsAsync(context, _database, passwords, CancellationToken.None) is { Count: > 0 } problems)
+        {
+            throw new InvalidOperationException(string.Join(" ", problems));
         }
     }
+
+    /// <summary>Also when they are there, if Setup makes their passwords: nobody knows the old ones.</summary>
+    private async Task<bool> MustAddAccountsAsync() => context.LoginPasswords == LoginPasswords.Replaced
+        || !await _database.KnowsAccountsAsync(context.WebSqlLogin, context.JobsSqlLogin, CancellationToken.None);
 
     private async Task<bool> CanAddAccountsAsync() =>
         (await _database.RightsAsync(CancellationToken.None)).Owner && await _database.CanCreateAsync(CancellationToken.None);
 
-    private string Script(string? setupLogin) => InstallationScript.Build(Options(setupLogin));
-
-    private InstallationScriptOptions Options(string? setupLogin) => new(
-        context.Answers.Database, context.WebLogin, context.JobsLogin, context.InstallationId, Environment.MachineName, context.Answers.TestEnvironment, setupLogin, Existing: true);
+    private InstallationScriptOptions Options(string? setupLogin, LoginPasswords passwords) => new(
+        context.Answers.Database, context.WebSqlLogin, context.JobsSqlLogin, context.InstallationId, Environment.MachineName, context.Answers.TestEnvironment, setupLogin,
+        Existing: true, Passwords: passwords);
 }

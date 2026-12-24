@@ -20,7 +20,7 @@ namespace ToolsInventory.Tests.Setup;
 /// A real installation on this machine: IIS, SQL Server, certificate, scheduled task. Everything has a unique name, listens
 /// only on the loopback address and is removed at the end. Runs only when scripts/verify provides the package.
 /// </summary>
-public sealed class Installation : IAsyncLifetime
+public class Installation : IAsyncLifetime
 {
     private readonly string _name = $"TI-Test-{Guid.NewGuid():N}"[..20];
     internal TestData.FakeRelay Relay { get; } = new();
@@ -34,9 +34,18 @@ public sealed class Installation : IAsyncLifetime
     internal StringWriter Log { get; } = new();
     internal SetupOutcome Outcome { get; private set; }
 
+    /// <summary>False when the machine lacks something that this installation needs: its tests are then skipped.</summary>
+    protected virtual Task<bool> CanStartAsync() => Task.FromResult(true);
+
+    /// <summary>For an installation with other answers.</summary>
+    protected virtual SetupContext Adapt(SetupContext context) => context;
+
+    /// <summary>What has been created for it beside the installation.</summary>
+    protected virtual Task CleanAsync() => Task.CompletedTask;
+
     public async ValueTask InitializeAsync()
     {
-        if (Package is null)
+        if (Package is null || !await CanStartAsync())
         {
             return;
         }
@@ -44,7 +53,7 @@ public sealed class Installation : IAsyncLifetime
         Payload.FromFile(Package); // Fails here, before anything is created, if the package is not readable.
         Work = Directory.CreateTempSubdirectory("TI-Test-").FullName;
         _certificate = CreateCertificate("localhost");
-        Context = NewContext(_name);
+        Context = Adapt(NewContext(_name));
         _localServiceLoginExisted = await SqlAsync<int>("master", $"SELECT COUNT(*) FROM sys.server_principals WHERE name = N'{Context.JobsLogin}'") > 0;
         Outcome = Program.NewEngine(Context, Work, Log).Install(planOnly: false);
     }
@@ -78,7 +87,8 @@ public sealed class Installation : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
-        if (Package is null)
+        GC.SuppressFinalize(this);
+        if (Context is null)
         {
             return;
         }
@@ -95,6 +105,7 @@ public sealed class Installation : IAsyncLifetime
                 await ExecuteAsync("master", $"IF SUSER_ID(N'{Context.JobsLogin}') IS NOT NULL DROP LOGIN [{Context.JobsLogin}];");
             }
 
+            await CleanAsync();
             RemoveCertificate(_certificate!);
             Directory.Delete(Work, recursive: true);
         }

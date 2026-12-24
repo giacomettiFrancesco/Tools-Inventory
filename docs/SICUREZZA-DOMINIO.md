@@ -9,6 +9,7 @@ Per chi, nel reparto IT, decide se installare Tools Inventory su un server del d
 - **Legge** Active Directory e non ci scrive mai. Non serve nessun diritto di amministrazione del dominio.
 - Gli utenti entrano con il loro utente di Windows. L'applicativo non chiede e non conserva la loro password.
 - I due account di servizio sono gMSA, senza privilegi e senza delega.
+- SQL Server si raggiunge con quei due account oppure, se è fuori dal dominio, con due utenti di SQL Server senza diritti sul dominio.
 - Il server parla solo con domain controller, SQL Server e, se configurato, server di posta.
 
 ## Che cosa chiede al dominio
@@ -36,7 +37,7 @@ Il pannello non può cambiare il gruppo degli amministratori, gli account di ser
 
 ## Il caso peggiore
 
-**Qualcuno prende il controllo del processo del sito.** Agisce con il gMSA del sito: legge la directory come qualsiasi utente, legge e scrive nel database dell'applicativo senza poter cambiare tarature e registro, invia mail dal server di posta configurato. Se è stata salvata una password di posta, può leggerla.
+**Qualcuno prende il controllo del processo del sito.** Agisce con il gMSA del sito: legge la directory come qualsiasi utente, legge e scrive nel database dell'applicativo senza poter cambiare tarature e registro, invia mail dal server di posta configurato. Se è stata salvata una password di posta, o se SQL Server si usa con utente e password, può leggere la sua.
 
 **Qualcuno prende il controllo dell'intero server**, con diritti di amministratore. Ha anche il gMSA dei processi e può impersonare chi si collega **a quel server**. Vale per ogni server membro del dominio.
 

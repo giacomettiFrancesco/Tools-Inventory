@@ -109,7 +109,7 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
     {
         RequireInstallation();
         var script = Path.Combine(installation.Work, SetupCommands.UpdateScript);
-        var sql = new InstallationDatabase(_context.Files.ReadConnection().Current, true);
+        var sql = InstallationDatabase.InUse(_context);
         var confirmed = new SetupOptions(BackupDone: true);
         var data = await DataAsync();
         var update = NewVersion(false);
@@ -520,7 +520,7 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
             Assert.Contains("esiste già", refused.ToString(), StringComparison.Ordinal);
 
             // Without rights the administrator of SQL Server runs the two scripts, and Setup goes on from there.
-            var sql = new InstallationDatabase(_context.Files.ReadConnection().Current, true);
+            var sql = InstallationDatabase.InUse(_context);
             using var asked = new StringWriter();
             Assert.Equal(SetupOutcome.ChecksFailed, await Commands(second, asked, noRights: true).MoveDatabaseAsync(Token));
             Assert.Contains(SetupCommands.MoveTargetScript, asked.ToString(), StringComparison.Ordinal);
@@ -580,8 +580,8 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
             INSERT INTO ops.OutboxMail (Id, Kind, DedupKey, Recipient, Subject, Content, MessageKey, State, CreatedAt, NextAttemptAt, Attempts) VALUES (77, 1, N'copia', N'uno@example.invalid', N'Prova', N'{"Title":"Prova","Paragraphs":[],"Tables":[]}', NEWID(), 1, SYSUTCDATETIME(), '2099-01-01', 0);
             """);
         var name = TestData.TestDatabase.NewName();
-        var source = new InstallationDatabase(_context.Files.ReadConnection().Current, true);
-        var copy = new InstallationDatabase(source.Target with { Database = name }, true);
+        var source = InstallationDatabase.InUse(_context);
+        var copy = InstallationDatabase.Chosen(new SetupContext(_context.Answers with { Database = name }, _context.Payload));
         var context = installation.NewContext($"TI-Test-{Guid.NewGuid():N}"[..20], a => a with { Database = name, SiteHost = Environment.MachineName });
         using var certificate = Installation.CreateCertificate(Environment.MachineName);
         context = new SetupContext(context.Answers with { CertificateThumbprint = certificate.Thumbprint }, _context.Payload);
@@ -709,7 +709,7 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
 
     /// <summary>Every row of the data, without what the installation says of itself.</summary>
     private async Task<IReadOnlyList<string>> DataAsync() =>
-        [.. (await new InstallationDatabase(_context.Files.ReadConnection().Current, true).FingerprintAsync(Token)).Where(l => l.StartsWith("[app]", StringComparison.Ordinal) || l.StartsWith("[audit]", StringComparison.Ordinal))];
+        [.. (await InstallationDatabase.InUse(_context).FingerprintAsync(Token)).Where(l => l.StartsWith("[app]", StringComparison.Ordinal) || l.StartsWith("[audit]", StringComparison.Ordinal))];
 
     private static Task<string> FolderOfCopiesAsync() => Installation.SqlAsync<string>("master", "SELECT CAST(SERVERPROPERTY('InstanceDefaultBackupPath') AS nvarchar(400))");
 

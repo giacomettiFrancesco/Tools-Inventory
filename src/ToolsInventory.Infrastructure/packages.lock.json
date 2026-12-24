@@ -101,6 +101,12 @@
         "resolved": "10.0.16",
         "contentHash": "W/0fvj3BmSsMCFvh/0nCxqDqNP95Kj1QBlRdBg1nncUziFM5RLCFqoMKMc7ETKhPTdyq82LleXWSI1nwusDztA=="
       },
+      "System.Security.Cryptography.ProtectedData": {
+        "type": "Direct",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "OQ//5KAkMYVd4qboo5sUKfYZW+BDprAgx7wzLNBkNXB1+hmh8u0GIglDwakZ2rEDUHpczbIipqlIfNscAPV2tw=="
+      },
       "Azure.Core": {
         "type": "Transitive",
         "resolved": "1.50.0",
@@ -399,7 +405,7 @@
       "toolsinventory.application": {
         "type": "Project",
         "dependencies": {
-          "ToolsInventory.Domain": "[0.3.0, )"
+          "ToolsInventory.Domain": "[0.15.0, )"
         }
       },
       "toolsinventory.domain": {
@@ -443,12 +449,6 @@
         "requested": "[10.0.16, )",
         "resolved": "10.0.16",
         "contentHash": "gRdaGD9SAIucwNtBSAftaXufzFE3DbFZc4FDvibkSEc4Dyv9zyrfmMK75Sj6XultPiyCR0yQIfBaE4eBE3V+DA=="
-      },
-      "System.Security.Cryptography.ProtectedData": {
-        "type": "CentralTransitive",
-        "requested": "[10.0.16, )",
-        "resolved": "10.0.16",
-        "contentHash": "OQ//5KAkMYVd4qboo5sUKfYZW+BDprAgx7wzLNBkNXB1+hmh8u0GIglDwakZ2rEDUHpczbIipqlIfNscAPV2tw=="
       }
     }
   }

@@ -59,6 +59,24 @@ public sealed partial record SetupAnswers
     public bool TestEnvironment { get; init; }
 
     /// <summary>
+    /// Site and jobs sign in to SQL Server with a login and a password instead of their Windows accounts: for an instance outside the
+    /// domain. Here and below nothing is written when it is not used, so an older version can still read these answers.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool UseSqlLogins { get; init; }
+
+    /// <summary>Logins made by the administrator of SQL Server. Empty, together with the other: Setup makes them, with random passwords.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string? SqlWebLogin { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string? SqlJobsLogin { get; init; }
+
+    /// <summary>Login of whoever runs Setup. Empty: their Windows account. It says nothing about the installation.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string? SqlSetupLogin { get; init; }
+
+    /// <summary>
     /// Where SQL Server writes the copy made before an update or a move, as SQL Server sees it. For a move both instances must
     /// reach it. Empty: the default folder of the instance.
     /// </summary>
@@ -103,7 +121,8 @@ public sealed partial record SetupAnswers
     {
         ArgumentNullException.ThrowIfNull(other);
         var (mine, theirs) = (JsonNode.Parse(Plain(this).ToJson())!.AsObject(), JsonNode.Parse(Plain(other).ToJson())!.AsObject());
-        return [.. mine.Where(f => !JsonNode.DeepEquals(f.Value, theirs[f.Key])).Select(f => f.Key)];
+        // A field left out by one of the two has the initial value there.
+        return [.. mine.Concat(theirs).Select(f => f.Key).Distinct().Where(name => !JsonNode.DeepEquals(mine[name], theirs[name]))];
     }
 
     /// <summary>An empty text is a missing one, and the digits of a thumbprint have no case.</summary>
@@ -112,6 +131,9 @@ public sealed partial record SetupAnswers
         CertificateThumbprint = answers.CertificateThumbprint?.ToUpperInvariant() ?? "",
         SecretsGroup = string.IsNullOrEmpty(answers.SecretsGroup) ? null : answers.SecretsGroup,
         BackupDirectory = string.IsNullOrEmpty(answers.BackupDirectory) ? null : answers.BackupDirectory,
+        SqlWebLogin = string.IsNullOrEmpty(answers.SqlWebLogin) ? null : answers.SqlWebLogin,
+        SqlJobsLogin = string.IsNullOrEmpty(answers.SqlJobsLogin) ? null : answers.SqlJobsLogin,
+        SqlSetupLogin = string.IsNullOrEmpty(answers.SqlSetupLogin) ? null : answers.SqlSetupLogin,
     };
 
     public bool IsSameAs(SetupAnswers other) => DifferencesFrom(other).Count == 0;
@@ -142,6 +164,15 @@ public sealed partial record SetupAnswers
         Require(IsUsableFolder(InstallDirectory) && IsUsableFolder(DataDirectory), "installDirectory e dataDirectory: percorsi completi di cartelle locali, non di un disco.");
         Require(string.IsNullOrEmpty(BackupDirectory) || (BackupPattern().IsMatch(BackupDirectory) && !BackupDirectory.Contains("..", StringComparison.Ordinal)),
             "backupDirectory: una cartella locale di SQL Server o una condivisione di rete.");
+        Require(string.IsNullOrEmpty(SqlSetupLogin) || SqlLoginPattern().IsMatch(SqlSetupLogin), "sqlSetupLogin: il nome di un utente di SQL Server, senza dominio. Per usare il tuo account di Windows non scriverlo.");
+        Require(string.IsNullOrEmpty(SqlWebLogin) == string.IsNullOrEmpty(SqlJobsLogin), "sqlWebLogin e sqlJobsLogin: servono tutti e due, oppure nessuno se li deve creare Setup.");
+        Require(UseSqlLogins || string.IsNullOrEmpty(SqlWebLogin), "sqlWebLogin e sqlJobsLogin valgono solo con useSqlLogins.");
+        string[] logins = [.. new[] { SqlWebLogin, SqlJobsLogin }.Where(l => !string.IsNullOrEmpty(l)).Select(l => l!)];
+        Require(logins.All(l => SqlLoginPattern().IsMatch(l) && !l.Equals("sa", StringComparison.OrdinalIgnoreCase)) && logins.Append(SqlSetupLogin).Distinct(StringComparer.OrdinalIgnoreCase).Count() == logins.Length + 1,
+            "sqlWebLogin e sqlJobsLogin: due utenti di SQL Server diversi tra loro e da chi installa, mai sa. Solo lettere, cifre, punti, trattini e trattini bassi.");
+        // Somebody in the middle could show any certificate: a Windows account gives away nothing, a password would be lost.
+        Require(!AllowUntrustedSqlCertificate || TestEnvironment || !(UseSqlLogins || !string.IsNullOrEmpty(SqlSetupLogin)),
+            "allowUntrustedSqlCertificate: non si può usare con una password di SQL Server, perché chi si mette in mezzo la leggerebbe. Installa su questo server il certificato di SQL Server, come spiega il manuale operativo.");
         if (problems.Count == 0)
         {
             Require(!Contains(InstallDirectory, DataDirectory) && !Contains(DataDirectory, InstallDirectory),
@@ -186,6 +217,9 @@ public sealed partial record SetupAnswers
 
     [GeneratedRegex(@"^[A-Za-z0-9._-]{1,255}(\\[A-Za-z0-9_$]{1,16})?(,[0-9]{1,5})?$", RegexOptions.CultureInvariant)]
     private static partial Regex SqlServerPattern();
+
+    [GeneratedRegex(@"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$", RegexOptions.CultureInvariant)]
+    private static partial Regex SqlLoginPattern();
 
     [GeneratedRegex(@"^[A-Za-z]:\\[\w .()\\-]+$", RegexOptions.CultureInvariant)]
     private static partial Regex FolderPattern();

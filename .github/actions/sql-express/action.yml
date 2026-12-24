@@ -20,3 +20,15 @@ runs:
         Start-Process $media "/q /x:`"$folder\setup`"" -Wait
         $process = Start-Process "$folder\setup\setup.exe" '/Q /ACTION=Install /IACCEPTSQLSERVERLICENSETERMS /SUPPRESSPRIVACYSTATEMENTNOTICE /ENU /FEATURES=SQLENGINE /INSTANCENAME=TIDEV1 /SQLSYSADMINACCOUNTS=BUILTIN\Administrators /TCPENABLED=0 /UPDATEENABLED=0' -Wait -PassThru
         if ($process.ExitCode -notin 0, 3010) { throw "SQL Server failed with code $($process.ExitCode)." }
+        # Logins of SQL Server too, for the installation that uses them. Installed this way, "sa" has no known password and is disabled:
+        # asking the installer for both would need one.
+        $instance = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL').TIDEV1
+        Set-ItemProperty "HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\$instance\MSSQLServer" LoginMode 2
+        Restart-Service 'MSSQL$TIDEV1' -Force
+        $connection = [Data.SqlClient.SqlConnection]::new('Server=.\TIDEV1;Integrated Security=true;TrustServerCertificate=true;Connect Timeout=60')
+        $connection.Open()
+        $command = $connection.CreateCommand()
+        $command.CommandText = "SELECT CONCAT(CONVERT(int, SERVERPROPERTY('IsIntegratedSecurityOnly')), ' ', (SELECT is_disabled FROM sys.sql_logins WHERE sid = 0x01))"
+        $state = $command.ExecuteScalar()
+        $connection.Dispose()
+        if ($state -ne '0 1') { throw "SQL Server must accept logins of its own, with sa disabled: $state." }

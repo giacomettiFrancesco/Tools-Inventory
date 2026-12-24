@@ -6,7 +6,7 @@ Registro degli strumenti aziendali: quali sono, chi ne risponde, quali sono idon
 
 ## Sviluppo
 
-Servono Windows, SDK .NET 10, PowerShell 7.6, Git, gitleaks e SQL Server Express 2019 (istanza `TIDEV1`).
+Servono Windows, SDK .NET 10, PowerShell 7.6, Git, gitleaks e SQL Server Express 2019 (istanza `TIDEV1`), che accetti sia account Windows sia utenti di SQL Server: altrimenti alcuni test vengono saltati, e `verify` li elenca.
 
 ```powershell
 git config core.hooksPath .githooks
