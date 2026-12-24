@@ -48,6 +48,26 @@ public class ReadingRequestTests
         Assert.Equal(HttpStatusCode.OK, await AskAsync(site, HttpMethod.Get, "/js/theme.js", from, mode, into));
     }
 
+    [Theory]
+    [Trait("Req", "FR-067")]
+    [Trait("Req", "SEC-04")]
+    [InlineData("//example.invalid/a?b=1")]
+    [InlineData("///example.invalid")]
+    public async Task After_a_maintenance_the_page_opens_again_only_in_this_site(string path)
+    {
+        await using var site = await StartAsync();
+        await site.PostAsync("amministratore", "/admin/manutenzione", ("on", "true"));
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("http://localhost" + path));
+        request.Headers.Add(SimulatedAuthenticationHandler.HeaderName, "lettore");
+        using var response = await site.App.GetTestClient().SendAsync(request, Token);
+        var page = await response.Content.ReadAsStringAsync(Token);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Contains("data-reopen=\"/\"", page, StringComparison.Ordinal);
+        Assert.Contains("content=\"30;url=/\"", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("example.invalid", page, StringComparison.Ordinal);
+    }
+
     private static async Task<HttpStatusCode> AskAsync(Site site, HttpMethod method, string path, string? from, string? mode, string? into)
     {
         using var request = new HttpRequestMessage(method, path);
