@@ -210,6 +210,26 @@ public sealed class SafetyTests : IDisposable
         Assert.InRange(clock.Elapsed.TotalSeconds, 5, 20);
     }
 
+    [Fact]
+    [Trait("Req", "FR-070")]
+    public async Task The_settings_of_iis_open_elsewhere_for_a_moment_do_not_stop_setup()
+    {
+        var used = Path.Combine(Environment.SystemDirectory, "inetsrv", "config", "applicationHost.config");
+        Assert.SkipUnless(File.Exists(SystemTool.AppCmd) && File.Exists(used), "IIS is not here, or the shell is not elevated.");
+        // A copy: the one of this machine is not touched. appcmd waits for five seconds by itself, and then gives up.
+        var copy = Path.Combine(_folder, "applicationHost.config");
+        File.Copy(used, copy);
+        var open = new FileStream(copy, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var closed = Task.Run(async () =>
+        {
+            await Task.Delay(6_500, TestContext.Current.CancellationToken);
+            await open.DisposeAsync();
+        }, TestContext.Current.CancellationToken);
+        SystemTool.Run(SystemTool.AppCmd, "add", "apppool", "/name:TI-Test-held", $"/apphostconfig:{copy}");
+        await closed;
+        Assert.Contains("\"TI-Test-held\"", await File.ReadAllTextAsync(copy, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+    }
+
     /// <summary>Answers with the list first and with the file after it. Without a list there is no connection.</summary>
     private sealed class FakeNetwork(string? list, byte[] file) : System.Net.Http.HttpMessageHandler
     {
