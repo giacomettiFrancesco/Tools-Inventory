@@ -208,14 +208,18 @@ Get-FileHash .\ToolsInventory.Setup.exe -Algorithm SHA256
 ### Procedura guidata
 
 1. Avvia `ToolsInventory.Setup.exe` come amministratore.
-2. Scegli **Nuova installazione** e compila i campi. **Importa...** carica un certificato da file PFX: la password serve solo in quel momento. Per gli utenti di SQL Server premi **Accesso...**, accanto all'istanza.
-3. Premi **Avanti**. **Controlli e piano** elenca i problemi, ciascuno con il rimedio. Finora non è stato modificato nulla. Se ci sono problemi, risolvili, premi **Indietro** e riprova.
-4. Leggi che cosa farà Setup e premi **Esegui**.
-5. In **Esito** leggi la verifica finale (§5).
+2. Scegli **Nuova installazione** e premi **Avanti**. A sinistra vedi sempre a che punto sei.
+3. Compila **Sito**, **Account** e **Database**. Un valore sbagliato viene segnalato sotto il suo campo.
+   - **Importa...** carica un certificato da file PFX: la password serve solo in quel momento.
+   - **Prova connessione** dice subito se SQL Server risponde e se il database c'è. Non modifica nulla.
+   - Per gli utenti di SQL Server premi **Cambia...**, accanto ad **Accesso a SQL Server**.
+   - Le cartelle e le eccezioni alla sicurezza sono in **Opzioni avanzate...**.
+4. **Riepilogo** elenca che cosa farà Setup, oppure i problemi, ciascuno con il rimedio. Finora non è stato modificato nulla. Dopo averli risolti premi **Riprova**; con **Indietro** correggi i valori.
+5. Premi **Installa**. In **Esito** segui i passi uno per uno e poi leggi la verifica finale (§5) e che cosa fare dopo.
 
-**Salva risposte...** conserva i valori in un file, utile per ripetere l'installazione su un altro server.
+Se qualcosa non va, la causa è in alto, in rosso. **Mostra dettagli** apre il testo completo, da copiare per chi ti aiuta. **Torna all'inizio** mostra che cosa si può fare adesso su quel server.
 
-La procedura guidata mostra solo i campi principali. Se carichi un file con altri valori (porte, suffissi DNS, nome del sito in IIS), li conserva senza mostrarli.
+La procedura guidata chiede solo i valori principali. Per gli altri (porte, suffissi DNS, nome del sito in IIS) installa da riga di comando, con un file di risposte.
 
 ### Installazione silenziosa
 

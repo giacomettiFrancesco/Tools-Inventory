@@ -1,7 +1,8 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Data.SqlClient;
@@ -16,14 +17,26 @@ namespace ToolsInventory.Setup.Wizard;
 /// </summary>
 public sealed partial class WizardForm : Form
 {
-    private const int FieldWidth = 420;
+    private const int FieldWidth = 440;
+    private const int TextWidth = 660;
+    private const int RailWidth = 200;
     private readonly Payload? _payload;
-    private readonly Label _title = new() { AutoSize = true, Font = new Font("Segoe UI Semibold", 15), Margin = new Padding(0, 0, 0, 4) };
-    private readonly Label _hint = new() { AutoSize = true, MaximumSize = new Size(760, 0), Margin = new Padding(0, 0, 0, 12) };
+    private readonly Label _title = new() { AutoSize = true, Font = new Font("Segoe UI Semibold", 16), Margin = new Padding(0, 0, 0, 2) };
+    private readonly Label _hint = WizardStyle.NewLabel("", WizardStyle.Muted, TextWidth);
+    private readonly Callout _callout = new();
+    private readonly ProgressBar _progress = new() { Width = TextWidth, Height = 6, Margin = new Padding(0, 0, 0, 12), Visible = false, MarqueeAnimationSpeed = 30, AccessibleName = "Avanzamento" };
     private readonly Panel _content = new() { Dock = DockStyle.Fill };
-    private readonly Button _back = NewButton("Indietro");
-    private readonly Button _next = NewButton("Avanti");
-    private readonly Button _close = NewButton("Chiudi");
+    private readonly FlowLayoutPanel _rail = new() { Dock = DockStyle.Left, Width = RailWidth, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(20, 22, 8, 0) };
+    private readonly Button _back = WizardStyle.NewButton("Indietro");
+    private readonly Button _next = WizardStyle.NewPrimaryButton("Avanti");
+    private readonly Button _close = WizardStyle.NewButton("Chiudi");
+    private readonly Button _details;
+    private readonly Button _openSite;
+
+    /// <summary>What the engine does, step by step.</summary>
+    private readonly StepList _steps = new() { Visible = false };
+
+    /// <summary>The same, as the silent mode writes it: to copy it for whoever has to help.</summary>
     private readonly TextBox _output = new()
     {
         Multiline = true,
@@ -31,55 +44,47 @@ public sealed partial class WizardForm : Form
         ScrollBars = ScrollBars.Both,
         WordWrap = false,
         Dock = DockStyle.Fill,
+        Visible = false,
         Font = new Font("Consolas", 9.5f),
         BackColor = SystemColors.Window,
-        AccessibleName = "Avanzamento",
+        AccessibleName = "Dettaglio tecnico",
     };
 
     private readonly Dictionary<string, TextBox> _fields = [];
-    private readonly ComboBox _certificates = new()
-    {
-        DropDownStyle = ComboBoxStyle.DropDownList,
-        Width = FieldWidth,
-        AccessibleName = "Certificato del sito",
-    };
-
-    private readonly CheckBox _untrustedSql = new()
-    {
-        AutoSize = true,
-        Text = "Accetto un certificato di SQL Server non verificato (sconsigliato, resta segnalato)",
-    };
-
-    private readonly CheckBox _unencryptedMail = new()
-    {
-        AutoSize = true,
-        Text = "Accetto un server di posta senza cifratura (sconsigliato, resta segnalato)",
-    };
-
-    private readonly CheckBox _serverLost = new() { AutoSize = true, Text = "Il server attivo è spento o perso", Visible = false };
-    private readonly CheckBox _backupDone = new() { AutoSize = true, Text = "Una copia di oggi del database esiste già", Visible = false };
-    private readonly FlowLayoutPanel _choices = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
+    private readonly ComboBox _certificates = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = FieldWidth };
+    private readonly CheckBox _untrustedSql = NewBox("Accetto un certificato di SQL Server non verificato (sconsigliato, resta segnalato)");
+    private readonly CheckBox _unencryptedMail = NewBox("Accetto un server di posta senza cifratura (sconsigliato, resta segnalato)");
+    private readonly CheckBox _serverLost = NewBox("Il server attivo è spento o perso");
+    private readonly CheckBox _backupDone = NewBox("Una copia di oggi del database esiste già");
+    private readonly FlowLayoutPanel _choices = NewPage();
     private readonly TextBox _folder = new() { Width = FieldWidth, Text = Empty.DataDirectory, AccessibleName = "Cartella delle impostazioni di questo server" };
-    private readonly Button _import;
-    private readonly Button _sqlSignIn;
+    private readonly Label _signInText = new() { AutoSize = true, MaximumSize = new Size(FieldWidth, 0), Anchor = AnchorStyles.Left };
+
+    /// <summary>The pages with values to write, and what each of them asks.</summary>
+    private readonly Dictionary<Page, DataPage> _pages;
 
     /// <summary>Those of the environment variables, as in the silent mode.</summary>
     private readonly SqlPasswords _fromEnvironment = ReadEnvironment();
 
     /// <summary>Forgotten when the window closes.</summary>
     private SqlPasswords _passwords;
-    private readonly TableLayoutPanel _form;
 
     /// <summary>What has been chosen, or null before.</summary>
     private Choice? _choice;
 
-    /// <summary>The values shown come from the database of the installation, and the user is checking them.</summary>
-    private bool _proposed;
+    /// <summary>The database whose values are shown: the user is checking them. Null before they are read.</summary>
+    private SetupAnswers? _proposed;
 
-    /// <summary>What the window does not show (ports, addresses, names) stays as it was in the file.</summary>
+    /// <summary>What the window does not show (ports, addresses, names) stays as it is in the installation.</summary>
     private SetupAnswers? _loaded;
+
+    /// <summary>The folder in which an installation has been looked for, and whether there is one.</summary>
+    private (string Folder, bool IsInstalled) _found = ("", false);
     private Page _page;
     private bool _busy;
+
+    /// <summary>The checks have passed: the command can run.</summary>
+    private bool _ready;
 
     /// <summary>The answer about the download, asked with every plan.</summary>
     private bool _download;
@@ -88,41 +93,62 @@ public sealed partial class WizardForm : Form
     {
         _payload = payload;
         _passwords = _fromEnvironment.Copy();
-        Text = "Tools Inventory";
+        Text = "Installazione di Tools Inventory";
         Font = new Font("Segoe UI", 9.75f);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(820, 710);
-        MinimumSize = new Size(820, 710);
+        ClientSize = new Size(940, 680);
+        MinimumSize = new Size(940, 640);
         StartPosition = FormStartPosition.CenterScreen;
+        (BackColor, ForeColor) = (WizardStyle.Background, WizardStyle.Text);
+        if (WizardStyle.LoadIcon() is { } icon)
+        {
+            Icon = icon;
+        }
 
-        _import = NewSmallButton("Importa...", ImportCertificate);
-        _sqlSignIn = NewSmallButton("Accesso...", ChooseSqlSignIn);
-        _sqlSignIn.AccessibleDescription = "Con account di Windows, o con utenti e password di SQL Server";
-        _form = BuildForm();
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Padding = new Padding(0, 12, 0, 0) };
-        buttons.Controls.AddRange([_close, _next, _back]);
+        _details = WizardStyle.NewSmallButton("Mostra dettagli", ToggleDetails);
+        _openSite = WizardStyle.NewSmallButton("Apri il sito", OpenSite);
+        _pages = BuildPages();
+
+        // A fixed height: made to measure it would change with what each page shows.
+        var buttons = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 50, ColumnCount = 2, RowCount = 1, Padding = new Padding(0, 12, 0, 0) };
+        buttons.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        buttons.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        var tools = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 4, 0, 0) };
+        _details.Margin = new Padding(0);
+        tools.Controls.AddRange([_details, _openSite]);
+        var moves = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
+        moves.Controls.AddRange([_back, _next, _close]);
+        buttons.Controls.AddRange([tools, moves]);
+
         var header = new FlowLayoutPanel { Dock = DockStyle.Top, FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
-        header.Controls.AddRange([_title, _hint, _serverLost, _backupDone]);
-        var root = new Panel { Dock = DockStyle.Fill, Padding = new Padding(24, 20, 24, 16) };
+        _hint.Margin = new Padding(0, 0, 0, 12);
+        header.Controls.AddRange([_title, _hint, _callout, _serverLost, _backupDone, _progress]);
+        _content.Controls.AddRange([_choices, .. _pages.Values.Select(p => p.Panel), _steps, _output]);
+        var root = new Panel { Dock = DockStyle.Fill, Padding = new Padding(28, 20, 24, 16) };
         root.Controls.AddRange([_content, header, buttons]);
-        Controls.Add(root);
+        _rail.BackColor = WizardStyle.Primary;
+        Controls.AddRange([root, _rail]);
 
         _close.Click += (_, _) => Close();
-        _back.Click += (_, _) => Show(_page == Page.Checks && _choice!.Editable is not [] ? Page.Data : Page.Choice);
+        _back.Click += (_, _) => GoBack();
         _serverLost.Click += async (_, _) => await RunAsync(plan: true);
         _backupDone.Click += async (_, _) => await RunAsync(plan: true);
         _folder.Leave += (_, _) => FillChoices();
         _next.Click += async (_, _) => await NextAsync();
         FormClosing += (_, e) => e.Cancel = _busy; // Closing in the middle would leave the server half installed.
         LoadCertificates(null);
+        ShowSqlSignIn();
         FillChoices();
         Show(Page.Choice);
     }
 
-    private enum Page
+    internal enum Page
     {
         Choice,
-        Data,
+        Site,
+        Accounts,
+        Database,
         Checks,
         Result,
     }
@@ -149,7 +175,21 @@ public sealed partial class WizardForm : Form
     /// <param name="Description">When it is needed.</param>
     /// <param name="Editable">Fields that can be changed. Null for all of them, none when there is nothing to ask.</param>
     /// <param name="TestCopy">Option of the command.</param>
-    public sealed record Choice(string Command, string Title, string Description, IReadOnlyList<string>? Editable, bool TestCopy = false);
+    public sealed record Choice(string Command, string Title, string Description, IReadOnlyList<string>? Editable, bool TestCopy = false)
+    {
+        /// <summary>Written on the button that starts it.</summary>
+        public string Action => Command switch
+        {
+            "install" => "Installa",
+            "attach" => TestCopy ? "Crea" : "Collega",
+            "update" => "Aggiorna",
+            "activate" => "Attiva",
+            "configure" => "Applica",
+            "move-database" => "Sposta",
+            PasswordsCommand => "Cambia",
+            _ => "Esegui",
+        };
+    }
 
     private const string PasswordsCommand = "sql-passwords";
 
@@ -237,43 +277,92 @@ public sealed partial class WizardForm : Form
         _fields["secretsGroup"].Text = answers.SecretsGroup ?? "";
         _fields["backupDirectory"].Text = answers.BackupDirectory ?? "";
         LoadCertificates(answers.CertificateThumbprint);
+        foreach (var page in _pages.Values)
+        {
+            page.Rows.ForEach(r => r.Mark(null));
+            page.IsOpen |= HasUnusualValues(page);
+            page.Arrange();
+        }
     }
 
-    private TableLayoutPanel BuildForm()
+    /// <summary>What is not as proposed must be seen, also where it is rarely needed.</summary>
+    private bool HasUnusualValues(DataPage page)
     {
-        var table = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, AutoScroll = true };
-        AddText("siteHost", "Nome del sito", "", "per esempio strumenti.azienda.local, non il nome del server");
-        AddRow("Certificato del sito", _certificates, _import);
-        AddText("webAccount", "Account del sito (gMSA)", "", @"DOMINIO\nome$");
-        AddText("jobsAccount", "Account dei processi (gMSA)", "", @"DOMINIO\nome$");
-        AddText("administratorsGroup", "Gruppo degli amministratori", "", @"DOMINIO\gruppo");
-        AddText("secretsGroup", "Gruppo dei due account", "", "facoltativo: serve solo se il server di posta chiede una password");
-        AddText("sqlServer", "Istanza SQL Server", "", "server,porta", _sqlSignIn);
-        AddText("database", "Database", "ToolsInventory", "");
-        AddText("backupDirectory", "Cartella per le copie", "", "facoltativa: come la vede SQL Server, per aggiornare o spostare il database");
-        AddRow("", _untrustedSql, null);
-        AddRow("", _unencryptedMail, null);
-        AddText("installDirectory", "Cartella del programma", @"C:\Program Files\ToolsInventory", "");
-        AddText("dataDirectory", "Cartella delle impostazioni", @"C:\ProgramData\ToolsInventory", "");
-        var files = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
-        files.Controls.AddRange([NewSmallButton("Carica risposte...", LoadAnswers), NewSmallButton("Salva risposte...", SaveAnswers)]);
-        AddRow("", files, null);
-        return table;
-
-        void AddText(string key, string label, string value, string placeholder, Control? extra = null)
+        var answers = Answers();
+        return page.Rows.Any(r => r.Key switch
         {
-            var box = new TextBox { Width = FieldWidth, Text = value, PlaceholderText = placeholder, AccessibleName = label };
-            _fields[key] = box;
-            AddRow(label, box, extra);
+            "installDirectory" => answers.InstallDirectory != Empty.InstallDirectory,
+            "dataDirectory" => answers.DataDirectory != Empty.DataDirectory,
+            "backupDirectory" => answers.BackupDirectory is not null,
+            "allowUntrustedSqlCertificate" => answers.AllowUntrustedSqlCertificate,
+            "allowUnencryptedMail" => answers.AllowUnencryptedMail,
+            _ => false,
+        });
+    }
+
+    private Dictionary<Page, DataPage> BuildPages()
+    {
+        var pages = new Dictionary<Page, DataPage>
+        {
+            [Page.Site] = new([
+                NewText("siteHost", "Nome del sito", "", "Per esempio strumenti.azienda.local, non il nome del server."),
+                new FieldRow("certificateThumbprint", "Certificato del sito", _certificates, "Per quel nome, con la chiave privata. Importa... lo carica da un file PFX.", WizardStyle.NewSmallButton("Importa...", ImportCertificate)),
+                NewText("installDirectory", "Cartella del programma", Empty.InstallDirectory, "", isAdvanced: true),
+                NewText("dataDirectory", "Cartella delle impostazioni", Empty.DataDirectory, "", isAdvanced: true),
+                new FieldRow("allowUnencryptedMail", "", _unencryptedMail, "", isAdvanced: true),
+            ]),
+            [Page.Accounts] = new([
+                NewText("webAccount", "Account del sito (gMSA)", "", @"DOMINIO\nome$"),
+                NewText("jobsAccount", "Account dei processi (gMSA)", "", @"DOMINIO\nome$, diverso da quello del sito."),
+                NewText("administratorsGroup", "Gruppo degli amministratori", "", @"DOMINIO\gruppo. Chi ne fa parte apre il pannello di amministrazione."),
+                NewText("secretsGroup", "Gruppo dei due account (facoltativo)", "", "Serve solo se il server di posta chiede una password."),
+            ]),
+            [Page.Database] = new([
+                NewText("sqlServer", "Istanza SQL Server", "", @"server,porta oppure server\istanza."),
+                NewText("database", "Database", Empty.Database, ""),
+                new FieldRow(FieldProblems.SignIn, "Accesso a SQL Server", _signInText, "", WizardStyle.NewSmallButton("Cambia...", ChooseSqlSignIn)),
+                new FieldRow(TrialKey, "", WizardStyle.NewSmallButton("Prova connessione", async () => await TryDatabaseAsync()), "Non modifica nulla."),
+                NewText("backupDirectory", "Cartella per le copie (facoltativa)", "", "Come la vede SQL Server. Serve per aggiornare o spostare il database.", isAdvanced: true),
+                new FieldRow("allowUntrustedSqlCertificate", "", _untrustedSql, "", isAdvanced: true),
+            ]),
+        };
+        foreach (var row in pages.Values.SelectMany(p => p.Rows).Where(r => r.Input is TextBox or ComboBox))
+        {
+            row.Input.TextChanged += (_, _) =>
+            {
+                row.Mark(null);
+                ForgetTrial();
+            };
+            row.Input.Leave += (_, _) =>
+            {
+                if (row.Input.Text.Trim().Length > 0) // One still empty is not wrong yet.
+                {
+                    row.Mark(FieldProblems.Of(Answers()).FirstOrDefault(p => p.Keys is [var only] && only == row.Key).Text);
+                }
+            };
         }
 
-        void AddRow(string label, Control control, Control? extra)
+        _certificates.SelectedIndexChanged += (_, _) => pages[Page.Site][CertificateKey].Mark(null);
+        _untrustedSql.CheckedChanged += (_, _) =>
         {
-            table.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 7, 12, 7) });
-            table.Controls.Add(control);
-            table.Controls.Add(extra ?? new Label { AutoSize = true });
+            pages[Page.Database]["allowUntrustedSqlCertificate"].Mark(null);
+            ForgetTrial();
+        };
+        return pages;
+
+        // It was about other values.
+        void ForgetTrial() => pages[Page.Database][TrialKey].Mark(null);
+
+        FieldRow NewText(string key, string label, string value, string hint, bool isAdvanced = false)
+        {
+            var box = new TextBox { Width = FieldWidth, Text = value };
+            _fields[key] = box;
+            return new FieldRow(key, label, box, hint, isAdvanced: isAdvanced);
         }
     }
+
+    private const string CertificateKey = "certificateThumbprint";
+    private const string TrialKey = "trial";
 
     private void FillChoices()
     {
@@ -291,65 +380,189 @@ public sealed partial class WizardForm : Form
             Warn(error.Message);
         }
 
-        _loaded = recorded;
-        _choices.Controls.Clear();
+        if (recorded is not null || folder != _found.Folder)
+        {
+            _loaded = recorded; // Otherwise what has been read from a database stays, also what the window does not show.
+        }
+
+        _found = (folder, recorded is not null);
+        if (_choices.Controls.OfType<RadioButton>().Select(b => b.Tag as Choice).SequenceEqual(choices))
+        {
+            return; // The same: what is selected stays so.
+        }
+
+        _choices.Controls.Remove(_folder);
+        foreach (var control in _choices.Controls.Cast<Control>().ToList())
+        {
+            control.Dispose();
+        }
+
         foreach (var choice in choices)
         {
             var button = new RadioButton { Text = choice.Title, Tag = choice, AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 6, 0, 0), AccessibleDescription = choice.Description };
-            button.CheckedChanged += (_, _) => _next.Enabled = true;
+            button.CheckedChanged += (_, _) => ShowButtons();
             _choices.Controls.Add(button);
-            _choices.Controls.Add(new Label { Text = choice.Description, AutoSize = true, MaximumSize = new Size(720, 0), Margin = new Padding(20, 0, 0, 2) });
+            var description = WizardStyle.NewLabel(choice.Description, WizardStyle.Muted, TextWidth - 30);
+            description.Margin = new Padding(18, 0, 0, 4);
+            _choices.Controls.Add(description);
         }
 
-        _choices.Controls.Add(new Label { Text = "Cartella delle impostazioni di questo server", AutoSize = true, Margin = new Padding(0, 20, 0, 3) });
+        _choices.Controls.Add(new Label { Text = _folder.AccessibleName, AutoSize = true, Margin = new Padding(0, 20, 0, 3) });
         _choices.Controls.Add(_folder);
-        _next.Enabled = false;
     }
+
+    /// <summary>The pages of a command, in order. To connect to an installation the database comes first: it knows the rest.</summary>
+    internal static IReadOnlyList<Page> PagesOf(Choice? choice) => choice switch
+    {
+        null => [Page.Choice],
+        { Command: "attach" } => [Page.Choice, Page.Database, Page.Site, Page.Accounts, Page.Checks, Page.Result],
+        { Command: "verify" or "uninstall" } => [Page.Choice, Page.Result],
+        { Editable: [] } => [Page.Choice, Page.Checks, Page.Result],
+        { Command: "configure" } => [Page.Choice, Page.Site, Page.Accounts, Page.Database, Page.Checks, Page.Result],
+        { Command: "move-database" } => [Page.Choice, Page.Database, Page.Checks, Page.Result],
+        _ => [Page.Choice, Page.Site, Page.Accounts, Page.Database, Page.Checks, Page.Result],
+    };
 
     private void Show(Page page)
     {
         _page = page;
+        var pages = PagesOf(_choice);
         (_title.Text, _hint.Text) = page switch
         {
-            Page.Choice => ("Che cosa vuoi fare?", _payload is null ? Program.NoPackage : $"Questo pacchetto contiene la versione {_payload.Version}. Prima di modificare qualcosa vedrai sempre l'elenco di ciò che cambia."),
-            Page.Data when _choice is { Command: "attach" } && !_proposed => (_choice.Title, "Scrivi istanza SQL e database, poi Avanti: gli altri valori vengono letti da lì."),
-            Page.Data when _choice is { Command: "attach" } => (_choice.Title, "Questi sono i valori dell'installazione. Controllali e correggi ciò che su questo server è diverso, poi Avanti."),
-            Page.Data => (_choice!.Title, _choice.Command == "install" ? "Gli account, il gruppo, il certificato e il nome DNS devono già esistere. Le password servono solo ora: non finiscono mai nei file di risposte." : _choice.Description),
-            Page.Checks => ("Controlli e piano", "Finora non è stato modificato nulla. Leggi cosa farà Setup, poi scegli Esegui."),
-            _ => ("Esito", "Il rapporto resta nella cartella delle impostazioni, in setup\\verify.txt."),
+            Page.Choice => ("Che cosa vuoi fare?", "Prima di modificare qualcosa vedrai sempre l'elenco di ciò che cambia."),
+            Page.Site => ("Il sito", _choice!.Command == "install" ? "Il nome DNS e il certificato devono già esistere." : "Controlla i valori e correggi ciò che su questo server è diverso."),
+            Page.Accounts => ("Account e gruppi", _choice!.Command == "install" ? "Devono già esistere in Active Directory: Setup non li crea e non li modifica." : "Controlla i valori e correggi ciò che su questo server è diverso."),
+            Page.Database when _choice is { Command: "attach" } => ("Il database dell'installazione", "Gli altri valori vengono letti da lì: poi li controlli."),
+            Page.Database when _choice is { Command: "move-database" } => ("Dove spostare il database", _choice.Description),
+            Page.Database when _choice is { Command: "configure" } => ("Il database", $"In uso: {_loaded?.Database} su {_loaded?.SqlServer}. Per cambiarlo scegli Sposta il database."),
+            Page.Database => ("Il database", "Lo crea Setup, oppure lo prepara prima chi gestisce SQL Server."),
+            Page.Checks => ("Riepilogo", "Controllo in corso: non viene modificato nulla."),
+            _ => (_choice!.Title, "In corso. Non spegnere il server."),
         };
-        if (page == Page.Data)
-        {
-            Restrict();
-        }
-
         _serverLost.Visible = page == Page.Checks && _choice?.Command == "activate";
         _backupDone.Visible = page == Page.Checks && _choice?.Command is "activate" or "update";
-        _content.Controls.Clear();
-        _content.Controls.Add(page switch { Page.Choice => _choices, Page.Data => _form, _ => _output });
-        _back.Enabled = page is Page.Data or Page.Checks;
-        _next.Visible = page != Page.Result;
-        _next.Text = page == Page.Checks ? "Esegui" : "Avanti";
-        _next.Enabled = page != Page.Choice || Selected is not null;
+        ShowWarnings();
+        ShowRail(pages);
+        foreach (var (key, data) in _pages)
+        {
+            data.Panel.Visible = key == page;
+        }
+
+        _choices.Visible = page == Page.Choice;
+        ShowProgress(details: false);
+        _openSite.Visible = false;
+        ShowButtons();
+        ActiveControl = page switch
+        {
+            Page.Choice => _choices.Controls.OfType<RadioButton>().FirstOrDefault(b => b.Checked) ?? (Control)_folder,
+            Page.Checks or Page.Result => _back,
+            _ => _pages[page].Rows.FirstOrDefault(r => r.IsOffered && r.Input is TextBox or ComboBox)?.Input ?? _next,
+        };
+    }
+
+    /// <summary>What prevents any command, said before asking for anything.</summary>
+    private void ShowWarnings() => _callout.Show(
+        _page != Page.Choice ? "" : _payload is null ? Program.NoPackage
+            : !PrerequisitesStep.IsAdministrator ? "Setup non ha i diritti per lavorare su questo server. Chiudi, poi aprilo di nuovo con Esegui come amministratore." : "",
+        WizardStyle.Warning, TextWidth);
+
+    private void ShowRail(IReadOnlyList<Page> pages)
+    {
+        foreach (var control in _rail.Controls.Cast<Control>().ToList())
+        {
+            control.Dispose();
+        }
+
+        Add("Tools Inventory", 13, FontStyle.Bold, 0);
+        Add(_payload is null ? "" : $"Versione {_payload.Version}", 9, FontStyle.Regular, 22);
+        var current = pages.ToList().IndexOf(_page);
+        for (var i = 0; i < pages.Count; i++)
+        {
+            var name = pages[i] switch
+            {
+                Page.Choice => "Operazione",
+                Page.Site => "Sito",
+                Page.Accounts => "Account",
+                Page.Database => "Database",
+                Page.Checks => "Riepilogo",
+                _ => "Esito",
+            };
+            var (mark, state) = i < current ? ("✓", "fatto") : i == current ? ("●", "in corso") : ("○", "da fare");
+            Add($"{mark}  {name}", 10.5f, i == current ? FontStyle.Bold : FontStyle.Regular, 12).AccessibleName = $"{name}: {state}";
+        }
+
+        Label Add(string text, float size, FontStyle style, int below)
+        {
+            var label = new Label { Text = text, AutoSize = true, UseMnemonic = false, ForeColor = WizardStyle.OnPrimary, Font = new Font("Segoe UI Symbol", size, style), Margin = new Padding(0, 0, 0, below) };
+            _rail.Controls.Add(label);
+            return label;
+        }
+    }
+
+    private void ShowProgress(bool details)
+    {
+        var isShown = _page is Page.Checks or Page.Result;
+        (_steps.Visible, _output.Visible, _details.Visible) = (isShown && !details, isShown && details, isShown);
+        _details.Text = details ? "Nascondi dettagli" : "Mostra dettagli";
+    }
+
+    private void ToggleDetails() => ShowProgress(details: !_output.Visible);
+
+    private void ShowButtons()
+    {
+        (_next.Text, _next.Visible) = _page switch
+        {
+            Page.Checks => (_ready ? _choice!.Action : "Riprova", true),
+            Page.Result => ("", false),
+            _ => ("Avanti", true),
+        };
+        _next.Enabled = !_busy && (_page != Page.Choice || Selected is not null);
+        _back.Text = _page == Page.Result ? "Torna all'inizio" : "Indietro";
+        _back.Enabled = !_busy && _page != Page.Choice;
+        _close.Enabled = !_busy;
+        _serverLost.Enabled = _backupDone.Enabled = !_busy;
+        // Nothing that changes the server can start with a key pressed once too often.
+        AcceptButton = _page is Page.Checks or Page.Result ? null : _next;
     }
 
     private Choice? Selected => _choices.Controls.OfType<RadioButton>().FirstOrDefault(b => b.Checked)?.Tag as Choice;
 
-    /// <summary>What the command cannot change is shown and cannot be written.</summary>
+    /// <summary>What the command cannot change is not asked.</summary>
     private void Restrict()
     {
-        var onlyDatabase = _choice is { Command: "attach" } && !_proposed;
-        foreach (var (name, box) in _fields)
+        foreach (var page in _pages.Values)
         {
-            box.Enabled = IsEditable(name);
+            foreach (var row in page.Rows)
+            {
+                row.IsOffered = _choice?.Editable is not { } editable || row.Key is FieldProblems.SignIn or TrialKey || editable.Contains(row.Key);
+            }
+
+            page.IsOpen = HasUnusualValues(page) || !page.Rows.Any(r => r is { IsOffered: true, IsAdvanced: false, Input: TextBox or ComboBox });
+            page.Arrange();
+        }
+    }
+
+    private void GoBack()
+    {
+        if (_page == Page.Result)
+        {
+            // Other things can be done now, also after a failure.
+            _folder.Text = Answers().DataDirectory;
+            _found = (_folder.Text, false);
+            _choice = null;
+            FillChoices();
+            Show(Page.Choice);
+            return;
         }
 
-        _certificates.Enabled = _import.Enabled = IsEditable("certificateThumbprint");
-        _untrustedSql.Enabled = IsEditable("allowUntrustedSqlCertificate");
-        _unencryptedMail.Enabled = IsEditable("allowUnencryptedMail");
+        var pages = PagesOf(_choice).ToList();
+        var before = pages[pages.IndexOf(_page) - 1];
+        if (before == Page.Choice)
+        {
+            _choice = null;
+        }
 
-        bool IsEditable(string name) => onlyDatabase ? name is "sqlServer" or "database" or "allowUntrustedSqlCertificate"
-            : _choice?.Editable is not { } editable || editable.Contains(name);
+        Show(before);
     }
 
     private async Task NextAsync()
@@ -364,74 +577,149 @@ public sealed partial class WizardForm : Form
         {
             case Page.Choice when Selected is { } selected:
                 Choose(selected);
-                if (selected.Editable is not [])
+                if (selected.Command == "uninstall"
+                    && MessageBox.Show(this, $"Rimuovere {_loaded!.SiteName} da questo server? Il database non viene toccato.", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 {
-                    Show(Page.Data);
-                }
-                else if (selected.Command == "verify")
-                {
-                    await RunAsync(plan: false);
-                }
-                else if (selected.Command != "uninstall")
-                {
-                    await RunAsync(plan: true);
-                }
-                else if (MessageBox.Show(this, $"Rimuovere {_loaded!.SiteName} da questo server? Il database non viene toccato.", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
-                {
-                    await RunAsync(plan: false);
-                }
-
-                return;
-            case Page.Data when _choice is { Command: "attach" } && !_proposed:
-                await ProposeAsync();
-                return;
-            case Page.Data:
-                if (Answers().Problems() is { Count: > 0 } problems)
-                {
-                    Warn(string.Join(Environment.NewLine, problems.Select(p => "- " + p)));
+                    _choice = null;
                     return;
                 }
 
-                await RunAsync(plan: true);
+                await GoOnAsync();
                 return;
             case Page.Checks:
-                await RunAsync(plan: false);
+                await RunAsync(plan: !_ready);
+                return;
+            case Page.Site or Page.Accounts or Page.Database:
+                if (MarkProblems(_page) || (_page == Page.Database && _choice is { Command: "attach" } && !await ProposeAsync()))
+                {
+                    return;
+                }
+
+                await GoOnAsync();
                 return;
         }
+    }
+
+    /// <summary>To the page after this one. The last ones start the command by themselves.</summary>
+    private async Task GoOnAsync()
+    {
+        var pages = PagesOf(_choice).ToList();
+        var next = pages[pages.IndexOf(_page) + 1];
+        if (_pages.ContainsKey(next))
+        {
+            Show(next);
+        }
+        else if (_choice!.Editable is [] || !HasProblems())
+        {
+            await RunAsync(plan: next == Page.Checks);
+        }
+    }
+
+    /// <summary>Marks the wrong values of a page and goes to the first one. False if there is none.</summary>
+    private bool MarkProblems(Page page)
+    {
+        FieldRow? first = null;
+        var problems = FieldProblems.Of(Answers());
+        foreach (var row in _pages[page].Rows.Where(r => r.IsOffered && r.Key != TrialKey))
+        {
+            var problem = problems.FirstOrDefault(p => p.Keys.Contains(row.Key)).Text;
+            row.Mark(problem);
+            first ??= problem is null ? null : row;
+        }
+
+        if (first is null)
+        {
+            return false;
+        }
+
+        if (first.IsAdvanced)
+        {
+            _pages[page].IsOpen = true;
+            _pages[page].Arrange();
+        }
+
+        first.Input.Select();
+        _pages[page].Panel.ScrollControlIntoView(first);
+        return true;
+    }
+
+    /// <summary>Goes to the first page with a wrong value: some are seen only when all of them are there.</summary>
+    private bool HasProblems()
+    {
+        foreach (var page in PagesOf(_choice).Where(_pages.ContainsKey))
+        {
+            if (_pages[page].Rows.Where(r => r.IsOffered).Select(r => r.Key).Intersect(FieldProblems.Of(Answers()).SelectMany(p => p.Keys)).Any())
+            {
+                Show(page);
+                return MarkProblems(page);
+            }
+        }
+
+        if (FieldProblems.Of(Answers()) is { Count: > 0 } hidden)
+        {
+            Warn("Alcuni valori dell'installazione non vanno bene e da qui non si cambiano:" + Environment.NewLine + string.Join(Environment.NewLine, Answers().Problems().Select(p => "- " + p)));
+            return hidden.Count > 0;
+        }
+
+        return false;
     }
 
     /// <summary>Goes to the data of a command, as if it had been chosen.</summary>
     public void Open(Choice choice)
     {
         Choose(choice);
-        Show(Page.Data);
+        Show(PagesOf(choice)[1]);
     }
+
+    /// <summary>For the tests: a page of the command chosen, and what it asks.</summary>
+    internal IReadOnlyList<FieldRow> OpenPage(Page page)
+    {
+        Show(page);
+        if (!_pages.TryGetValue(page, out var data))
+        {
+            return [];
+        }
+
+        data.IsOpen = true;
+        data.Arrange();
+        return [.. data.Rows.Where(r => r.IsOffered)];
+    }
+
+    internal bool MarkProblemsOf(Page page) => MarkProblems(page);
 
     private void Choose(Choice choice)
     {
-        (_choice, _proposed) = (choice, false);
+        (_choice, _proposed, _ready) = (choice, null, false);
         (_serverLost.Checked, _backupDone.Checked) = (false, false);
         _passwords = _fromEnvironment.Copy(); // What has been typed is asked again: it may have been wrong.
-        if (_loaded is not null)
+        if (_found.IsInstalled)
         {
-            Fill(_loaded);
+            Fill(_loaded!); // On a new server what has already been typed stays.
         }
+
+        Restrict();
     }
 
-    /// <summary>Reads the installation from its database: the user only confirms.</summary>
-    private async Task ProposeAsync()
+    /// <summary>Reads the installation from its database: the user only confirms. False if it cannot be read.</summary>
+    private async Task<bool> ProposeAsync()
     {
+        var typed = Answers();
+        if (_proposed is not null && _proposed.Sql == typed.Sql)
+        {
+            return true; // Already read, and perhaps corrected since.
+        }
+
+        var trial = _pages[Page.Database][TrialKey];
         SetBusy(true);
         try
         {
-            var typed = Answers();
             var fields = new JsonObject
             {
                 ["sqlServer"] = typed.SqlServer,
                 ["database"] = typed.Database,
                 ["allowUntrustedSqlCertificate"] = typed.AllowUntrustedSqlCertificate,
             };
-            foreach (var (name, value) in new[] { ("sqlSetupLogin", typed.SqlSetupLogin), ("sqlWebLogin", typed.SqlWebLogin), ("sqlJobsLogin", typed.SqlJobsLogin) })
+            foreach (var (name, value) in new[] { ("sqlSetupLogin", typed.SqlSetupLogin), ("sqlWebLogin", typed.SqlWebLogin), ("sqlJobsLogin", typed.SqlJobsLogin), ("backupDirectory", typed.BackupDirectory) })
             {
                 if (!string.IsNullOrEmpty(value))
                 {
@@ -446,34 +734,70 @@ public sealed partial class WizardForm : Form
 
             if (!Complete("verify", typed))
             {
-                return;
+                return false;
             }
 
-            var answers = await Task.Run(() => SetupRequest.OfDatabaseAsync(fields, CancellationToken.None, _passwords));
-            Fill(answers);
-            _proposed = true;
+            trial.Tell("Lettura dell'installazione in corso...", WizardStyle.Muted);
+            Fill(await Task.Run(() => SetupRequest.OfDatabaseAsync(fields, CancellationToken.None, _passwords)));
+            _proposed = Answers();
+            return true;
         }
         catch (JsonException)
         {
             // An installation that has not written its values: the user fills them in.
-            _proposed = true;
+            trial.Mark(null);
+            _proposed = typed;
+            return true;
         }
-        catch (Exception error) when (error is SqlException or InvalidDataException or InvalidOperationException)
+        catch (SqlException error)
         {
-            Warn(error.Message);
+            trial.Mark(SqlTrial.Explain(error));
+            _passwords = _fromEnvironment.Copy(); // It may have been a wrong password: it is asked again.
+        }
+        catch (Exception error) when (error is InvalidDataException or InvalidOperationException)
+        {
+            trial.Mark(error.Message);
         }
         finally
         {
             SetBusy(false);
         }
 
-        Show(Page.Data);
+        return false;
+    }
+
+    private async Task TryDatabaseAsync()
+    {
+        // Wrong values never reach SQL Server, and a password never travels where somebody could read it.
+        var typed = Answers();
+        if (_busy || _payload is null || MarkProblems(Page.Database) || !Complete("verify", typed))
+        {
+            return;
+        }
+
+        var trial = _pages[Page.Database][TrialKey];
+        trial.Tell("Connessione in corso...", WizardStyle.Muted);
+        SetBusy(true);
+        try
+        {
+            var context = new SetupContext(typed, _payload) { Passwords = _passwords };
+            var (works, text) = await Task.Run(() => SqlTrial.RunAsync(context, mustExist: _choice?.Command is "attach" or "configure", CancellationToken.None));
+            trial.Tell(text, works ? WizardStyle.Good : WizardStyle.Danger);
+            if (!works)
+            {
+                _passwords = _fromEnvironment.Copy(); // It may have been a wrong password: it is asked again.
+            }
+        }
+        finally
+        {
+            SetBusy(false);
+        }
     }
 
     private bool MayDownload() => MessageBox.Show(
         this,
         "Su questo server manca ASP.NET Core Hosting Bundle, un componente di Microsoft necessario al sito." + Environment.NewLine + Environment.NewLine
-            + $"Vuoi che Setup lo scarichi da {HostingBundleDownload.Host}? Lo scaricherà solo quando sceglierai Esegui, dopo averti mostrato il piano." + Environment.NewLine + Environment.NewLine
+            + $"Vuoi che Setup lo scarichi da {HostingBundleDownload.Host}? Lo scaricherà solo quando darai il via, dopo averti mostrato il piano." + Environment.NewLine + Environment.NewLine
             + "Con No, scaricalo tu da un altro computer e metti il file accanto a Setup.",
         Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
 
@@ -491,10 +815,16 @@ public sealed partial class WizardForm : Form
             _download = choice.Command is "install" or "attach" && bundle.IsMissing && MayDownload();
         }
 
-        Show(plan ? Page.Checks : Page.Result);
+        var planned = plan ? 0 : _steps.Lines.Count(l => l.Kind == LineKind.Planned);
+        _ready = false;
+        _steps.Clear();
         _output.Clear();
+        Show(plan ? Page.Checks : Page.Result);
         SetBusy(true);
-        var log = new ControlWriter(_output);
+        // Only a new installation does exactly what the plan says, one line for each step.
+        var isCounted = choice.Command is "install" or "attach" && planned > 0;
+        (_progress.Style, _progress.Value, _progress.Maximum, _progress.Visible) = (isCounted ? ProgressBarStyle.Continuous : ProgressBarStyle.Marquee, 0, Math.Max(planned, 1), true);
+        using var log = new LineWriter(line => BeginInvoke(() => Append(line)));
         var context = new SetupContext(Answers(), _payload!) { Passwords = _passwords };
         var options = new SetupOptions(plan, _serverLost.Checked, _backupDone.Checked, choice.TestCopy, _download);
         // Scripts for the administrator of SQL Server go where they are easy to find.
@@ -511,33 +841,40 @@ public sealed partial class WizardForm : Form
                     (_, true) => ("Rimosso", "Restano il database, il certificato e le funzionalità di Windows."),
                     _ => ("Rimozione non completa", "Risolvi la causa indicata e ripeti."),
                 };
+                Conclude(done);
                 return;
             }
 
             var outcome = await Task.Run(() => Program.RunAsync(choice.Command, context, scripts, log, options));
             if (!plan || outcome == SetupOutcome.AlreadyInstalled)
             {
-                Show(Page.Result);
+                if (_page != Page.Result)
+                {
+                    Show(Page.Result);
+                }
+
                 await ReportAsync(context, outcome, log);
                 return;
             }
 
-            SetBusy(false);
-            _next.Enabled = outcome == SetupOutcome.Planned;
-            _hint.Text = outcome == SetupOutcome.Planned ? _hint.Text : "Risolvi i punti elencati, torna indietro e riprova. Non è stato modificato nulla.";
+            _ready = outcome == SetupOutcome.Planned;
+            (_title.Text, _hint.Text) = _ready ? ("Riepilogo", $"Finora non è stato modificato nulla. Leggi che cosa farà Setup, poi scegli {choice.Action}.")
+                : ("Ci sono punti da risolvere", "Non è stato modificato nulla. Risolvi i punti elencati, poi scegli Riprova. Con Indietro correggi i valori.");
+            _steps.ShowWhatCounts();
         }
 #pragma warning disable CA1031 // Last barrier of the window: the message must reach the user.
         catch (Exception error)
 #pragma warning restore CA1031
         {
-            log.WriteLine($"[errore] {error.Message}");
-            _next.Enabled = false;
+            Append($"[errore] {error.Message}");
+            (_title.Text, _hint.Text) = ("Non riuscito", plan ? "Non è stato modificato nulla." : "Setup si è fermato per un motivo imprevisto. Torna all'inizio: vedrai che cosa si può fare.");
+            Conclude(done: false);
         }
         finally
         {
-            var next = _next.Enabled;
+            _progress.Visible = false;
             SetBusy(false);
-            _next.Enabled = next || !plan;
+            ActiveControl = _back;
         }
     }
 
@@ -548,31 +885,94 @@ public sealed partial class WizardForm : Form
             _title.Text = "Non riuscito";
             _hint.Text = outcome switch
             {
-                SetupOutcome.RolledBack => "Il server è tornato allo stato di partenza. La causa è qui sotto.",
+                SetupOutcome.RolledBack => "Il server è tornato allo stato di partenza.",
                 SetupOutcome.ChecksFailed => "Risolvi i punti elencati e riprova. Il server funziona come prima.",
-                _ => "Il server non è tornato del tutto allo stato di partenza: esegui di nuovo Setup, che riprenderà da lì.",
+                _ => "Il server non è tornato del tutto allo stato di partenza. Torna all'inizio e riprova: Setup riprenderà da lì.",
             };
+            Conclude(done: false);
             return;
         }
 
-        log.WriteLine();
-        log.WriteLine("Verifica in corso...");
+        _steps.Finish(well: true);
+        _hint.Text = "Verifica in corso.";
+        _progress.Style = ProgressBarStyle.Marquee;
         var failed = await Task.Run(() => Program.VerifyAsync(Program.InstalledContext(context), log)) != 0;
+        var isWaiting = _choice is { Command: "attach", TestCopy: false };
         _title.Text = failed ? "Fatto, ma la verifica segnala errori" : "Fatto";
-        _hint.Text = failed ? "Ogni errore indica il rimedio."
-            : _choice is { Command: "attach", TestCopy: false } ? "Questo server è in attesa: provalo come amministratore, poi riapri Setup e scegli Attiva questo server."
-            : _choice?.Command == "install" ? $"Apri {context.SiteUrl} dal PC di un amministratore. Le mail restano spente."
-            : $"Apri {context.SiteUrl} dal PC di un utente.";
+        _hint.Text = $"Il rapporto è in {context.ReportPath}.";
+        Conclude(!failed, NextSteps(context, isWaiting));
+        _openSite.Visible = !isWaiting;
+    }
+
+    private string NextSteps(SetupContext context, bool isWaiting) => string.Join(Environment.NewLine, isWaiting
+        ? ["Questo server è in attesa. Prossimi passi:", "1. Provalo come amministratore.", "2. Torna all'inizio e scegli Attiva questo server: da quel momento scrive solo questo."]
+        : _choice!.Command == "install"
+        ? ["Prossimi passi:", $"1. Apri {context.SiteUrl} dal PC di un amministratore.", "2. In Ruoli assegna i gruppi: finché non lo fai entrano solo gli amministratori.", "3. In Posta indica il server. Le mail restano spente finché non le accendi in Regole."]
+        : new[] { $"Apri {context.SiteUrl} dal PC di un utente e controlla che tutto funzioni." });
+
+    /// <summary>What counts, above the list: what has gone wrong, or what to do next.</summary>
+    private void Conclude(bool done, string next = "")
+    {
+        _steps.Finish(done);
+        if (done)
+        {
+            _callout.Show(next, WizardStyle.Good, TextWidth);
+        }
+        else
+        {
+            const int most = 3;
+            var problems = _steps.Problems;
+            _callout.Show(
+                string.Join(Environment.NewLine, problems.Take(most)) + (problems.Count > most ? $"{Environment.NewLine}Altri {problems.Count - most} sono nell'elenco." : ""),
+                WizardStyle.Danger, TextWidth);
+        }
+
+        _steps.ShowWhatCounts();
+    }
+
+    private void Append(string line)
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _output.AppendText(line + Environment.NewLine);
+        var shown = EngineLine.Parse(line);
+        _steps.Add(shown);
+        if (shown.Kind == LineKind.Running && _progress.Style == ProgressBarStyle.Continuous)
+        {
+            _progress.Value = Math.Min(_progress.Value + 1, _progress.Maximum);
+        }
+    }
+
+    /// <summary>
+    /// Asks the desktop to open it: started from here the browser would have the rights of an administrator, and whatever it opens
+    /// would have them too.
+    /// </summary>
+    private void OpenSite()
+    {
+        var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+        try
+        {
+            using var started = Process.Start(new ProcessStartInfo(explorer) { ArgumentList = { new SetupContext(Answers(), _payload!).SiteUrl } });
+        }
+        catch (Win32Exception error)
+        {
+            Warn(error.Message);
+        }
     }
 
     private void SetBusy(bool busy)
     {
         _busy = busy;
         UseWaitCursor = busy;
-        _close.Enabled = !busy;
-        _next.Enabled = !busy;
-        _back.Enabled = !busy && _page is Page.Data or Page.Checks;
-        _serverLost.Enabled = _backupDone.Enabled = !busy;
+        foreach (var page in _pages.Values)
+        {
+            page.Panel.Enabled = !busy;
+        }
+
+        ShowButtons();
     }
 
     private void LoadCertificates(string? selected)
@@ -639,49 +1039,20 @@ public sealed partial class WizardForm : Form
         if (dialog.ShowDialog(this) == DialogResult.OK)
         {
             (_signIn, _passwords) = (dialog.ApplyTo(_signIn), dialog.Passwords());
+            _pages[Page.Database][FieldProblems.SignIn].Mark(null);
+            _pages[Page.Database][TrialKey].Mark(null);
             ShowSqlSignIn();
         }
     }
 
-    private void ShowSqlSignIn() => _sqlSignIn.Text = _signIn.UseSqlLogins || !string.IsNullOrEmpty(_signIn.SqlSetupLogin) ? "Accesso: SQL..." : "Accesso...";
-
-    private void LoadAnswers()
-    {
-        using var dialog = new OpenFileDialog { Filter = "File di risposte|*.json" };
-        if (dialog.ShowDialog(this) != DialogResult.OK)
-        {
-            return;
-        }
-
-        try
-        {
-            Fill(SetupAnswers.Read(dialog.FileName));
-        }
-        catch (Exception error) when (error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
-        {
-            Warn($"Il file non è valido: {error.Message}");
-        }
-    }
-
-    private void SaveAnswers()
-    {
-        using var dialog = new SaveFileDialog { Filter = "File di risposte|*.json", FileName = "answers.json" };
-        if (dialog.ShowDialog(this) == DialogResult.OK)
-        {
-            Answers().Write(dialog.FileName);
-        }
-    }
+    private void ShowSqlSignIn() => _signInText.Text = (string.IsNullOrEmpty(_signIn.SqlSetupLogin) ? "Tu con il tuo account di Windows" : $"Tu con l'utente di SQL Server {_signIn.SqlSetupLogin}")
+        + (_signIn.UseSqlLogins ? ", sito e processi con utenti di SQL Server." : ", sito e processi con i loro.");
 
     private void Warn(string message) => MessageBox.Show(this, message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
 
-    private static Button NewButton(string text) => new() { Text = text, AutoSize = true, MinimumSize = new Size(110, 34), Margin = new Padding(8, 0, 0, 0) };
+    private static CheckBox NewBox(string text) => new() { AutoSize = true, Text = text };
 
-    private static Button NewSmallButton(string text, Action action)
-    {
-        var button = new Button { Text = text, AutoSize = true, Margin = new Padding(0, 3, 8, 3) };
-        button.Click += (_, _) => action();
-        return button;
-    }
+    private static FlowLayoutPanel NewPage() => new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Visible = false };
 
     [LibraryImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -693,54 +1064,34 @@ public sealed partial class WizardForm : Form
         public override string ToString() => Description;
     }
 
-    /// <summary>Shows the lines of the engine, which works on another thread.</summary>
-    private sealed class ControlWriter(TextBox box) : TextWriter
+    /// <summary>A page of values. Those rarely needed appear only when somebody asks for them, or when they are not as proposed.</summary>
+    private sealed class DataPage
     {
-        public override Encoding Encoding => Encoding.Unicode;
+        private readonly Button _more;
 
-        public override void Write(char value) => Write(value.ToString());
-
-        public override void Write(string? value)
+        public DataPage(List<FieldRow> rows)
         {
-            if (value is not null && !box.IsDisposed)
+            Rows = rows;
+            _more = WizardStyle.NewSmallButton("", () =>
             {
-                box.BeginInvoke(() => box.AppendText(value.ReplaceLineEndings(Environment.NewLine)));
-            }
+                IsOpen = !IsOpen;
+                Arrange();
+            });
+            _more.Margin = new Padding(0, 0, 0, 12);
+            Panel.Controls.AddRange([.. rows.Where(r => !r.IsAdvanced), _more, .. rows.Where(r => r.IsAdvanced)]);
+            Arrange();
         }
 
-        public override void WriteLine(string? value) => Write(value + Environment.NewLine);
+        public FlowLayoutPanel Panel { get; } = NewPage();
+        public List<FieldRow> Rows { get; }
+        public bool IsOpen { get; set; }
+        public FieldRow this[string key] => Rows.Find(r => r.Key == key)!;
 
-        public override void WriteLine() => Write(Environment.NewLine);
-    }
-}
-
-internal sealed class PasswordDialog : Form
-{
-    private readonly TextBox _password = new() { UseSystemPasswordChar = true, Width = 300 };
-
-    private PasswordDialog(string title, string text)
-    {
-        Text = _password.AccessibleName = title;
-        Font = new Font("Segoe UI", 9.75f);
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = MinimizeBox = false;
-        StartPosition = FormStartPosition.CenterParent;
-        AutoSize = true;
-        AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, AutoSize = true };
-        var cancel = new Button { Text = "Annulla", DialogResult = DialogResult.Cancel, AutoSize = true };
-        var panel = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, Padding = new Padding(16) };
-        var buttons = new FlowLayoutPanel { AutoSize = true };
-        buttons.Controls.AddRange([ok, cancel]);
-        panel.Controls.AddRange([new Label { Text = text, AutoSize = true }, _password, buttons]);
-        Controls.Add(panel);
-        AcceptButton = ok;
-        CancelButton = cancel;
-    }
-
-    public static string? Ask(IWin32Window owner, string title, string text)
-    {
-        using var dialog = new PasswordDialog(title, text);
-        return dialog.ShowDialog(owner) == DialogResult.OK ? dialog._password.Text : null;
+        public void Arrange()
+        {
+            Rows.ForEach(r => r.Visible = r.IsOffered && (IsOpen || !r.IsAdvanced));
+            _more.Visible = Rows.Any(r => r is { IsAdvanced: true, IsOffered: true });
+            _more.Text = IsOpen ? "Nascondi le opzioni avanzate" : "Opzioni avanzate...";
+        }
     }
 }

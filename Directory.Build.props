@@ -17,7 +17,7 @@
     <NuGetAuditMode>all</NuGetAuditMode>
     <NuGetAuditLevel>low</NuGetAuditLevel>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <VersionPrefix>0.22.0</VersionPrefix>
+    <VersionPrefix>0.23.0</VersionPrefix>
     <Product>Tools Inventory</Product>
   </PropertyGroup>
 </Project>

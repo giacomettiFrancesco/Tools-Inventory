@@ -7,6 +7,7 @@
     <RestoreEnablePackagePruning>false</RestoreEnablePackagePruning>
     <!-- Needed by the generated code of one Windows call (FreeConsole). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationIcon>Wizard/setup.ico</ApplicationIcon>
     <UsesSqlClient>true</UsesSqlClient>
     <!-- Published as a single self-contained file: the runtime packages must be in the lock file. -->
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
@@ -22,6 +23,9 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="ToolsInventory.Tests.Setup" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Wizard/setup.ico" LogicalName="setup.ico" />
   </ItemGroup>
   <!-- Set by scripts/package.ps1. Development builds contain no application. -->
   <ItemGroup Condition="'$(PayloadFile)' != ''">
