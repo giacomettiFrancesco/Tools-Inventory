@@ -162,6 +162,37 @@ public sealed partial class SqlLoginScriptTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_check_is_repeated_when_the_instance_sacrifices_it()
+    {
+        var table = $"##{TestDatabase.NewName()}";
+        await RunAsync($"CREATE TABLE [{table}] (id int PRIMARY KEY, n int); INSERT INTO [{table}] VALUES (1, 0), (2, 0);");
+        var attempts = 0;
+        Assert.Equal(2, await SqlSignIn.AgainAfterDeadlockAsync(async () =>
+        {
+            if (++attempts == 1)
+            {
+                await using var other = new SqlConnection(_connection.ConnectionString);
+                await other.OpenAsync(Token);
+                await using var first = new SqlCommand($"SET DEADLOCK_PRIORITY HIGH; BEGIN TRANSACTION; UPDATE [{table}] SET n = 1 WHERE id = 2;", other);
+                await first.ExecuteNonQueryAsync(Token);
+                await RunAsync($"SET DEADLOCK_PRIORITY LOW; BEGIN TRANSACTION; UPDATE [{table}] SET n = 1 WHERE id = 1;");
+                await using var second = new SqlCommand($"UPDATE [{table}] SET n = 1 WHERE id = 1; COMMIT;", other);
+                var waiting = second.ExecuteNonQueryAsync(Token);
+                try
+                {
+                    await RunAsync($"UPDATE [{table}] SET n = 1 WHERE id = 2;");
+                }
+                finally
+                {
+                    await waiting;
+                }
+            }
+
+            return attempts;
+        }));
+    }
+
+    [Fact]
     [Trait("Req", "SEC-18")]
     public async Task What_the_instance_can_record_does_not_contain_the_passwords()
     {
