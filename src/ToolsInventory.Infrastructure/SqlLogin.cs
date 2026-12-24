@@ -123,11 +123,31 @@ public static class SqlSignIn
         """;
 
     /// <summary>Runs <see cref="ExcessQuery"/> as the login of the connection.</summary>
-    public static async Task<string?> ExcessOfAsync(SqlConnection connection, SqlAccount account, int timeoutSeconds, CancellationToken cancellationToken)
+    public static Task<string?> ExcessOfAsync(SqlConnection connection, SqlAccount account, int timeoutSeconds, CancellationToken cancellationToken) => AgainAfterDeadlockAsync(async () =>
     {
         await using var command = new SqlCommand(ExcessQuery, connection) { CommandTimeout = timeoutSeconds };
         command.Parameters.AddWithValue("@role", RoleOf(account));
         return await command.ExecuteScalarAsync(cancellationToken) as string;
+    });
+
+    /// <summary>
+    /// The catalogue of the instance is of everybody: while others create logins and databases, SQL Server may sacrifice whoever is
+    /// only looking. It costs nothing to look again.
+    /// </summary>
+    internal static async Task<T> AgainAfterDeadlockAsync<T>(Func<Task<T>> read)
+    {
+        const int deadlock = 1205;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await read();
+            }
+            catch (SqlException error) when (error.Number == deadlock && attempt < 5)
+            {
+                // The other one has gone on meanwhile.
+            }
+        }
     }
 
     /// <summary>
