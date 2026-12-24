@@ -73,6 +73,8 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 
 **Active Directory, seconda analisi:** scritta sul branch `test/directory`, versione 0.21.0 (DEC-120…122). Nessuna via per ottenere diritti sul dominio, ruoli o credenziali. Un domain controller che non risponde ferma una richiesta al massimo 15 secondi, prima 4 minuti. La lettura della directory si prova su GitHub contro un dominio inventato; quello vero resta da provare.
 
+**Qualità, velocità e sicurezza:** scritte sul branch `feat/quality`, versione 0.22.0 (DEC-124, DEC-128, DEC-132, DEC-136). Quattro analisi indipendenti: dati, pagine, Setup, sicurezza del sito. Registro modifiche per autore da 616 a 8 millisecondi, con un indice nuovo. Prima visita da 352 a 148 KB. Setup rifiuta un secondo comando mentre uno è al lavoro. Nessuna vulnerabilità grave.
+
 **Prova su un server:** la guida è in [PROVA-SERVER.md](PROVA-SERVER.md), con e senza dominio.
 
 **Prossimo passo:** le risposte del committente a D16, D19 e D20 in [DOMANDE.md](DOMANDE.md), prima dell'import definitivo.

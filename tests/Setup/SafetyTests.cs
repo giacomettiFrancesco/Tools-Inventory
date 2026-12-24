@@ -257,6 +257,14 @@ public sealed class SafetyTests : IDisposable
         Assert.Equal(before, Directory.GetDirectories(Path.GetTempPath(), "ToolsInventory-*")); // Nothing is left behind.
     }
 
+    [Theory]
+    [Trait("Req", "SEC-15")]
+    [InlineData("CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US", true)]
+    [InlineData("CN=\"Prova, O=Microsoft Corporation, x\", O=Un'altra, C=IT", false)]
+    [InlineData("CN=Microsoft Corporation, O=Microsoft Corporation Italia, C=IT", false)]
+    [InlineData("", false)]
+    public void Only_the_organisation_of_the_signer_counts(string subject, bool isMicrosoft) => Assert.Equal(isMicrosoft, HostingBundleStep.IsMicrosoft(subject));
+
     [Fact]
     public void The_signature_of_microsoft_is_recognised_and_an_altered_file_is_not()
     {
