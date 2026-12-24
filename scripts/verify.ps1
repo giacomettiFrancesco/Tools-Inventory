@@ -25,6 +25,8 @@ $results = [Collections.Generic.List[object]]::new()
 function Add-Result($name, $status, $seconds, $output) {
   $results.Add([pscustomobject]@{ Check = $name; Result = $status; Seconds = [math]::Round($seconds, 1) })
   "{0,-5} {1} ({2:n1}s)" -f $status, $name, $seconds
+  # A test that could not run here has proved nothing: it is named, never lost among those that passed.
+  $output | Out-String -Stream -Width 400 | Where-Object { $_ -match '^skipped (.+?) \(\d' } | ForEach-Object { "      skipped: $($Matches[1])" }
   if ($status -ne 'PASS' -and $output) {
     $lines = ($output | Out-String -Width 400).Trim() -split "`r?`n"
     # Failed tests first: their names would drown among the messages of the application.
