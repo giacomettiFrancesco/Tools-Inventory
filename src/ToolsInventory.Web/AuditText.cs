@@ -128,7 +128,7 @@ public static class AuditText
         ["CompanyName"] = "Azienda",
         ["FooterText"] = "Testo a piè di pagina",
         ["PrimaryColor"] = "Colore principale",
-        ["AccentColor"] = "Colore di evidenza",
+        ["AccentColor"] = "Colore d'accento",
         ["HeaderColor"] = "Colore della testata",
         ["LogoId"] = "Logo (n. interno)",
         ["DarkLogoId"] = "Logo per il tema scuro (n. interno)",
@@ -285,7 +285,7 @@ public static class AuditText
         "Origin" when Enum.TryParse<CalibrationOrigin>(value, out var origin) => origin == CalibrationOrigin.Imported ? "importata" : "registrata qui",
         "AccountState" when Enum.TryParse<AccountState>(value, out var state) => Display.Problem(state) ?? "attivo",
         "Role" when Enum.TryParse<AppRole>(value, out var role) => RoleName(role),
-        "Theme" or "DefaultTheme" when Enum.TryParse<ThemeMode>(value, out var theme) => theme switch { ThemeMode.Light => "chiaro", ThemeMode.Dark => "scuro", _ => "come il PC" },
+        "Theme" or "DefaultTheme" when Enum.TryParse<ThemeMode>(value, out var theme) => theme switch { ThemeMode.Light => "chiaro", ThemeMode.Dark => "scuro", _ => "come il sistema" },
         "Encryption" when Enum.TryParse<MailEncryption>(value, out var encryption) => encryption switch { MailEncryption.StartTls => "STARTTLS", MailEncryption.Tls => "TLS", _ => "nessuna" },
         _ when Days.Contains(field) && DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) => Display.Date(date),
         // The instants are written in UTC, without saying it.

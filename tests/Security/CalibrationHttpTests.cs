@@ -31,7 +31,7 @@ public class CalibrationHttpTests
 
         var card = await site.GetAsync("lettore", "/strumenti/1");
         var due = Today.AddMonths(12).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
-        Assert.All(["Valido", due, "SIM\\operatore", "In tolleranza", "Idoneo", "certificato.pdf", "Ultima valida"], text => Assert.Contains(text, card.Body, StringComparison.Ordinal));
+        Assert.All(["Valido", due, "SIM\\operatore", "In tolleranza", "Idoneo", "certificato.pdf", "<strong>Ultima</strong>"], text => Assert.Contains(text, card.Body, StringComparison.Ordinal));
         Assert.DoesNotContain("Qualcun altro", card.Body, StringComparison.Ordinal);
 
         await using var db = site.Database.NewContext();
@@ -546,7 +546,7 @@ public class CalibrationHttpTests
         await using var site = await StartAsync();
         await RecordAsync(site, "operatore", ("Date", Iso(Today.AddMonths(-14))));
         var home = await site.GetAsync("lettore", "/");
-        Assert.Equal(["1", "0", "0", "1"], System.Text.RegularExpressions.Regex.Matches(home.RawBody, "ti-counter-number\">(\\d+)<").Select(m => m.Groups[1].Value));
+        Assert.Equal(["0", "0", "1", "0", "1"], System.Text.RegularExpressions.Regex.Matches(home.RawBody, "ti-counter-number\">(\\d+)<").Select(m => m.Groups[1].Value));
         Assert.Contains("/strumenti?stato=Expired", home.RawBody, StringComparison.Ordinal);
         Assert.Contains("1 strumento, pagina 1 di 1", (await site.GetAsync("lettore", "/strumenti?stato=Expired")).Body, StringComparison.Ordinal);
         Assert.DoesNotContain("ti-counter", (await site.GetAsync("amministratore", "/")).RawBody, StringComparison.Ordinal);

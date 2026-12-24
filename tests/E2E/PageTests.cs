@@ -143,7 +143,7 @@ public class PageTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         await name.FillAsync("Armadio 39 bis");
         await page.GetByLabel("Armadio 39 si può scegliere").UncheckAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Salva" }).ClickAsync();
-        await page.WaitForURLAsync("**/elenchi/ubicazioni?salvato=True");
+        await page.WaitForURLAsync("**/elenchi/ubicazioni?salvato=True&voce=39");
         var row = page.Locator("tr", new() { HasText = "Armadio 39 bis" });
         await Assertions.Expect(row).ToContainTextAsync("No");
         await row.GetByRole(AriaRole.Link).First.ClickAsync();
@@ -185,7 +185,7 @@ public class PageTests(RunningBrowser running) : IClassFixture<RunningBrowser>
             {
                 await page.GotoAsync(path);
                 Assert.Empty(await BrowserTests.ViolationsAsync(page));
-                Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= window.innerWidth"), $"{path} is wider than the window.");
+                Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= Math.round(document.documentElement.getBoundingClientRect().width)"), $"{path} is wider than the window.");
             }
         }
     }

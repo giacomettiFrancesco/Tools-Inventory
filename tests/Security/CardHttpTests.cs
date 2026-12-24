@@ -60,7 +60,7 @@ public class CardHttpTests
         const string page = "/strumenti/1/taratura";
         var form = (await site.GetAsync("operatore", page)).Body;
         Assert.Contains($"data-new-due>{Italian(Today.AddMonths(12))}, con data {Italian(Today)} e decisione Idoneo. Nessuna, se è Non idoneo<", form, StringComparison.Ordinal);
-        Assert.Contains("<dt>Ultima taratura valida</dt><dd>Nessuna</dd>", form, StringComparison.Ordinal);
+        Assert.Contains("<dt>Ultima taratura</dt><dd>Nessuna</dd>", form, StringComparison.Ordinal);
 
         // The last day of a shorter month, as in the rule. The most recent one decides, voided ones excluded.
         Assert.Equal("28/02/2026, con data 28/02/2025 e decisione Idoneo. Nessuna, se è Non idoneo", await DueAsync("2025-02-28"));

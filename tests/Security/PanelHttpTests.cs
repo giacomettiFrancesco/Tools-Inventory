@@ -17,13 +17,13 @@ public class PanelHttpTests
     [Trait("Req", "FR-061")]
     [Trait("Req", "FR-066")]
     [Trait("Req", "FR-067")]
-    [InlineData("/admin/ruoli", "RoleMapping", "3")]
-    [InlineData("/admin/regole", "Setting", "rules")]
-    [InlineData("/admin/posta", "Setting", "mail")]
-    [InlineData("/admin/documenti", "Setting", "documents")]
-    [InlineData("/admin/connessione", "Setting", "connection")]
-    [InlineData("/admin/manutenzione", "Installation", "1")]
-    public async Task Every_section_says_who_has_changed_it_last(string page, string entity, string id)
+    [InlineData("/admin/ruoli", "RoleMapping", "3", "")]
+    [InlineData("/admin/regole", "Setting", "rules", "&entityId=rules")]
+    [InlineData("/admin/posta", "Setting", "mail", "&entityId=mail")]
+    [InlineData("/admin/documenti", "Setting", "documents", "&entityId=documents")]
+    [InlineData("/admin/connessione", "Setting", "connection", "&entityId=connection")]
+    [InlineData("/admin/manutenzione", "Installation", "1", "&entityId=1")]
+    public async Task Every_section_says_who_has_changed_it_last(string page, string entity, string id, string only)
     {
         await using var site = await Site.StartAsync();
         Assert.DoesNotContain("Ultima modifica:", (await site.GetAsync("amministratore", page)).Body, StringComparison.Ordinal);
@@ -39,7 +39,7 @@ public class PanelHttpTests
             """);
         var body = (await site.GetAsync("amministratore", page)).Body;
         Assert.Contains(@"Ultima modifica: 14/03/2027 11:00, SIM\secondo.", body, StringComparison.Ordinal);
-        Assert.Contains($"/admin/audit?entity={entity}", body, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/admin/audit?entity={entity}{only}\">Vedi tutte", body, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -50,7 +50,7 @@ public class PanelHttpTests
         await broken.StartAsync(Token);
         await using var scope = broken.Services.CreateAsyncScope();
         // Straight to the log: it stops answering between one reading and the next.
-        Assert.Null(await scope.ServiceProvider.GetRequiredService<IAuditReader>().LastChangeAsync("Setting", "connection", Token));
+        Assert.Null(await scope.ServiceProvider.GetRequiredService<IAuditReader>().LastChangeAsync("Setting", ["connection"], Token));
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public class PanelHttpTests
         Assert.All(
             [
                 "componenti non funzionano", "Avvisa chi gestisce il dominio.", // Jobs never run and directory down.
-                "Chiedi a chi gestisce la posta nome e porta del server.", "href=\"/admin/posta\">Apri la pagina", "href=\"/admin/regole\">Apri la pagina",
+                "Chiedi a chi gestisce la posta nome e porta del server", "href=\"/admin/posta\">Server di posta</a>", "href=\"/admin/regole\">Invio delle mail</a>",
             ],
             text => Assert.Contains(text, page.Body, StringComparison.Ordinal));
 

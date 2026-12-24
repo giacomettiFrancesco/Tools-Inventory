@@ -151,7 +151,7 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
                 }
 
                 // No horizontal scrolling at the smallest supported size (brief §7).
-                Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= window.innerWidth"), $"{path} is wider than the window.");
+                Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= Math.round(document.documentElement.getBoundingClientRect().width)"), $"{path} is wider than the window.");
             }
 
             if (Environment.GetEnvironmentVariable("TI_SCREENSHOTS") is { Length: > 0 } folder && group.Key is "gestore" or "amministratore")
@@ -374,12 +374,12 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         Assert.Empty(await ViolationsAsync(page));
         await page.ClickAsync("main button[type=submit]");
         await page.WaitForURLAsync("**/strumenti/11?salvato=Taratura");
-        Assert.Matches("^Taratura n\\. \\d+ registrata\\. Ora lo stato è", await page.InnerTextAsync("main [role=status]"));
+        Assert.Matches("^Taratura n\\. \\d+ registrata\\. Lo strumento è", await page.InnerTextAsync("main [role=status]"));
         var row = page.Locator("tr", new() { HasText = "Usato solo oltre 10 mm" });
         Assert.Contains("Fuori tolleranza", await row.InnerTextAsync(), StringComparison.Ordinal);
         Assert.Equal(2, await row.GetByRole(AriaRole.Link, new() { Name = "Scarica" }).CountAsync());
 
-        await row.GetByRole(AriaRole.Link, new() { Name = "Annulla la taratura" }).ClickAsync();
+        await row.GetByRole(AriaRole.Link, new() { Name = "Annulla taratura" }).ClickAsync();
         await page.FillAsync("#reason", "Prova");
         await page.ClickAsync("main button[type=submit]");
         await page.WaitForURLAsync("**/strumenti/11?salvato=Annullo");

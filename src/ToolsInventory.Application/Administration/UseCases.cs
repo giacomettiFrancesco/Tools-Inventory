@@ -18,6 +18,17 @@ public sealed class SetMaintenance(
 {
     public const int MessageMaximumLength = 500;
 
+    /// <summary>Written by Setup, also by its scripts, while it works. Setup recognises its own maintenance by it, and ends it.</summary>
+    public const string SetupMessage = "Intervento sul server in corso. Riprova tra qualche minuto.";
+
+    /// <returns>The procedure that has started the maintenance and will end it by itself, or null when a person has.</returns>
+    public static string? AutomaticStart(string? message) => message switch
+    {
+        SetupMessage => "Setup",
+        ChangeConnection.MaintenanceMessage => "il cambio del database",
+        _ => null,
+    };
+
     public async Task ExecuteAsync(bool on, string? message, CancellationToken cancellationToken)
     {
         caller.Demand(Operation.Administer);
@@ -163,11 +174,20 @@ public sealed class ChangeConnection(
 /// <summary>Every section of the panel says who has changed it last (brief §9).</summary>
 public sealed class ReadLastChange(ICaller caller, IAuditReader audit, IInstallationMonitor monitor)
 {
-    /// <returns>Null when it has never been changed. Also without the database, whose pages must work all the same.</returns>
-    public async Task<LastChange?> ExecuteAsync(string entity, string? entityId, CancellationToken cancellationToken)
+    /// <param name="entity">Kind of object.</param>
+    /// <param name="entityIds">All of them: without, a log that has none would be read from one end to the other.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>
+    /// Null when it has never been changed. Also without the database, whose pages must work all the same, and during a maintenance
+    /// started by a program, which leaves nothing in the log: the last person there has nothing to do with it.
+    /// </returns>
+    public async Task<LastChange?> ExecuteAsync(string entity, IReadOnlyList<string> entityIds, CancellationToken cancellationToken)
     {
         caller.Demand(Operation.Administer);
-        return (await monitor.GetAsync(cancellationToken)).DatabaseAvailable ? await audit.LastChangeAsync(entity, entityId, cancellationToken) : null;
+        var status = await monitor.GetAsync(cancellationToken);
+        return !status.DatabaseAvailable || (entity == "Installation" && status.MaintenanceOn && SetMaintenance.AutomaticStart(status.MaintenanceMessage) is not null)
+            ? null
+            : await audit.LastChangeAsync(entity, entityIds, cancellationToken);
     }
 }
 

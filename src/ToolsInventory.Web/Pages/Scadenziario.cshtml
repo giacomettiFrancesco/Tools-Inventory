@@ -12,10 +12,7 @@
 <div class="col-xl-3 ti-counters">
     @foreach (var (view, status, count) in new[] { (ScheduleView.Scaduti, InstrumentStatus.Expired, Model.Schedule.Expired), (ScheduleView.InScadenza, InstrumentStatus.DueSoon, Model.Schedule.DueSoon) })
     {
-        <a class="ti-counter" href="@Model.LinkTo(view, null, 1)" aria-current="@(Model.Month is null && Model.View == view ? "true" : null)">
-            <span class="ti-counter-number">@Display.Number(count)</span>
-            <partial name="_Status" model="status" />
-        </a>
+        <partial name="_Counter" model="(Model.LinkTo(view, null, 1), status, count, Model.Month is null && Model.View == view)" />
     }
 </div>
 @if (Model.Schedule.Months.Count > 0)

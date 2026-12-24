@@ -50,11 +50,11 @@ public sealed class AuditReader(InventoryDbContext db) : IAuditReader
 {
     public const int PageSize = 50;
 
-    public async Task<LastChange?> LastChangeAsync(string entity, string? entityId, CancellationToken cancellationToken)
+    public async Task<LastChange?> LastChangeAsync(string entity, IReadOnlyList<string> entityIds, CancellationToken cancellationToken)
     {
         try
         {
-            return await db.AuditEntries.Where(e => e.Entity == entity && (entityId == null || e.EntityId == entityId))
+            return await db.AuditEntries.Where(e => e.Entity == entity && entityIds.Contains(e.EntityId))
                 .OrderByDescending(e => e.At).ThenByDescending(e => e.Id).Select(e => new LastChange(e.ActorName, e.At)).FirstOrDefaultAsync(cancellationToken);
         }
         catch (Exception error) when (error is SqlException or InvalidOperationException && !cancellationToken.IsCancellationRequested)

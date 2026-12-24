@@ -10,6 +10,10 @@
 {
     <p class="alert alert-danger" role="alert">@problem</p>
 }
+@if (Model.Done is { } done)
+{
+    <p class="alert alert-success" role="status">@done</p>
+}
 @if (editor.HasDraft)
 {
     <div class="alert alert-warning d-flex flex-wrap align-items-center gap-3">
@@ -59,7 +63,7 @@
                     {
                         <span class="text-danger">@error</span>
                     }
-                    else
+                    else if (color.Light is not null)
                     {
                         <span>Applicato: chiaro @color.Light@(color.Light == color.Chosen ? "" : " (corretto)"), scuro @color.Dark@(color.Dark == color.Chosen ? "" : " (corretto)")</span>
                     }

@@ -91,7 +91,7 @@ public class ListTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         foreach (var path in (string[])["/strumenti?testo=WWWW", "/strumenti?testo=" + new string('w', 90), "/strumenti?testo=WLUNGO"])
         {
             await page.GotoAsync(path);
-            Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= window.innerWidth"), $"{path} at {width} is wider than the window.");
+            Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= Math.round(document.documentElement.getBoundingClientRect().width)"), $"{path} at {width} is wider than the window.");
         }
     }
 

@@ -11,6 +11,10 @@ namespace ToolsInventory.Web.Pages.Strumenti;
 public abstract class InstrumentForm(ReadInstrumentChoices choices) : PageModel
 {
     private InstrumentChoices _lists = new([], [], []);
+    private int? _sameCode;
+
+    /// <summary>The last code used for each type.</summary>
+    protected IReadOnlyDictionary<int, string> LastCodes { get; set; } = new Dictionary<int, string>();
 
     public InstrumentInput Input { get; protected set; } = new();
 
@@ -30,12 +34,16 @@ public abstract class InstrumentForm(ReadInstrumentChoices choices) : PageModel
     /// <summary>Each field with its width, in twelfths: at the smallest screen the whole form fits, with the button.</summary>
     public IEnumerable<(FormField Field, int Width)> DescribingFields =>
     [
-        (Text(nameof(Input.Code), "Codice", Input.Code, Instrument.CodeMaximumLength, "Non si può riutilizzare, nemmeno dopo la dismissione.") with { Required = true }, 3),
+        (Text(nameof(Input.Code), "Codice", Input.Code, Instrument.CodeMaximumLength, "Non si può riutilizzare, nemmeno dopo la dismissione.") with
+        {
+            Required = true,
+            ErrorLink = _sameCode is { } same ? ($"/strumenti/{same}", "Apri la sua scheda") : null,
+        }, 3),
         (Text(nameof(Input.Description), "Descrizione", Input.Description, Instrument.DescriptionMaximumLength) with { Required = true }, 6),
         (Choice(nameof(Input.TypeId), "Tipo", Input.TypeId, IsNew
             // Written in the list, it is known before choosing and also without scripts.
             ? [.. _lists.Types.Select(t => t with { Name = t.DefaultIntervalMonths is { } months ? $"{t.Name}, ogni {Display.Count(months, "mese", "mesi")}" : $"{t.Name}, senza intervallo previsto" })]
-            : _lists.Types), 3),
+            : _lists.Types) with { Notes = LastCodes.ToDictionary(c => c.Key.ToString(CultureInfo.InvariantCulture), c => $"Ultimo codice usato: {c.Value}") }, 3),
         (Text(nameof(Input.Manufacturer), "Costruttore", Input.Manufacturer, Instrument.NameMaximumLength), 3),
         (Text(nameof(Input.Model), "Modello", Input.Model, Instrument.NameMaximumLength), 3),
         (Text(nameof(Input.Serial), "Matricola", Input.Serial, Instrument.NameMaximumLength), 3),
@@ -48,11 +56,11 @@ public abstract class InstrumentForm(ReadInstrumentChoices choices) : PageModel
     public IEnumerable<(FormField Field, int Width)> CalibrationFields =>
     [
         (Text(nameof(Input.IntervalMonths), "Intervallo di taratura, in mesi", Input.IntervalMonths?.ToString(CultureInfo.InvariantCulture), null,
-            IsNew ? "Se lo lasci vuoto vale quello scritto accanto al tipo. Se il tipo non ne ha uno, scrivilo qui." : "Obbligatorio se lo strumento è soggetto a taratura.")
-            with { Type = "number", Minimum = Instrument.MinimumInterval, Maximum = Instrument.MaximumInterval }, 5),
+            IsNew ? "Se lo lasci vuoto vale quello del tipo." : "Obbligatorio se lo strumento è soggetto a taratura.")
+            with { Type = "number", Minimum = Instrument.MinimumInterval, Maximum = Instrument.MaximumInterval }, 3),
         (Text(nameof(Input.FirstDueDate), "Prima scadenza", Input.FirstDueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), null,
-            "Vale solo finché non c'è una taratura.") with { Type = "date" }, 4),
-        (Text(nameof(Input.Notes), "Note", Input.Notes, Instrument.NotesMaximumLength) with { Type = "textarea", Rows = 2 }, 12),
+            "Vale solo finché non c'è una taratura.") with { Type = "date" }, 3),
+        (Text(nameof(Input.Notes), "Note", Input.Notes, Instrument.NotesMaximumLength) with { Type = "textarea", Rows = 2 }, 6),
     ];
 
     protected async Task<IActionResult> SaveAsync(InstrumentInput input, Func<Task<int>> save, CancellationToken cancellationToken)
@@ -68,14 +76,14 @@ public abstract class InstrumentForm(ReadInstrumentChoices choices) : PageModel
         }
         catch (InvalidFieldsException error)
         {
-            Errors = error.Problems;
+            (Errors, _sameCode) = (error.Problems, error.SameCode);
         }
 
         await LoadChoicesAsync(cancellationToken);
         return Page();
     }
 
-    protected async Task LoadChoicesAsync(CancellationToken cancellationToken) => _lists = await choices.ExecuteAsync(cancellationToken);
+    protected virtual async Task LoadChoicesAsync(CancellationToken cancellationToken) => _lists = await choices.ExecuteAsync(cancellationToken);
 
     private FormField Text(string name, string label, string? value, int? maximum, string? help = null) =>
         new(name, label, value) { MaximumLength = maximum, Help = help, Error = Errors.GetValueOrDefault(name) };
@@ -89,7 +97,7 @@ public abstract class InstrumentForm(ReadInstrumentChoices choices) : PageModel
         };
 }
 
-public sealed class NuovoModel(ReadInstrumentChoices choices, SaveInstrument save) : InstrumentForm(choices)
+public sealed class NuovoModel(ReadInstrumentChoices choices, SaveInstrument save, SuggestCodes suggest) : InstrumentForm(choices)
 {
     public override string Heading => "Nuovo strumento";
 
@@ -101,6 +109,12 @@ public sealed class NuovoModel(ReadInstrumentChoices choices, SaveInstrument sav
     {
         save.EnsureAllowed();
         return LoadChoicesAsync(cancellationToken);
+    }
+
+    protected override async Task LoadChoicesAsync(CancellationToken cancellationToken)
+    {
+        await base.LoadChoicesAsync(cancellationToken);
+        LastCodes = await suggest.ExecuteAsync(cancellationToken);
     }
 
     public Task<IActionResult> OnPostAsync([FromForm(Name = "")] InstrumentInput input, CancellationToken cancellationToken) =>

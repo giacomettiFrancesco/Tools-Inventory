@@ -12,6 +12,9 @@ public sealed class PeopleStore(InventoryDbContext db) : IPeopleStore
             .Select(p => new ResponsibleSummary(p.Id, p.Sid, p.DisplayName, p.AccountState, db.Assignments.Count(a => a.PersonId == p.Id && a.EndedAt == null)))
             .ToListAsync(cancellationToken);
 
+    public Task<string?> NameOfAsync(int personId, CancellationToken cancellationToken) =>
+        db.People.Where(p => p.Id == personId).Select(p => (string?)p.DisplayName).SingleOrDefaultAsync(cancellationToken);
+
     public async Task<IReadOnlyList<AssignmentPeriod>> ReadHistoryAsync(int instrumentId, CancellationToken cancellationToken) =>
         await db.Assignments.Where(a => a.InstrumentId == instrumentId).OrderByDescending(a => a.StartedAt).ThenByDescending(a => a.Id)
             .Select(a => new AssignmentPeriod(a.PersonNameSnapshot, a.StartedAt, a.EndedAt, a.AssignedBy)).ToListAsync(cancellationToken);

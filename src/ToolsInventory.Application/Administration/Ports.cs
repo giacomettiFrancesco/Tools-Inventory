@@ -86,9 +86,10 @@ public interface IOverview
     Task<IReadOnlyList<MissingSetting>> ListMissingAsync(CancellationToken cancellationToken);
 }
 
-/// <param name="Text">What is missing and what does not work without it.</param>
+/// <param name="Name">What is missing.</param>
+/// <param name="Reason">What does not work without it, or what it is needed for.</param>
 /// <param name="Page">Where it is set.</param>
-public sealed record MissingSetting(string Text, string Page);
+public sealed record MissingSetting(string Name, string Reason, string Page);
 
 public sealed record DatabaseTarget(string Server, string Database);
 
@@ -140,7 +141,7 @@ public interface IAuditReader
     /// <param name="entityId">Which one, or null for any of that kind.</param>
     /// <param name="cancellationToken">Cancellation.</param>
     /// <returns>Null when it has never been changed, or when the database does not answer.</returns>
-    Task<LastChange?> LastChangeAsync(string entity, string? entityId, CancellationToken cancellationToken);
+    Task<LastChange?> LastChangeAsync(string entity, IReadOnlyList<string> entityIds, CancellationToken cancellationToken);
 
     Task<PageOf<AuditRow>> SearchAsync(AuditFilter filter, int page, CancellationToken cancellationToken);
 }
