@@ -13,7 +13,17 @@ namespace ToolsInventory.Setup.Steps;
 /// <summary>Everything the customer prepares before Setup (Allegato C.2). It never changes anything.</summary>
 public sealed class PrerequisitesStep(SetupContext context, SetupAnswers? inUse = null) : ISetupStep
 {
+    public const string NeedsAdministrator = "avvia Setup come amministratore del server.";
     private const int WindowsServer2025Build = 26100;
+
+    public static bool IsAdministrator
+    {
+        get
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+    }
 
     public string Id => "prerequisites";
     public string Name => "Prerequisiti";
@@ -23,12 +33,9 @@ public sealed class PrerequisitesStep(SetupContext context, SetupAnswers? inUse 
         var answers = context.Answers;
         var problems = new List<string>(answers.Problems());
         problems.AddRange(context.Payload.Problems().Select(p => $"il pacchetto è danneggiato o modificato, scaricalo di nuovo: {p}"));
-        using (var identity = WindowsIdentity.GetCurrent())
+        if (!IsAdministrator)
         {
-            if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
-            {
-                problems.Add("avvia Setup come amministratore del server.");
-            }
+            problems.Add(NeedsAdministrator);
         }
 
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, WindowsServer2025Build))
