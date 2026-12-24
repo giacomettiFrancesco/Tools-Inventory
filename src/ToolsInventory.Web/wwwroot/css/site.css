@@ -374,10 +374,12 @@ h1 {
   position: relative;
 }
 
-/* Where the instrument is, or what is wrong with an account: below, so the column stays as wide as the statuses. */
-.ti-away {
+/* Where the instrument is, or what is wrong with an account: below, so the column stays as wide as the statuses.
+   With a wide font it breaks, or every other row of the list would. */
+.ti-status.ti-away {
   display: block;
   font-size: 0.8125rem;
+  white-space: normal;
 }
 
 /* The names of the columns stay in sight. A box that scrolls sideways would keep them inside itself, so only where nothing has to.
@@ -414,10 +416,6 @@ h1 {
 
   .ti-instruments td:nth-child(2) {
     min-width: 10rem;
-  }
-
-  .ti-away {
-    white-space: normal;
   }
 }
 

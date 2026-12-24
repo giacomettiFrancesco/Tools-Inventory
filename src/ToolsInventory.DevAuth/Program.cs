@@ -8,9 +8,16 @@ using ToolsInventory.Web;
 //        ToolsInventory.DevAuth demo-files <folder>     writes that archive in the format of the import, for a trial server
 if (args is ["demo-files", { Length: > 0 } folder])
 {
+    if (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any())
+    {
+        // Certificates of another day would remain among the new ones.
+        await Console.Error.WriteLineAsync($"{folder} is not empty: choose a new folder.");
+        return 1;
+    }
+
     // A trial server without a domain has no directory: with responsible people the import would stop.
     DemoHistory.Write(folder, new RomeClock(TimeProvider.System).Today, withPeople: false);
-    return;
+    return 0;
 }
 
 var app = DevHost.Build(args);
@@ -31,3 +38,4 @@ if (app.Configuration.GetConnectionString(WebApp.ConnectionName) is { } connecti
 }
 
 await app.RunAsync();
+return 0;

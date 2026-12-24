@@ -3,6 +3,7 @@
 @{
     ViewData["Title"] = "Aspetto";
     var editor = Model.Editor;
+    var original = new AppearanceValues().PrimaryColor;
 }
 <h1>Aspetto</h1>
 <partial name="_AdminMenu" />
@@ -48,7 +49,7 @@
     </div>
     <div class="col-lg-6">
         <h2 class="fs-4">Colori</h2>
-        <p>Scrivi il codice del colore, per esempio #2F5D8C, oppure sceglilo dal riquadro. Se un colore non si legge bene, il sistema ne usa una tonalità più scura o più chiara. Qui sotto vedi quella applicata nei due temi.</p>
+        <p>Scrivi il codice del colore, per esempio @original, oppure sceglilo dal riquadro. Se un colore non si legge bene, il sistema ne usa una tonalità più scura o più chiara. Qui sotto vedi quella applicata nei due temi.</p>
         @foreach (var color in Model.Colors)
         {
             <div class="mb-3">
