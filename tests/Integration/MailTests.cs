@@ -155,8 +155,8 @@ public class MailTests
     public async Task The_summary_leaves_once_a_week_even_if_empty_and_after_a_stop()
     {
         await using var world = await MailWorld.CreateAsync(Token);
-        // 1 January 2027 is a Friday, in the last ISO week of 2026.
-        foreach (var (day, hour, expected) in ((int, int, int)[])[(0, 8, 1), (1, 8, 1), (3, 6, 1), (3, 8, 2), (3, 9, 2), (6, 8, 2), (12, 8, 3), (13, 8, 3), (17, 7, 4)])
+        // 1 January 2027 is a Friday, in the last ISO week of 2026: the day before is in the same week, and gets no second summary.
+        foreach (var (day, hour, expected) in ((int, int, int)[])[(-1, 8, 1), (0, 8, 1), (1, 8, 1), (3, 6, 1), (3, 8, 2), (3, 9, 2), (6, 8, 2), (12, 8, 3), (13, 8, 3), (17, 7, 4)])
         {
             await world.RunAsync(ManualTime.At(FirstDay.AddDays(day), hour));
             Assert.Equal(expected, world.Relay.Received.Count);

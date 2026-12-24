@@ -614,6 +614,32 @@ public sealed class ImportTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "FR-050")]
+    public void A_transaction_holds_few_calibrations_and_at_most_a_hundred_megabytes()
+    {
+        const long megabyte = 1024 * 1024;
+        LegacyCalibration[] many = [.. Enumerable.Range(1, 450).Select(n => new LegacyCalibration
+        {
+            Line = n, LegacyId = $"{n}", InstrumentLegacyId = "1", Number = null, Date = default, InTolerance = null, Suitable = null, Operator = null, Notes = null, DueDate = null,
+        })];
+        Assert.Equal([200, 200, 50], ImportHistory.Pieces(many, _ => 1).Select(p => p.Count));
+        Assert.Equal([4, 4, 2], ImportHistory.Pieces(many[..10], _ => 25 * megabyte).Select(p => p.Count));
+        Assert.Equal([1, 1], ImportHistory.Pieces(many[..2], _ => 150 * megabyte).Select(p => p.Count)); // One that is too large still goes, alone.
+    }
+
+    [Fact]
+    [Trait("Req", "FR-050")]
+    public void Documents_that_do_not_fit_in_the_database_stop_the_import_before_it_starts()
+    {
+        const long gigabyte = 1024L * 1024 * 1024;
+        Assert.Null(ImportHistory.SpaceProblem(500 * gigabyte, null));
+        Assert.Null(ImportHistory.SpaceProblem(9 * gigabyte, 10 * gigabyte));
+        var problem = ImportHistory.SpaceProblem(10 * gigabyte, 10 * gigabyte);
+        Assert.True(problem?.IsBlocking);
+        Assert.Contains("10.240 MB", problem!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-050")]
     public async Task Whoever_forgets_the_mail_on_is_warned()
     {
         _mailOn = true;

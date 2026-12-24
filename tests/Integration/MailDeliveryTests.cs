@@ -105,6 +105,22 @@ public class MailDeliveryTests
     }
 
     [Fact]
+    [Trait("Req", "FR-034")]
+    public async Task A_message_that_has_already_failed_lets_the_others_go_first()
+    {
+        await using var world = await MailWorld.CreateAsync(Token);
+        await using var db = world.Database.NewContext();
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            INSERT INTO ops.OutboxMail (Id, Kind, DedupKey, Recipient, Subject, Content, MessageKey, State, CreatedAt, NextAttemptAt, Attempts)
+            VALUES (1, 1, N'a', N'fallita@example.invalid', N'Uno', N'{{"Title":"x","Paragraphs":[],"Tables":[]}}', NEWID(), 1, '2026-01-01', '2026-01-01', 2),
+                   (2, 1, N'b', N'nuova@example.invalid', N'Due', N'{{"Title":"x","Paragraphs":[],"Tables":[]}}', NEWID(), 1, '2026-01-02', '2026-01-02', 0);
+            """, Token);
+        await world.RunAsync(ManualTime.At(FirstDay, 8));
+        Assert.Equal(["nuova@example.invalid", MailWorld.Manager, "fallita@example.invalid"], world.Received().Select(m => m.Recipient));
+    }
+
+    [Fact]
     [Trait("Req", "FR-031")]
     public async Task A_responsible_with_a_wrong_address_is_like_one_without()
     {

@@ -20,7 +20,7 @@ DevAuth ──▶ Web                (host di sviluppo, mai nel pacchetto: DEC-0
 | `Domain` | Entità, regola di stato e scadenza, regole di taratura, calcolo delle soglie | Riferimenti a EF, web, AD |
 | `Application` | Casi d'uso, permessi, porte (`IDirectory`, `IMailSender`, `IDocumentStore`, `IClock`…) | SQL, HTTP |
 | `Infrastructure` | EF Core, documenti in streaming, LDAP, MailKit, XLSX, PDF, tema | Regole di business |
-| `Web` | Razor Pages, endpoint htmx, middleware | Query dirette al `DbContext` |
+| `Web` | Razor Pages, middleware | Query dirette al `DbContext` |
 | `Jobs` | `run`, `import-trial`, `import`, `watch` | Regole proprie: chiama `Application` |
 | `Setup` | Motore a passi, finestre, modalità silenziosa | Regole di dominio |
 
@@ -126,7 +126,7 @@ SELECT ActivationEpoch, ActiveHost, MaintenanceOn, RetiredAt
 FROM ops.Installation WITH (HOLDLOCK);
 ```
 
-- Il blocco condiviso resta fino al commit. Chi attiva un altro server o accende la manutenzione deve attendere le scritture in corso; quelle successive vedono il nuovo valore. Nessuna finestra scoperta.
+- Il blocco condiviso resta fino al commit. Per le operazioni del pannello è di aggiornamento (`UPDLOCK`): le altre scritture proseguono, un secondo amministratore attende. Chi attiva un altro server o accende la manutenzione deve attendere le scritture in corso; quelle successive vedono il nuovo valore. Nessuna finestra scoperta.
 - Host o progressivo diverso → rifiuto, pagina "server non attivo". Manutenzione → rifiuto, salvo le operazioni del pannello.
 - I processi ripetono il controllo prima di **ogni** mail.
 - Un intercettore EF rifiuta un salvataggio fuori da una transazione con guardia: una dimenticanza diventa un errore nei test.
@@ -144,7 +144,7 @@ FROM ops.Installation WITH (HOLDLOCK);
 | Sito principale | 443 con nome host; autenticazione Windows, anonima disattivata |
 | Provider | Solo `Negotiate:Kerberos`; NTLM rimosso |
 | Decifratura dei ticket | Con l'identità dell'app pool, perché lo SPN è sul gMSA. La combinazione esatta tra `useKernelMode`, `useAppPoolCredentials` e `Negotiate:Kerberos` è `[DA VERIFICARE]` in `hw`; `verify` (FR-075) controlla che l'accesso reale sia Kerberos |
-| Health check | Percorso `/health` con accesso anonimo, su un binding `127.0.0.1` dedicato. Un middleware rifiuta su quel binding ogni altro percorso, e `/health` da indirizzi non locali |
+| Health check | Percorso `/health` con accesso anonimo, sullo stesso indirizzo del sito (DEC-022). Un middleware risponde 404 a chi non è sul server |
 | Porta 80 | Sito separato, solo reindirizzamento |
 | App pool | Sempre attivo, una sola istanza, gMSA web |
 
@@ -152,7 +152,7 @@ FROM ops.Installation WITH (HOLDLOCK);
 
 1. Dal token si leggono SID dell'utente e dei gruppi, compresi quelli annidati.
 2. I ruoli si ricavano da `RoleMapping`; Amministratore solo da `host.json`.
-3. L'utente si collega a `Person` tramite SID. Al primo accesso si cerca in AD e si crea la riga; con AD fermo l'accesso funziona comunque, senza "I miei strumenti".
+3. L'utente si collega a `Person` tramite SID. La riga la crea chi assegna uno strumento, non il primo accesso (DEC-029).
 4. Un cambio di gruppo vale dal successivo accesso a Windows dell'utente: è un limite di Kerberos, da scrivere nel manuale.
 
 ### 5.3 Matrice ruolo × operazione
@@ -173,8 +173,8 @@ I ruoli si sommano: chi amministra e consulta sta in due gruppi.
 
 ### 5.4 Protezione delle richieste
 
-- CSP: `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`. htmx con `allowEval: false` e `includeIndicatorStyles: false`.
-- Antiforgery su ogni scrittura, anche htmx, più controllo di `Origin` / `Sec-Fetch-Site`.
+- CSP: `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`.
+- Antiforgery su ogni scrittura, più controllo di `Origin` / `Sec-Fetch-Site`.
 - **Due portachiavi distinti** (DEC-002): quello dell'antiforgery è locale alla VM e rigenerabile, quello della password SMTP sta nel database. Con un portachiavi unico nel database, a SQL fermo la pagina FR-064 non potrebbe inviare il modulo che serve a ripararlo.
 - Limiti di frequenza e di concorrenza con i middleware di ASP.NET Core, per utente.
 

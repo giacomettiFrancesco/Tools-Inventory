@@ -1,6 +1,6 @@
 # Tools Inventory, manuale utente
 
-Prima bozza, versione 0.4 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail, export e pannello di amministrazione.
+Versione 0.12 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail, export e pannello di amministrazione.
 
 `[DA VERIFICARE]` indica ciò che si può confermare solo sull'ambiente reale.
 

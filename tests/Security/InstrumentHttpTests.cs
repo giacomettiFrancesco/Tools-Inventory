@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using ToolsInventory.Domain.Instruments;
 using ToolsInventory.TestData;
+using ToolsInventory.Web;
 using Xunit;
 
 namespace ToolsInventory.Tests.Security;
@@ -137,6 +138,28 @@ public partial class InstrumentHttpTests
         Assert.Contains("alert-danger", response.Body, StringComparison.Ordinal);
         await using var db = site.Database.NewContext();
         Assert.Equal(12, await db.InstrumentTypes.Select(t => t.DefaultIntervalMonths).SingleAsync(Token));
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-04")]
+    public async Task The_address_of_a_page_does_not_change_what_its_form_saves()
+    {
+        await using var site = await StartAsync();
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", "/elenchi/tipi?id=1", ("name", "Livella"), ("active", "true"))).Status);
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", "/export?condiviso=true", ("titolo", "Mio"), ("azione", "salva"), ("modello", "Solo mio"))).Status);
+
+        await using var db = site.Database.NewContext();
+        Assert.Equal(["Livella", "Tipo A"], await db.InstrumentTypes.OrderBy(t => t.Name).Select(t => t.Name).ToListAsync(Token));
+        Assert.False(await db.ExportTemplates.Select(t => t.IsShared).SingleAsync(Token));
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-14")]
+    public void A_filter_repeated_in_the_address_counts_once()
+    {
+        var filter = new InstrumentFilterQuery { Tipo = [1, 1, null, 2], Stato = [.. Enumerable.Repeat<InstrumentStatus?>(InstrumentStatus.Expired, 1_000)] }.ToFilter();
+        Assert.Equal([1, 2], filter.Types);
+        Assert.Equal([InstrumentStatus.Expired], filter.Statuses);
     }
 
     [Fact]

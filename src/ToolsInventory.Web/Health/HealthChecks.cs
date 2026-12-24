@@ -86,6 +86,18 @@ public sealed class JobsHealthCheck(IServiceScopeFactory scopes, TimeProvider ti
     }
 }
 
+/// <summary>Healthy until the database comes near the limit of its edition: beyond it nobody could save anything. For the monitoring.</summary>
+public sealed class SpaceHealthCheck(IServiceScopeFactory scopes) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return (await DatabaseSpace.ReadAsync(scope.ServiceProvider.GetRequiredService<InventoryDbContext>(), cancellationToken)).IsRunningOut
+            ? HealthCheckResult.Unhealthy("The database is near the limit of SQL Server Express.")
+            : HealthCheckResult.Healthy();
+    }
+}
+
 /// <summary>Healthy when the database answers and belongs to this installation.</summary>
 public sealed class DatabaseHealthCheck(IServiceScopeFactory scopes, ServerIdentity server) : IHealthCheck
 {

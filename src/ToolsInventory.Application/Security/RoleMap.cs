@@ -32,6 +32,6 @@ public sealed partial class RoleMap
         return _groupSids.Where(entry => groups.Contains(entry.Value)).Select(entry => entry.Key).ToHashSet();
     }
 
-    [GeneratedRegex(@"^S-1(-\d{1,20}){2,16}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^S-1(-[0-9]{1,20}){2,16}$", RegexOptions.CultureInvariant)]
     private static partial Regex SidPattern();
 }

@@ -11,7 +11,7 @@
     },
     {
       "name": "import, with 1,000 small documents",
-      "value": 18,
+      "value": 19,
       "unit": "s",
       "limit": null
     },

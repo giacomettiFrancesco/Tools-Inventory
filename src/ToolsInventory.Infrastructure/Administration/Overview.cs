@@ -97,13 +97,10 @@ public sealed class Overview(
     private async Task<(HealthLevel, string)> DatabaseAsync(CancellationToken cancellationToken)
     {
         await using var db = Open();
-        // Size in MB of the data files. Express stops at 10 GB: the warning comes at 70% (brief §8.4).
-        var size = (await db.Database.SqlQuery<int>($"SELECT CAST(SUM(CAST(size AS bigint)) / 128 AS int) AS Value FROM sys.database_files WHERE type = 0")
-            .ToListAsync(cancellationToken))[0];
-        var express = (await db.Database.SqlQuery<int>($"SELECT CAST(SERVERPROPERTY('EngineEdition') AS int) AS Value").ToListAsync(cancellationToken))[0] == 4;
-        var text = string.Create(CultureInfo.GetCultureInfo("it-IT"), $"Risponde, {size:N0} MB.");
-        return express && size > 7_168
-            ? (HealthLevel.Warning, text + " L'edizione Express si ferma a 10 GB: prepara lo spostamento.")
+        var space = await DatabaseSpace.ReadAsync(db, cancellationToken);
+        var text = string.Create(CultureInfo.GetCultureInfo("it-IT"), $"Risponde, {space.UsedMb:N0} MB.");
+        return space.IsRunningOut
+            ? (HealthLevel.Warning, text + $" L'edizione Express si ferma a {space.LimitMb / 1024} GB: prepara lo spostamento.")
             : (HealthLevel.Good, text);
     }
 

@@ -292,7 +292,7 @@ public sealed partial class ConnectionManager(
     private static string ProbeString(SqlTarget target, HostSettings host) =>
         new SqlConnectionStringBuilder(InstallationFiles.ConnectionString(target, host)) { ConnectTimeout = ConnectTimeoutSeconds, Pooling = false }.ConnectionString;
 
-    [GeneratedRegex(@"^(?<name>[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+)(,(?<port>\d{1,5}))?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?<name>[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+)(,(?<port>[0-9]{1,5}))?$", RegexOptions.CultureInvariant)]
     private static partial Regex ServerPattern();
 
     [LoggerMessage(LogLevel.Warning, "The test of {Server} / {Database} failed.")]

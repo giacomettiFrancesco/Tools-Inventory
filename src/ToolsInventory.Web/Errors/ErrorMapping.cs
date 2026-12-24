@@ -12,13 +12,30 @@ public static class ErrorMapping
     private const byte ConnectionErrorClass = 17;
     private static readonly int[] ConnectionErrors = [-2, 4060, 18452, 18456];
 
+    // No room in the files of the database, in its log, or beyond the limit of the edition. Waiting does not help.
+    private static readonly int[] FullErrors = [1101, 1105, 1827, 9002];
+
     public static int StatusCodeFor(Exception error) => error switch
     {
         AccessDeniedException => StatusCodes.Status403Forbidden,
         WriteRefusedException => StatusCodes.Status503ServiceUnavailable,
         BadHttpRequestException bad => bad.StatusCode,
+        _ when IsDatabaseFull(error) => StatusCodes.Status507InsufficientStorage,
         _ => IsDatabaseUnavailable(error) ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status500InternalServerError,
     };
+
+    public static bool IsDatabaseFull(Exception? error)
+    {
+        for (var e = error; e is not null; e = e.InnerException)
+        {
+            if (e is SqlException sql && FullErrors.Contains(sql.Number))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public static bool IsDatabaseUnavailable(Exception? error)
     {
@@ -42,6 +59,8 @@ public static class ErrorMapping
             ("Database non valido", "Il database collegato non è più quello di questo sito, oppure è stato dismesso. Avvisa chi amministra l'applicativo."),
         WriteRefusedException =>
             ("Server non attivo", "L'applicativo ora lavora su un altro server. Se vedi ancora questa pagina tra qualche minuto, avvisa chi lo amministra."),
+        _ when IsDatabaseFull(error) =>
+            ("Spazio esaurito", "L'archivio dei dati è pieno: non è stato salvato nulla. Puoi continuare a consultare. Avvisa subito chi amministra l'applicativo."),
         _ when IsDatabaseUnavailable(error) =>
             ("Servizio non disponibile", "L'archivio dei dati non risponde. Riprova tra qualche minuto."),
         _ => statusCode switch

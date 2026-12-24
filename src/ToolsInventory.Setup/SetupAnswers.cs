@@ -181,10 +181,10 @@ public sealed partial record SetupAnswers
     [GeneratedRegex(@"^[A-Za-z0-9.-]{1,255}\\[A-Za-z0-9._-]{1,63}\$$", RegexOptions.CultureInvariant)]
     private static partial Regex GmsaPattern();
 
-    [GeneratedRegex(@"^(S-1(-\d{1,20}){2,16}|[\w .-]{1,255}\\[\w .&()-]{1,255})$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(S-1(-[0-9]{1,20}){2,16}|[\w .-]{1,255}\\[\w .&()-]{1,255})$", RegexOptions.CultureInvariant)]
     private static partial Regex GroupPattern();
 
-    [GeneratedRegex(@"^[A-Za-z0-9._-]{1,255}(\\[A-Za-z0-9_$]{1,16})?(,\d{1,5})?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[A-Za-z0-9._-]{1,255}(\\[A-Za-z0-9_$]{1,16})?(,[0-9]{1,5})?$", RegexOptions.CultureInvariant)]
     private static partial Regex SqlServerPattern();
 
     [GeneratedRegex(@"^[A-Za-z]:\\[\w .()\\-]+$", RegexOptions.CultureInvariant)]

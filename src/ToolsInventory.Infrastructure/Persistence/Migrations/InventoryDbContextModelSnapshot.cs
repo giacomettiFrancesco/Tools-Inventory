@@ -748,7 +748,7 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("At")
+                    b.HasIndex("At", "Id")
                         .IsDescending();
 
                     b.HasIndex("Entity", "EntityId", "At");

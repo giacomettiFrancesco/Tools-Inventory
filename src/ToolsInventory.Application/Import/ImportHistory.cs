@@ -1,3 +1,4 @@
+using System.Globalization;
 using ToolsInventory.Application.Mail;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Calibrations;
@@ -49,7 +50,8 @@ public sealed class ImportHistory(
 {
     private const int InstrumentsTogether = 500;
     private const int CalibrationsTogether = 200;
-    private const long BytesTogether = 100L * 1024 * 1024;
+    private const long Megabyte = 1024 * 1024;
+    private const long BytesTogether = 100 * Megabyte;
 
     public async Task<ImportReport> ExecuteAsync(bool trial, CancellationToken cancellationToken)
     {
@@ -65,6 +67,11 @@ public sealed class ImportHistory(
         LegacyInstrument[] instruments = [.. plan.Instruments.Where(i => !facts.Instruments.ContainsKey(i.LegacyId))];
         LegacyCalibration[] calibrations = [.. plan.Calibrations.Where(c => !facts.Calibrations.ContainsKey(c.LegacyId))];
         LegacyDocument[] attachments = [.. plan.Documents.Where(d => !facts.Calibrations.TryGetValue(d.CalibrationLegacyId, out var c) || !c.Has(d.Sha256))];
+        if (SpaceProblem(attachments.Sum(d => d.Size), await store.ReadFreeSpaceAsync(cancellationToken)) is { } full)
+        {
+            plan = plan with { Problems = [.. plan.Problems, full] };
+        }
+
         ImportCount[] counts =
         [
             new("Strumenti", plan.Instruments.Count, plan.Instruments.Count - instruments.Length, instruments.Length),
@@ -80,6 +87,13 @@ public sealed class ImportHistory(
         await WriteAsync(plan, instruments, calibrations, attachments, cancellationToken);
         return new ImportReport(false, true, counts, plan.Problems, Compare(plan, await store.ReadOutcomeAsync(facts.SameText, cancellationToken)));
     }
+
+    /// <summary>The documents are nearly all of the data. Better to know before than to stop half way, with a site where nobody can save any more.</summary>
+    /// <param name="documents">Bytes of the documents to add.</param>
+    /// <param name="free">Bytes that the database can still take, or null without a limit.</param>
+    public static ImportProblem? SpaceProblem(long documents, long? free) => free is not { } room || documents + (documents / 20) <= room ? null
+        : new ImportProblem("", null, null, true, string.Create(CultureInfo.GetCultureInfo("it-IT"),
+            $"I documenti occupano {documents / Megabyte:N0} MB e nel database ne restano {room / Megabyte:N0}: è il limite di SQL Server Express. Serve un'altra edizione."));
 
     /// <summary>In pieces, each in its own transaction: an interruption loses at most one, and the next import does the rest.</summary>
     private async Task WriteAsync(
@@ -143,8 +157,10 @@ public sealed class ImportHistory(
     }
 
     /// <summary>Few enough, and light enough: a transaction with gigabytes of documents would hold the log of the database.</summary>
-    private static IEnumerable<List<LegacyCalibration>> Pieces(LegacyCalibration[] calibrations, Func<LegacyCalibration, long> sizeOf)
+    public static IEnumerable<List<LegacyCalibration>> Pieces(LegacyCalibration[] calibrations, Func<LegacyCalibration, long> sizeOf)
     {
+        ArgumentNullException.ThrowIfNull(calibrations);
+        ArgumentNullException.ThrowIfNull(sizeOf);
         var (piece, bytes) = (new List<LegacyCalibration>(), 0L);
         foreach (var calibration in calibrations)
         {

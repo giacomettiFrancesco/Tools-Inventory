@@ -73,8 +73,13 @@ internal sealed class Watchdog(string site, Uri address, IPAddress server)
             try
             {
                 using var process = Process.GetProcessById(int.Parse(line, NumberStyles.None, CultureInfo.InvariantCulture));
-                process.Kill();
-                ended++;
+                // As long as it is held open, Windows cannot give its number to another one. Before, it may already have done so.
+                _ = process.SafeHandle;
+                if (string.Equals(process.ProcessName, "w3wp", StringComparison.OrdinalIgnoreCase))
+                {
+                    process.Kill();
+                    ended++;
+                }
             }
             catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception)
             {
