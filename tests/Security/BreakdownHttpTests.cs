@@ -41,6 +41,7 @@ public class BreakdownHttpTests
     [InlineData("held")]
     public async Task A_key_that_cannot_be_read_does_not_close_the_pages_with_a_form(string fault)
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The keys are in files, with the encryption of Windows, only there.");
         await using var database = await InventoryDatabase.CreateAsync(null, Token);
         var folder = Directory.CreateTempSubdirectory("TI-Test-").FullName;
         try
