@@ -1,6 +1,7 @@
-// Shows the confirmation only when result and decision contradict each other, collects the files chosen in several times, and
-// prevents a second click while sending. Without scripts the confirmation is always visible, the files are chosen all together,
-// and the server checks everything anyway.
+// Shows the confirmation only when result and decision contradict each other, collects the files chosen in several times, sends
+// the form without leaving the page, so that after an error nothing has to be typed or chosen again, and prevents a second click
+// while sending. Without scripts the confirmation is always visible, the files are chosen all together, and the browser sends
+// the form by itself. The server checks everything anyway.
 (() => {
   const form = document.querySelector("[data-calibration-form]");
   const box = form?.querySelector("[data-contradiction]");
@@ -132,8 +133,105 @@
       return;
     }
 
-    buttons.forEach((button) => (button.disabled = true));
+    event.preventDefault();
+    send();
   });
+
+  const warn = (alert) => {
+    document.querySelectorAll("main > .alert").forEach((old) => old.remove());
+    alert.tabIndex = -1;
+    form.before(alert);
+    alert.focus();
+  };
+  const say = (text) => {
+    const alert = document.createElement("p");
+    alert.className = "alert alert-danger";
+    alert.setAttribute("role", "alert");
+    alert.textContent = text;
+    warn(alert);
+  };
+  // The answer is the same page with its messages: they are taken from there, and what has been typed and chosen stays.
+  const take = (answered) => {
+    form.elements.RequestId.value = answered.elements.RequestId.value;
+    form.elements.Number.value = answered.elements.Number.value;
+    const [shown, given] = [form, answered].map((one) => one.querySelector("[data-number]"));
+    if (shown && given) {
+      shown.textContent = given.textContent;
+    }
+
+    answered.querySelectorAll("[id$='-error']").forEach((error) => {
+      const here = document.getElementById(error.id);
+      if (here) {
+        here.textContent = error.textContent.trim();
+      }
+    });
+    // Below date and notes the same place holds either the advice or the mistake.
+    answered.querySelectorAll("[id$='-help']").forEach((help) => {
+      document.getElementById(help.id)?.replaceChildren(...[...help.childNodes].map((node) => document.importNode(node, true)));
+    });
+    answered.querySelectorAll("input[id], textarea[id]").forEach((field) => {
+      const here = document.getElementById(field.id);
+      here?.classList.toggle("is-invalid", field.classList.contains("is-invalid"));
+      if (field.getAttribute("aria-invalid")) {
+        here?.setAttribute("aria-invalid", "true");
+      } else {
+        here?.removeAttribute("aria-invalid");
+      }
+    });
+    if (!answered.dataset.keepFiles) {
+      files = [];
+      show();
+    }
+  };
+  const progress = document.createElement("p");
+  progress.setAttribute("role", "status");
+  form.append(progress);
+  const send = async () => {
+    const body = new FormData(form); // Before the buttons go off.
+    buttons.forEach((button) => (button.disabled = true));
+    progress.textContent = "Invio in corso...";
+    try {
+      const response = await fetch(form.action, { method: "POST", body });
+      if (response.redirected) {
+        // Only a calibration that has been saved sends elsewhere, also when the other page cannot be shown now.
+        // Coming back, the browser would fill the page again with what has just been recorded.
+        form.reset();
+        files = [];
+        show();
+        window.location.assign(response.url);
+        return; // The buttons stay off until the other page is here.
+      }
+
+      const page = new DOMParser().parseFromString(await response.text(), "text/html");
+      const answered = page.querySelector("[data-calibration-form]");
+      const alert = page.querySelector("main > .alert-danger");
+      if (answered && alert) {
+        take(answered);
+        if (answered.dataset.keepFiles) {
+          alert.querySelectorAll("[data-without-script]").forEach((part) => part.remove());
+        }
+
+        warn(document.importNode(alert, true));
+      } else {
+        // The advice of the page of errors is for who has left the form: here two answers need another one.
+        const [title, text, reference] = ["h1", "h1 + p", "p code"].map((part) => page.querySelector(`main ${part}`)?.textContent.trim());
+        say(
+          response.status === 400
+            ? "La pagina è rimasta aperta troppo a lungo e non può più essere inviata. Copia le note se ti servono, ricarica la pagina e scegli di nuovo i PDF."
+            : response.status === 413
+              ? "I PDF sono troppo grandi per il server: non è stato salvato nulla. Togline qualcuno e riprova."
+              : title && text
+                ? `${title}. ${text} I dati e i PDF scelti sono ancora qui. Codice di riferimento: ${reference ?? "nessuno"}`
+                : "Invio non riuscito. I dati e i PDF scelti sono ancora qui: riprova tra poco.",
+        );
+      }
+    } catch {
+      say("L'invio si è interrotto. I dati sono ancora qui: controlla la connessione e riprova, una taratura già arrivata non viene registrata due volte. Se hai modificato o spostato un PDF dopo averlo scelto, prima toglilo e sceglilo di nuovo.");
+    }
+
+    progress.textContent = "";
+    buttons.forEach((button) => (button.disabled = false));
+  };
   // Coming back with the browser button must not send again a form already used: the page starts afresh.
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) {

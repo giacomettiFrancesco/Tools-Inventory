@@ -170,6 +170,57 @@ public class AdminTests
     }
 
     [Fact]
+    [Trait("Req", "FR-061")]
+    public async Task The_audit_log_says_in_words_only_what_has_changed()
+    {
+        await using var site = await Site.StartAsync(
+            """
+            INSERT INTO audit.Entry (Id, At, ActorSid, ActorName, Operation, Entity, EntityId, Before, After, RequestId) VALUES
+                (1, '2027-03-14', 'S-1', N'SIM\anna', 'ManageInstruments', 'Instrument', N'7', N'{"Condition":"InUse","FirstDueDate":null,"SubjectToCalibration":true}', N'{"Condition":"OnLoan","FirstDueDate":"2027-05-01","SubjectToCalibration":false}', N'r1'),
+                (2, '2027-03-14', 'S-1', N'SIM\anna', 'RecordCalibration', 'Calibration', N'9', NULL, N'{"Id":9,"InTolerance":true,"Suitable":false,"Notes":null,"OperatorSid":"S-1","Number":12}', N'r2'),
+                (3, '2027-03-14', 'S-1', N'SIM\anna', 'Administer', 'Setting', N'rules', N'{"Value":"{\"MailOn\":false,\"DueSoonDays\":30}","ChangedBy":"x"}', N'{"Value":"{\"MailOn\":true,\"DueSoonDays\":30}","ChangedBy":"y"}', N'r3'),
+                (4, '2027-03-14', 'S-1', N'SIM\anna', 'Administer', 'RoleMapping', N'2', N'{"Role":"Operator","GroupName":"TI-Vecchi"}', NULL, N'r4'),
+                (5, '2027-03-14', 'S-1', N'SIM\anna', 'SomethingNew', 'Unknown', N'1', N'not json', N'{"Odd":"<b>"}', N'r5'),
+                (6, '2027-03-14', 'S-1', N'SIM\anna', 'Administer', 'Setting', N'mail', N'{"Secret":null}', N'{"Secret":"200 bytes"}', N'r6'),
+                (7, '2027-03-14', 'S-1', N'SIM\anna', 'Administer', 'Setting', N'documents', NULL, N'{"Section":"documents","Value":"{\"Header\":\"Prova\"}","Secret":null}', N'r7'),
+                (8, '2027-03-14', 'S-1', N'SIM\anna', 'Administer', 'Setting', N'mail', NULL, N'{"Section":"mail","Secret":"90 bytes"}', N'r8'),
+                (9, '2027-03-14', 'S-1', N'SIM\anna', 'ManageInstruments', 'Instrument', N'8', N'{"Serial":null,"Notes":null}', N'{"Serial":"2026-01-05","Notes":"(vuoto)"}', N'r9');
+            """);
+        var page = await site.GetAsync("amministratore", "/admin/audit");
+        var text = System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(page.Body, "<details>.*?</details>|<[^>]+>", " ", System.Text.RegularExpressions.RegexOptions.Singleline), "\\s+", " ");
+        Assert.All(
+            [
+                "Gestione degli strumenti Strumento 7 Condizione: da In uso a In prestito Prima scadenza: da (vuoto) a 01/05/2027 Soggetto a taratura: da sì a no",
+                "Taratura 9 Esito: In tolleranza Decisione: Non idoneo Numero: 12 ", "Impostazioni regole Mail accese: da no a sì ", "Ruolo Operatore Ruolo: da Operatore a eliminato Gruppo: da TI-Vecchi a eliminato",
+                "SomethingNew Unknown 1 ", "Impostazioni posta Password: cambiata", "Impostazioni documenti Sezione: documents Intestazione: Prova ", "Impostazioni posta Sezione: mail Password: impostata", "Matricola: da (vuoto) a 2026-01-05 Note: da (vuoto) a (vuoto)",
+            ],
+            expected => Assert.Contains(expected, text, StringComparison.Ordinal));
+        Assert.DoesNotContain("In scadenza da", text, StringComparison.Ordinal); // It has not changed.
+        Assert.DoesNotContain("tolta", text, StringComparison.Ordinal); // A password that has never been there is not taken away.
+        Assert.Contains("<option value=\"Foo\" selected", (await site.GetAsync("amministratore", "/admin/audit?entity=Foo")).RawBody, StringComparison.Ordinal);
+        // The stored data are always there too, and never as markup.
+        Assert.All(["ManageInstruments", "not json", "r5"], stored => Assert.Contains(stored, page.Body, StringComparison.Ordinal));
+        Assert.DoesNotContain("<b>", page.RawBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-061")]
+    public async Task Every_field_that_can_be_in_the_audit_log_has_a_name_in_italian()
+    {
+        await using var site = await Site.StartAsync();
+        await using var db = site.Database.NewContext();
+        // Written by the program for itself, never in the log.
+        string[] own = ["AuditEntry", "OutboxMail", "ReminderSent", "DataProtectionKey", "JobRun", "CalibrationNumber"];
+        var stored = db.Model.GetEntityTypes().Where(t => !own.Contains(t.ClrType.Name))
+            .SelectMany(t => t.GetProperties().Where(p => !p.IsConcurrencyToken).Select(p => (Entity: t.ClrType.Name, Field: p.Name))).ToList();
+        var inside = ((Type[])[typeof(Application.Mail.Rules), typeof(Application.Mail.MailServer), typeof(Application.Export.DocumentTexts)])
+            .SelectMany(t => t.GetProperties().Select(p => (Entity: t.Name, Field: p.Name)));
+        Assert.All(stored.Concat(inside), f => Assert.True(Web.AuditText.Knows(f.Entity, f.Field), $"{f.Entity}.{f.Field}"));
+        Assert.All(stored.Select(f => f.Entity).Distinct(), entity => Assert.Contains(entity, Web.AuditText.Objects.Select(o => o.Name)));
+        Assert.All(Enum.GetValues<Operation>().Where(o => !o.ToString().StartsWith("View", StringComparison.Ordinal)), o => Assert.NotEqual(o.ToString(), Web.AuditText.OperationName(o.ToString())));
+    }
+
+    [Fact]
     [Trait("Req", "FR-064")]
     [Trait("Req", "FR-063")]
     [Trait("Req", "SEC-15")]
@@ -210,7 +261,7 @@ public class AdminTests
         Assert.Contains("pagina 3 di 3", (await site.GetAsync("amministratore", "/admin/audit?number=99")).Body, StringComparison.Ordinal);
         Assert.Contains("60 modifiche", (await site.GetAsync("amministratore", "/admin/audit?actor=anna")).Body, StringComparison.Ordinal);
         Assert.Contains("12 modifiche", (await site.GetAsync("amministratore", "/admin/audit?entity=Department")).Body, StringComparison.Ordinal);
-        Assert.Contains("1 modifiche", (await site.GetAsync("amministratore", "/admin/audit?entityId=7")).Body, StringComparison.Ordinal);
+        Assert.Contains("1 modifica, pagina", (await site.GetAsync("amministratore", "/admin/audit?entityId=7")).Body, StringComparison.Ordinal);
         // Midnight in Rome is 23:00 UTC in March: entries 1-89 belong to the 14th, the others to the 15th.
         Assert.Contains("89 modifiche", (await site.GetAsync("amministratore", "/admin/audit?to=2027-03-14")).Body, StringComparison.Ordinal);
         Assert.Contains("31 modifiche", (await site.GetAsync("amministratore", "/admin/audit?from=2027-03-15")).Body, StringComparison.Ordinal);

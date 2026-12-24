@@ -9,7 +9,19 @@
     <div class="col-auto"><label class="form-label" for="from">Dal</label><input class="form-control" type="date" id="from" name="from" value="@Model.Filter.From?.ToString("yyyy-MM-dd")" /></div>
     <div class="col-auto"><label class="form-label" for="to">Al</label><input class="form-control" type="date" id="to" name="to" value="@Model.Filter.To?.ToString("yyyy-MM-dd")" /></div>
     <div class="col-auto"><label class="form-label" for="actor">Autore</label><input class="form-control" id="actor" name="actor" value="@Model.Filter.Actor" maxlength="200" /></div>
-    <div class="col-auto"><label class="form-label" for="entity">Oggetto</label><input class="form-control" id="entity" name="entity" value="@Model.Filter.Entity" maxlength="50" /></div>
+    <div class="col-auto"><label class="form-label" for="entity">Oggetto</label>
+        <select class="form-select" id="entity" name="entity">
+            <option value="">Tutti</option>
+            @if (Model.Filter.Entity is { Length: > 0 } typed && AuditText.Objects.All(o => o.Name != typed))
+            {
+                <option value="@typed" selected>@typed</option>
+            }
+            @foreach (var (name, label) in AuditText.Objects)
+            {
+                <option value="@name" selected="@(name == Model.Filter.Entity)">@label</option>
+            }
+        </select>
+    </div>
     <div class="col-auto"><label class="form-label" for="entityId">Numero</label><input class="form-control" id="entityId" name="entityId" value="@Model.Filter.EntityId" maxlength="100" /></div>
     <div class="col-auto align-self-end"><button class="btn btn-primary" type="submit">Filtra</button> <a class="btn btn-outline-secondary" href="/admin/audit">Azzera</a></div>
 </form>
@@ -23,22 +35,49 @@ else if (Model.Result.Total == 0)
 }
 else
 {
-    <p>@Model.Result.Total modifiche, pagina @Model.Result.Number di @Model.Result.Count</p>
+    <p>@Display.Count(Model.Result.Total, "modifica", "modifiche"), pagina @Model.Result.Number di @Model.Result.Count</p>
     <partial name="_Pager" model="new Pager(Model.Result.Number, Model.Result.Count, n => Model.LinkTo(n))" />
     <div class="table-responsive">
         <table class="table table-sm">
-            <thead><tr><th scope="col">Quando</th><th scope="col">Autore</th><th scope="col">Operazione</th><th scope="col">Oggetto</th><th scope="col">Prima</th><th scope="col">Dopo</th><th scope="col">Riferimento</th></tr></thead>
+            <thead><tr><th scope="col">Quando</th><th scope="col">Autore</th><th scope="col">Operazione</th><th scope="col">Oggetto</th><th scope="col">Che cosa è cambiato</th></tr></thead>
             <tbody>
                 @foreach (var row in Model.Result.Items)
                 {
                     <tr>
                         <td>@ConnessioneModel.Local(row.At)</td>
                         <td>@row.Actor</td>
-                        <td>@row.Operation</td>
-                        <td>@row.Entity @row.EntityId</td>
-                        <td><code>@row.Before</code></td>
-                        <td><code>@row.After</code></td>
-                        <td><small>@row.RequestId</small></td>
+                        <td>@AuditText.OperationName(row.Operation)</td>
+                        <td>@AuditText.ObjectName(row)</td>
+                        <td>
+                            @if (AuditText.Changes(row) is { Count: > 0 } changes)
+                            {
+                                <ul class="list-unstyled mb-1">
+                                    @foreach (var change in changes)
+                                    {
+                                        <li class="text-break">
+                                            <strong>@change.Field:</strong>
+                                            @if (change.Before is not null)
+                                            {
+                                                <text>da <span class="ti-before">@change.Before</span> a </text>
+                                            }
+                                            @(change.After ?? "eliminato")
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            <details>
+                                <summary>Dati registrati</summary>
+                                @if (row.Before is not null)
+                                {
+                                    <p class="mb-1">Prima: <code>@row.Before</code></p>
+                                }
+                                @if (row.After is not null)
+                                {
+                                    <p class="mb-1">Dopo: <code>@row.After</code></p>
+                                }
+                                <p class="mb-1">Operazione <code>@row.Operation</code>, oggetto <code>@row.Entity</code>, riferimento <code>@row.RequestId</code></p>
+                            </details>
+                        </td>
                     </tr>
                 }
             </tbody>

@@ -29,10 +29,10 @@
 }
 else if (Model.Errors.Count > 0)
 {
-    <p class="alert alert-danger" role="alert">Non è stato salvato nulla. Correggi i campi segnalati e <strong>scegli di nuovo i PDF</strong>.</p>
+    <p class="alert alert-danger" role="alert">Non è stato salvato nulla. Correggi i campi segnalati<span data-without-script> e <strong>scegli di nuovo i PDF</strong></span>.</p>
 }
-@* The browser checks what is missing before sending: after an answer of the server the PDFs must be chosen again. *@
-<form method="post" enctype="multipart/form-data" class="row" data-calibration-form="@item.Id">
+@* Without scripts, after an answer of the server the PDFs must be chosen again. With them they stay, unless the number is another one: it may be written inside. *@
+<form method="post" enctype="multipart/form-data" class="row" data-calibration-form="@item.Id" data-keep-files="@(Model.Problem is null ? "yes" : null)">
     <div class="col-lg-7">
         <input type="hidden" name="RequestId" value="@Model.Input.RequestId" autocomplete="off" />
         <input type="hidden" name="Number" value="@Model.Input.Number" autocomplete="off" />

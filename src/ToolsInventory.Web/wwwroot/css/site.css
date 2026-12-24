@@ -242,8 +242,26 @@ body {
   }
 }
 
+/* In a narrow window the due date, the status and the responsible person stay: type, department and location are in the card.
+   On paper all of them stay. */
+@media screen and (max-width: 1199.98px) {
+  .ti-instruments :is(th, td):nth-child(3) {
+    display: none;
+  }
+}
+
+@media screen and (max-width: 991.98px) {
+  .ti-instruments :is(th, td):is(:nth-child(4), :nth-child(5)) {
+    display: none;
+  }
+}
+
 .table > caption {
   caption-side: top;
+}
+
+.ti-before {
+  text-decoration: line-through;
 }
 
 .table code {

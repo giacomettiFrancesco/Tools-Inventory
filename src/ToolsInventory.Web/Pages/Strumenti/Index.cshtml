@@ -24,10 +24,10 @@
 else
 {
     <partial name="_ExportButtons" model="(export, true)" />
-    <p role="status">@Display.Count(result.Total, "strumento", "strumenti"), pagina @result.Number di @result.Count</p>
+    <p role="status">@Display.Count(result.Total, "strumento", "strumenti"), pagina @result.Number di @result.Count, in ordine di @Display.Label(Model.Sort).ToLowerInvariant()</p>
     <partial name="_Pager" model="new Pager(result.Number, result.Count, n => Model.LinkTo(n, Model.Sort, Model.Descending))" />
     <div class="table-responsive">
-        <table class="table table-hover">
+        <table class="table table-hover ti-instruments">
             <thead>
                 <tr>
                     @foreach (var sort in Enum.GetValues<InstrumentSort>().Where(s => s != InstrumentSort.Urgency))

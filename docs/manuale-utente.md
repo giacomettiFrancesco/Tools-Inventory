@@ -1,6 +1,6 @@
 # Tools Inventory, manuale utente
 
-Versione 0.14 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail, export e pannello di amministrazione.
+Versione 0.15 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail, export e pannello di amministrazione.
 
 `[DA VERIFICARE]` indica ciò che si può confermare solo sull'ambiente reale.
 
@@ -116,7 +116,7 @@ Prepara i certificati in PDF: almeno uno, al massimo dieci. La dimensione massim
 
 **Se il numero è stato assegnato a un'altra taratura.** Capita se salvi dopo più di 12 ore, o da una pagina già usata. Non viene salvato nulla e la pagina mostra il numero nuovo: se quello vecchio è scritto nei PDF, correggili prima di riprovare.
 
-**Se compare un errore.** Non è stato salvato nulla. Correggi i campi segnalati e scegli di nuovo i PDF: il browser non può conservarli.
+**Se compare un errore.** Correggi i campi segnalati e riprova: ciò che hai scritto e i PDF scelti sono ancora lì. Se è caduta la connessione, riprova dalla stessa pagina: se la taratura era già arrivata, non viene registrata due volte. Fa eccezione il cambio di numero: controlla che nei PDF non ci sia quello vecchio e sceglili di nuovo.
 
 ### Perché una taratura non si modifica
 
@@ -280,7 +280,7 @@ Quando riaccendi le mail non partono quelle vecchie. Dalle 7:00 successive ognun
 
 ### Leggere il registro delle modifiche
 
-Le colonne **Operazione** e **Oggetto** usano nomi tecnici in inglese. In **Oggetto** scrivi il nome intero, per esempio `Instrument` (strumento), `Calibration` (taratura), `CalibrationDocument` (certificato), `CalibrationVoid` (annullo), `Assignment` (responsabile), `RoleMapping` (ruolo), `Setting` (regole e posta). In **Numero** va il numero interno: per uno strumento è quello nell'indirizzo della sua scheda. I certificati hanno il numero della taratura e il loro, per esempio `12/1`: cercando `12` si trovano tutti. Il registro non si può modificare.
+La colonna **Che cosa è cambiato** mostra solo i campi diversi, da come erano a come sono. In **Dati registrati**, riga per riga, trovi il contenuto completo con i nomi tecnici. In **Numero** va il numero interno: per uno strumento è quello nell'indirizzo della sua scheda. I certificati hanno il numero della taratura e il loro, per esempio `12/1`: cercando `12` si trovano tutti. Il registro non si può modificare.
 
 ## 9. Domande frequenti
 
