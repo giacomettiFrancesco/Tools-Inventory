@@ -202,7 +202,7 @@ internal static class AuditTrial
             byCode.AddRange(filter.Instrument is null ? [] : times);
         }
 
-        // The others are only recorded: the name of the author has no index, and is looked for in the whole log.
+        // The others are only recorded.
         results.Add(new Measure("who has changed an instrument, p95 of its searches", Stats.Percentile95(byCode), "ms", 500));
         return results;
     }

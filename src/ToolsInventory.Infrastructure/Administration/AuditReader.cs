@@ -51,7 +51,8 @@ public sealed class AuditReader(InventoryDbContext db) : IAuditReader
 
         if (Clean(filter.Actor) is { } actor)
         {
-            query = query.Where(e => e.ActorName.Contains(actor));
+            var names = await ActorsAsync(actor, cancellationToken);
+            query = query.Where(e => names.Contains(e.ActorName));
         }
 
         if (entity is not null)
@@ -63,7 +64,14 @@ public sealed class AuditReader(InventoryDbContext db) : IAuditReader
         {
             // The documents of calibration 12 are 12/1, 12/2...
             var inside = id + "/";
-            query = query.Where(e => e.EntityId == id || e.EntityId.StartsWith(inside));
+            if (instrument is null && entity is null)
+            {
+                // The index begins with the kind of object: with all the kinds, each part of the search is a seek.
+                var kinds = await KindsAsync(cancellationToken);
+                query = query.Where(e => kinds.Contains(e.Entity));
+            }
+
+            query = query.Where(e => e.EntityId == id).Concat(query.Where(e => e.EntityId.StartsWith(inside)));
         }
 
         var total = await query.CountAsync(cancellationToken);
@@ -76,6 +84,29 @@ public sealed class AuditReader(InventoryDbContext db) : IAuditReader
             .ToListAsync(cancellationToken);
         return new AuditPage(new PageOf<AuditRow>(rows, total, number, PageSize), await NamesAsync(rows, cancellationToken), instrument);
     }
+
+    /// <summary>
+    /// Everybody who has that text in the name. The query jumps in the index from a name to the next one: a few hundred reads instead
+    /// of the whole log, which has the same names over and over again.
+    /// </summary>
+    private Task<List<string>> ActorsAsync(string text, CancellationToken cancellationToken) => db.Database.SqlQuery<string>(
+        $"""
+        WITH names AS (
+            SELECT CAST(MIN(ActorName) AS nvarchar(200)) AS Name FROM audit.Entry
+            UNION ALL
+            SELECT Name FROM (SELECT e.ActorName AS Name, ROW_NUMBER() OVER (ORDER BY e.ActorName) AS Position FROM names n JOIN audit.Entry e ON e.ActorName > n.Name) later WHERE Position = 1)
+        SELECT Name AS Value FROM names WHERE CHARINDEX({text}, Name) > 0 OPTION (MAXRECURSION 0)
+        """).ToListAsync(cancellationToken);
+
+    /// <summary>The kinds of object that are in the log, in the same way.</summary>
+    private Task<List<string>> KindsAsync(CancellationToken cancellationToken) => db.Database.SqlQuery<string>(
+        $"""
+        WITH kinds AS (
+            SELECT CAST(MIN(Entity) AS varchar(50)) AS Kind FROM audit.Entry
+            UNION ALL
+            SELECT Kind FROM (SELECT e.Entity AS Kind, ROW_NUMBER() OVER (ORDER BY e.Entity) AS Position FROM kinds k JOIN audit.Entry e ON e.Entity > k.Kind) later WHERE Position = 1)
+        SELECT Kind AS Value FROM kinds WHERE Kind IS NOT NULL OPTION (MAXRECURSION 0)
+        """).ToListAsync(cancellationToken);
 
     private Task<AuditInstrument?> FindAsync(string code, CancellationToken cancellationToken) =>
         db.Instruments.Where(i => i.Code == code).Select(i => new AuditInstrument(i.Id, i.Code)).SingleOrDefaultAsync(cancellationToken);

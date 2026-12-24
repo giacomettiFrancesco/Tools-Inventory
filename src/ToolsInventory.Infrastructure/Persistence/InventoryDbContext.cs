@@ -322,6 +322,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             e.Property(x => x.RequestId).HasMaxLength(100);
             e.HasIndex(x => new { x.At, x.Id }).IsDescending(); // The order of the page: with the instant alone the whole table would be sorted.
             e.HasIndex(x => new { x.Entity, x.EntityId, x.At });
+            e.HasIndex(x => new { x.ActorName, x.At, x.Id }).IsDescending(false, true, true);
         });
     }
 
