@@ -1,11 +1,11 @@
 @using ToolsInventory.Application.Instruments
 @using ToolsInventory.Domain.Instruments
-@model IReadOnlyList<InstrumentListItem>
-@foreach (var item in Model)
+@model (IReadOnlyList<InstrumentListItem> Items, bool WithResponsible)
+@foreach (var item in Model.Items)
 {
     @* What list.js remembers, to go from one calibration to the next. A retired instrument is not calibrated. *@
     <tr data-instrument="@(item.Condition == InstrumentCondition.Retired ? null : item.Id)" data-code="@item.Code">
-        <td class="ti-code"><a href="/strumenti/@item.Id">@item.Code</a></td>
+        <td class="@(item.Code.Length > 20 ? "ti-code-long" : "ti-code")"><a href="/strumenti/@item.Id">@item.Code</a></td>
         <td>@item.Description @if (item.Serial is not null) { <small class="text-body-secondary">@item.Serial</small> }</td>
         <td>@item.Type</td>
         <td>@item.Department</td>
@@ -15,15 +15,18 @@
             <partial name="_Status" model="item.Status" />
             @if (item.Condition.IsAway())
             {
-                <span class="ti-status ti-status-warning small">@Display.Condition(item.Condition, item.ConditionSince)</span>
+                <span class="ti-status ti-status-warning ti-away">@Display.Condition(item.Condition, item.ConditionSince)</span>
             }
         </td>
-        <td>
-            @(item.Responsible ?? "Nessuno")
-            @if (Display.Problem(item.ResponsibleState) is { } problem)
-            {
-                <span class="ti-status ti-status-warning small">@problem</span>
-            }
-        </td>
+        @if (Model.WithResponsible)
+        {
+            <td>
+                @(item.Responsible ?? "Nessuno")
+                @if (Display.Problem(item.ResponsibleState) is { } problem)
+                {
+                    <span class="ti-status ti-status-warning ti-away">@problem</span>
+                }
+            </td>
+        }
     </tr>
 }

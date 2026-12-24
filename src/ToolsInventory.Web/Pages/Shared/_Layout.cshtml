@@ -29,7 +29,7 @@
 <body>
     <a class="visually-hidden-focusable" href="#contenuto">Vai al contenuto</a>
     <header class="ti-header">
-        <div class="container-fluid d-flex flex-wrap align-items-center gap-3 py-2">
+        <div class="container-fluid d-flex flex-wrap align-items-center gap-2 py-2">
             <a class="ti-brand" href="/">
                 <partial name="_Logo" model="look" />
                 <span>@look.Values.AppName</span>
@@ -50,6 +50,13 @@
                     <a class="nav-link" href="/admin" aria-current="@(path.StartsWith("/admin", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Amministrazione</a>
                 }
             </nav>
+            @if (User.HasClaim(c => c.Type == AppClaims.Role && c.Value != nameof(AppRole.Administrator)))
+            {
+                <form class="ti-quick me-2 d-print-none" action="/cerca" method="get" role="search" aria-label="Ricerca rapida">
+                    <input class="form-control form-control-sm" type="search" name="testo" maxlength="100" required aria-label="Codice dello strumento, o parole da cercare" placeholder="Codice o parole" title="Con il codice esatto si apre subito la scheda" autocomplete="off" />
+                    <button class="btn btn-sm" type="submit">Cerca</button>
+                </form>
+            }
             @if (User.HasClaim(c => c.Type == AppClaims.Role))
             {
                 <a class="nav-link" href="/preferenze">@User.Identity?.Name</a>

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using ToolsInventory.Application;
 using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Export;
 using ToolsInventory.Application.Instruments;
@@ -17,7 +18,7 @@ public enum ScheduleView
     InScadenza,
 }
 
-public sealed class ScadenziarioModel(ReadSchedule schedule, SearchInstruments search, InstrumentFilters filters) : PageModel
+public sealed class ScadenziarioModel(ReadSchedule schedule, SearchInstruments search, InstrumentFilters filters, IClock clock) : PageModel
 {
     private static readonly CultureInfo Italian = CultureInfo.GetCultureInfo("it-IT");
 
@@ -29,6 +30,9 @@ public sealed class ScadenziarioModel(ReadSchedule schedule, SearchInstruments s
 
     /// <summary>First day of the chosen month.</summary>
     public DateOnly? Month { get; private set; }
+
+    /// <summary>First day of the month in which we are.</summary>
+    public DateOnly CurrentMonth { get; } = clock.Today.AddDays(1 - clock.Today.Day);
 
     public PageOf<InstrumentListItem> Result { get; private set; } = new([], 0, 1, 1);
 
