@@ -773,7 +773,8 @@ Come sopra, senza il server vecchio: Windows nuovo, `attach`, poi `activate`, ch
 
 - **Tornano da soli**, perché sono nel database: strumenti, tarature, PDF, responsabili, ruoli, regole, server di posta, coda delle mail, aspetto, modelli, registro modifiche. Nessuno riceve due volte lo stesso promemoria.
 - **Servono di nuovo**: il certificato del sito con la chiave privata, i gMSA autorizzati sul nuovo computer, il DNS. Se le cartelle non erano quelle iniziali, riscrivi `installDirectory` e `dataDirectory` nel file.
-- **Si perdono**: i log del vecchio server. Un modulo lasciato aperto va ricaricato. 
+- **Si perdono**: i log del vecchio server. Un modulo lasciato aperto va ricaricato.
+
 Se il vecchio dovesse riaccendersi, il database gli impedirà di scrivere.
 
 ### Cambiano server e istanza SQL
