@@ -72,34 +72,13 @@ public sealed class SetupContext(SetupAnswers answers, Payload payload)
 /// <summary>Runs Windows tools by full path and with separate arguments: nothing goes through a shell.</summary>
 internal static class SystemTool
 {
-    private const int SharingViolation = 32;
-    private const int AppCmdAttempts = 6;
-
     public static readonly string AppCmd = Path.Combine(Environment.SystemDirectory, "inetsrv", "appcmd.exe");
     public static readonly string Netsh = Path.Combine(Environment.SystemDirectory, "netsh.exe");
     public static readonly string TaskScheduler = Path.Combine(Environment.SystemDirectory, "schtasks.exe");
     public static readonly string Services = Path.Combine(Environment.SystemDirectory, "sc.exe");
     public static readonly string Dism = Path.Combine(Environment.SystemDirectory, "dism.exe");
 
-    /// <summary>
-    /// The configuration of IIS is one file for the whole server. While somebody else has it open, such as the console of IIS or
-    /// the antimalware, appcmd waits for five seconds, saves nothing and answers 32: it is asked again, and an update is not undone for this.
-    /// </summary>
     public static (int ExitCode, string Output) Try(string tool, params string[] arguments)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            var result = Start(tool, arguments);
-            if (tool != AppCmd || result.ExitCode != SharingViolation || attempt == AppCmdAttempts)
-            {
-                return result;
-            }
-
-            Thread.Sleep(500);
-        }
-    }
-
-    private static (int ExitCode, string Output) Start(string tool, string[] arguments)
     {
         var start = new ProcessStartInfo(tool)
         {

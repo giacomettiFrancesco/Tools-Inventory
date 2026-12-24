@@ -20,9 +20,6 @@
   <ItemGroup>
     <ProjectReference Include="../ToolsInventory.Infrastructure/ToolsInventory.Infrastructure.csproj" />
   </ItemGroup>
-  <ItemGroup>
-    <InternalsVisibleTo Include="ToolsInventory.Tests.Setup" />
-  </ItemGroup>
   <!-- Set by scripts/package.ps1. Development builds contain no application. -->
   <ItemGroup Condition="'$(PayloadFile)' != ''">
     <EmbeddedResource Include="$(PayloadFile)" LogicalName="payload.zip" />
