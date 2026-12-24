@@ -25,6 +25,14 @@ public class ExportHttpTests
 
     [Fact]
     [Trait("Req", "FR-041")]
+    public async Task A_title_with_what_is_not_a_character_does_not_prevent_the_export()
+    {
+        await using var site = await StartAsync();
+        Assert.Equal(HttpStatusCode.OK, (await site.PostAsync("lettore", "/export/genera", ("formato", "Csv"), ("titolo", "Pr\uFFFFova \uFFFE"))).Status);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-041")]
     [Trait("Req", "FR-044")]
     [Trait("Req", "SEC-08")]
     public async Task An_excel_file_has_filters_types_history_and_no_formula()

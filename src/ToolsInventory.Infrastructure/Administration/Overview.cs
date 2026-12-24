@@ -16,7 +16,8 @@ namespace ToolsInventory.Infrastructure.Administration;
 /// <param name="Version">Version of the program.</param>
 /// <param name="ConnectionString">Database in use, or null.</param>
 /// <param name="Host">Settings written by Setup, or null in development.</param>
-public sealed record OverviewOptions(string Version, string? ConnectionString, HostSettings? Host);
+/// <param name="LogsDirectory">Where the site writes its log files, or null in development.</param>
+public sealed record OverviewOptions(string Version, string? ConnectionString, HostSettings? Host, string? LogsDirectory = null);
 
 /// <summary>
 /// Looks at every component when the page is opened, so a fault shows at once (FR-063). Each check has its own time
@@ -31,6 +32,9 @@ public sealed class Overview(
     // Jobs run every 15 minutes (DEC-009).
     private static readonly TimeSpan JobsWarning = TimeSpan.FromMinutes(35);
     public static readonly TimeSpan JobsError = TimeSpan.FromHours(2);
+
+    /// <summary>A run that ends later than now was recorded with a wrong clock: counted, it would hide for years that the jobs have stopped.</summary>
+    public static readonly TimeSpan ClockTolerance = TimeSpan.FromMinutes(10);
 
     /// <summary>A message that has been waiting for so long is stuck.</summary>
     public static readonly TimeSpan MailError = TimeSpan.FromHours(2);
@@ -57,6 +61,7 @@ public sealed class Overview(
             ("Server di posta", "/admin/posta", "Controlla i dati del server e invia una mail di prova.", true, MailServerAsync),
             ("Coda delle mail", "/admin/invii", "Guarda il motivo accanto a ogni mail, poi rimettila in coda.", true, token => MailQueueAsync(installation, token)),
             ("Certificato del sito", null, "Fallo rinnovare: dopo la scadenza il browser blocca il sito a tutti. Manuale operativo, §10.", false, _ => Task.FromResult(Certificate())),
+            ("File di log", null, "Il resto funziona, ma di un errore non resterebbe traccia. Sul server controlla lo spazio su disco e i permessi della cartella logs: manuale operativo, §8.", false, _ => Task.FromResult(Logs())),
             ("Eccezioni di sicurezza", null, null, false, _ => Task.FromResult(Exceptions())),
         ];
         return await Task.WhenAll(checks.Select(c => ExamineAsync(c.Name, c.Page, c.Advice, c.NeedsDatabase ? installation : null, c.Check, cancellationToken)));
@@ -168,8 +173,9 @@ public sealed class Overview(
         }
 
         await using var db = Open();
-        // The parts of a run have rows of their own: they say nothing about the run.
-        var last = await db.JobRuns.Where(r => r.Command == "run" && r.Succeeded == true).MaxAsync(r => r.EndedAt, cancellationToken);
+        // The parts of a run have rows of their own: they say nothing about the run. Nor does one of the future.
+        var future = time.GetUtcNow().UtcDateTime + ClockTolerance;
+        var last = await db.JobRuns.Where(r => r.Command == "run" && r.Succeeded == true && r.EndedAt < future).MaxAsync(r => r.EndedAt, cancellationToken);
         if (last is null)
         {
             return (HealthLevel.Error, "Nessuna esecuzione completata.");
@@ -237,6 +243,27 @@ public sealed class Overview(
         var left = certificate.NotAfter - time.GetLocalNow().DateTime;
         var text = string.Create(CultureInfo.InvariantCulture, $"{(left <= TimeSpan.Zero ? "Scaduto" : "Scade")} il {certificate.NotAfter:dd/MM/yyyy}.");
         return left <= TimeSpan.Zero ? new Finding(HealthLevel.Error, text) { Advice = "Il browser blocca il sito a tutti: fallo rinnovare subito. Manuale operativo, §10." } : left < TimeSpan.FromDays(CertificateWarningDays) ? (HealthLevel.Warning, text) : (HealthLevel.Good, text);
+    }
+
+    /// <summary>Tried for real: the program that writes them goes on in silence when it cannot, so that the site stays open.</summary>
+    private Finding Logs()
+    {
+        if (options.LogsDirectory is not { } folder)
+        {
+            return (HealthLevel.Good, "In sviluppo non serve.");
+        }
+
+        try
+        {
+            using var file = new FileStream(Path.Combine(folder, $"{Guid.NewGuid():N}.tmp"), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+            file.WriteByte(0);
+            file.Flush();
+            return (HealthLevel.Good, "Si scrivono.");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return (HealthLevel.Error, "Il sito non riesce a scriverli.");
+        }
     }
 
     private Finding Exceptions()

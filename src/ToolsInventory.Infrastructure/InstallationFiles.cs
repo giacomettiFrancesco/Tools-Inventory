@@ -113,7 +113,7 @@ public sealed class InstallationFiles(string dataDirectory)
     }
 
     private static T Read<T>(string path) =>
-        JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json) ?? throw new InvalidDataException($"{path} is empty.");
+        JsonSerializer.Deserialize<T>(WhenFree(() => File.ReadAllText(path)), Json) ?? throw new InvalidDataException($"{path} is empty.");
 
     // Written beside and then swapped: whoever reads finds the old content or the new one, never half of it.
     private static void Write<T>(string path, T value)
@@ -124,7 +124,32 @@ public sealed class InstallationFiles(string dataDirectory)
             JsonSerializer.Serialize(file, value, Json);
         }
 
-        File.Move(temporary, path, overwrite: true); // The permissions are those of the folder.
+        Replace(temporary, path); // The permissions are those of the folder.
+    }
 
+    public static void Replace(string temporary, string path) => WhenFree(() =>
+    {
+        File.Move(temporary, path, overwrite: true);
+        return true;
+    });
+
+    /// <summary>
+    /// Windows refuses to read or replace a file that somebody else, such as the jobs or the antimalware, has open. It is only for a
+    /// moment: a site that did not start for this would stay down until the next control.
+    /// </summary>
+    public static T WhenFree<T>(Func<T> use)
+    {
+        ArgumentNullException.ThrowIfNull(use);
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return use();
+            }
+            catch (Exception error) when (attempt < 20 && error is IOException or UnauthorizedAccessException && error is not (FileNotFoundException or DirectoryNotFoundException))
+            {
+                Thread.Sleep(100);
+            }
+        }
     }
 }

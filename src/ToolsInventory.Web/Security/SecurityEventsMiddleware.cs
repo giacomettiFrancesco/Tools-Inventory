@@ -22,15 +22,31 @@ public static partial class SecurityEvents
 
     [LoggerMessage(CalibrationVoided, LogLevel.Warning, "Calibration voided. User: {User}. Calibration: {Calibration}. Instrument: {Instrument}. Reference: {Reference}.")]
     public static partial void LogCalibrationVoided(ILogger logger, string user, int calibration, int instrument, string reference);
+
+    /// <summary>
+    /// The event log of Windows may be full or stopped, and then every logger has been tried and the file of the site has the event.
+    /// It must not make a success look like an error, nor prevent an administrator from repairing what has broken.
+    /// </summary>
+    internal static void Write(ILogger logger, Action<ILogger> write)
+    {
+        try
+        {
+            write(logger);
+        }
+        catch (AggregateException)
+        {
+            // Thrown by the framework when one of the loggers fails.
+        }
+    }
 }
 
 public sealed class SecurityEventLog(ILoggerFactory loggers, ICaller caller) : ISecurityEvents
 {
-    public void SettingChanged(string setting, string detail) =>
-        SecurityEvents.LogSettingChanged(loggers.CreateLogger(SecurityEvents.Category), caller.Name, setting, detail.ReplaceLineEndings(" "), caller.RequestId);
+    public void SettingChanged(string setting, string detail) => SecurityEvents.Write(
+        loggers.CreateLogger(SecurityEvents.Category), logger => SecurityEvents.LogSettingChanged(logger, caller.Name, setting, detail.ReplaceLineEndings(" "), caller.RequestId));
 
-    public void CalibrationVoided(int calibrationId, int instrumentId) =>
-        SecurityEvents.LogCalibrationVoided(loggers.CreateLogger(SecurityEvents.Category), caller.Name, calibrationId, instrumentId, caller.RequestId);
+    public void CalibrationVoided(int calibrationId, int instrumentId) => SecurityEvents.Write(
+        loggers.CreateLogger(SecurityEvents.Category), logger => SecurityEvents.LogCalibrationVoided(logger, caller.Name, calibrationId, instrumentId, caller.RequestId));
 }
 
 /// <summary>Records every refused request, wherever the refusal comes from.</summary>
@@ -48,8 +64,8 @@ public sealed class SecurityEventsMiddleware(RequestDelegate next, ILoggerFactor
         if (context.Response.StatusCode == StatusCodes.Status403Forbidden)
         {
             // Encoded and shortened: a line break in the address must not look like another event.
-            SecurityEvents.LogAccessDenied(
-                _logger, context.User.Identity?.Name ?? "-", method, path[..Math.Min(path.Length, MaximumPathLength)], context.TraceIdentifier);
+            SecurityEvents.Write(_logger, logger => SecurityEvents.LogAccessDenied(
+                logger, context.User.Identity?.Name ?? "-", method, path[..Math.Min(path.Length, MaximumPathLength)], context.TraceIdentifier));
         }
     }
 }

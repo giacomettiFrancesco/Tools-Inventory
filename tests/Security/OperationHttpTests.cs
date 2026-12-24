@@ -34,7 +34,7 @@ public class OperationHttpTests
         Assert.Equal(503, await HealthAsync(site, "jobs"));
 
         await using var db = site.Database.NewContext();
-        foreach (var (command, succeeded, minutes, expected) in ((string, bool, int, int)[])[("run", true, 121, 503), ("run", false, 1, 503), ("reminders", true, 1, 503), ("run", true, 118, 200)])
+        foreach (var (command, succeeded, minutes, expected) in ((string, bool, int, int)[])[("run", true, 121, 503), ("run", false, 1, 503), ("reminders", true, 1, 503), ("run", true, -600, 503), ("run", true, 118, 200)])
         {
             var ended = DateTime.UtcNow.AddMinutes(-minutes);
             await db.Database.ExecuteSqlAsync($"INSERT INTO ops.JobRun (Id, Command, StartedAt, EndedAt, Succeeded) SELECT COUNT(*) + 1, {command}, {ended}, {ended}, {succeeded} FROM ops.JobRun", Token);

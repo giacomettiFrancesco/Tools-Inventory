@@ -160,6 +160,27 @@ public sealed class ConnectionManagerTests : IAsyncLifetime
         Assert.False(await db.Installations.Select(i => i.MaintenanceOn).SingleAsync(Token));
     }
 
+    [Theory]
+    [InlineData(FileShare.ReadWrite | FileShare.Delete)] // The jobs read it at every run, and the antimalware whenever it changes.
+    [InlineData(FileShare.None)]
+    public async Task A_file_that_somebody_has_open_is_waited_for(FileShare share)
+    {
+        await FreeSoonAsync(() => Manager().Switch(new DatabaseTarget(Server, "Nuovo")));
+        await FreeSoonAsync(() => Assert.Equal((1, "Nuovo"), (_restarts, _files.ReadConnection().Current.Database)));
+
+        async Task FreeSoonAsync(Action meanwhile)
+        {
+            var open = new FileStream(_files.ConnectionFile, FileMode.Open, FileAccess.Read, share);
+            var released = Task.Run(async () =>
+            {
+                await Task.Delay(400, Token);
+                await open.DisposeAsync();
+            }, Token);
+            meanwhile();
+            await released;
+        }
+    }
+
     private static SqlTarget Target(InventoryDatabase database) =>
         new(Server, new SqlConnectionStringBuilder(database.ConnectionString).InitialCatalog);
 

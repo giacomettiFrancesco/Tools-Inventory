@@ -78,9 +78,10 @@ public sealed class JobsHealthCheck(IServiceScopeFactory scopes, TimeProvider ti
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
         await using var scope = scopes.CreateAsyncScope();
-        var limit = time.GetUtcNow().UtcDateTime - Overview.JobsError;
+        var now = time.GetUtcNow().UtcDateTime;
+        var (limit, future) = (now - Overview.JobsError, now + Overview.ClockTolerance);
         return await scope.ServiceProvider.GetRequiredService<InventoryDbContext>().JobRuns
-            .AnyAsync(r => r.Command == "run" && r.Succeeded == true && r.EndedAt >= limit, cancellationToken)
+            .AnyAsync(r => r.Command == "run" && r.Succeeded == true && r.EndedAt >= limit && r.EndedAt < future, cancellationToken)
             ? HealthCheckResult.Healthy()
             : HealthCheckResult.Unhealthy("The scheduled jobs have not completed a run for two hours.");
     }

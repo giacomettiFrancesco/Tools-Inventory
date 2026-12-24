@@ -138,6 +138,7 @@ public sealed class ChangeConnection(
             return test;
         }
 
+        var before = await monitor.GetAsync(cancellationToken);
         try
         {
             await unitOfWork.RunAsync(
@@ -145,8 +146,7 @@ public sealed class ChangeConnection(
                 async token =>
                 {
                     // Waits for the writes in progress; the next ones wait for this transaction and then find the maintenance.
-                    var status = await monitor.GetAsync(token);
-                    await settings.SetMaintenanceAsync(true, status.MaintenanceOn ? status.MaintenanceMessage : MaintenanceMessage, token);
+                    await settings.SetMaintenanceAsync(true, before.MaintenanceOn ? before.MaintenanceMessage : MaintenanceMessage, token);
                     test = await connections.TestAsync(target, token);
                     if (test.Accepted && test.Current is null)
                     {
@@ -169,7 +169,18 @@ public sealed class ChangeConnection(
         }
 
         monitor.Invalidate();
-        connections.Switch(target);
+        try
+        {
+            connections.Switch(target);
+        }
+        catch
+        {
+            // The site stays on this database and does not restart: nobody else would end the maintenance.
+            await unitOfWork.RunAsync(Operation.Administer, token => settings.SetMaintenanceAsync(before.MaintenanceOn, before.MaintenanceMessage, token), CancellationToken.None);
+            monitor.Invalidate();
+            throw;
+        }
+
         return test;
     }
 

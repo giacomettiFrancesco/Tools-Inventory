@@ -43,7 +43,7 @@ Quattro analisi sulle Fasi 1-3 (codice, interfaccia, sicurezza, manuali). I dife
 
 I punti su Setup sono stati chiusi con la Fase 6 (DEC-062…DEC-069).
 
-**Robustezza**, chiesta dal committente il 23/12/2026: fatta (DEC-079…081). Hanno una prova automatica: arresti ripetuti, avvio senza visitatori, processo bloccato, SQL Server chiuso, spento o interrotto, avvio prima del database. Restano il riavvio vero della macchina (HW-11) e il disco pieno, che qui non si può provocare senza rischi per il resto.
+**Robustezza**, chiesta dal committente il 23/12/2026: fatta (DEC-079…081). Hanno una prova automatica: arresti ripetuti, avvio senza visitatori, processo bloccato, SQL Server chiuso, spento o interrotto, avvio prima del database. Restano il riavvio vero della macchina (HW-11) e il disco pieno, che qui non si può provocare senza rischi per il resto. Seconda serie di prove il 24/12/2026 (DEC-115…117). Da fare: `/health/ready` che nota uno schema più vecchio.
 
 **Seconda prova di sicurezza e analisi del codice**, su tutto l'applicativo: fatte il 23/12/2026 (DEC-084…086). I due test di integrazione più lenti ora lavorano in parallelo.
 

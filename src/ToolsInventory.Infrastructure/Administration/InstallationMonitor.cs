@@ -45,7 +45,8 @@ public sealed partial class InstallationMonitor(MonitorOptions options, TimeProv
             {
                 // If something changes during the reading, the next request reads again.
                 var generation = Volatile.Read(ref _generation);
-                _status = await ReadAsync(cancellationToken);
+                // Everybody waits for this reading: it does not end because the one who has started it closes the browser.
+                _status = await ReadAsync(CancellationToken.None);
                 (_readAt, _readGeneration) = (time.GetTimestamp(), generation);
             }
 

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A long trial of the whole site under load and faults: see scripts/soak.ps1. It is not a test of the CI. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPublishable>false</IsPublishable>
+    <UsesSqlClient>true</UsesSqlClient>
+    <!-- Random numbers that only choose what to do, statements written here, a certificate made here, and errors that are the subject of the trial. -->
+    <NoWarn>$(NoWarn);CA5394;CA2100;CA5359;CA1031</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../src/ToolsInventory.DevAuth/ToolsInventory.DevAuth.csproj" />
+    <ProjectReference Include="../../src/ToolsInventory.Jobs/ToolsInventory.Jobs.csproj" />
+    <ProjectReference Include="../TestData/ToolsInventory.TestData.csproj" />
+    <Compile Include="../Integration/InventoryDatabase.cs" />
+  </ItemGroup>
+</Project>

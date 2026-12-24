@@ -25,6 +25,14 @@ public class ChangeConnectionTests
         Assert.Equal(answersBefore && changed, world.MaintenanceKept);
     }
 
+    [Fact]
+    public async Task If_the_new_connection_cannot_be_written_the_users_are_not_left_in_maintenance()
+    {
+        var world = new World(true, true) { CannotWrite = true };
+        await Assert.ThrowsAsync<IOException>(() => new ChangeConnection(world, world, world, world, world, world).ExecuteAsync(Target, TestContext.Current.CancellationToken));
+        Assert.False(world.MaintenanceKept);
+    }
+
     /// <summary>Every port of the use case, just enough to see what it does.</summary>
     private sealed class World(bool answersBefore, bool answersLater)
         : ICaller, IUnitOfWork, ISettingsStore, IConnectionManager, ISecurityEvents, IInstallationMonitor
@@ -61,7 +69,17 @@ public class ChangeConnectionTests
             return Task.CompletedTask;
         }
 
-        public void Switch(DatabaseTarget target) => Done.Add("switch");
+        public bool CannotWrite { get; init; }
+
+        public void Switch(DatabaseTarget target)
+        {
+            if (CannotWrite)
+            {
+                throw new IOException("The disk is full.");
+            }
+
+            Done.Add("switch");
+        }
 
         public Task<InstallationStatus> GetAsync(CancellationToken cancellationToken) => Task.FromResult(new InstallationStatus(
             true, true, false, null, new RoleMap(new Dictionary<AppRole, string> { [AppRole.Administrator] = "S-1-5-32-544" })));

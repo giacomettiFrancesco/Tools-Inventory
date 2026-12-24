@@ -63,6 +63,8 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 
 **Rifinitura dopo la prova d'uso:** scritta sul branch `feat/ux-4`, versione 0.17.0 (DEC-108…114). Quattro ruoli hanno provato il sito senza manuale. Pagina iniziale con tutta l'azienda, stampe e PDF da consegnare, registro modifiche che risponde per codice, messaggi che dicono che cosa è successo.
 
+**Robustezza, seconda parte:** scritta sul branch `test/robustness`, versione 0.18.0 (DEC-115…117). Guasti di ogni tipo su processo, database, IIS, orologio, file e posta, con persone finte al lavoro: 3.321 tarature confermate in 25 minuti e 375 durante 21 arresti forzati, tutte presenti una volta sola con i loro PDF. Nove difetti corretti. La prova si ripete con `scripts/soak.ps1`.
+
 **Prova su un server:** la guida è in [PROVA-SERVER.md](PROVA-SERVER.md), con e senza dominio.
 
 **Prossimo passo:** le risposte del committente a D16, D19 e D20 in [DOMANDE.md](DOMANDE.md), prima dell'import definitivo.
