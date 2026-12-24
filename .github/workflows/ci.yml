@@ -108,6 +108,8 @@ jobs:
           exit $LASTEXITCODE
       - name: Install, verify and remove the release file
         run: pwsh -NoProfile -File scripts/test-release.ps1
+      - name: The same with logins of SQL Server
+        run: pwsh -NoProfile -File scripts/test-release.ps1 -SqlLogins
 
   # The other job prepares IIS and the Hosting Bundle by itself, because its tests need them before Setup. Here Setup does it.
   clean-server:

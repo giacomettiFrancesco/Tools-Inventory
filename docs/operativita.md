@@ -117,7 +117,7 @@ Con gli utenti di SQL Server prepara:
    Import-Certificate -FilePath .\sql01.cer -CertStoreLocation Cert:\LocalMachine\Root
    ```
 
-   In `sqlServer` scrivi lo stesso nome del certificato. Alla scadenza va rinnovato allo stesso modo.
+   In `sqlServer` scrivi lo stesso nome del certificato. Alla scadenza va rinnovato allo stesso modo `[DA VERIFICARE]`.
 3. Un utente per chi installa, con i permessi della tabella più sotto. Bastano `CREATE ANY DATABASE` e `ALTER ANY LOGIN`.
 
 Gli utenti del sito e dei processi **li crea Setup**, con password casuali che nessuno deve conoscere. Se invece li vuole creare chi gestisce SQL Server, vedi §4.
@@ -282,7 +282,7 @@ Al file di risposte aggiungi:
   "sqlSetupLogin": "installatore"
 ```
 
-Setup chiede le password mentre scrivi il comando, senza mostrarle. Se lo lancia un programma, le legge da tre variabili d'ambiente e poi le toglie:
+Setup chiede le password dopo il comando, senza mostrarle mentre le scrivi. Se lo lancia un programma, le legge da tre variabili d'ambiente e poi le toglie:
 
 | Variabile | Di chi | Quando |
 |---|---|---|
