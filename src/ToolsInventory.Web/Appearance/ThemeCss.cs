@@ -56,6 +56,25 @@ public static class ThemeCss
         {
             css.Append(CultureInfo.InvariantCulture, $"--ti-{name}:{color};--ti-{name}-rgb:{color.R},{color.G},{color.B};");
         }
+
+        foreach (var (name, color) in ((string, RgbColor)[])
+        [
+            ("canvas", palette.Canvas), ("quiet", palette.Quiet), ("hover", palette.Hover), ("line", palette.Line),
+            ("good-shape", palette.GoodShape), ("warning-shape", palette.WarningShape), ("danger-shape", palette.DangerShape),
+            ("header-mark", palette.HeaderMark), ("on-header-secondary", palette.OnHeaderSecondary),
+            ("header-line", palette.HeaderLine), ("header-edge", palette.HeaderEdge),
+        ])
+        {
+            css.Append(CultureInfo.InvariantCulture, $"--ti-{name}:{color};");
+        }
+
+        foreach (var (name, subtle) in ((string, SubtleColor)[])
+        [
+            ("good", palette.GoodSubtle), ("warning", palette.WarningSubtle), ("danger", palette.DangerSubtle), ("neutral", palette.NeutralSubtle),
+        ])
+        {
+            css.Append(CultureInfo.InvariantCulture, $"--ti-{name}-fill:{subtle.Fill};--ti-{name}-line:{subtle.Line};--ti-on-{name}-fill:{subtle.On};--ti-link-on-{name}-fill:{subtle.Link};");
+        }
     }
 
     private static void AppendFonts(StringBuilder css, FontChoice font)

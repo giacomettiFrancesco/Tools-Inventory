@@ -4,16 +4,19 @@
 @{
     ViewData["Title"] = "Preferenze";
 }
-<h1>Preferenze</h1>
+<div class="ti-head">
+    <h1>Preferenze</h1>
+</div>
 <partial name="_SaveResult" model="(Model.Saved, (string?)null, false)" />
+<div class="ti-panel ti-pad ti-narrow">
 <p>La scelta vale solo per te e ti segue su ogni PC.</p>
 @if (Model.Own is null)
 {
     <p>Non hai ancora scelto: per ora vale il tema deciso per tutti, <strong>@PreferenzeModel.Label(Model.General).ToLowerInvariant()</strong>.</p>
 }
 <form method="post">
-    <fieldset class="mb-3">
-        <legend class="fs-5">Tema</legend>
+    <fieldset class="ti-choice">
+        <legend>Tema</legend>
         @foreach (var (value, help) in new[] { (ThemeMode.Light, "Sempre sfondo bianco"), (ThemeMode.Dark, "Sempre sfondo scuro, riposante con poca luce"), (ThemeMode.System, "Chiaro o scuro secondo l'impostazione di Windows") })
         {
             <div class="form-check">
@@ -23,5 +26,6 @@
             </div>
         }
     </fieldset>
-    <button class="btn btn-primary" type="submit">Salva</button>
+    <div class="ti-form-end"><button class="btn btn-primary ti-i-check" type="submit">Salva</button></div>
 </form>
+</div>

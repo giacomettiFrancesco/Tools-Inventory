@@ -34,6 +34,37 @@ public class CardTests(RunningBrowser running) : IClassFixture<RunningBrowser>
     }
 
     [Fact]
+    [Trait("Req", "FR-005")]
+    [Trait("Req", "FR-022")]
+    [Trait("Req", "NFR-08")]
+    public async Task The_scale_of_the_card_goes_up_to_the_due_date_and_only_draws_what_is_already_written()
+    {
+        await using var context = await running.SignInAsync("lettore");
+        var page = await context.NewPageAsync();
+        foreach (var status in (string[])["Valid", "Expired"])
+        {
+            await page.GotoAsync($"/strumenti?stato={status}");
+            var due = await page.Locator("tbody .ti-day").First.InnerTextAsync();
+            await page.Locator("tbody a[href^='/strumenti/']").First.ClickAsync();
+            var scale = page.Locator("svg.ti-interval");
+            await Assertions.Expect(scale).ToBeVisibleAsync();
+            await Assertions.Expect(scale).ToHaveAttributeAsync("aria-hidden", "true"); // The date is beside it, as text.
+            await Assertions.Expect(page.Locator(".ti-now-words")).ToContainTextAsync(due);
+            Assert.Equal(due, await scale.Locator("text.ti-interval-due").TextContentAsync());
+
+            // Today is before the due date, or after it when the instrument has expired; nothing goes beyond the end of the scale.
+            var (limit, today, end) = (await RightAsync("line.ti-interval-due"), await RightAsync("svg path"), await RightAsync(".ti-interval-all"));
+            Assert.Equal(status == "Expired", today > limit);
+            Assert.InRange(limit, 0, end + 1);
+            await page.EmulateMediaAsync(new() { Media = Media.Print });
+            Assert.False(await scale.IsVisibleAsync());
+            await page.EmulateMediaAsync(new() { Media = Media.Screen });
+
+            Task<double> RightAsync(string part) => scale.Locator(part).EvaluateAsync<double>("e => { const box = e.getBoundingClientRect(); return e.matches('path') ? (box.left + box.right) / 2 : box.right; }");
+        }
+    }
+
+    [Fact]
     [Trait("Req", "FR-020")]
     [Trait("Req", "FR-022")]
     public async Task The_new_due_date_follows_the_date_that_is_typed()

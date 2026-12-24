@@ -6,12 +6,13 @@
 <h1>Registro modifiche</h1>
 <partial name="_AdminMenu" />
 <p class="d-print-none">Persone, reparti e strumenti hanno il nome di oggi. Ciò che è stato registrato in quel momento è in <strong>Dati registrati</strong>.</p>
-<form method="get" class="row g-3 mb-4">
-    <div class="col-auto"><label class="form-label" for="strumento">Codice dello strumento</label><input class="form-control" id="strumento" name="strumento" value="@Model.Filter.Instrument" maxlength="50" autocomplete="off" title="Tutto ciò che lo riguarda: dati, condizione, responsabili, tarature, certificati e annulli" /></div>
-    <div class="col-auto"><label class="form-label" for="from">Dal</label><input class="form-control" type="date" id="from" name="from" value="@Model.Filter.From?.ToString("yyyy-MM-dd")" /></div>
-    <div class="col-auto"><label class="form-label" for="to">Al</label><input class="form-control" type="date" id="to" name="to" value="@Model.Filter.To?.ToString("yyyy-MM-dd")" /></div>
-    <div class="col-auto"><label class="form-label" for="actor">Autore</label><input class="form-control" id="actor" name="actor" value="@Model.Filter.Actor" maxlength="200" /></div>
-    <div class="col-auto"><label class="form-label" for="entity">Oggetto</label>
+<div class="ti-panel">
+<form method="get" class="ti-filters">
+    <div><label class="form-label" for="strumento">Codice dello strumento</label><input class="form-control" id="strumento" name="strumento" value="@Model.Filter.Instrument" maxlength="50" autocomplete="off" title="Tutto ciò che lo riguarda: dati, condizione, responsabili, tarature, certificati e annulli" /></div>
+    <div><label class="form-label" for="from">Dal</label><input class="form-control" type="date" id="from" name="from" value="@Model.Filter.From?.ToString("yyyy-MM-dd")" /></div>
+    <div><label class="form-label" for="to">Al</label><input class="form-control" type="date" id="to" name="to" value="@Model.Filter.To?.ToString("yyyy-MM-dd")" /></div>
+    <div><label class="form-label" for="actor">Autore</label><input class="form-control" id="actor" name="actor" value="@Model.Filter.Actor" maxlength="200" /></div>
+    <div><label class="form-label" for="entity">Oggetto</label>
         <select class="form-select" id="entity" name="entity">
             <option value="">Tutti</option>
             @if (Model.Filter.Entity is { Length: > 0 } typed && AuditText.Objects.All(o => o.Name != typed))
@@ -24,20 +25,20 @@
             }
         </select>
     </div>
-    <div class="col-auto"><label class="form-label" for="entityId">Numero interno</label><input class="form-control" id="entityId" name="entityId" value="@Model.Filter.EntityId" maxlength="100" title="Quello scritto in Dati registrati" /></div>
-    <div class="col-auto align-self-end"><button class="btn btn-primary" type="submit">Filtra</button> <a class="btn btn-outline-secondary" href="/admin/audit">Azzera</a></div>
+    <div><label class="form-label" for="entityId">Numero interno</label><input class="form-control" id="entityId" name="entityId" value="@Model.Filter.EntityId" maxlength="100" title="Quello scritto in Dati registrati" /></div>
+    <div class="ti-filters-do"><button class="btn btn-primary" type="submit">Filtra</button> <a class="btn btn-link" href="/admin/audit">Azzera</a></div>
 </form>
 @if (Model.Problem is { } problem)
 {
-    <p class="alert alert-danger" role="alert">@problem</p>
+    <p class="alert alert-danger ti-panel-note" role="alert">@problem</p>
 }
 else if (Model.Instrument is null && !string.IsNullOrWhiteSpace(Model.Filter.Instrument))
 {
-    <p role="status">Nessuno strumento ha il codice <strong>@Model.Filter.Instrument.Trim()</strong>. Controlla di averlo scritto per intero. Se è stato cambiato, cerca con quello di adesso.</p>
+    <p class="ti-empty ti-i-search" role="status">Nessuno strumento ha il codice <strong>@Model.Filter.Instrument.Trim()</strong>. Controlla di averlo scritto per intero. Se è stato cambiato, cerca con quello di adesso.</p>
 }
 else if (Model.Result.Total == 0)
 {
-    <p role="status">Nessuna modifica trovata@(Model.Instrument is { } unchanged ? $" per lo strumento {unchanged.Code}" : "").</p>
+    <p class="ti-empty ti-i-search" role="status">Nessuna modifica trovata@(Model.Instrument is { } unchanged ? $" per lo strumento {unchanged.Code}" : "").</p>
 }
 else
 {
@@ -45,10 +46,12 @@ else
     {
         <p class="d-none d-print-block mb-1">Filtri: @words</p>
     }
+    <div class="ti-bar">
     <p role="status">@Display.Count(Model.Result.Total, "modifica", "modifiche")@(Model.Instrument is { } about ? $" dello strumento {about.Code}" : ""), pagina @Model.Result.Number di @Model.Result.Count</p>
     <partial name="_Pager" model="new Pager(Model.Result.Number, Model.Result.Count, n => Model.LinkTo(n))" />
+    </div>
     <div class="table-responsive">
-        <table class="table table-sm ti-log">
+        <table class="table ti-rows ti-log mb-0">
             <thead><tr><th scope="col">Quando</th><th scope="col">Autore</th><th scope="col">Operazione</th><th scope="col">Oggetto</th><th scope="col">Che cosa è cambiato</th></tr></thead>
             <tbody>
                 @foreach (var row in Model.Result.Items)
@@ -116,3 +119,4 @@ else
     </div>
     <partial name="_Pager" model="new Pager(Model.Result.Number, Model.Result.Count, n => Model.LinkTo(n), IsRepeated: true)" />
 }
+</div>

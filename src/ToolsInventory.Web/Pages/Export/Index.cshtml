@@ -7,7 +7,9 @@
     var definition = Model.Definition;
     var fields = Model.PreviewFields;
 }
-<h1>Esporta</h1>
+<div class="ti-head">
+    <h1>Esporta</h1>
+</div>
 @if (Model.Problem is { } problem)
 {
     <p class="alert alert-danger" role="alert">@problem</p>
@@ -18,27 +20,27 @@ else if (Model.Saved)
 }
 @if (Model.Templates.Count > 0)
 {
-    <section class="mb-4" aria-labelledby="modelli">
-        <h2 class="fs-4" id="modelli">Modelli salvati</h2>
+    <section class="ti-panel ti-templates" aria-labelledby="modelli">
+        <h2 class="ti-i-document" id="modelli">Modelli salvati</h2>
         <ul class="list-group ti-form">
             @foreach (var template in Model.Templates.Take(ToolsInventory.Web.Pages.Export.IndexModel.TemplatesShown))
             {
-                <li class="list-group-item d-flex flex-wrap align-items-center gap-2">
-                    <span class="me-auto"><a href="@ExportQuery.Link(template.Definition)">@template.Name</a>@if (template.IsShared) { <text> </text><small class="text-body-secondary">condiviso</small> }</span>
+                <li class="list-group-item d-flex flex-wrap align-items-center">
+                    <span class="me-auto"><a href="@ExportQuery.Link(template.Definition)">@template.Name</a>@if (template.IsShared) { <text> </text><small class="ti-tag">condiviso</small> }</span>
                     <partial name="_TemplateDownload" model="template" />
                 </li>
             }
         </ul>
-        <p class="mt-2"><a href="/export/modelli">@(Model.Templates.Count > ToolsInventory.Web.Pages.Export.IndexModel.TemplatesShown ? $"Vedi tutti i {Model.Templates.Count} modelli" : "Gestisci i modelli")</a></p>
+        <p><a href="/export/modelli">@(Model.Templates.Count > ToolsInventory.Web.Pages.Export.IndexModel.TemplatesShown ? $"Vedi tutti i {Model.Templates.Count} modelli" : "Gestisci i modelli")</a></p>
     </section>
 }
 <form method="post" id="export" novalidate data-export-form>
     @* The first button of a form is the one that answers to the Enter key. *@
     <button class="visually-hidden" type="submit" name="azione" value="aggiorna" tabindex="-1" aria-hidden="true">Aggiorna</button>
-    <div class="row g-4">
-        <div class="col-lg-8">
-            <section aria-labelledby="condizioni">
-                <h2 class="fs-4" id="condizioni">1. Quali strumenti</h2>
+    <div class="ti-with-aside">
+        <div>
+            <section class="ti-panel ti-pad" aria-labelledby="condizioni">
+                <h2 class="ti-step" id="condizioni">1. Quali strumenti</h2>
                 @if (definition.Conditions.Count == 0)
                 {
                     <p>Tutti. Aggiungi una condizione per restringere.</p>
@@ -53,7 +55,7 @@ else if (Model.Saved)
                     var field = FieldCatalog.Find(condition.Field)!;
                     var complete = ExportRules.IsComplete(condition);
                     <fieldset class="ti-condition" data-condition>
-                        <legend class="fs-6">@field.Label</legend>
+                        <legend>@field.Label</legend>
                         <input type="hidden" name="f@(i)" value="@field.Key" />
                         <div class="row g-2 align-items-end">
                             <div class="col-md-4 @(field.Kind == FieldKind.Choice ? "align-self-start" : null)">
@@ -104,8 +106,8 @@ else if (Model.Saved)
                                     </div>
                                 }
                             }
-                            <div class="col-auto">
-                                <button class="btn btn-outline-secondary" type="submit" name="azione" value="togli-@i" aria-label="Togli la condizione su @field.Label">Togli</button>
+                            <div class="ti-condition-end">
+                                <button class="btn btn-sm btn-link ti-i-close" type="submit" name="azione" value="togli-@i" aria-label="Togli la condizione su @field.Label">Togli</button>
                             </div>
                         </div>
                         @if (!complete && Model.IsWrong(condition))
@@ -118,7 +120,7 @@ else if (Model.Saved)
                         }
                     </fieldset>
                 }
-                <div class="d-flex flex-wrap align-items-end gap-2 mb-4">
+                <div class="ti-more">
                     <div>
                         <label class="form-label" for="aggiungi">Nuova condizione su</label>
                         <select class="form-select" id="aggiungi" name="aggiungi">
@@ -128,13 +130,13 @@ else if (Model.Saved)
                             }
                         </select>
                     </div>
-                    <button class="btn btn-outline-primary" type="submit" name="azione" value="aggiungi">Aggiungi</button>
+                    <button class="btn btn-outline-primary ti-i-plus" type="submit" name="azione" value="aggiungi">Aggiungi</button>
                     <button class="btn btn-outline-primary" type="submit" name="azione" value="aggiorna">Aggiorna l'anteprima</button>
-                    <a class="btn btn-outline-secondary" href="/export">Ricomincia</a>
+                    <a class="btn btn-link" href="/export">Ricomincia</a>
                 </div>
             </section>
-            <section aria-labelledby="colonne">
-                <h2 class="fs-4" id="colonne">2. Quali colonne</h2>
+            <section class="ti-panel ti-pad" aria-labelledby="colonne">
+                <h2 class="ti-step" id="colonne">2. Quali colonne</h2>
                 @* Says that the list has been sent, also when every box is empty. *@
                 <input type="hidden" name="col" value="" />
                 <p data-content="History" hidden="@(!Model.OnlyHistory)">Lo storico ha sempre le stesse colonne: @string.Join("; ", GenerateExport.HistoryColumnNames).</p>
@@ -146,15 +148,15 @@ else if (Model.Saved)
                                 <input class="form-check-input" type="checkbox" id="col-@field.Key" name="col" value="@field.Key" checked="@chosen" />
                                 <label class="form-check-label" for="col-@field.Key">@field.Label</label>
                             </div>
-                            <button class="btn btn-sm btn-outline-secondary" type="submit" name="azione" value="su-@field.Key" aria-label="Su: @field.Label">Su</button>
-                            <button class="btn btn-sm btn-outline-secondary" type="submit" name="azione" value="giu-@field.Key" aria-label="Giù: @field.Label">Giù</button>
+                            <button class="btn btn-sm btn-link ti-i-up" type="submit" name="azione" value="su-@field.Key" aria-label="Su: @field.Label" title="Su"></button>
+                            <button class="btn btn-sm btn-link ti-i-down" type="submit" name="azione" value="giu-@field.Key" aria-label="Giù: @field.Label" title="Giù"></button>
                         </li>
                     }
                 </ol>
             </section>
         </div>
-        <section class="col-lg-4" aria-labelledby="documento">
-            <h2 class="fs-4" id="documento">3. Il file</h2>
+        <section class="ti-panel ti-pad ti-file-panel" aria-labelledby="documento">
+            <h2 class="ti-step" id="documento">3. Il file</h2>
             @if (Model.Preview is { } found)
             {
                 <p class="mb-2">
@@ -164,7 +166,7 @@ else if (Model.Saved)
             <p class="form-text mt-0" data-stale role="status"></p>
             <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
                 <input type="hidden" name="righe" value="" data-chosen-rows />
-                <button class="btn btn-primary" type="submit" formaction="/export/genera" name="formato" value="Xlsx">Scarica in Excel</button>
+                <button class="btn btn-primary ti-i-download" type="submit" formaction="/export/genera" name="formato" value="Xlsx">Scarica in Excel</button>
                 <button class="btn btn-outline-primary" type="submit" formaction="/export/genera" name="formato" value="Pdf">PDF</button>
                 <button class="btn btn-outline-primary" type="submit" formaction="/export/genera" name="formato" value="Csv">CSV</button>
                 <span data-chosen-text role="status"></span>
@@ -207,9 +209,9 @@ else if (Model.Saved)
                 <label class="form-check-label" for="inverso">Ordine al contrario</label>
             </div>
             <fieldset class="ti-condition">
-                <legend class="fs-6">Serve ancora? Salva come modello</legend>
+                <legend>Serve ancora? Salva come modello</legend>
                 <div class="d-flex flex-wrap align-items-end gap-2">
-                    <div>
+                    <div class="ti-whole">
                         <label class="form-label" for="modello">Nome del modello</label>
                         <input class="form-control" id="modello" name="modello" maxlength="@SaveTemplate.NameMaximumLength" autocomplete="off" aria-describedby="modello-help" />
                     </div>
@@ -229,17 +231,20 @@ else if (Model.Saved)
 </form>
 @if (Model.Preview is { } result)
 {
-    <h2 class="fs-4 mt-4">Anteprima</h2>
+    <h2 class="ti-section">Anteprima</h2>
     if (result.Total == 0)
     {
-        <p>Nessuno strumento corrisponde alle condizioni.</p>
+        <div class="ti-panel"><p class="ti-empty ti-i-search">Nessuno strumento corrisponde alle condizioni.</p></div>
     }
     else
     {
+        <div class="ti-panel">
+        <div class="ti-bar">
         <p>@(Model.OnlyHistory ? "Gli strumenti di cui il file contiene le tarature: " : "")@Display.Count(result.Total, "strumento", "strumenti"), pagina @result.Number di @result.Count. <span data-selection-help hidden>Spunta le righe per esportare solo quelle: la scelta resta anche cambiando pagina.</span></p>
         <partial name="_Pager" model="new Pager(result.Number, result.Count, n => ExportQuery.Link(definition, n))" />
+        </div>
         <div class="table-responsive">
-            <table class="table table-sm table-hover" data-selection="@Model.SelectionKey">
+            <table class="table table-sm table-hover ti-rows mb-0" data-selection="@Model.SelectionKey">
                 <thead>
                     <tr>
                         <th scope="col" data-select hidden><span class="visually-hidden">Scegli</span></th>
@@ -274,6 +279,7 @@ else if (Model.Saved)
             </table>
         </div>
         <partial name="_Pager" model="new Pager(result.Number, result.Count, n => ExportQuery.Link(definition, n), IsRepeated: true)" />
+        </div>
     }
 }
 @section Scripts {

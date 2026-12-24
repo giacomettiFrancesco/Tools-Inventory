@@ -247,6 +247,36 @@ public class PageTests(RunningBrowser running) : IClassFixture<RunningBrowser>
     }
 
     [Fact]
+    [Trait("Req", "NFR-08")]
+    public async Task Each_icon_is_a_drawing_of_the_file_and_stays_visible_with_the_colours_of_windows()
+    {
+        await using var context = await running.SignInAsync("gestore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/strumenti");
+        // The style sheet says how many drawings there are, one beside the other: a wrong number would cut all of them.
+        var problems = await page.EvaluateAsync<string[]>(
+            """
+            async () => {
+              const css = await (await fetch(document.querySelector('link[href*="site.css"]').href)).text();
+              const count = Number(/icons\.svg"\) .*? \/ (\d+)em/.exec(css)[1]);
+              const file = new DOMParser().parseFromString(await (await fetch("/img/icons.svg")).text(), "image/svg+xml").documentElement;
+              const used = [...css.matchAll(/--ti-icon: (\d+)/g)].map((m) => Number(m[1]));
+              return [
+                file.getAttribute("viewBox") === `0 0 ${count * 24} 24` && file.children.length === count ? "" : "The file has another number of drawings.",
+                Math.max(...used) < count ? "" : "There is no drawing with that number.",
+              ].filter((p) => p);
+            }
+            """);
+        Assert.Empty(problems);
+
+        await page.EmulateMediaAsync(new() { ForcedColors = ForcedColors.Active });
+        foreach (var part in (string[])[".nav-link", ".ti-status", ".btn-primary[href]"])
+        {
+            Assert.True(await page.Locator(part).First.EvaluateAsync<bool>("e => { const [sign, behind] = [getComputedStyle(e, '::before').backgroundColor, getComputedStyle(document.body).backgroundColor]; return sign !== behind && !sign.startsWith('rgba'); }"), $"The icon of {part} cannot be seen.");
+        }
+    }
+
+    [Fact]
     [Trait("Req", "FR-004")]
     public async Task An_item_of_a_list_is_changed_in_its_own_row()
     {

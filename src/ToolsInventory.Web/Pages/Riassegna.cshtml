@@ -3,7 +3,9 @@
 @{
     ViewData["Title"] = "Riassegna in blocco";
 }
-<h1>Riassegna in blocco</h1>
+<div class="ti-head">
+    <h1>Riassegna in blocco</h1>
+</div>
 @if (Model.Done is var (count, before, now))
 {
     <p class="alert alert-success" role="status">
@@ -16,7 +18,8 @@
 {
     <p class="alert alert-danger" role="alert">@refused</p>
 }
-<p>Passa tutti gli strumenti di una persona a un'altra, in un colpo solo: o tutti o nessuno.</p>
+<p class="ti-lead">Passa tutti gli strumenti di una persona a un'altra, in un colpo solo: o tutti o nessuno.</p>
+<div class="ti-panel">
 <ol class="ti-steps" aria-label="Passaggi">
     @{ var step = Model.From is null ? 0 : Model.To is null ? 1 : 2; }
     @foreach (var (name, i) in new[] { "Da chi", "A chi", "Conferma" }.Select((name, i) => (name, i)))
@@ -26,35 +29,39 @@
 </ol>
 @if (Model is { From: { } giver, To: { } receiver })
 {
-    <h2 class="fs-4">Controlla e conferma</h2>
+    <div class="ti-pad">
+    <h2>Controlla e conferma</h2>
     <div class="alert alert-warning">
         <p class="fs-5"><strong>@Display.Count(giver.Instruments, "strumento", "strumenti")</strong> da <strong>@giver.Name</strong> a <strong>@receiver.DisplayName</strong></p>
         <p>@receiver.Department @receiver.Mail</p>
         <p class="mb-0">Passano tutti, anche quelli dismessi. Dopo non si distinguono più da quelli che @receiver.DisplayName aveva già: per tornare indietro andrebbero riassegnati uno a uno.</p>
     </div>
-    <form method="post" class="d-flex gap-2">
+    <form method="post" class="ti-form-end">
         <input type="hidden" name="da" value="@giver.PersonId" />
         <input type="hidden" name="sid" value="@receiver.Sid" />
         <input type="hidden" name="attesi" value="@giver.Instruments" />
         <button class="btn btn-primary" type="submit">Passa @Display.Count(giver.Instruments, "strumento", "strumenti")</button>
         <a class="btn btn-outline-secondary" href="/riassegna?da=@giver.PersonId">Scegli un'altra persona</a>
     </form>
+    </div>
 }
 else if (Model.From is { } from)
 {
-    <h2 class="fs-4">A chi passano?</h2>
-    <p class="fs-5">Da <strong>@from.Name</strong>, @Display.Count(from.Instruments, "strumento", "strumenti"). <a href="/riassegna">Cambia persona</a></p>
+    <div class="ti-pad">
+    <h2>A chi passano?</h2>
+    <p>Da <strong>@from.Name</strong>, @Display.Count(from.Instruments, "strumento", "strumenti"). <a href="/riassegna">Cambia persona</a></p>
     <partial name="_PersonSearch" model="Model.Search" />
+    </div>
 }
 else if (Model.People.Count == 0)
 {
-    <p>Nessuno strumento ha un responsabile.</p>
+    <p class="ti-empty ti-i-user">Nessuno strumento ha un responsabile.</p>
 }
 else
 {
-    <h2 class="fs-4">Di chi sono adesso?</h2>
+    <h2 class="ti-panel-title">Di chi sono adesso?</h2>
     <div class="table-responsive">
-    <table class="table align-middle">
+    <table class="table table-hover ti-rows align-middle mb-0">
         <thead><tr><th scope="col">Responsabile attuale</th><th scope="col">Strumenti</th><th scope="col"><span class="visually-hidden">Azioni</span></th></tr></thead>
         <tbody>
             @* Who has left the company first: they are the usual reason to be here. *@
@@ -65,14 +72,15 @@ else
                         @person.Name
                         @if (Display.Problem(person.State) is { } problem)
                         {
-                            <span class="ti-status ti-status-warning small">@problem</span>
+                            <span class="ti-status ti-status-warning">@problem</span>
                         }
                     </td>
                     <td><a href="/strumenti?responsabile=@person.PersonId">@person.Instruments</a></td>
-                    <td class="text-end"><a class="btn btn-outline-primary btn-sm" href="/riassegna?da=@person.PersonId" aria-label="Riassegna gli strumenti di @person.Name">Riassegna</a></td>
+                    <td class="text-end"><a class="btn btn-outline-primary btn-sm ti-i-swap" href="/riassegna?da=@person.PersonId" aria-label="Riassegna gli strumenti di @person.Name">Riassegna</a></td>
                 </tr>
             }
         </tbody>
     </table>
     </div>
 }
+</div>

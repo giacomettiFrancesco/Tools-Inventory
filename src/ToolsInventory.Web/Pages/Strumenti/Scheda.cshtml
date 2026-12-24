@@ -12,35 +12,47 @@
     };
     var recorder = manager || User.HasClaim(AppClaims.Role, nameof(AppRole.Operator));
 }
-<p class="mb-2"><a href="/strumenti" data-back-to-list>Torna all'elenco</a></p>
-<div class="d-flex flex-wrap align-items-center gap-3 mb-3">
-    <h1 class="mb-0">@item.Code</h1>
-    @if (item.Status == InstrumentStatus.Expired)
-    {
-        <span class="fs-5 ti-status ti-status-error">Scaduto il @Display.Date(item.DueDate)</span>
-    }
-    else
-    {
-        <span class="fs-5"><partial name="_Status" model="item.Status" /></span>
-    }
-    @if (instrument.Condition.IsAway())
-    {
-        <span class="fs-5 ti-status ti-status-warning">@Display.Condition(instrument.Condition, instrument.ConditionSince)</span>
-    }
-    <span class="me-auto fs-5">@(item.DueDate is null || item.Status == InstrumentStatus.Expired ? "" : $"Scadenza {Display.Date(item.DueDate)}")</span>
+<p class="ti-back"><a class="ti-i-back" href="/strumenti" data-back-to-list>Torna all'elenco</a></p>
+<div class="ti-head">
+    <h1 class="ti-title-code">@item.Code</h1>
+    <p class="ti-head-about">@item.Description</p>
     <form method="post" asp-page="/Strumenti/Pdf" asp-route-id="@item.Id">
-        <button class="btn btn-outline-primary" type="submit">Scheda in PDF</button>
+        <button class="btn btn-outline-primary ti-i-file" type="submit">Scheda in PDF</button>
     </form>
     @if (manager)
     {
-        <a class="btn btn-outline-primary" href="/strumenti/@item.Id/modifica">Modifica</a>
+        <a class="btn btn-outline-primary ti-i-pencil" href="/strumenti/@item.Id/modifica">Modifica</a>
     }
     @if (recorder && instrument.Condition != InstrumentCondition.Retired)
     {
-        <a class="btn btn-primary" href="/strumenti/@item.Id/taratura">Registra taratura</a>
+        <a class="btn btn-primary ti-i-record" href="/strumenti/@item.Id/taratura">Registra taratura</a>
     }
 </div>
-<p class="fs-5">@item.Description</p>
+@* Above the message, that so comes between how it is and its data. Without one the two are a single panel. *@
+<div class="ti-panel ti-now-is">
+    <div class="ti-now-words">
+        @if (item.Status == InstrumentStatus.Expired)
+        {
+            <span class="ti-status ti-status-error">Scaduto il @Display.Date(item.DueDate)</span>
+        }
+        else
+        {
+            <partial name="_Status" model="item.Status" />
+            if (item.DueDate is not null)
+            {
+                <span class="ti-due">Scadenza @Display.Date(item.DueDate)</span>
+            }
+        }
+        @if (instrument.Condition.IsAway())
+        {
+            <span class="ti-status ti-status-warning">@Display.Condition(instrument.Condition, instrument.ConditionSince)</span>
+        }
+    </div>
+    @if (item.DueDate is { } due && Model.Calibrations.FirstOrDefault(c => c.Id == Model.CurrentCalibration)?.Date is { } from && from < due)
+    {
+        <partial name="_Interval" model="(from, due, Model.Today, Display.Level(item.Status))" />
+    }
+</div>
 @if (Model.Done is { } done)
 {
     @* Never the red box: it means that something has not been done. *@
@@ -52,9 +64,9 @@
         }
     </p>
 }
-<section aria-labelledby="dati">
+<section class="ti-panel" aria-labelledby="dati">
     <h2 class="visually-hidden" id="dati">Dati</h2>
-    <dl class="ti-facts">
+    <dl class="ti-facts ti-facts-card">
         <div><dt>Tipo</dt><dd>@item.Type</dd></div>
         @foreach (var (label, value) in optional.Where(f => !string.IsNullOrEmpty(f.Value)))
         {
@@ -106,16 +118,16 @@
         }
     </dl>
 </section>
-<section class="mb-4" aria-labelledby="tarature">
-    <h2 class="fs-4" id="tarature">Tarature</h2>
+<section class="ti-panel" aria-labelledby="tarature">
+    <h2 class="ti-panel-title" id="tarature">Tarature</h2>
     @if (Model.Calibrations.Count == 0)
     {
-        <p>Nessuna taratura registrata.</p>
+        <p class="ti-empty ti-i-record">Nessuna taratura registrata.</p>
     }
     else
     {
         <div class="table-responsive">
-            <table class="table ti-calibrations">
+            <table class="table ti-calibrations mb-0">
                 <thead><tr><th scope="col">Numero</th><th scope="col">Data</th><th scope="col">Esito</th><th scope="col">Decisione</th><th scope="col">Operatore</th><th scope="col">Note</th><th scope="col">Certificati</th><th scope="col"><span class="visually-hidden">Azioni</span></th></tr></thead>
                 <tbody>
                     @foreach (var calibration in Model.Calibrations)
@@ -127,23 +139,23 @@
         </div>
         @if (recorder && !manager && Model.CurrentCalibration is not null)
         {
-            <p class="small text-body-secondary mb-0">Una taratura sbagliata la annulla il Gestore. Poi se ne registra una nuova.</p>
+            <p class="ti-note ti-panel-end">Una taratura sbagliata la annulla il Gestore. Poi se ne registra una nuova.</p>
         }
     }
 </section>
-<div class="row g-4">
-    <section class="col-lg-6" aria-labelledby="responsabili">
-        <h2 class="fs-4" id="responsabili">Responsabili nel tempo</h2>
+<div class="ti-two">
+    <section class="ti-panel ti-pad" aria-labelledby="responsabili">
+        <h2 id="responsabili">Responsabili nel tempo</h2>
         @if (Model.Assignments.Count == 0)
         {
-            <p>Mai assegnato.</p>
+            <p class="ti-none">Mai assegnato.</p>
         }
         else
         {
-            <ul class="list-group">
+            <ul class="ti-timeline">
                 @foreach (var period in Model.Assignments)
                 {
-                    <li class="list-group-item">
+                    <li>
                         <strong>@period.Name</strong><br />
                         dal @Display.Time(period.StartedAt) @(period.EndedAt is null ? "a oggi" : $"al {Display.Time(period.EndedAt)}")<br />
                         <small class="text-body-secondary">Assegnato da @period.AssignedBy</small>
@@ -152,14 +164,14 @@
             </ul>
         }
     </section>
-    <section class="col-lg-6" aria-labelledby="condizione">
-        <h2 class="fs-4" id="condizione">Condizione nel tempo</h2>
+    <section class="ti-panel ti-pad" aria-labelledby="condizione">
+        <h2 id="condizione">Condizione nel tempo</h2>
         @if (manager)
         {
             @* The link beside the condition leads to a field inside: browsers open the form by themselves, also without scripts. *@
             <details class="ti-disclosure mb-3" open="@(Model.Problem is not null)">
-                <summary class="btn btn-outline-primary btn-sm">Cambia condizione</summary>
-                <form method="post" asp-page-handler="Condition" class="mt-3">
+                <summary class="btn btn-outline-primary btn-sm ti-i-pencil">Cambia condizione</summary>
+                <form method="post" asp-page-handler="Condition" class="ti-inset">
                     @if (Model.Problem is { } problem)
                     {
                         <p class="alert alert-danger" role="alert" id="condition-problem">@problem</p>
@@ -191,14 +203,14 @@
         }
         @if (details.ConditionChanges.Count == 0)
         {
-            <p>Nessun cambio di condizione.</p>
+            <p class="ti-none">Nessun cambio di condizione.</p>
         }
         else
         {
-            <ul class="list-group">
+            <ul class="ti-timeline">
                 @foreach (var change in details.ConditionChanges)
                 {
-                    <li class="list-group-item">
+                    <li>
                         <strong>@(change.From == change.To ? $"{Display.Label(change.To)}, aggiornamento" : $"Da {Display.Label(change.From).ToLowerInvariant()} a {Display.Label(change.To).ToLowerInvariant()}"), dal @Display.Date(change.Since)</strong><br />
                         @change.Reason<br />
                         <small class="text-body-secondary">@Display.Time(change.ChangedAt), @change.ChangedBy</small>

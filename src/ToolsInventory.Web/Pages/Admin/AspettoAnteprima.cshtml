@@ -18,13 +18,13 @@
     @foreach (var (theme, title) in new[] { ("light", "Tema chiaro"), ("dark", "Tema scuro") })
     {
         <section class="col-xl-6" aria-labelledby="preview-@theme">
-            <h2 class="fs-4" id="preview-@theme">@title</h2>
+            <h2 id="preview-@theme">@title</h2>
             <div class="ti-preview" data-bs-theme="@theme">
                 <div class="ti-header p-2 mb-3">
                     <span class="ti-brand"><partial name="_Logo" model="draft" /><span>@draft.Values.AppName</span></span>
                 </div>
-                <h3 class="fs-5">Elenco</h3>
-                <table class="table">
+                <h3>Elenco</h3>
+                <table class="table ti-rows">
                     <thead><tr><th scope="col">Codice</th><th scope="col">Descrizione</th><th scope="col">Stato</th></tr></thead>
                     <tbody>
                         <tr><td><a href="#preview-@theme">STR-00001</a></td><td>Calibro a corsoio</td><td><span class="ti-status ti-status-good">Valido</span></td></tr>
@@ -32,12 +32,12 @@
                         <tr><td><a href="#preview-@theme">STR-00003</a></td><td>Manometro</td><td><span class="ti-status ti-status-error">Scaduto</span></td></tr>
                     </tbody>
                 </table>
-                <h3 class="fs-5">Modulo</h3>
+                <h3>Modulo</h3>
                 <label class="form-label" for="sample-@theme">Descrizione</label>
                 <input class="form-control mb-2" id="sample-@theme" value="Calibro a corsoio" />
                 <button class="btn btn-primary" type="button">Salva</button>
                 <button class="btn btn-outline-primary" type="button">Esci senza salvare</button>
-                <h3 class="fs-5 mt-3">Mail</h3>
+                <h3 class="mt-3">Mail</h3>
                 <div class="ti-paper mb-3">
                     <strong>@draft.Values.AppName</strong>
                     <p class="mb-2">Uno strumento sotto la tua responsabilità scade tra 7 giorni.</p>
@@ -48,7 +48,7 @@
         </section>
     }
     <section class="col-xl-6" aria-labelledby="preview-paper">
-        <h2 class="fs-4" id="preview-paper">Documento</h2>
+        <h2 id="preview-paper">Documento</h2>
         <div class="ti-paper" data-bs-theme="light">
             <div class="d-flex justify-content-between mb-3"><strong>Elenco strumenti</strong><partial name="_Logo" model="draft" /></div>
             <table class="table table-sm mb-0"><thead><tr><th scope="col">Codice</th><th scope="col">Scadenza</th></tr></thead><tbody><tr><td>STR-00001</td><td>15/03/2027</td></tr></tbody></table>

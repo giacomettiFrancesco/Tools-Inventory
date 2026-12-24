@@ -4,6 +4,7 @@
     ViewData["Title"] = Model.Heading;
     ViewData["Closed"] = Model.IsMaintenance;
 }
+<div class="ti-panel ti-stop @(Model.IsMaintenance ? "ti-i-pause" : Model.Account is not null ? "ti-i-lock" : "ti-i-info")">
 <h1>@Model.Heading</h1>
 <p>@Model.Text</p>
 @if (Model.IsMaintenance)
@@ -11,7 +12,7 @@
     <p data-reopen="@Model.Address">Questa pagina si riapre da sola appena il sito torna disponibile.</p>
     @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Administrator)))
     {
-        <p><a href="/admin/manutenzione">Apri il pannello di amministrazione</a></p>
+        <p><a class="btn btn-outline-primary ti-i-sliders" href="/admin/manutenzione">Apri il pannello di amministrazione</a></p>
     }
 }
 else
@@ -26,9 +27,10 @@ else
     }
     if (!Model.IsOutsider)
     {
-        <p><a href="/">Torna alla pagina iniziale</a></p>
+        <p><a class="btn btn-outline-primary ti-i-back" href="/">Torna alla pagina iniziale</a></p>
     }
 }
+</div>
 @section Head {
     @if (Model.IsMaintenance)
     {

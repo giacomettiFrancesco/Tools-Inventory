@@ -14,9 +14,9 @@ public class ListTests(RunningBrowser running) : IClassFixture<RunningBrowser>
     [Theory]
     [Trait("Req", "FR-001")]
     [Trait("Req", "FR-030")]
-    [InlineData("/strumenti", 384, 8)]
-    [InlineData("/strumenti?reparto=1&reparto=2&reparto=3&reparto=4&condizione=InUse", 384, 7)]
-    [InlineData("/scadenziario?mese=2027-05", 560, 3)]
+    [InlineData("/strumenti", 320, 10)]
+    [InlineData("/strumenti?reparto=1&reparto=2&reparto=3&reparto=4&condizione=InUse", 360, 9)]
+    [InlineData("/scadenziario?mese=2027-05", 560, 5)]
     public async Task The_list_starts_on_the_first_screen(string path, int top, int rows)
     {
         await using var context = await running.SignInAsync("gestore");

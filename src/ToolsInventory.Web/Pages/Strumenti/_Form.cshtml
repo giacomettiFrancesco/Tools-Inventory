@@ -11,8 +11,9 @@
     <p class="alert alert-danger" role="alert">Non è stato salvato nulla. Correggi i campi segnalati.</p>
 }
 @* What comes back after an error or a conflict has not been saved yet: leaving loses it. *@
-<form method="post" class="row gx-4" novalidate data-unsaved="@(Model.Conflict || Model.Errors.Count > 0 ? "yes" : "no")">
+<form method="post" class="ti-panel ti-pad" novalidate data-unsaved="@(Model.Conflict || Model.Errors.Count > 0 ? "yes" : "no")">
     <input type="hidden" name="version" value="@Model.Version" />
+    <div class="row gx-3">
     @foreach (var (field, width) in Model.DescribingFields)
     {
         <div class="col-sm-6 col-lg-@width"><partial name="_Field" model="field" /></div>
@@ -29,8 +30,9 @@
     {
         <div class="col-sm-6 col-lg-@width"><partial name="_Field" model="field" /></div>
     }
-    <div class="col-12">
-        <button class="btn btn-primary" type="submit">Salva</button>
+    </div>
+    <div class="ti-form-end">
+        <button class="btn btn-primary ti-i-check" type="submit">Salva</button>
         <a class="btn btn-outline-secondary" href="@Model.CancelUrl" data-leave>Esci senza salvare</a>
     </div>
 </form>

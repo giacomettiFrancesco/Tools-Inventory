@@ -7,9 +7,9 @@
     ViewData["Title"] = $"Taratura di {item.Code}";
     var wrong = Model.Errors.GetValueOrDefault(RecordCalibration.DocumentField);
 }
-<div class="d-flex flex-wrap align-items-baseline gap-2 mb-2">
-    <h1 class="mb-0">Taratura di <a href="/strumenti/@item.Id">@item.Code</a></h1>
-    <span class="fs-5">@item.Description</span>
+<div class="ti-head">
+    <h1>Taratura di <a href="/strumenti/@item.Id">@item.Code</a></h1>
+    <p class="ti-head-about">@item.Description</p>
 </div>
 @if (Model.Before is var (number, code))
 {
@@ -35,37 +35,39 @@ else if (Model.Errors.Count > 0)
     <p class="alert alert-danger" role="alert">Non è stato salvato nulla. Correggi i campi segnalati<span data-without-script> e <strong>scegli di nuovo i PDF</strong></span>.</p>
 }
 @* Without scripts, after an answer of the server the PDFs must be chosen again. With them they stay, unless the number is another one: it may be written inside. *@
-<form method="post" enctype="multipart/form-data" class="row gx-4 gy-2 ti-record" data-calibration-form="@item.Id" data-keep-files="@(Model.Problem is null ? "yes" : null)">
-    <div class="col-lg-7">
+<form method="post" enctype="multipart/form-data" class="ti-record ti-with-aside" data-calibration-form="@item.Id" data-keep-files="@(Model.Problem is null ? "yes" : null)">
+    <div class="ti-panel ti-pad">
         <input type="hidden" name="RequestId" value="@Model.Input.RequestId" autocomplete="off" />
         <input type="hidden" name="Number" value="@Model.Input.Number" autocomplete="off" />
         <div class="row gx-4">
             @if (Model.Input.Number is { } mine)
             {
                 <div class="col-sm-6 mb-3">
-                    <p class="mb-0">Numero della taratura: <strong class="fs-4" data-number>@mine</strong></p>
+                    <p class="ti-number">Numero della taratura: <strong data-number>@mine</strong></p>
                     <p class="form-text mt-0 mb-0">È riservato a te per @RecordCalibration.Reservation.TotalHours ore: puoi scriverlo nel PDF.</p>
                 </div>
             }
             <div class="col-sm-6"><partial name="_Field" model="Model.DateField" /></div>
             @if (item.Condition != InstrumentCondition.Retired)
             {
-                <p class="col-12 small mb-2" aria-live="polite">Nuova scadenza: <strong data-new-due>@Model.NewDueDate(Model.Input.Date)</strong></p>
+                <p class="ti-foreseen ti-i-calendar" aria-live="polite">Nuova scadenza: <strong data-new-due>@Model.NewDueDate(Model.Input.Date)</strong></p>
             }
             @foreach (var (name, legend, help, options, value) in Model.Choices)
             {
                 var error = Model.Errors.GetValueOrDefault(name);
                 <div class="col-sm-6">
                     <fieldset class="mb-3" aria-describedby="@name-about @name-error">
-                        <legend class="fs-6 mb-0">@legend (obbligatorio)</legend>
+                        <legend class="form-label mb-0">@legend (obbligatorio)</legend>
                         <div id="@name-about" class="form-text mt-0 mb-1">@help</div>
+                        <div class="ti-options">
                         @foreach (var (option, label) in options)
                         {
-                            <div class="form-check form-check-inline mb-0">
+                            <div class="form-check">
                                 <input class="form-check-input" type="radio" name="@name" id="@name-@option" value="@(option ? "true" : "false")" required checked="@(value == option)" />
                                 <label class="form-check-label" for="@name-@option">@label</label>
                             </div>
                         }
+                        </div>
                         <div id="@name-error" class="text-danger small">@error</div>
                     </fieldset>
                 </div>
@@ -88,15 +90,17 @@ else if (Model.Errors.Count > 0)
             <ul class="list-group mt-2" aria-label="Certificati scelti" data-chosen hidden></ul>
         </div>
         <input type="hidden" name="prossimo" autocomplete="off" />
-        <button class="btn btn-primary" type="submit">Registra</button>
+        <div class="ti-form-end">
+        <button class="btn btn-primary ti-i-check" type="submit">Registra</button>
         <button class="btn btn-outline-primary" type="submit" data-next hidden></button>
         <a class="btn btn-outline-secondary" href="/strumenti/@item.Id">Torna alla scheda</a>
-        <span class="ms-2" role="status" data-progress></span>
+        <span role="status" data-progress></span>
+        </div>
     </div>
-    <aside class="col-lg-5" aria-labelledby="strumento">
-        <div class="ti-recap">
-            <h2 class="fs-5" id="strumento">Lo strumento</h2>
-            <dl class="ti-facts">
+    <aside aria-labelledby="strumento">
+        <div class="ti-panel ti-pad ti-recap">
+            <h2 id="strumento">Lo strumento</h2>
+            <dl class="ti-facts ti-facts-rows">
                 <div><dt>Matricola</dt><dd>@(item.Serial ?? "Non indicata")</dd></div>
                 <div><dt>Ubicazione</dt><dd>@item.Location</dd></div>
                 <div><dt>Stato</dt><dd><partial name="_Status" model="item.Status" /></dd></div>

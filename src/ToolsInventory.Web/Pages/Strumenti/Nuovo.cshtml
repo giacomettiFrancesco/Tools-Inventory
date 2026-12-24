@@ -3,7 +3,9 @@
 @{
     ViewData["Title"] = Model.Heading;
 }
-<h1>@Model.Heading</h1>
+<div class="ti-head">
+    <h1>@Model.Heading</h1>
+</div>
 <partial name="_Form" />
 @section Scripts {
     <script src="~/js/form.js" asp-append-version="true"></script>

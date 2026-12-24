@@ -4,11 +4,12 @@
     var item = Model.Item!;
     ViewData["Title"] = $"Responsabile di {item.Code}";
 }
-<h1>Responsabile di <a href="/strumenti/@item.Id">@item.Code</a></h1>
-<p class="fs-5">@item.Description</p>
-<div class="row">
-    <div class="col-lg-7">
-        <div class="ti-recap d-flex flex-wrap align-items-center gap-3 mb-4">
+<div class="ti-head">
+    <h1>Responsabile di <a href="/strumenti/@item.Id">@item.Code</a></h1>
+    <p class="ti-head-about">@item.Description</p>
+</div>
+<div class="ti-panel ti-pad ti-narrow">
+        <div class="ti-inset ti-person ti-i-user">
             <span class="me-auto">Ora: <strong>@(item.Responsible ?? "nessuno")</strong></span>
             @if (item.Responsible is not null)
             {
@@ -16,6 +17,5 @@
             }
         </div>
         <partial name="_PersonSearch" model="Model.Search" />
-        <p class="mt-4"><a class="btn btn-outline-secondary" href="/strumenti/@item.Id">Torna alla scheda</a></p>
-    </div>
+        <p class="ti-form-end"><a class="btn btn-outline-secondary ti-i-back" href="/strumenti/@item.Id">Torna alla scheda</a></p>
 </div>
