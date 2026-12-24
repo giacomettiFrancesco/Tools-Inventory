@@ -75,7 +75,7 @@ public sealed partial class InstallationMonitor(MonitorOptions options, TimeProv
         {
             // Short time-out: every request waits for this reading when the database is down.
             var connection = new SqlConnectionStringBuilder(options.ConnectionString) { ConnectTimeout = ConnectTimeoutSeconds };
-            await using var db = new InventoryDbContext(InventoryDbContext.OptionsFor(connection.ConnectionString));
+            await using var db = new InventoryDbContext(InventoryDbContext.OptionsFor(connection.ConnectionString, readsAgain: true));
             db.Database.SetCommandTimeout(ConnectTimeoutSeconds);
             var installation = await db.Installations.SingleOrDefaultAsync(cancellationToken);
             var groups = await db.RoleMappings.ToDictionaryAsync(m => m.Role, m => m.GroupSid, cancellationToken);

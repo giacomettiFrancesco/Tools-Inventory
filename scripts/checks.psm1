@@ -122,7 +122,7 @@ function Test-Coverage([string]$ReportPath, [string]$Assembly, [double]$Minimum)
 function Test-Benchmark($Recorded, $Measured) {
   if ($Recorded.processors -ne $Measured.processors) { return }
   foreach ($measure in $Measured.measures | Where-Object unit -In 'ms', 's') {
-    $before = ($Recorded.measures | Where-Object name -EQ $measure.name).value
+    $before = $Recorded.measures | Where-Object name -EQ $measure.name | ForEach-Object value # None for a new measure.
     $noise = $measure.unit -eq 's' ? 1 : 50
     if ($null -ne $before -and $measure.value -gt $before * 1.25 -and $measure.value - $before -gt $noise) {
       "$($measure.name): $before -> $($measure.value) $($measure.unit)"

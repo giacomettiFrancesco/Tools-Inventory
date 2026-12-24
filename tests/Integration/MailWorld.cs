@@ -56,9 +56,10 @@ internal sealed class MailWorld : IAsyncDisposable
 
     public ICaller Caller { get; set; } = new JobsCaller("SIM\\processi", "esecuzione-1");
 
-    public static MailOptions Options(bool allowUnencrypted = true, X509Certificate2? trusted = null) => new(
+    public static MailOptions Options(bool allowUnencrypted = true, X509Certificate2? trusted = null, X509Certificate2? authority = null) => new(
         "https://strumenti.example.invalid", ["localhost"], [], allowUnencrypted)
     {
+        Authority = authority,
         CertificateValidation = trusted is null ? null : (_, shown, _, _) => shown?.GetCertHashString() == trusted.Thumbprint,
     };
 

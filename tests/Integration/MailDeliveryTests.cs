@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MimeKit;
@@ -230,20 +232,8 @@ public class MailDeliveryTests
         other.Start();
         try
         {
-            using var key = System.Security.Cryptography.RSA.Create(2048);
-            var issuer = new System.Security.Cryptography.X509Certificates.CertificateRequest($"CN=Prova {Guid.NewGuid():N}", key, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
-            issuer.CertificateExtensions.Add(new System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension(true, false, 0, true));
-            using var authority = issuer.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(2));
-            using var own = System.Security.Cryptography.RSA.Create(2048);
-            var request = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=localhost", own, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
-            var names = new System.Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder();
-            names.AddDnsName("localhost");
-            request.CertificateExtensions.Add(names.Build());
-            request.CertificateExtensions.Add(new System.Security.Cryptography.X509Certificates.X509AuthorityInformationAccessExtension(
-                null, [$"http://127.0.0.1:{((System.Net.IPEndPoint)other.LocalEndpoint).Port}/{Guid.NewGuid():N}.cer"]));
-            using var bare = request.Create(authority, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1), Guid.NewGuid().ToByteArray());
-            using var withKey = System.Security.Cryptography.X509Certificates.RSACertificateExtensions.CopyWithPrivateKey(bare, own);
-            using var certificate = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12(withKey.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pfx), null);
+            using var authority = NewAuthority();
+            using var certificate = NewCertificate(authority, new X509AuthorityInformationAccessExtension(null, [$"http://127.0.0.1:{((System.Net.IPEndPoint)other.LocalEndpoint).Port}/{Guid.NewGuid():N}.cer"]));
 
             await using var world = await MailWorld.CreateAsync(Token, MailWorld.Options(allowUnencrypted: false), encryption: MailEncryption.StartTls);
             world.Relay.Certificate = certificate;
@@ -257,6 +247,59 @@ public class MailDeliveryTests
         }
     }
 
+    [Theory]
+    [Trait("Req", "SEC-12")]
+    [Trait("Req", "SEC-16")]
+    [InlineData(true)] // It says where the list of the revoked ones is, and that place does not answer: a server without Internet.
+    [InlineData(false)] // It says nothing, as those of many company authorities.
+    public async Task A_good_certificate_is_accepted_also_when_nobody_can_tell_whether_it_has_been_revoked(bool namesTheList)
+    {
+        var list = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        list.Start();
+        try
+        {
+            using var authority = NewAuthority();
+            using var certificate = NewCertificate(authority, namesTheList
+                ? CertificateRevocationListBuilder.BuildCrlDistributionPointExtension([$"http://127.0.0.1:{((System.Net.IPEndPoint)list.LocalEndpoint).Port}/{Guid.NewGuid():N}.crl"])
+                : null);
+            await using var world = await MailWorld.CreateAsync(Token, MailWorld.Options(allowUnencrypted: false, authority: authority), encryption: MailEncryption.StartTls);
+            world.Relay.Certificate = certificate;
+            await world.RunAsync(ManualTime.At(FirstDay, 8));
+            Assert.Null(Assert.Single(await world.QueueAsync()).LastError);
+            Assert.Single(world.Relay.Received);
+            Assert.False(list.Pending()); // Only the mail server has been contacted.
+        }
+        finally
+        {
+            list.Stop();
+        }
+    }
+
+    private static X509Certificate2 NewAuthority()
+    {
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest($"CN=Prova {Guid.NewGuid():N}", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(2));
+    }
+
+    /// <summary>For localhost, with one more thing written in it.</summary>
+    private static X509Certificate2 NewCertificate(X509Certificate2 authority, X509Extension? more)
+    {
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddDnsName("localhost");
+        request.CertificateExtensions.Add(names.Build());
+        if (more is not null)
+        {
+            request.CertificateExtensions.Add(more);
+        }
+
+        using var bare = request.Create(authority, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1), Guid.NewGuid().ToByteArray());
+        using var withKey = bare.CopyWithPrivateKey(key);
+        return X509CertificateLoader.LoadPkcs12(withKey.Export(X509ContentType.Pfx), null); // Windows wants a key it can find again.
+    }
     [Fact]
     [Trait("Req", "SEC-17")]
     [Trait("Req", "FR-065")]

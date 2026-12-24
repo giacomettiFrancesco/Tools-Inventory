@@ -16,7 +16,8 @@ public sealed partial class SqlLoginScriptTests : IAsyncLifetime
 {
     private readonly InstallationScriptOptions _options = new(
         TestDatabase.NewName(), $"{TestDatabase.NewName()}_web", $"{TestDatabase.NewName()}_jobs", Guid.NewGuid(), "SRV", IsTestCopy: true, Passwords: LoginPasswords.Given);
-    private readonly SqlConnection _connection = new(new SqlConnectionStringBuilder(TestDatabase.ServerConnectionString) { InitialCatalog = "master", Pooling = false }.ConnectionString);
+    private static readonly string Master = new SqlConnectionStringBuilder(TestDatabase.ServerConnectionString) { InitialCatalog = "master", Pooling = false }.ConnectionString;
+    private readonly SqlConnection _connection = new(Master);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -113,12 +114,15 @@ public sealed partial class SqlLoginScriptTests : IAsyncLifetime
             await TryAsync($"USE [{database}]; {give}; USE master;", $"USE [{database}]; {take}; USE master;");
         }
 
-        foreach (var (give, take) in new[]
-        {
-            ServerRole("sysadmin"), ServerRole("dbcreator"), ServerRole("serveradmin"), ServerRole("securityadmin"), ServerRole("processadmin"), ServerRole("bulkadmin"),
+        await using var platform = new SqlCommand("SELECT host_platform FROM sys.dm_os_host_info", _connection);
+        string[] onlyOnWindows = (string)(await platform.ExecuteScalarAsync(Token))! == "Windows" ? ["bulkadmin"] : [];
+        foreach (var (give, take) in ((string, string)[])
+        [
+            .. onlyOnWindows.Select(ServerRole),
+            ServerRole("sysadmin"), ServerRole("dbcreator"), ServerRole("serveradmin"), ServerRole("securityadmin"), ServerRole("processadmin"),
             Right("CONTROL SERVER"), Right("ALTER ANY LOGIN"), Right("ALTER ANY SERVER ROLE"), Right("IMPERSONATE ANY LOGIN"), Right("ALTER ANY CONNECTION"), Right("VIEW SERVER STATE"),
             Right($"IMPERSONATE ON LOGIN::[{_options.JobsLogin}]"), Right($"CONTROL ON LOGIN::[{_options.JobsLogin}]"), Right($"ALTER ON LOGIN::[{_options.JobsLogin}]"),
-        })
+        ])
         {
             await TryAsync(give, take);
         }
@@ -171,7 +175,7 @@ public sealed partial class SqlLoginScriptTests : IAsyncLifetime
         {
             if (++attempts == 1)
             {
-                await using var other = new SqlConnection(_connection.ConnectionString);
+                await using var other = new SqlConnection(Master); // An open connection no longer tells its password.
                 await other.OpenAsync(Token);
                 await using var first = new SqlCommand($"SET DEADLOCK_PRIORITY HIGH; BEGIN TRANSACTION; UPDATE [{table}] SET n = 1 WHERE id = 2;", other);
                 await first.ExecuteNonQueryAsync(Token);

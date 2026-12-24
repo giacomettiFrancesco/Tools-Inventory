@@ -23,6 +23,9 @@ public sealed record MailOptions(string SiteUrl, IReadOnlyList<string> Suffixes,
     /// <summary>For the tests, which have no public certificate.</summary>
     internal RemoteCertificateValidationCallback? CertificateValidation { get; init; }
 
+    /// <summary>For the tests: an authority trusted without touching the machine. Everything else is checked as always.</summary>
+    internal X509Certificate2? Authority { get; init; }
+
     public static MailOptions For(HostSettings host)
     {
         ArgumentNullException.ThrowIfNull(host);
@@ -63,7 +66,7 @@ public sealed class SmtpTransport(InventoryDbContext db, IPanelSettings settings
         }
 
         var password = server.UserName is null ? null : await PasswordAsync(cancellationToken);
-        var client = new RelayClient
+        var client = new RelayClient(options.Authority)
         {
             Timeout = TimeoutMilliseconds,
             SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
@@ -126,12 +129,25 @@ public sealed class SmtpTransport(InventoryDbContext db, IPanelSettings settings
     });
 
     /// <summary>To check a certificate it asks nobody but the relay: only who has been allowed by Setup is contacted (SEC-16).</summary>
-    private sealed class RelayClient : SmtpClient
+    private sealed class RelayClient(X509Certificate2? authority) : SmtpClient
     {
         protected override SslClientAuthenticationOptions GetSslClientAuthenticationOptions(string host, RemoteCertificateValidationCallback remoteCertificateValidationCallback)
         {
             var ssl = base.GetSslClientAuthenticationOptions(host, remoteCertificateValidationCallback);
-            ssl.CertificateChainPolicy = new X509ChainPolicy { DisableCertificateDownloads = true, RevocationMode = ssl.CertificateRevocationCheckMode };
+            ssl.CertificateChainPolicy = new X509ChainPolicy
+            {
+                DisableCertificateDownloads = true,
+                // One that this machine knows to be revoked is refused. Nobody is asked: a server without Internet would never have an
+                // answer, and would refuse every good certificate.
+                RevocationMode = X509RevocationMode.Offline,
+                VerificationFlags = X509VerificationFlags.IgnoreEndRevocationUnknown | X509VerificationFlags.IgnoreCertificateAuthorityRevocationUnknown,
+            };
+            if (authority is not null)
+            {
+                ssl.CertificateChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+                ssl.CertificateChainPolicy.CustomTrustStore.Add(authority);
+            }
+
             return ssl;
         }
     }

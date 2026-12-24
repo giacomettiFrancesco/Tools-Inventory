@@ -10,8 +10,9 @@ public static class ErrorMapping
 
     // Errors of this class or above, and the ones listed, mean that the server cannot be used now.
     private const byte ConnectionErrorClass = 17;
-    // 1205 is a deadlock: SQL Server has undone everything, and the next attempt succeeds.
-    private static readonly int[] ConnectionErrors = [-2, 1205, 4060, 18452, 18456];
+    // 0 and 3980: the connection was closed in the middle of an answer. 1205 is a deadlock: SQL Server has undone everything, and the
+    // next attempt succeeds.
+    private static readonly int[] ConnectionErrors = [-2, 0, 1205, 3980, 4060, 18452, 18456];
 
     // Somebody is working on SQL Server: a restore, a copy, a full disk. Whoever only looks does not notice.
     private const int ReadOnly = 3906;

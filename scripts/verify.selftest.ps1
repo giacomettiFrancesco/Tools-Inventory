@@ -66,6 +66,8 @@ try {
   $after = '{"processors":4,"measures":[{"name":"a","value":260,"unit":"ms"},{"name":"b","value":20,"unit":"ms"},{"name":"size","value":99,"unit":"KB"}]}' | ConvertFrom-Json
   Expect 'a slowdown of more than 25% fails' '^a: 200 -> 260 ms$' @(Test-Benchmark $before $after)
   Expect 'the same duration passes' '' @(Test-Benchmark $before $before)
+  $after.measures[0].name = 'new'
+  Expect 'a measure that was not there before is not compared' '' @(Test-Benchmark $before $after)
   $after.processors = 8
   Expect 'another machine is not compared' '' @(Test-Benchmark $before $after)
 
