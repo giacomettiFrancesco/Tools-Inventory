@@ -507,6 +507,7 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         try
         {
             log.WriteLine($"[eseguo] Arresto di {used.SiteUrl} e dei processi");
+            Mover.Stage?.Invoke("stopping");
             ServerMover.Stop(used);
             folder.KeepPasswords(SqlPasswordFile.NextOf(database.Target.Server), wanted); // Before they are set: whatever happens, they are not lost.
             Mover.Stage?.Invoke("kept");

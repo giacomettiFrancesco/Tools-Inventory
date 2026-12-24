@@ -557,6 +557,11 @@ public sealed class SqlLoginTests(SqlLoginInstallation installation) : IClassFix
         Assert.Equal(before, Kept);
         await RequireWorkingAsync(_context);
 
+        // A process that does not end must not leave the site stopped.
+        Assert.Equal(SetupOutcome.RolledBack, await Commands(log, failAt: "stopping").ChangePasswordsAsync(Token));
+        Assert.Equal(before, Kept);
+        await RequireWorkingAsync(_context);
+
         // Without the right on the logins each one changes its own. It stops between the two, and then it is repeated.
         await Assert.ThrowsAsync<PowerFailureException>(() => Commands(log, crashAt: "half", noRights: true).ChangePasswordsAsync(Token));
         Assert.True(await Commands(log, noRights: true).ChangePasswordsAsync(Token) == SetupOutcome.Completed, log.ToString());
