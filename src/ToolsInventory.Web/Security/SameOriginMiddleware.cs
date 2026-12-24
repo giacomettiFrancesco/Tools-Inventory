@@ -5,6 +5,8 @@ namespace ToolsInventory.Web.Security;
 /// <summary>
 /// Refuses writes that come from another site (SEC-04). It is a second barrier besides the antiforgery token:
 /// Windows sign-in is automatic, so any page the user visits could otherwise send requests on their behalf.
+/// Of what only reads, another site may give a link to follow, and nothing else: a page that opens can keep a number for the
+/// person (DEC-087) or ask other servers, and must not do it without being seen.
 /// </summary>
 public sealed class SameOriginMiddleware(RequestDelegate next)
 {
@@ -13,8 +15,8 @@ public sealed class SameOriginMiddleware(RequestDelegate next)
     {
         ArgumentNullException.ThrowIfNull(context);
         var request = context.Request;
-        if (HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method) || HttpMethods.IsOptions(request.Method)
-            || IsSameOrigin(request))
+        if (HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method) ? !IsLoadedByAnotherSite(request)
+            : HttpMethods.IsOptions(request.Method) || IsSameOrigin(request))
         {
             return next(context);
         }
@@ -22,6 +24,11 @@ public sealed class SameOriginMiddleware(RequestDelegate next)
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         return Task.CompletedTask;
     }
+
+    /// <summary>An image, a frame, a request of a script. A followed link takes the whole window: it navigates, and is a document.</summary>
+    private static bool IsLoadedByAnotherSite(HttpRequest request) =>
+        request.Headers["Sec-Fetch-Site"].ToString() is "cross-site" or "same-site"
+        && (request.Headers["Sec-Fetch-Mode"] != "navigate" || request.Headers["Sec-Fetch-Dest"] != "document");
 
     private static bool IsSameOrigin(HttpRequest request)
     {

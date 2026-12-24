@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Net.NetworkInformation;
 using System.Security.AccessControl;
-using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
 using System.Text;
 using System.Xml.Linq;
@@ -14,7 +13,17 @@ namespace ToolsInventory.Setup.Steps;
 /// <summary>Everything the customer prepares before Setup (Allegato C.2). It never changes anything.</summary>
 public sealed class PrerequisitesStep(SetupContext context, SetupAnswers? inUse = null) : ISetupStep
 {
+    public const string NeedsAdministrator = "avvia Setup come amministratore del server.";
     private const int WindowsServer2025Build = 26100;
+
+    public static bool IsAdministrator
+    {
+        get
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+    }
 
     public string Id => "prerequisites";
     public string Name => "Prerequisiti";
@@ -24,12 +33,9 @@ public sealed class PrerequisitesStep(SetupContext context, SetupAnswers? inUse 
         var answers = context.Answers;
         var problems = new List<string>(answers.Problems());
         problems.AddRange(context.Payload.Problems().Select(p => $"il pacchetto è danneggiato o modificato, scaricalo di nuovo: {p}"));
-        using (var identity = WindowsIdentity.GetCurrent())
+        if (!IsAdministrator)
         {
-            if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
-            {
-                problems.Add("avvia Setup come amministratore del server.");
-            }
+            problems.Add(NeedsAdministrator);
         }
 
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, WindowsServer2025Build))
@@ -44,6 +50,12 @@ public sealed class PrerequisitesStep(SetupContext context, SetupAnswers? inUse 
 
         problems.AddRange(CertificateProblems(answers));
         problems.AddRange(AccountProblems(answers));
+        // Where a feature is still missing, Windows starts the services when Setup adds it.
+        if (WindowsFeaturesStep.Missing().Count == 0 && Iis.IsServiceStopped)
+        {
+            problems.Add("i servizi web di Windows (WAS e W3SVC) sono fermi, e nessun sito può partire. Avvia W3SVC, poi ripeti.");
+        }
+
         var busy = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(e => e.Port).ToHashSet();
         foreach (var port in (int[])[answers.HttpsPort, answers.HttpPort])
         {

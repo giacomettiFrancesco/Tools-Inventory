@@ -134,7 +134,7 @@ Il database e il certificato restano: elimina `ToolsInventoryProva` da SQL Serve
 
 | Prova | Risultato atteso | Riga |
 |---|---|---|
-| Un utente entra senza password; uno fuori dai gruppi vede "Permesso mancante" | Sì | HW-2 |
+| Un utente entra senza password; uno fuori dai gruppi vede "Permesso mancante" con il proprio nome utente; da incognito si entra con un altro utente | Sì | HW-2 |
 | Verifica: SQL Server con Kerberos e certificato verificato | Nessuna attenzione | HW-3 |
 | Verifica: l'attività pianificata lavora sul database | OK | HW-5 |
 | Assegna un responsabile cercandolo per nome | Trovato, con la sua mail | HW-6 |

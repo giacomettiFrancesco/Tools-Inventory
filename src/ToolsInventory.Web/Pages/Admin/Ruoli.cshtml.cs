@@ -37,14 +37,6 @@ public sealed class RuoliModel(ListRoleGroups list, SearchGroups search, SetRole
 
     public Task<IActionResult> OnPostClearAsync(AppRole role, CancellationToken cancellationToken) => SaveAsync(role, null, cancellationToken);
 
-    public static string Label(AppRole role) => role switch
-    {
-        AppRole.Reader => "Lettore",
-        AppRole.Operator => "Operatore",
-        AppRole.Manager => "Gestore",
-        _ => "Amministratore",
-    };
-
     public static string Description(AppRole role) => role switch
     {
         AppRole.Reader => "Consulta ed esporta",

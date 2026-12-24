@@ -1,7 +1,10 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using Microsoft.Win32.SafeHandles;
 using ToolsInventory.Setup;
+using ToolsInventory.Setup.Operations;
 using ToolsInventory.Setup.Steps;
 using Xunit;
 
@@ -87,6 +90,77 @@ public sealed class SafetyTests : IDisposable
         var real = Directory.CreateDirectory(Path.Combine(_folder, "vera")).FullName;
         Directory.CreateSymbolicLink(context.Answers.InstallDirectory, real);
         Assert.Contains("collegamento", Assert.Single(new FilesStep(context).Check()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-071")]
+    public async Task While_a_command_is_at_work_no_other_one_can_undo_it()
+    {
+        var context = Context("programma");
+        var journal = new SetupJournal(context.JournalPath, context.Answers);
+        journal.Started("files");
+        journal.Completed("1.0.0");
+        journal.Begin(new ServerChange { Kind = ChangeKind.Update, Answers = context.Answers, Version = "2.0.0" });
+
+        // From another session, in the middle of the first one: the change that it finds is not interrupted.
+        using var second = new StringWriter();
+        var refused = new List<int>();
+        using var first = new Interrupted(async () =>
+        {
+            refused.Add(await Program.ExecuteAsync("rollback", context, _folder, second, new SetupOptions(Plan: true)));
+            refused.Add(await Program.ExecuteAsync("uninstall", context, _folder, second, new SetupOptions()));
+        });
+        Assert.Equal(SetupOutcome.Planned, await Program.RunAsync("rollback", context, _folder, first, new SetupOptions(Plan: true)));
+        Assert.Equal([1, 1], refused);
+        Assert.Equal(2, second.ToString().Split("un altro comando di Setup è al lavoro").Length - 1);
+        Assert.NotNull(new SetupJournal(context.JournalPath).Change);
+
+        // Then it is free again.
+        Assert.Equal(SetupOutcome.Planned, await Program.RunAsync("rollback", context, _folder, TextWriter.Null, new SetupOptions(Plan: true)));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-070")]
+    public async Task Without_the_rights_of_an_administrator_the_installation_says_only_that()
+    {
+        // The same person in an ordinary window: Windows takes the group of the administrators away from its token.
+        var administrators = new byte[SecurityIdentifier.MaxBinaryLength];
+        new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null).GetBinaryForm(administrators, 0);
+        var pinned = GCHandle.Alloc(administrators, GCHandleType.Pinned);
+        using var current = WindowsIdentity.GetCurrent(TokenAccessLevels.AllAccess);
+        Assert.True(CreateRestrictedToken(current.AccessToken, 1, 1, [new SidAndAttributes(pinned.AddrOfPinnedObject(), 0)], 0, 0, 0, 0, out var ordinary)); // 1: no privileges.
+        pinned.Free();
+        using (ordinary)
+        {
+            using var log = new StringWriter();
+            var context = Context("programma");
+            var outcome = await WindowsIdentity.RunImpersonatedAsync(ordinary, () => Program.RunAsync("install", context, _folder, log, new SetupOptions(Plan: true)));
+            Assert.Equal((SetupOutcome.ChecksFailed, $"[controllo] avvia Setup come amministratore del server.{Environment.NewLine}"), (outcome, log.ToString()));
+        }
+    }
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern bool CreateRestrictedToken(
+        SafeHandle token, uint flags, uint disabled, SidAndAttributes[] toDisable, uint deleted, nint toDelete, uint restricted, nint toRestrict, out SafeAccessTokenHandle created);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct SidAndAttributes(nint Sid, uint Attributes);
+
+    /// <summary>Something else happens at the first line that a command writes.</summary>
+    private sealed class Interrupted(Func<Task> meanwhile) : StringWriter
+    {
+        private bool _done;
+
+        public override void WriteLine(string? value)
+        {
+            base.WriteLine(value);
+            if (!_done)
+            {
+                _done = true;
+                meanwhile().GetAwaiter().GetResult();
+            }
+        }
     }
 
     [Theory]
@@ -182,6 +256,14 @@ public sealed class SafetyTests : IDisposable
 
         Assert.Equal(before, Directory.GetDirectories(Path.GetTempPath(), "ToolsInventory-*")); // Nothing is left behind.
     }
+
+    [Theory]
+    [Trait("Req", "SEC-15")]
+    [InlineData("CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US", true)]
+    [InlineData("CN=\"Prova, O=Microsoft Corporation, x\", O=Un'altra, C=IT", false)]
+    [InlineData("CN=Microsoft Corporation, O=Microsoft Corporation Italia, C=IT", false)]
+    [InlineData("", false)]
+    public void Only_the_organisation_of_the_signer_counts(string subject, bool isMicrosoft) => Assert.Equal(isMicrosoft, HostingBundleStep.IsMicrosoft(subject));
 
     [Fact]
     public void The_signature_of_microsoft_is_recognised_and_an_altered_file_is_not()

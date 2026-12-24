@@ -10,7 +10,6 @@ using ToolsInventory.Application.Mail;
 using ToolsInventory.DevAuth;
 using ToolsInventory.Infrastructure;
 using ToolsInventory.Infrastructure.Administration;
-using ToolsInventory.Tests.Integration;
 using Xunit;
 
 namespace ToolsInventory.Tests.Security;
@@ -240,6 +239,8 @@ public class WordsTests
         // A form must not be sent again by itself, and an administrator still finds the way to the panel.
         Assert.Contains("data-reopen=\"/\"", (await site.PostAsync("gestore", "/strumenti/nuovo", ("Code", "X"))).RawBody, StringComparison.Ordinal);
         Assert.Contains("href=\"/admin/manutenzione\"", (await site.GetAsync("amministratore", "/preferenze")).RawBody, StringComparison.Ordinal);
+        // An address that a browser would read as another site is not one of the pages to go back to.
+        Assert.Contains("data-reopen=\"/\"", (await site.GetAsync("gestore", "http://localhost//example.invalid/x")).RawBody, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -254,6 +255,25 @@ public class WordsTests
         {
             Assert.Matches($"<h1[^>]*>{Regex.Escape(entry.Groups[2].Value.Trim())}</h1>", (await site.GetAsync("gestore", entry.Groups[1].Value)).RawBody);
         }
+    }
+
+    [Theory]
+    [Trait("Req", "SEC-02")]
+    [InlineData("esterno", "/", "non è abilitato a entrare", false)] // In no group: every page is closed, also the home page.
+    [InlineData("lettore", "/elenchi/tipi", "non è abilitato a questa pagina", true)]
+    public async Task Who_may_not_enter_reads_with_which_account_and_whom_to_call(string user, string path, string reason, bool withHome)
+    {
+        await using var site = await Site.StartAsync();
+        var page = await site.GetAsync(user, path);
+        Assert.Equal(HttpStatusCode.Forbidden, page.Status);
+        Assert.Contains(reason, page.Body, StringComparison.Ordinal);
+        Assert.Contains("contatta l'amministratore di sistema", page.Body, StringComparison.Ordinal);
+        Assert.Contains($"<strong>SIM\\{user}</strong>", page.RawBody, StringComparison.Ordinal);
+        Assert.Contains("finestra in incognito", page.Body, StringComparison.Ordinal);
+        Assert.Equal(withHome, page.Body.Contains("Torna alla pagina iniziale", StringComparison.Ordinal)); // It would show this same page again.
+
+        // Not where it says nothing useful.
+        Assert.DoesNotContain("incognito", (await site.GetAsync("lettore", "/inesistente")).Body, StringComparison.Ordinal);
     }
 
     [Theory]

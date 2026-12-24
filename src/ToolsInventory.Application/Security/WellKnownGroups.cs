@@ -8,11 +8,12 @@ namespace ToolsInventory.Application.Security;
 /// </summary>
 public static partial class WellKnownGroups
 {
-    // Everyone, Anonymous, Interactive, Authenticated Users, the NTLM / local-account contexts, and the
-    // built-in Users / Guests / Pre-Windows 2000 groups: each is held by far more people than a role should be.
+    // Everyone, Anonymous, Network, Interactive, Authenticated Users, This Organization, the NTLM / local-account contexts, what
+    // a domain controller adds to every sign-in (S-1-18), and the built-in Users / Guests / Pre-Windows 2000 groups: each is held by
+    // far more people than a role should be.
     private static readonly HashSet<string> Universal = new(StringComparer.OrdinalIgnoreCase)
     {
-        "S-1-1-0", "S-1-5-7", "S-1-5-4", "S-1-5-11", "S-1-5-113", "S-1-5-114",
+        "S-1-1-0", "S-1-5-7", "S-1-5-2", "S-1-5-4", "S-1-5-11", "S-1-5-15", "S-1-5-113", "S-1-5-114", "S-1-18-1", "S-1-18-2",
         "S-1-5-32-545", "S-1-5-32-546", "S-1-5-32-554",
     };
 

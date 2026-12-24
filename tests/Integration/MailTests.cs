@@ -1,13 +1,9 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using MimeKit;
-using ToolsInventory.Application;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.Mail;
 using ToolsInventory.Domain.Instruments;
-using ToolsInventory.Infrastructure.Mail;
 using ToolsInventory.Infrastructure.Persistence;
-using ToolsInventory.TestData;
 using Xunit;
 
 namespace ToolsInventory.Tests.Integration;

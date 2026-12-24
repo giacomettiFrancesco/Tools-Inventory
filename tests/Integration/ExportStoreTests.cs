@@ -125,7 +125,7 @@ public class ExportStoreTests(LargeDatabase large) : IClassFixture<LargeDatabase
         var store = new ExportStore(db);
         int[] ids = [3, 7, 11, 500];
         var rows = new List<HistoryRow>();
-        await foreach (var row in store.ReadHistoryAsync(ids, Token))
+        await foreach (var row in store.ReadHistoryAsync(ids).WithCancellation(Token))
         {
             rows.Add(row);
         }

@@ -54,7 +54,6 @@ public interface IQueuedMail
     OutgoingMail Message { get; }
     string Recipient { get; }
     MailState State { get; }
-    int Attempts { get; }
 
     void Suppress();
 

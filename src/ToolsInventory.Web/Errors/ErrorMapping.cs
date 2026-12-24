@@ -58,11 +58,11 @@ public static class ErrorMapping
         WriteRefusedException { Reason: WriteRefusal.Maintenance } refused =>
             ("Manutenzione in corso", refused.UserMessage ?? "Il sito è chiuso per un intervento. I dati già salvati non cambiano."),
         WriteRefusedException { Reason: WriteRefusal.WrongDatabase } =>
-            ("Database non valido", "Il database collegato non è più quello di questo sito, oppure è stato dismesso. Avvisa chi amministra l'applicativo."),
+            ("Database non valido", "Il database collegato non è più quello di questo sito, oppure è stato dismesso. Contatta l'amministratore di sistema."),
         WriteRefusedException =>
-            ("Server non attivo", "L'applicativo ora lavora su un altro server. Se vedi ancora questa pagina tra qualche minuto, avvisa chi lo amministra."),
+            ("Server non attivo", "L'applicativo ora lavora su un altro server. Se vedi ancora questa pagina tra qualche minuto, contatta l'amministratore di sistema."),
         _ when IsDatabaseFull(error) =>
-            ("Spazio esaurito", "L'archivio dei dati è pieno: non è stato salvato nulla. Puoi continuare a consultare. Avvisa subito chi amministra l'applicativo."),
+            ("Spazio esaurito", "L'archivio dei dati è pieno: non è stato salvato nulla. Puoi continuare a consultare. Contatta subito l'amministratore di sistema."),
         _ when IsDatabaseReadOnly(error) =>
             ("Modifiche sospese", "In questo momento l'archivio dei dati si può solo consultare: non è stato salvato nulla. Riprova tra qualche minuto."),
         _ when IsDatabaseUnavailable(error) =>
@@ -71,13 +71,13 @@ public static class ErrorMapping
         {
             StatusCodes.Status400BadRequest => ("Richiesta non valida", "La pagina potrebbe essere rimasta aperta troppo a lungo. Ricaricala e riprova."),
             StatusCodes.Status401Unauthorized => ("Accesso non riuscito", "Accedi al PC con il tuo utente aziendale e riprova."),
-            StatusCodes.Status403Forbidden => ("Permesso mancante", "Il tuo utente non è abilitato a questa operazione. Se ti serve, chiedi a chi amministra l'applicativo."),
+            StatusCodes.Status403Forbidden => ("Permesso mancante", "Il tuo utente non è abilitato a questa pagina. Se ti serve, contatta l'amministratore di sistema."),
             StatusCodes.Status404NotFound => ("Pagina non trovata", "L'indirizzo non esiste o non è più valido."),
             StatusCodes.Status405MethodNotAllowed => ("Richiesta non valida", "Questa operazione non esiste."),
             StatusCodes.Status413PayloadTooLarge => ("File troppo grande", "Il file supera il limite consentito: non è stato salvato nulla. Torna indietro e scegline uno più piccolo."),
             StatusCodes.Status504GatewayTimeout => ("Tempo scaduto", "L'operazione ha richiesto troppo tempo ed è stata interrotta. Riprova."),
             StatusCodes.Status429TooManyRequests => ("Troppe richieste", "Attendi qualche secondo e riprova."),
-            _ => ("Errore imprevisto", "L'operazione non è riuscita. Se si ripete, comunica il codice qui sotto a chi amministra l'applicativo."),
+            _ => ("Errore imprevisto", "L'operazione non è riuscita. Se si ripete, comunica il codice qui sotto all'amministratore di sistema."),
         },
     };
 }

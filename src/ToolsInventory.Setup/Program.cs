@@ -117,7 +117,9 @@ public static class Program
         {
             return await ExecuteAsync(request.Command, new SetupContext(answers, payload) { Passwords = passwords }, directory, Console.Out, request.Options);
         }
-        catch (Exception error) when (error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or SqlException or TimeoutException)
+#pragma warning disable CA1031 // Last barrier: whoever has started it needs the reason and an exit code, not the trace of a program that has crashed.
+        catch (Exception error)
+#pragma warning restore CA1031
         {
             await Console.Error.WriteLineAsync(error.Message);
             return 1;
@@ -132,7 +134,10 @@ public static class Program
             case "verify":
                 return await VerifyAsync(InstalledContext(context), log);
             case "uninstall":
-                return Uninstall(context, log) ? 0 : 1;
+                using (var alone = Hold(context, log))
+                {
+                    return alone is not null && Uninstall(context, log) ? 0 : 1;
+                }
         }
 
         var outcome = await RunAsync(command, context, scriptDirectory, log, options);
@@ -159,6 +164,22 @@ public static class Program
                     await log.WriteLineAsync($"[controllo] {problem}");
                 }
 
+                return SetupOutcome.ChecksFailed;
+            }
+        }
+
+        using var alone = Hold(context, log);
+        if (alone is null)
+        {
+            return SetupOutcome.ChecksFailed;
+        }
+
+        if (command is "install" or "attach")
+        {
+            // Alone: without rights the other checks could not even look, or would report what is not true.
+            if (!PrerequisitesStep.IsAdministrator)
+            {
+                await log.WriteLineAsync($"[controllo] {PrerequisitesStep.NeedsAdministrator}");
                 return SetupOutcome.ChecksFailed;
             }
 
@@ -196,6 +217,33 @@ public static class Program
             "sql-passwords" => await commands.ChangePasswordsAsync(CancellationToken.None),
             _ => throw new ArgumentOutOfRangeException(nameof(command)),
         };
+    }
+
+    /// <summary>
+    /// One command at a time, whoever starts it. The change of another one that is still at work looks like one that was interrupted,
+    /// and undoing it in the middle would leave the server half way. Null when somebody else is at work.
+    /// </summary>
+    private static Mutex? Hold(SetupContext context, TextWriter log)
+    {
+        try
+        {
+            // Only its existence counts, not who owns it. Windows forgets it when the program ends, however it ends.
+            var folder = Path.GetFullPath(context.Answers.DataDirectory).TrimEnd('\\').Replace('\\', '/').ToUpperInvariant();
+            var held = new Mutex(initiallyOwned: false, $@"Global\ToolsInventory.Setup {folder}", out var isFirst);
+            if (isFirst)
+            {
+                return held;
+            }
+
+            held.Dispose();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Of somebody else, with other rights.
+        }
+
+        log.WriteLine("[controllo] un altro comando di Setup è al lavoro su questo server. Aspetta che finisca, poi ripeti.");
+        return null;
     }
 
     /// <summary>What is on this server now: answers and version of the journal, which a command may just have changed.</summary>

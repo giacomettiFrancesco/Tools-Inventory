@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using MimeKit;
 using ToolsInventory.Application;
 using ToolsInventory.Application.Mail;
 using ToolsInventory.Infrastructure.Mail;

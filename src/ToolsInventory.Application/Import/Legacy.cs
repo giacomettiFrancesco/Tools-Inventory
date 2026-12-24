@@ -93,7 +93,6 @@ public sealed record LegacyCalibration
 
 public sealed record LegacyDocument
 {
-    public required int Line { get; init; }
     public required string CalibrationLegacyId { get; init; }
     public required string Path { get; init; }
     public required string FileName { get; init; }

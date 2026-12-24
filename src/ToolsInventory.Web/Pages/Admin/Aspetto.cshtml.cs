@@ -43,6 +43,13 @@ public sealed class AspettoModel(
 
     public string? Problem { get; private set; }
 
+    public IEnumerable<FormField> TextFields =>
+    [
+        Text(nameof(Values.AppName), "Nome dell'applicativo", Values.AppName, AppearanceValues.AppNameMaximumLength),
+        Text(nameof(Values.CompanyName), "Ragione sociale", Values.CompanyName, AppearanceValues.CompanyNameMaximumLength),
+        Text(nameof(Values.FooterText), "Testo a piè di pagina", Values.FooterText, AppearanceValues.FooterMaximumLength),
+    ];
+
     public IEnumerable<ColorChoice> Colors
     {
         get
@@ -142,6 +149,8 @@ public sealed class AspettoModel(
     {
         Editor = await open.ExecuteAsync(cancellationToken);
         Values = typed?.Clean() ?? Editor.Draft.Values;
-        ViewData["Errors"] = Errors;
     }
+
+    private FormField Text(string name, string label, string? value, int maximum) =>
+        new(name, label, value) { MaximumLength = maximum, Help = $"Al massimo {maximum} caratteri.", Error = Errors.GetValueOrDefault(name) };
 }

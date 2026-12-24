@@ -2,6 +2,7 @@ using System.Globalization;
 using ToolsInventory.Application;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.Mail;
+using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Instruments;
 using ToolsInventory.Domain.People;
 
@@ -55,6 +56,21 @@ public static class Display
         (condition == InstrumentCondition.Untraceable ? "non è rintracciabile" : $"è {Label(condition).ToLowerInvariant()}") + (since is null ? "" : $" dal {Date(since)}");
 
     public static string Label(InstrumentSort sort) => Labels.Of(sort);
+
+    public static string Label(AppRole role) => role switch
+    {
+        AppRole.Reader => "Lettore",
+        AppRole.Operator => "Operatore",
+        AppRole.Manager => "Gestore",
+        _ => "Amministratore",
+    };
+
+    /// <summary>How often an instrument is calibrated.</summary>
+    public static string Interval(Instrument instrument)
+    {
+        ArgumentNullException.ThrowIfNull(instrument);
+        return !instrument.SubjectToCalibration ? "Non soggetto a taratura" : instrument.IntervalMonths is { } months ? Count(months, "mese", "mesi") : "Non indicato";
+    }
 
     public static string Label(MailKind kind) => kind switch
     {

@@ -65,7 +65,7 @@ public sealed class AppearanceStore(InventoryDbContext db, TimeProvider time) : 
 
     public async Task<StoredImage?> ReadImageAsync(int id, CancellationToken cancellationToken) =>
         await db.AppearanceImages.Where(i => i.Id == id)
-            .Select(i => new StoredImage(i.Id, i.Format, i.Width, i.Height, i.Content)).SingleOrDefaultAsync(cancellationToken);
+            .Select(i => new StoredImage(i.Format, i.Width, i.Height, i.Content)).SingleOrDefaultAsync(cancellationToken);
 
     public Task<bool> IsPublishedImageAsync(int id, CancellationToken cancellationToken) =>
         db.Appearances.AnyAsync(a => a.PublishedAt != null && (a.LogoId == id || a.DarkLogoId == id || a.IconId == id), cancellationToken);

@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 using ToolsInventory.Application;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Instruments;
-using ToolsInventory.Infrastructure.Persistence;
 using Xunit;
 
 namespace ToolsInventory.Tests.Integration;

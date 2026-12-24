@@ -261,7 +261,7 @@ public static class AuditText
             case "Assignment" or "InstrumentConditionChange" when names.InstrumentOf(row) is not null:
                 return kind;
             case "RoleMapping" when Enum.TryParse<AppRole>(row.EntityId, out var role):
-                return $"{kind} {RoleName(role)}";
+                return $"{kind} {Display.Label(role)}";
             case "Setting":
                 return $"{kind} {SectionName(row.EntityId)}";
             case "Export":
@@ -278,14 +278,6 @@ public static class AuditText
     private static string SectionName(string section) => section switch { "rules" => "regole", "mail" => "posta", "documents" => "documenti", "connection" => "database", _ => section };
 
     private static string Internal(int id) => string.Create(CultureInfo.InvariantCulture, $"(numero interno {id})");
-
-    public static string RoleName(AppRole role) => role switch
-    {
-        AppRole.Reader => "Lettore",
-        AppRole.Operator => "Operatore",
-        AppRole.Manager => "Gestore",
-        _ => "Amministratore",
-    };
 
     /// <summary>Only what is different. Empty when nothing can be said better than with the stored data.</summary>
     public static IReadOnlyList<AuditChange> Changes(AuditRow row, AuditNames names)
@@ -372,7 +364,7 @@ public static class AuditText
         "Condition" or "From" or "To" when Enum.TryParse<InstrumentCondition>(value, out var condition) => Labels.Of(condition),
         "Origin" when Enum.TryParse<CalibrationOrigin>(value, out var origin) => origin == CalibrationOrigin.Imported ? "importata" : "registrata qui",
         "AccountState" when Enum.TryParse<AccountState>(value, out var state) => Display.Problem(state) ?? "attivo",
-        "Role" when Enum.TryParse<AppRole>(value, out var role) => RoleName(role),
+        "Role" when Enum.TryParse<AppRole>(value, out var role) => Display.Label(role),
         "Theme" or "DefaultTheme" when Enum.TryParse<ThemeMode>(value, out var theme) => theme switch { ThemeMode.Light => "chiaro", ThemeMode.Dark => "scuro", _ => "come il sistema" },
         "Section" => SectionName(value),
         "Definition" => Definition(value) ?? value,

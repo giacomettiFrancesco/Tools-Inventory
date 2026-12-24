@@ -51,7 +51,7 @@ public sealed class SqlPasswordFile(string path)
     {
         try
         {
-            var clear = ProtectedData.Unprotect(File.ReadAllBytes(Path), Purpose, DataProtectionScope.LocalMachine);
+            var clear = ProtectedData.Unprotect(InstallationFiles.WhenFree(() => File.ReadAllBytes(Path)), Purpose, DataProtectionScope.LocalMachine);
             return new Dictionary<string, string>(JsonSerializer.Deserialize<Dictionary<string, string>>(clear) ?? [], StringComparer.OrdinalIgnoreCase);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or JsonException)
@@ -62,12 +62,8 @@ public sealed class SqlPasswordFile(string path)
 
     /// <summary>The permissions are those of the folder, closed to both accounts: Setup then opens the file to one of them.</summary>
     [SupportedOSPlatform("windows")]
-    public void Write(IReadOnlyDictionary<string, string> passwords)
-    {
-        var temporary = Path + ".new";
-        File.WriteAllBytes(temporary, ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(passwords), Purpose, DataProtectionScope.LocalMachine));
-        File.Move(temporary, Path, overwrite: true);
-    }
+    public void Write(IReadOnlyDictionary<string, string> passwords) =>
+        InstallationFiles.Write(Path, ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(passwords), Purpose, DataProtectionScope.LocalMachine));
 }
 
 /// <summary>What has to be known about signing in to SQL Server with a password.</summary>

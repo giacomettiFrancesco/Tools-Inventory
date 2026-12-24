@@ -1,6 +1,6 @@
 # Tools Inventory, manuale operativo
 
-Per il reparto ICT. Versione 0.21 del programma. Tutti i nomi sono inventati: sostituiscili con i tuoi, ma non scriverli nel repository, che è pubblico.
+Per il reparto ICT. Versione 0.22 del programma. Tutti i nomi sono inventati: sostituiscili con i tuoi, ma non scriverli nel repository, che è pubblico.
 
 `[DA VERIFICARE]` indica ciò che è stato letto nel codice ma si può confermare solo sull'ambiente reale: dominio, gMSA, relay di posta, istanza SQL.
 
@@ -49,6 +49,7 @@ Senza argomenti si apre la procedura guidata, che chiede che cosa vuoi fare. Gli
 - `--plan` mostra che cosa farebbe, senza modificare nulla. Vale con tutti, tranne `verify` e `uninstall`.
 - Su un server già installato il file di risposte può contenere **solo ciò che cambia**, o mancare: il resto viene dal diario. Se la cartella delle impostazioni non è quella iniziale, indicala con `dataDirectory`.
 - Ogni intervento viene scritto nel diario prima di cominciare. Se fallisce, Setup rimette tutto com'era. Se si interrompe, per esempio per un riavvio, esegui `rollback`: finché non lo fai gli altri comandi si fermano.
+- Un comando alla volta: se un altro è ancora al lavoro sulla stessa installazione, Setup lo dice e non fa nulla. Aspetta che finisca.
 - Attivazioni, aggiornamenti, modifiche e spostamenti finiscono nel Registro eventi, evento 4010.
 
 ## 3. Prerequisiti

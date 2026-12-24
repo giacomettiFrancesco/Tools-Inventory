@@ -104,7 +104,7 @@ public sealed class Payload(PayloadManifest manifest, Func<Stream>? open)
     {
         using var stream = (open ?? throw new InvalidDataException($"I file della versione {Version} non sono integri e questo pacchetto ne contiene un'altra."))();
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
-        foreach (var (name, hash) in manifest.Files)
+        foreach (var name in manifest.Files.Keys)
         {
             var entry = archive.GetEntry(name);
             if (!IsSafe(name) || entry is null)
@@ -115,7 +115,12 @@ public sealed class Payload(PayloadManifest manifest, Func<Stream>? open)
             var path = Path.Combine(directory, name);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             entry.ExtractToFile(path);
-            if (Hash(File.OpenRead(path)) != hash)
+        }
+
+        // As they are on the disk. Not one by one while they are written: each would wait for the antivirus, more than half of the time.
+        foreach (var (name, hash) in manifest.Files)
+        {
+            if (Hash(File.OpenRead(Path.Combine(directory, name))) != hash)
             {
                 throw new InvalidDataException($"Il pacchetto è stato modificato: {name}.");
             }

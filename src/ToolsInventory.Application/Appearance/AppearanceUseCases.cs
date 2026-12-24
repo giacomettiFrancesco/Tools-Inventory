@@ -11,12 +11,11 @@ public enum ImageSlot
     Icon = 3,
 }
 
-/// <param name="Id">Identifier, part of the address of the image: a new image has a new address.</param>
 /// <param name="Format">PNG or JPEG.</param>
 /// <param name="Width">Width in pixels.</param>
 /// <param name="Height">Height in pixels.</param>
 /// <param name="Content">The file as it was uploaded.</param>
-public sealed record StoredImage(int Id, LogoFormat Format, int Width, int Height, byte[] Content);
+public sealed record StoredImage(LogoFormat Format, int Width, int Height, byte[] Content);
 
 /// <summary>An appearance ready to be used. Version 0 is the original one, which needs no database.</summary>
 public sealed record AppearanceSnapshot(int Version, AppearanceValues Values, IReadOnlyDictionary<ImageSlot, int> Images)

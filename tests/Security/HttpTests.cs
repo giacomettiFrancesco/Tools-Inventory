@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
@@ -141,6 +142,32 @@ public partial class HttpTests(RunningApp running) : IClassFixture<RunningApp>
         Assert.DoesNotContain("unsafe", SecurityHeadersMiddleware.ContentSecurityPolicy, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [Trait("Req", "SEC-06")]
+    [InlineData("/lib/bootstrap/bootstrap.min.css", true)]
+    [InlineData("/js/calibration.js", true)]
+    [InlineData("/tema/0.css", true)]
+    [InlineData("/tema/caratteri/SourceSans3-Regular.ttf", true)]
+    [InlineData("/", false)] // The size of a page must not depend on what it contains together with what comes from the address.
+    [InlineData("/strumenti?testo=prova", false)]
+    public async Task Only_what_is_the_same_for_everybody_is_compressed(string path, bool compressed)
+    {
+        using var plain = await SendAsync(HttpMethod.Get, "gestore", path);
+        using var request = Request(HttpMethod.Get, "gestore", path);
+        request.Headers.Add("Accept-Encoding", "gzip, br");
+        using var response = await running.App.GetTestClient().SendAsync(request, Token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(compressed ? ["br"] : [], response.Content.Headers.ContentEncoding);
+        Assert.Equal(Header(plain, "Cache-Control"), Header(response, "Cache-Control"));
+        if (compressed)
+        {
+            Assert.Equal("Accept-Encoding", Header(response, "Vary"));
+            await using var content = new BrotliStream(await response.Content.ReadAsStreamAsync(Token), CompressionMode.Decompress);
+            using var whole = new MemoryStream();
+            await content.CopyToAsync(whole, Token);
+            Assert.Equal(await plain.Content.ReadAsByteArrayAsync(Token), whole.ToArray());
+        }
+    }
     [Fact]
     [Trait("Req", "SEC-13")]
     public async Task Errors_show_a_reference_and_no_technical_detail()

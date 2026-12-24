@@ -3,7 +3,6 @@ using System.Net.Sockets;
 using System.Security.Principal;
 using Microsoft.Data.SqlClient;
 using ToolsInventory.Infrastructure;
-using ToolsInventory.Infrastructure.Administration;
 using ToolsInventory.Infrastructure.Persistence;
 using ToolsInventory.Setup.Steps;
 
@@ -45,6 +44,9 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
 
     /// <summary>False only in the tests: leaves the server as a power failure would.</summary>
     public bool UndoOnFailure { get; init; } = true;
+
+    /// <summary>How long the site may take to start. Shorter only in the tests of a version that never starts.</summary>
+    public TimeSpan StartTimeout { get; init; } = Verification.DefaultStartTimeout;
 
     /// <summary>FR-071: maintenance, copy of the database, new version beside the old one, schema, switch, verification.</summary>
     public async Task<SetupOutcome> UpdateAsync(CancellationToken cancellationToken)
@@ -537,7 +539,9 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
             folder.KeepPasswords(database.Target.Server, wanted, onlyThese: true);
             changed = true;
         }
-        catch (Exception error) when (UndoOnFailure && error is SqlException or TimeoutException or IOException or UnauthorizedAccessException or InvalidOperationException)
+#pragma warning disable CA1031 // Whatever the reason, the site must start again.
+        catch (Exception error) when (UndoOnFailure)
+#pragma warning restore CA1031
         {
             log.WriteLine($"[errore] {error.Message}");
             changed = await KeepWhatWorksAsync();
@@ -572,9 +576,11 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
             {
                 return await database.CloseSessionsAsync([used.WebSqlLogin, used.JobsSqlLogin], cancellationToken);
             }
-            catch (SqlException error)
+#pragma warning disable CA1031 // The site must start again all the same.
+            catch (Exception error)
+#pragma warning restore CA1031
             {
-                log.WriteLine($"[errore] {error.Message}"); // The site must start again all the same.
+                log.WriteLine($"[errore] {error.Message}");
                 return false;
             }
         }
@@ -590,7 +596,9 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
                     return (web, jobs) == wanted;
                 }
             }
-            catch (Exception error) when (error is SqlException or IOException or UnauthorizedAccessException)
+#pragma warning disable CA1031 // As above: whatever the reason, the site must start again.
+            catch (Exception error)
+#pragma warning restore CA1031
             {
                 log.WriteLine($"[errore] {error.Message}");
             }
@@ -602,10 +610,17 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
     private void Start(SetupContext context)
     {
         log.WriteLine($"[eseguo] Avvio di {context.SiteUrl}");
-        var tasks = new ScheduledTaskStep(context);
-        tasks.Undo(); // Stopped, they are disabled: made again they work.
-        tasks.Apply();
-        new StartSiteStep(context).Apply();
+        try
+        {
+            new StartSiteStep(context).Apply();
+        }
+        finally
+        {
+            // Each one whatever happens to the other: people can work without the jobs, and the jobs without the site.
+            var tasks = new ScheduledTaskStep(context);
+            tasks.Undo(); // Stopped, they are disabled: made again they work.
+            tasks.Apply();
+        }
     }
 
     /// <summary>Before a removal: an interrupted change may have left parts that the answers in use do not name.</summary>
@@ -1089,13 +1104,13 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         }
     }
 
-    private static async Task<IReadOnlyList<string>> FaultsAsync(SetupContext context, CancellationToken cancellationToken) =>
-        [.. (await new Verification(context).RunAsync(cancellationToken, NotDuringChange)).Where(r => r.Status == CheckStatus.Failed).Select(r => r.Id)];
+    private async Task<IReadOnlyList<string>> FaultsAsync(SetupContext context, CancellationToken cancellationToken) =>
+        [.. (await new Verification(context) { StartTimeout = StartTimeout }.RunAsync(cancellationToken, NotDuringChange)).Where(r => r.Status == CheckStatus.Failed).Select(r => r.Id)];
 
     /// <summary>A fault that was there before does not prevent a change, which may be made to repair it.</summary>
-    private static async Task RequireNoNewFaultAsync(SetupContext to, IReadOnlyList<string> before, CancellationToken cancellationToken)
+    private async Task RequireNoNewFaultAsync(SetupContext to, IReadOnlyList<string> before, CancellationToken cancellationToken)
     {
-        var failed = (await new Verification(to).RunAsync(cancellationToken, NotDuringChange)).Where(r => r.Status == CheckStatus.Failed && !before.Contains(r.Id)).ToList();
+        var failed = (await new Verification(to) { StartTimeout = StartTimeout }.RunAsync(cancellationToken, NotDuringChange)).Where(r => r.Status == CheckStatus.Failed && !before.Contains(r.Id)).ToList();
         if (failed.Count > 0)
         {
             throw new InvalidOperationException($"la verifica non è riuscita: {string.Join("; ", failed.Select(r => $"{r.Name}: {r.Detail}"))}");

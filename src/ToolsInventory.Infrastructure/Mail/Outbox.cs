@@ -100,8 +100,6 @@ public sealed class Outbox(InventoryDbContext db) : IOutbox
 
         public MailState State => row.State;
 
-        public int Attempts => row.Attempts;
-
         public void Suppress() => (row.State, row.NextAttemptAt) = (MailState.Suppressed, null);
 
         public void Succeed(DateTime now)

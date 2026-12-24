@@ -1,6 +1,6 @@
 # Tools Inventory, manuale utente
 
-Versione 0.21 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail, export e pannello di amministrazione.
+Versione 0.22 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail, export e pannello di amministrazione.
 
 `[DA VERIFICARE]` indica ciò che si può confermare solo sull'ambiente reale.
 
@@ -295,10 +295,10 @@ La colonna **Che cosa è cambiato** mostra solo i campi diversi, da come erano a
 ## 9. Domande frequenti
 
 **Perché non vedo un pulsante?**
-Perché il tuo ruolo non lo prevede: guarda la tabella in §1. **Registra taratura** manca anche quando lo strumento è dismesso. Se il ruolo ti serve, chiedi a chi amministra l'applicativo. Se l'hai appena ottenuto, esci da Windows e rientra.
+Perché il tuo ruolo non lo prevede: guarda la tabella in §1. **Registra taratura** manca anche quando lo strumento è dismesso. Se il ruolo ti serve, contatta l'amministratore di sistema. Se l'hai appena ottenuto, esci da Windows e rientra.
 
 **Vedo "Permesso mancante".**
-Il tuo utente non ha un ruolo, oppure la pagina ne richiede un altro. Succede anche aprendo un collegamento ricevuto da un collega.
+Il tuo utente non ha un ruolo, oppure la pagina ne richiede un altro. La pagina dice con quale utente ti ha riconosciuto: se ne hai un altro abilitato, apri il sito in una finestra in incognito e accedi con quello. Se incognito non chiede nome e password, tieni premuto Maiusc, tasto destro sull'icona del browser, **Esegui come altro utente**. Succede anche aprendo un collegamento ricevuto da un collega.
 
 **Il browser mi chiede utente e password.**
 Non è normale. Controlla di usare il nome del sito e non l'indirizzo IP, poi avvisa il reparto ICT.
@@ -346,4 +346,4 @@ Il messaggio dice perché: non è un PDF, è vuoto, è lo stesso documento già 
 Durante la manutenzione la pagina si riapre da sola. Per l'altro messaggio riprova tra qualche minuto. Se stavi salvando, controlla poi se il dato c'è.
 
 **Vedo un "Codice di riferimento".**
-Comunicalo a chi amministra l'applicativo, con l'ora e ciò che stavi facendo. Serve a trovare l'errore.
+Comunicalo all'amministratore di sistema, con l'ora e ciò che stavi facendo. Serve a trovare l'errore.

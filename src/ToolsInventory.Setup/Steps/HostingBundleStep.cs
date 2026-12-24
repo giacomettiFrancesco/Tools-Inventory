@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 
 namespace ToolsInventory.Setup.Steps;
 
@@ -190,6 +192,21 @@ public sealed class HostingBundleStep(string setupDirectory, string programFiles
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Windows PowerShell non si è avviato.");
         var answer = process.StandardOutput.ReadToEnd().Trim();
         process.WaitForExit();
-        return answer.StartsWith("Valid|", StringComparison.Ordinal) && answer.Contains("O=Microsoft Corporation,", StringComparison.Ordinal);
+        return answer.StartsWith("Valid|", StringComparison.Ordinal) && IsMicrosoft(answer["Valid|".Length..]);
+    }
+
+    /// <summary>The organisation, and not the same words inside another part of the name.</summary>
+    internal static bool IsMicrosoft(string subject)
+    {
+        const string organization = "2.5.4.10";
+        try
+        {
+            return new X500DistinguishedName(subject).EnumerateRelativeDistinguishedNames()
+                .Any(part => !part.HasMultipleElements && part.GetSingleElementType().Value == organization && part.GetSingleElementValue() == "Microsoft Corporation");
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
     }
 }
