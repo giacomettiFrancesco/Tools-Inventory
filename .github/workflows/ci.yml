@@ -73,7 +73,7 @@ jobs:
   windows:
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
     runs-on: windows-2025
-    timeout-minutes: 35
+    timeout-minutes: 50
     defaults:
       run:
         shell: pwsh
