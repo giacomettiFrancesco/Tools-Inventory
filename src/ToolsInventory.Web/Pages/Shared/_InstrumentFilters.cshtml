@@ -1,18 +1,18 @@
 @using ToolsInventory.Application.Instruments
 @using ToolsInventory.Domain.Instruments
 @model InstrumentFilterForm
-<form method="get" class="row g-3 mb-4" role="search">
+<form method="get" class="ti-filters" role="search" aria-label="Filtri">
     @foreach (var (name, value) in Model.Kept.Where(k => k.Value is not null))
     {
         <input type="hidden" name="@name" value="@value" />
     }
-    <div class="col-md-2">
+    <div>
         <label class="form-label" for="testo">Cerca</label>
         <input class="form-control" id="testo" name="testo" value="@Model.Filter.Text" maxlength="100" placeholder="Es. calibro 150" title="Parole o parti di parola, in qualsiasi ordine: cerca in codice, descrizione, matricola, costruttore, modello, campo di misura e tipo. * vale per qualsiasi testo" />
     </div>
     @foreach (var (name, label, options, selected) in Model.Lists)
     {
-        <div class="col-6 col-md-2">
+        <div>
             <label class="form-label" for="@name">@label</label>
             <select class="form-select" id="@name" name="@name">
                 <option value="">Tutti</option>
@@ -23,7 +23,7 @@
             </select>
         </div>
     }
-    <div class="col-6 col-md-2">
+    <div>
         <label class="form-label" for="responsabile">Responsabile</label>
         <select class="form-select" id="responsabile" name="responsabile">
             <option value="">Tutti</option>
@@ -37,7 +37,7 @@
     </div>
     @if (Model.WithStatus)
     {
-        <div class="col-6 col-md-2">
+        <div>
             <label class="form-label" for="stato">Stato</label>
             <select class="form-select" id="stato" name="stato">
                 <option value="">Tutti</option>
@@ -48,7 +48,7 @@
             </select>
         </div>
     }
-    <div class="col-6 col-md-2">
+    <div>
         <label class="form-label" for="condizione">Condizione</label>
         <select class="form-select" id="condizione" name="condizione">
             <option value="">Tutte</option>
@@ -58,8 +58,17 @@
             }
         </select>
     </div>
-    <div class="col-12 col-md-auto align-self-end">
+    <div class="align-self-end text-nowrap">
         <button class="btn btn-primary" type="submit">Filtra</button>
         <a class="btn btn-outline-secondary" href="@Model.Path">Azzera</a>
     </div>
 </form>
+@if (Model.Active is { Count: > 0 } active)
+{
+    <ul class="ti-chips" aria-label="Filtri attivi">
+        @foreach (var (label, address) in active)
+        {
+            <li><a href="@address" title="Togli questo filtro"><span class="visually-hidden">Togli </span>@label</a></li>
+        }
+    </ul>
+}

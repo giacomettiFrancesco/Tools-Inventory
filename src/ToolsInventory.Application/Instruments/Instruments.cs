@@ -131,6 +131,9 @@ public interface IInstrumentStore
 
     Task<InstrumentDetails?> ReadAsync(int id, DateOnly today, CancellationToken cancellationToken);
 
+    /// <summary>The instrument with exactly this code, or null.</summary>
+    Task<int?> FindAsync(string code, CancellationToken cancellationToken);
+
     /// <summary>Returns the identifier of the new instrument.</summary>
     int Add(Instrument instrument);
 
@@ -161,6 +164,17 @@ public sealed class OpenInstrument(ICaller caller, IInstrumentStore store, ICloc
     {
         caller.Demand(Operation.ViewInstruments);
         return store.ReadAsync(id, clock.Today, cancellationToken);
+    }
+}
+
+/// <summary>Who has the instrument in their hands types its code, or reads it with a scanner (FR-001).</summary>
+public sealed class FindInstrument(ICaller caller, IInstrumentStore store)
+{
+    /// <returns>The instrument with exactly this code, null for anything else.</returns>
+    public async Task<int?> ExecuteAsync(string? code, CancellationToken cancellationToken)
+    {
+        caller.Demand(Operation.ViewInstruments);
+        return code?.Trim() is { Length: > 0 and <= Instrument.CodeMaximumLength } exact ? await store.FindAsync(exact, cancellationToken) : null;
     }
 }
 

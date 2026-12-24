@@ -145,7 +145,8 @@ public class AdminTests
         var reader = await site.GetAsync("lettore", "/");
         Assert.Equal(HttpStatusCode.ServiceUnavailable, reader.Status);
         Assert.Contains("Server non attivo", reader.Body, StringComparison.Ordinal);
-        Assert.Equal(HttpStatusCode.OK, (await site.GetAsync("amministratore", "/")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await site.GetAsync("amministratore", "/admin")).Status);
+        Assert.Equal(HttpStatusCode.Redirect, (await site.GetAsync("amministratore", "/")).Status); // To the panel.
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await site.PostAsync("amministratore", "/admin/manutenzione", [("on", "true")])).Status);
     }
 

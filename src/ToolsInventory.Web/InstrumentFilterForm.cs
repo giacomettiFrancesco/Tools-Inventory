@@ -1,3 +1,4 @@
+using System.Globalization;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.People;
 using ToolsInventory.Domain.Instruments;
@@ -16,6 +17,61 @@ public sealed record InstrumentFilterForm(
 {
     /// <summary>What the page shows besides the filters, such as the month or the order: filtering again keeps it.</summary>
     public IReadOnlyList<(string Name, string? Value)> Kept { get; init; } = [];
+
+    /// <summary>
+    /// Each value in use with the address that takes only that one away. A list on the page shows one value, but an address may hold more.
+    /// </summary>
+    public IReadOnlyList<(string Label, string Address)> Active
+    {
+        get
+        {
+            var values = Values().ToList();
+            return [.. values.Select((value, index) => (value.Label, AddressOf(values.Where((_, other) => other != index))))];
+        }
+    }
+
+    private string AddressOf(IEnumerable<(string Label, string Name, string Value)> values) =>
+        Path + QueryString.Create(Kept.Where(k => k.Value is not null).Select(k => KeyValuePair.Create(k.Name, k.Value)).Concat(values.Select(v => KeyValuePair.Create(v.Name, (string?)v.Value))));
+
+    private IEnumerable<(string Label, string Name, string Value)> Values()
+    {
+        if (!string.IsNullOrWhiteSpace(Filter.Text))
+        {
+            yield return ($"Cerca: {Filter.Text}", "testo", Filter.Text);
+        }
+
+        foreach (var (name, label, options, selected) in Lists)
+        {
+            foreach (var id in selected)
+            {
+                yield return ($"{label}: {options.FirstOrDefault(o => o.Id == id)?.Name ?? Unknown(id)}", name, Text(id));
+            }
+        }
+
+        foreach (var id in Filter.Responsible)
+        {
+            var name = id switch
+            {
+                InstrumentFilter.Nobody => "nessuno",
+                InstrumentFilter.NobodyActive => "nessuno attivo",
+                _ => People.FirstOrDefault(p => p.PersonId == id)?.Name ?? Unknown(id),
+            };
+            yield return ($"Responsabile: {name}", "responsabile", Text(id));
+        }
+
+        foreach (var status in WithStatus ? Filter.Statuses : [])
+        {
+            yield return ($"Stato: {Display.Label(status).ToLowerInvariant()}", "stato", status.ToString());
+        }
+
+        foreach (var condition in Filter.Conditions)
+        {
+            yield return ($"Condizione: {Display.Label(condition).ToLowerInvariant()}", "condizione", condition.ToString());
+        }
+
+        static string Text(int id) => id.ToString(CultureInfo.InvariantCulture);
+        static string Unknown(int id) => $"voce {Text(id)}, non più in elenco";
+    }
 }
 
 /// <summary>What the browser sends. The names are those of the address. A list left on "all" arrives as an empty value.</summary>
