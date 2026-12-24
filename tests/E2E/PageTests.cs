@@ -73,13 +73,21 @@ public class PageTests(RunningBrowser running) : IClassFixture<RunningBrowser>
             await page.UnrouteAsync(Generate);
         }
 
-        // The page that the site really shows: another structure would leave its reason and its reference unread.
-        var real = await context.APIRequest.GetAsync("/inesistente");
-        Assert.Equal(404, real.Status);
-        await page.RouteAsync(Generate, async route => await route.FulfillAsync(new() { Status = 404, ContentType = "text/html", Body = await real.TextAsync() }));
-        await csv.ClickAsync();
-        await Assertions.Expect(alert).ToHaveTextAsync(new Regex(@"^Pagina non trovata\. \S.+\. Codice di riferimento: (?!nessuno)\S+$"));
-        await page.UnrouteAsync(Generate);
+        // The pages that the site really shows: another structure would leave their reason and their reference unread. Only a real
+        // error has a reference. The first one comes with another status, because the script has words of its own for a 400.
+        foreach (var (path, status, shown, expected) in ((string, int, int, string)[])
+        [
+            ("/strumenti?tipo=abc", 400, 500, @"^\S.+\. \S.+\. Codice di riferimento: (?!nessuno)\S+$"),
+            ("/inesistente", 404, 404, @"^Pagina non trovata\. L'indirizzo non esiste o non è più valido\.$"),
+        ])
+        {
+            var real = await context.APIRequest.GetAsync(path);
+            Assert.Equal(status, real.Status);
+            await page.RouteAsync(Generate, async route => await route.FulfillAsync(new() { Status = shown, ContentType = "text/html", Body = await real.TextAsync() }));
+            await csv.ClickAsync();
+            await Assertions.Expect(alert).ToHaveTextAsync(new Regex(expected));
+            await page.UnrouteAsync(Generate);
+        }
 
         await context.SetOfflineAsync(true);
         await csv.ClickAsync();

@@ -349,7 +349,7 @@ public class WordsTests
         Assert.Equal(HttpStatusCode.Redirect, (await site.SendFormAsync("operatore", "/strumenti/1/taratura", form)).Status);
         await using var db = site.Database.NewContext();
         var id = await db.Calibrations.Select(c => c.Id).SingleAsync(Token);
-        Assert.Contains($"<a href=\"/tarature/{id}/documenti/1\" target=\"_blank\" rel=\"noopener\">prova.pdf</a>", (await site.GetAsync("gestore", $"/tarature/{id}/annulla")).RawBody, StringComparison.Ordinal);
+        Assert.Contains($"<a class=\"ti-file\" href=\"/tarature/{id}/documenti/1\" target=\"_blank\" rel=\"noopener\">prova.pdf</a>", (await site.GetAsync("gestore", $"/tarature/{id}/annulla")).RawBody, StringComparison.Ordinal);
     }
 
     [Fact]
