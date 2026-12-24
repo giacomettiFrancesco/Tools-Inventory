@@ -474,6 +474,11 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         var maySet = !AssumeNoRights;
         try
         {
+            if (await database.AcceptsOnlyWindowsAsync(cancellationToken))
+            {
+                return Refuse([SqlAccounts.OnlyWindows]); // No password would work, and the good ones would be thrown away.
+            }
+
             maySet = maySet && await database.CanCreateLoginsAsync(cancellationToken);
             working = await WorkingAsync([kept, next, given]);
         }
@@ -523,9 +528,9 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
             }
             else
             {
-                await database.As(new SqlLogin(used.WebSqlLogin, working.Web!)).ChangeOwnPasswordAsync(wanted.Item1);
+                await ChangeOwnAsync(used.WebSqlLogin, working.Web!, wanted.Item1);
                 Mover.Stage?.Invoke("half");
-                await database.As(new SqlLogin(used.JobsSqlLogin, working.Jobs!)).ChangeOwnPasswordAsync(wanted.Item2);
+                await ChangeOwnAsync(used.JobsSqlLogin, working.Jobs!, wanted.Item2);
             }
 
             Mover.Stage?.Invoke("set");
@@ -538,8 +543,7 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
             changed = await KeepWhatWorksAsync();
         }
 
-        // Those of the site and of the jobs have ended with their processes. Others would be of somebody who knew the old passwords.
-        if (changed && !await database.CloseSessionsAsync([used.WebSqlLogin, used.JobsSqlLogin], cancellationToken))
+        if (changed && !await CloseSessionsAsync())
         {
             log.WriteLine("[attenzione] Il tuo utente non può vedere né chiudere le sessioni aperte con le password di prima. Se qualcun altro poteva conoscerle, fallo fare a chi gestisce SQL Server.");
         }
@@ -554,9 +558,26 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         Record(used, "password degli utenti di SQL Server cambiate");
         return SetupOutcome.Completed;
 
+        // Its rules may refuse a password that is already in use.
+        Task ChangeOwnAsync(string login, string old, string next) => old == next ? Task.CompletedTask : database.As(new SqlLogin(login, old)).ChangeOwnPasswordAsync(next);
+
         async Task<(string? Web, string? Jobs)> WorkingAsync(IReadOnlyList<(string Web, string Jobs)?> candidates) => (
             await SqlAccounts.FirstGoodAsync(database, used.WebSqlLogin, candidates.Select(c => c?.Web), cancellationToken),
             await SqlAccounts.FirstGoodAsync(database, used.JobsSqlLogin, candidates.Select(c => c?.Jobs), cancellationToken));
+
+        // Those of the site and of the jobs have ended with their processes. Others would be of somebody who knew the old passwords.
+        async Task<bool> CloseSessionsAsync()
+        {
+            try
+            {
+                return await database.CloseSessionsAsync([used.WebSqlLogin, used.JobsSqlLogin], cancellationToken);
+            }
+            catch (SqlException error)
+            {
+                log.WriteLine($"[errore] {error.Message}"); // The site must start again all the same.
+                return false;
+            }
+        }
 
         // An error does not say whether SQL Server has changed them: only signing in does. True if both are the new ones.
         async Task<bool> KeepWhatWorksAsync()
@@ -577,6 +598,7 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
             return false; // Both the old and the new ones stay on this server, for the next run.
         }
     }
+
     private void Start(SetupContext context)
     {
         log.WriteLine($"[eseguo] Avvio di {context.SiteUrl}");

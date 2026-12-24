@@ -573,6 +573,12 @@ public sealed class SqlLoginTests(SqlLoginInstallation installation) : IClassFix
         Assert.Equal((true, true), (before.Web != Kept.Web, before.Jobs == Kept.Jobs));
         await RequireWorkingAsync(_context);
 
+        // One is already the new one.
+        await SetPasswordAsync(_context.WebSqlLogin, "aA1-cambiata-da-altri");
+        Assert.True(await Commands(log, Given("aA1-cambiata-da-altri", "aA1-ancora-da-cambiare"), noRights: true).ChangePasswordsAsync(Token) == SetupOutcome.Completed, log.ToString());
+        Assert.Equal(("aA1-cambiata-da-altri", "aA1-ancora-da-cambiare"), Kept);
+        await RequireWorkingAsync(_context);
+
         // Nobody knows them any more: only the administrator of SQL Server can help.
         await SetPasswordAsync(_context.JobsSqlLogin, "aA1-di-nessuno");
         using var refused = new StringWriter();
