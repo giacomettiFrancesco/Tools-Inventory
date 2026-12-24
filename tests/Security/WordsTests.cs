@@ -240,6 +240,8 @@ public class WordsTests
         // A form must not be sent again by itself, and an administrator still finds the way to the panel.
         Assert.Contains("data-reopen=\"/\"", (await site.PostAsync("gestore", "/strumenti/nuovo", ("Code", "X"))).RawBody, StringComparison.Ordinal);
         Assert.Contains("href=\"/admin/manutenzione\"", (await site.GetAsync("amministratore", "/preferenze")).RawBody, StringComparison.Ordinal);
+        // An address that a browser would read as another site is not one of the pages to go back to.
+        Assert.Contains("data-reopen=\"/\"", (await site.GetAsync("gestore", "http://localhost//example.invalid/x")).RawBody, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -5,7 +5,6 @@ using ToolsInventory.Application;
 using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Export;
 using ToolsInventory.Application.Security;
-using ToolsInventory.Web.Security;
 
 namespace ToolsInventory.Web.Pages.Export;
 
@@ -13,7 +12,7 @@ namespace ToolsInventory.Web.Pages.Export;
 /// Conditions, columns, preview, templates (brief §5.7). Every button sends the whole form and comes back to an address that
 /// describes it: nothing typed is lost, and the page also works without scripts.
 /// </summary>
-public sealed class IndexModel(PreviewExport preview, ReadExportChoices choices, ListTemplates templates, SaveTemplate save) : PageModel
+public sealed class IndexModel(ICaller caller, PreviewExport preview, ReadExportChoices choices, ListTemplates templates, SaveTemplate save) : PageModel
 {
     /// <summary>Templates offered above the form. The others are in their own page.</summary>
     public const int TemplatesShown = 5;
@@ -106,7 +105,7 @@ public sealed class IndexModel(PreviewExport preview, ReadExportChoices choices,
         }
     }
 
-    public bool MayShare => Permissions.Allows(User.FindAll(AppClaims.Role).Select(c => Enum.Parse<AppRole>(c.Value)).ToHashSet(), Operation.ManageSharedTemplates);
+    public bool MayShare => Permissions.Allows(caller.Roles, Operation.ManageSharedTemplates);
 
     /// <summary>A value of the preview, with the tone when it has one.</summary>
     public static (string Text, string? Level) Show(object? value) => value switch

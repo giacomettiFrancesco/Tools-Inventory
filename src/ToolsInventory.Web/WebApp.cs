@@ -152,6 +152,13 @@ public static class WebApp
             .AddCheck<MailHealthCheck>("mail", timeout: TimeSpan.FromSeconds(30))
             .AddCheck<JobsHealthCheck>("jobs", timeout: TimeSpan.FromSeconds(5))
             .AddCheck<SpaceHealthCheck>("space", timeout: TimeSpan.FromSeconds(5));
+        // Only what is the same for everybody and holds no secret. Never the pages: beside a text that comes from the address, the size
+        // of a compressed answer says something about the rest of it (DEC-128).
+        builder.Services.AddResponseCompression(options =>
+        {
+            options.EnableForHttps = true;
+            options.MimeTypes = ["text/css", "text/javascript", "font/ttf"];
+        });
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.AddServerHeader = false);
 
         var app = builder.Build();
@@ -206,6 +213,7 @@ public static class WebApp
         app.UseStatusCodePagesWithReExecute(ErrorMapping.Path);
         app.UseMiddleware<LocalHealthOnlyMiddleware>();
         app.UseMiddleware<SameOriginMiddleware>();
+        app.UseResponseCompression();
         // The addresses carry the hash of the content (asp-append-version), so the browser can keep them.
         app.UseStaticFiles(new StaticFileOptions
         {

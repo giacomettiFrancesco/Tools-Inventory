@@ -21,7 +21,7 @@ else if (Model.Saved)
         @foreach (var item in Model.Roles)
         {
             <tr>
-                <th scope="row">@RuoliModel.Label(item.Role)</th>
+                <th scope="row">@Display.Label(item.Role)</th>
                 <td>@RuoliModel.Description(item.Role)</td>
                 <td>@(item.Group is null ? "Nessuno: il ruolo non è assegnato" : item.Group.Name) @if (item.Group is not null) { <small class="text-body-secondary">@item.Group.Sid</small> }</td>
                 <td>
@@ -32,7 +32,7 @@ else if (Model.Saved)
                             <summary>Togli</summary>
                             <form method="post" asp-page-handler="Clear" class="mt-2">
                                 <input type="hidden" name="role" value="@item.Role" />
-                                <button class="btn btn-danger btn-sm" type="submit">Togli il ruolo @RuoliModel.Label(item.Role) a tutto il gruppo</button>
+                                <button class="btn btn-danger btn-sm" type="submit">Togli il ruolo @Display.Label(item.Role) a tutto il gruppo</button>
                             </form>
                         </details>
                     }
@@ -45,7 +45,7 @@ else if (Model.Saved)
 </div>
 @if (Model.Role is { } role)
 {
-    <h2 class="fs-4">Gruppo per il ruolo @RuoliModel.Label(role)</h2>
+    <h2 class="fs-4">Gruppo per il ruolo @Display.Label(role)</h2>
     <form method="get" class="mb-3 ti-form">
         <input type="hidden" name="role" value="@role" />
         <label class="form-label" for="text">Cerca il gruppo in Active Directory</label>
@@ -68,7 +68,7 @@ else if (Model.Saved)
                         <input type="hidden" name="role" value="@role" />
                         <input type="hidden" name="sid" value="@group.Sid" />
                         <span class="me-auto">@group.Name <small class="text-body-secondary">@group.Sid</small></span>
-                        <button class="btn btn-sm btn-primary" type="submit" aria-label="Assegna @group.Name al ruolo @RuoliModel.Label(role)">Assegna</button>
+                        <button class="btn btn-sm btn-primary" type="submit" aria-label="Assegna @group.Name al ruolo @Display.Label(role)">Assegna</button>
                     </form>
                 </li>
             }

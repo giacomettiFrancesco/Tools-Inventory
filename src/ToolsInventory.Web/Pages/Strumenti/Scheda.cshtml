@@ -62,7 +62,7 @@
         }
         <div><dt>Reparto</dt><dd>@item.Department</dd></div>
         <div><dt>Ubicazione</dt><dd>@item.Location</dd></div>
-        <div><dt>Intervallo di taratura</dt><dd>@(!instrument.SubjectToCalibration ? "Non soggetto a taratura" : instrument.IntervalMonths is { } months ? Display.Count(months, "mese", "mesi") : "Non indicato")</dd></div>
+        <div><dt>Intervallo di taratura</dt><dd>@Display.Interval(instrument)</dd></div>
         <div>
             <dt>Responsabile</dt>
             <dd>

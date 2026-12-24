@@ -59,7 +59,8 @@ public sealed class SchedaModel(OpenInstrument open, ChangeCondition change, Rea
             SavedChange.Dati => $"Dati di {Details.Item.Code} salvati.",
             SavedChange.Condizione => $"{Details.Item.Code} {Display.Sentence(Details.Instrument.Condition, Details.Instrument.ConditionSince)}.",
             SavedChange.Responsabile => Details.Item.Responsible is { } name ? $"Ora il responsabile di {Details.Item.Code} è {name}." : $"Ora {Details.Item.Code} non ha un responsabile.",
-            SavedChange.Taratura => $"Taratura n. {Calibrations.Max(c => c.Number)} registrata.",
+            // By time and not by number: one that was left over is lower than others already used.
+            SavedChange.Taratura when Calibrations.MaxBy(c => (c.CreatedAt, c.Id)) is { } last => $"Taratura n. {last.Number} registrata.",
             SavedChange.Annullo => "Taratura annullata.",
             _ => null,
         };
