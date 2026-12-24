@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Diagnostics.Eventing.Reader;
 using System.Net;
 using ToolsInventory.Setup;
+using ToolsInventory.Setup.Operations;
+using ToolsInventory.Setup.Steps;
 using Xunit;
 
 namespace ToolsInventory.Tests.Setup;
@@ -198,6 +200,38 @@ public sealed class ResilienceTests(Installation installation) : IClassFixture<I
         }
 
         async Task<CheckStatus> RestartCheckAsync() => (await new Verification(Program.InstalledContext(_context)).RunAsync(Token, "jobs", "sqlsignin", "redirect", "mail")).Single(r => r.Id == "restart").Status;
+    }
+
+    [Fact]
+    [Trait("Req", "FR-070")]
+    [Trait("Req", "FR-076")]
+    public async Task With_the_web_services_of_windows_stopped_a_repair_says_so_and_touches_nothing()
+    {
+        RequireInstallation();
+        await AnswersAsync("/health/live", HttpStatusCode.OK, "at the beginning");
+        using var log = new StringWriter();
+        Run("net.exe", "stop", "WAS", "/y");
+        try
+        {
+            Assert.True(await Program.RunAsync("configure", _context, installation.Work, log, new SetupOptions()) == SetupOutcome.ChecksFailed, log.ToString());
+            Assert.Contains("Avvia W3SVC", log.ToString(), StringComparison.Ordinal);
+            Assert.Null(new SetupJournal(_context.JournalPath).Change);
+
+            // Whoever only removes must not wait for a process that cannot be there.
+            var watch = Stopwatch.StartNew();
+            Iis.StopPool(Pool);
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"It took {watch.Elapsed.TotalSeconds:0} seconds.");
+        }
+        finally
+        {
+            Run("net.exe", "start", "W3SVC");
+            if (new SetupJournal(_context.JournalPath).Change is not null)
+            {
+                await Program.RunAsync("rollback", _context, installation.Work, log, new SetupOptions());
+            }
+        }
+
+        await AnswersAsync("/health/live", HttpStatusCode.OK, "after the restart");
     }
 
     [System.Runtime.InteropServices.DllImport("ntdll.dll")]

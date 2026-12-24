@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
@@ -138,6 +139,7 @@ internal static class SystemTool
         static bool IsBusy(string output) => output.Contains("80070020", StringComparison.Ordinal) || output.Contains("80070021", StringComparison.Ordinal);
     }
 
+    /// <summary>A tool that is not there, such as that of IIS after somebody has removed it, has failed like any other: a removal must go on.</summary>
     private static (int ExitCode, string Output) Start(string tool, string[] arguments)
     {
         var start = new ProcessStartInfo(tool)
@@ -152,7 +154,16 @@ internal static class SystemTool
             start.ArgumentList.Add(argument);
         }
 
-        using var process = Process.Start(start) ?? throw new InvalidOperationException($"{tool} non si è avviato.");
+        using var process = new Process { StartInfo = start };
+        try
+        {
+            process.Start();
+        }
+        catch (Win32Exception missing)
+        {
+            return (missing.NativeErrorCode, missing.Message);
+        }
+
         // Both read at the same time: a full error pipe would otherwise block the tool for ever.
         var error = process.StandardError.ReadToEndAsync();
         var output = process.StandardOutput.ReadToEnd();

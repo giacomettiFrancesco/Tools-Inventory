@@ -99,11 +99,7 @@ public sealed class ServerMover(TextWriter log)
             SystemTool.Try(SystemTool.TaskScheduler, "/End", "/TN", context.TaskNameOf(command));
         }
 
-        if (Iis.PoolExists(context.Answers.SiteName))
-        {
-            Iis.StopPool(context.Answers.SiteName);
-        }
-
+        // Before the pool: the control of the site, if it is at work right now, could start it again.
         var limit = Stopwatch.StartNew();
         while (IsRunning(context.Answers.InstallDirectory))
         {
@@ -113,6 +109,11 @@ public sealed class ServerMover(TextWriter log)
             }
 
             Thread.Sleep(250);
+        }
+
+        if (Iis.PoolExists(context.Answers.SiteName))
+        {
+            Iis.StopPool(context.Answers.SiteName);
         }
     }
 

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Text.RegularExpressions;
 
 namespace ToolsInventory.Setup.Steps;
 
@@ -8,6 +9,13 @@ internal static class Iis
     public const string Authentication = "-section:system.webServer/security/authentication/";
 
     public static bool IsPresent => File.Exists(SystemTool.AppCmd);
+
+    /// <summary>
+    /// The service on which every pool depends. Of its state only the number counts, the second of the answer: the words change with
+    /// the language of Windows.
+    /// </summary>
+    public static bool IsServiceStopped =>
+        Regex.Matches(SystemTool.Try(SystemTool.Services, "query", "WAS").Output, @":\s*(\d+)\s") is [_, var state, ..] && state.Groups[1].Value == "1";
 
     public static bool PoolExists(string name) => IsPresent && SystemTool.Try(SystemTool.AppCmd, "list", "apppool", $"/name:{name}").Output.Length > 0;
 
@@ -19,6 +27,11 @@ internal static class Iis
     /// <summary>The worker process keeps the binaries open: they can be replaced or removed only once it has ended.</summary>
     public static void StopPool(string name)
     {
+        if (!IsPresent || IsServiceStopped)
+        {
+            return; // Nothing can be running, and appcmd would answer with an error for ever.
+        }
+
         SystemTool.Try(SystemTool.AppCmd, "stop", "apppool", $"/apppool.name:{name}");
         var limit = Stopwatch.StartNew();
         while (SystemTool.Try(SystemTool.AppCmd, "list", "wp", $"/apppool.name:{name}").Output.Length > 0)

@@ -50,6 +50,12 @@ public sealed class PrerequisitesStep(SetupContext context, SetupAnswers? inUse 
 
         problems.AddRange(CertificateProblems(answers));
         problems.AddRange(AccountProblems(answers));
+        // Where a feature is still missing, Windows starts the services when Setup adds it.
+        if (WindowsFeaturesStep.Missing().Count == 0 && Iis.IsServiceStopped)
+        {
+            problems.Add("i servizi web di Windows (WAS e W3SVC) sono fermi, e nessun sito può partire. Avvia W3SVC, poi ripeti.");
+        }
+
         var busy = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(e => e.Port).ToHashSet();
         foreach (var port in (int[])[answers.HttpsPort, answers.HttpPort])
         {
