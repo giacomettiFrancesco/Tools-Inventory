@@ -45,6 +45,8 @@ Cambia `sqlServer` se la tua istanza ha un altro nome.
 } | ConvertTo-Json | Set-Content .\prova.json
 ```
 
+Se SQL Server è su **un'altra macchina** o non accetta il tuo utente di Windows, aggiungi `useSqlLogins = $true` e `sqlSetupLogin = 'nome'`: Setup chiede la password di quell'utente, che deve poter creare database e accessi, e non la conserva. Vedi [operativita.md](operativita.md), §3.
+
 ### 3. Installazione
 
 ```powershell

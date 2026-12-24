@@ -61,6 +61,10 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 
 **Interfaccia, terza parte:** scritta sul branch `feat/ux-3`, versione 0.16.0 (DEC-093…100). Tutte le pagine riviste dal vivo a 1366×768: ricerca rapida, elenchi compatti, scheda con le tarature in vista, registrazione in una schermata, export più diretto, pannello che dice che cosa fare.
 
+**Sicurezza verso il dominio:** scritta sul branch `fix/domain-security` (DEC-101, DEC-102). Analisi dal punto di vista di chi attacca, guida per l'IT in [SICUREZZA-DOMINIO.md](SICUREZZA-DOMINIO.md), sei prove in più da fare in un dominio vero (HW-12…HW-17).
+
+**SQL Server con utente e password:** scritta sul branch `feat/sql-login`, versione 0.17.0 (DEC-103…107). Per un'istanza fuori dal dominio. Provata su IIS con un'istanza locale; resta da provare con un server remoto e un certificato verificato.
+
 **Prova su un server:** la guida è in [PROVA-SERVER.md](PROVA-SERVER.md), con e senza dominio.
 
 **Prossimo passo:** le risposte del committente a D16, D19 e D20 in [DOMANDE.md](DOMANDE.md), prima dell'import definitivo.
