@@ -81,6 +81,20 @@ public class AdminTests
     }
 
     [Fact]
+    [Trait("Req", "SEC-02")]
+    public async Task A_group_that_holds_the_whole_domain_cannot_be_given_a_role()
+    {
+        await using var site = await Site.StartAsync();
+        var response = await site.PostAsync("amministratore", "/admin/ruoli?handler=Set",
+            [("role", "Manager"), ("sid", SimulatedDirectory.EveryoneGroupSid)]);
+
+        Assert.Equal(HttpStatusCode.OK, response.Status);
+        Assert.Contains("alert-danger", response.Body, StringComparison.Ordinal);
+        await using var db = site.Database.NewContext();
+        Assert.Equal(0, await db.AuditEntries.CountAsync(Token));
+    }
+
+    [Fact]
     [Trait("Req", "FR-066")]
     public async Task When_the_directory_is_down_the_roles_already_assigned_still_work()
     {

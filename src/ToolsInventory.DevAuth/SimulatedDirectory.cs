@@ -36,11 +36,14 @@ public sealed class SimulatedDirectory : IPeopleDirectory, IGroupDirectory
 
     public IReadOnlyList<SimulatedUser> Users { get; }
 
+    /// <summary>For tests: a primary domain group (RID 513) that holds every member of the domain.</summary>
+    public static string EveryoneGroupSid { get; } = $"{Domain}-513";
+
     private static readonly DirectoryGroup[] Groups =
     [
         new(GroupSid(AppRole.Reader), "TI-Lettori"), new(GroupSid(AppRole.Operator), "TI-Operatori"),
         new(GroupSid(AppRole.Manager), "TI-Gestori"), new(GroupSid(AppRole.Administrator), "TI-Amministratori"),
-        new($"{Domain}-2999", "Magazzino"),
+        new($"{Domain}-2999", "Magazzino"), new(EveryoneGroupSid, "Utenti del dominio"),
     ];
 
     /// <summary>For tests: the directory stops answering.</summary>

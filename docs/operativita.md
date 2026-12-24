@@ -69,6 +69,8 @@ Senza argomenti si apre la procedura guidata, che chiede che cosa vuoi fare. Gli
 - Tre gruppi di sicurezza per Lettore, Operatore e Gestore. Si associano dal pannello, dopo l'installazione. Le liste di distribuzione non funzionano.
 - Solo se il server di posta chiede una password: un gruppo che contiene i due gMSA. Dopo averlo creato può servire il riavvio del server `[DA VERIFICARE]`.
 
+Per cosa l'applicativo chiede al dominio, cosa può e non può farvi, e le impostazioni di sicurezza consigliate (account, gruppi, delega, firewall, eventi da sorvegliare), vedi [SICUREZZA-DOMINIO.md](SICUREZZA-DOMINIO.md).
+
 ### Nome, certificato e rete
 
 - Un nome DNS per il sito, non quello del server. Un indirizzo IP non va bene, perché Kerberos usa il nome.
