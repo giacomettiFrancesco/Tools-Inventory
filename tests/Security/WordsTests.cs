@@ -6,8 +6,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Instruments;
+using ToolsInventory.Application.Mail;
 using ToolsInventory.DevAuth;
 using ToolsInventory.Infrastructure;
+using ToolsInventory.Infrastructure.Administration;
 using ToolsInventory.Tests.Integration;
 using Xunit;
 
@@ -370,6 +372,10 @@ public class WordsTests
         await app.StartAsync(Token);
         await using var site = new Site(null, app, []);
         await using var scope = app.Services.CreateAsyncScope();
+        await site.GetAsync("amministratore", "/admin"); // The first one also prepares the site.
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await site.GetAsync("amministratore", "/admin");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(8), $"{watch.Elapsed}");
         var all = await scope.ServiceProvider.GetRequiredService<IOverview>().ExamineAsync(Token);
         Assert.Equal(
             ["Server attivo", "Processi pianificati", "Server di posta", "Coda delle mail"],
@@ -387,12 +393,12 @@ public class WordsTests
     [Trait("Req", "FR-064")]
     public async Task What_is_still_to_be_set_does_not_keep_the_overview_waiting()
     {
-        // A server that accepts the connection and never answers, as behind a firewall.
-        using var silent = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
-        silent.Start();
-        await using var app = RunningApp.Build($"Server=127.0.0.1,{((IPEndPoint)silent.LocalEndpoint).Port};Database=x;Integrated Security=true");
-        await app.StartAsync(Token);
-        await using var scope = app.Services.CreateAsyncScope();
+        await using var site = await Site.StartAsync();
+        await using var scope = site.App.Services.CreateAsyncScope();
+        // A database that accepts the connection and then does not answer.
+        await using var db = site.Database.NewContext();
+        await using var transaction = await db.Database.BeginTransactionAsync(Token);
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE app.RoleMapping ADD Attesa int NULL;", Token);
         var watch = System.Diagnostics.Stopwatch.StartNew();
         Assert.Empty(await scope.ServiceProvider.GetRequiredService<IOverview>().ListMissingAsync(Token));
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(8), $"{watch.Elapsed}");
@@ -419,6 +425,39 @@ public class WordsTests
         await site.ExecuteAsync("UPDATE ops.Installation SET MaintenanceOn = 0;");
         all = await scope.ServiceProvider.GetRequiredService<IOverview>().ExamineAsync(Token);
         Assert.Equal(HealthLevel.Error, all.Single(c => c.Name == "Processi pianificati").Level);
+    }
+
+    [Theory]
+    [Trait("Req", "FR-063")]
+    [Trait("Req", "SEC-12")]
+    [InlineData(true, false, "rimuovi l'installazione e ricollegala", "comando configure")]
+    [InlineData(false, true, "comando configure", "rimuovi l'installazione")]
+    public async Task What_to_do_about_certificate_and_exceptions_is_what_setup_can_do(bool isTest, bool clearMail, string advice, string other)
+    {
+        await using var site = await Site.StartAsync();
+        await using var scope = site.App.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var host = new HostSettings
+        {
+            InstallationId = Guid.NewGuid(),
+            ActivationEpoch = 1,
+            AdministratorsGroupSid = "S-1",
+            SiteHost = "x",
+            EventSource = "x",
+            SqlServer = "x",
+            CertificateThumbprint = new string('0', 40),
+            TestEnvironment = isTest,
+            AllowUnencryptedMail = clearMail,
+        };
+        var overview = new Overview(
+            new OverviewOptions("1", site.Database.ConnectionString, host), services.GetRequiredService<IGroupDirectory>(), services.GetRequiredService<IInstallationMonitor>(),
+            services.GetRequiredService<IPanelSettings>(), services.GetRequiredService<IMailTransport>(), TimeProvider.System);
+        var all = await overview.ExamineAsync(Token);
+        var exceptions = all.Single(c => c.Name == "Eccezioni di sicurezza").Advice;
+        Assert.Contains(advice, exceptions, StringComparison.Ordinal);
+        Assert.DoesNotContain(other, exceptions, StringComparison.Ordinal);
+        // Not in the store: there is nothing to renew.
+        Assert.Contains("importalo di nuovo", all.Single(c => c.Name == "Certificato del sito").Advice, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -527,7 +566,13 @@ public class WordsTests
     {
         var fields = new Dictionary<string, string>
         {
-            ["Code"] = "NUOVO", ["Description"] = "Prova", ["TypeId"] = "1", ["DepartmentId"] = "1", ["LocationId"] = "1", ["SubjectToCalibration"] = "true", ["IntervalMonths"] = "",
+            ["Code"] = "NUOVO",
+            ["Description"] = "Prova",
+            ["TypeId"] = "1",
+            ["DepartmentId"] = "1",
+            ["LocationId"] = "1",
+            ["SubjectToCalibration"] = "true",
+            ["IntervalMonths"] = "",
         };
         foreach (var (name, value) in changes)
         {

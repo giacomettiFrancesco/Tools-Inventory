@@ -126,7 +126,7 @@ public class CalibrationHttpTests
 
         Assert.Equal([$"{id}/1", $"{id}/2", $"{id}/3"], await db.AuditEntries.Where(e => e.Entity == "CalibrationDocument").Select(e => e.EntityId).Order().ToListAsync(Token));
         Assert.Contains("3 modifiche", (await site.GetAsync("amministratore", $"/admin/audit?entity=CalibrationDocument&entityId={id}")).Body, StringComparison.Ordinal);
-        Assert.Contains("rapporto.pdf; certificato.pdf", (await site.GetAsync("gestore", $"/tarature/{id}/annulla")).Body, StringComparison.Ordinal);
+        Assert.Matches($"/tarature/{id}/documenti/\\d\"[^>]*>rapporto.pdf</a>(?s:.*?)/tarature/{id}/documenti/\\d\"[^>]*>certificato.pdf</a>", (await site.GetAsync("gestore", $"/tarature/{id}/annulla")).Body);
     }
 
     [Theory]

@@ -37,6 +37,17 @@ public class WordsTests(RunningBrowser running) : IClassFixture<RunningBrowser>
     }
 
     [Fact]
+    [Trait("Req", "NFR-08")]
+    public async Task The_whole_menu_of_a_manager_is_on_one_line()
+    {
+        await using var context = await running.SignInAsync("gestore");
+        var page = await context.NewPageAsync();
+        await page.SetViewportSizeAsync(1024, 768);
+        await page.GotoAsync("/preferenze");
+        Assert.InRange((await page.Locator(".ti-header").BoundingBoxAsync())!.Height, 1, 70); // Also the name of the user.
+    }
+
+    [Fact]
     [Trait("Req", "FR-020")]
     public async Task A_calibration_after_another_fits_one_screen_also_with_something_to_confirm()
     {

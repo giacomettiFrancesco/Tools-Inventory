@@ -715,6 +715,22 @@ td.ti-now {
   gap: 0.75rem;
 }
 
+/* Where only some of them would fit on one line, all of them take two. And the menu leaves room for the name of the user. */
+@media (max-width: 1199.98px) {
+  .ti-totals .ti-counter {
+    flex-direction: column;
+  }
+
+  .ti-header .nav-link {
+    padding-right: 0.5rem;
+    padding-left: 0.5rem;
+  }
+
+  .ti-quick .form-control {
+    width: 7.5rem;
+  }
+}
+
 .ti-departments :is(th, td):not(:first-child) {
   width: 12%;
   text-align: right;
