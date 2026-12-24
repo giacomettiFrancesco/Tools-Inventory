@@ -61,6 +61,8 @@ jobs:
         run: bash tests/Directory/provision.sh fill "$TI_TEST_DIRECTORY_CONTENT"
       - name: Start the domain controller and sign in as the service account
         run: bash tests/Directory/provision.sh start
+      - name: Check the sign-in without the product
+        run: bash tests/Directory/provision.sh check
       - name: Try the ordinary domain
         run: $TESTS --progress off --no-ansi --filter-class ToolsInventory.Tests.Directory.DomainTests
       - name: Try without a ticket

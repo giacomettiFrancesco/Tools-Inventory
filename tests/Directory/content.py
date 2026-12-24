@@ -27,6 +27,10 @@ root = str(domain.domain_dn())
 unit = "OU=Prova," + root
 known = {}
 
+# The names under which Kerberos knows the LDAP service. Samba adds them from its service "dnsupdate", which is off here.
+SERVICE_NAMES = [
+    "ldap/dc1.ti.example.invalid", "ldap/DC1", "ldap/dc1.ti.example.invalid/ti.example.invalid", "ldap/dc1.ti.example.invalid/TIPROVA"]
+
 
 def dn(name):
     """Every byte that is not a letter, a digit or a space is escaped, so any name is a value."""
@@ -58,7 +62,19 @@ def group(name, kind=SECURITY + GLOBAL, members=()):
     remember(name, name)
 
 
+def register_service():
+    controller = domain.search(base=root, scope=ldb.SCOPE_SUBTREE, expression="(sAMAccountName=DC1$)", attrs=["servicePrincipalName"])[0]
+    present = [str(name).lower() for name in controller.get("servicePrincipalName", [])]
+    missing = [name for name in SERVICE_NAMES if name.lower() not in present]
+    if missing:
+        change = ldb.Message(controller.dn)
+        change["servicePrincipalName"] = ldb.MessageElement(missing, ldb.FLAG_MOD_ADD, "servicePrincipalName")
+        domain.modify(change)
+    print("Names of the service: before %s, added %s" % (present, missing))
+
+
 def fill(file):
+    register_service()
     domain.newuser("svc-web", os.environ["TI_SERVICE_PASSWORD"])
     domain.add({"dn": unit, "objectClass": "organizationalUnit"})
     domain.transaction_start()
@@ -99,8 +115,6 @@ def fill(file):
     group("TI-Universale", SECURITY + UNIVERSAL)
     group("TI-Strano (uno) & due")
     group("TI-Posta", GLOBAL)
-    for number in range(30):
-        group("TI-Molti %02d" % number)
 
     group("TI-Vecchio")
     domain.rename(dn("TI-Vecchio"), dn("TI-Nuovo"))

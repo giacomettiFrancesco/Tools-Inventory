@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Builds an invented Active Directory domain with Samba, on a machine that is thrown away at the end.
-# Usage, one step at a time: provision.sh install | create | fill <file> | start | harden | diagnose
+# Usage, one step at a time: provision.sh install | create | fill <file> | start | check | harden | diagnose
 set -euo pipefail
 
 realm=TI.EXAMPLE.INVALID
 domain=ti.example.invalid
 host=dc1.$domain
-address=127.0.0.2 # Of this machine, but not 127.0.0.1: for that one the client would ask a ticket for "localhost".
+address=127.0.0.2 # Of this machine, but not 127.0.0.1: for that one the client would use the name of the runner.
 here=$(cd "$(dirname "$0")" && pwd)
 
 # It replaces the settings of Samba, of Kerberos and of the names of the machine.
@@ -73,6 +73,18 @@ EOF
     done
     echo "The domain controller does not answer." >&2
     exit 1
+    ;;
+  check)
+    # The sign-in of the tests, one part at a time, so that a failure says which one: names, library, ticket for the service, protection.
+    failed=0
+    getent hosts "$address" "$domain" || failed=1
+    ls /usr/lib/*/sasl2/libgssapiv2.so || failed=1
+    kvno "ldap/$host" || failed=1
+    output=$(mktemp)
+    ldapwhoami -Y GSSAPI -d 1 -H "ldap://$domain" 2>&1 | tee "$output" || failed=1
+    grep -E 'SASL SSF: [1-9]' "$output" || { echo "The connection is not signed and encrypted." >&2; failed=1; }
+    klist
+    exit "$failed"
     ;;
   harden)
     sudo /usr/bin/python3 "$here/content.py" harden
