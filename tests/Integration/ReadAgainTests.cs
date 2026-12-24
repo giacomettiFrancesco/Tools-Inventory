@@ -69,7 +69,7 @@ public class ReadAgainTests
     }
 
     [Fact]
-    public async Task Nor_when_a_server_under_load_is_slow_to_notice()
+    public async Task Nor_when_the_driver_has_tried_in_vain_to_connect_again()
     {
         await using var database = await InventoryDatabase.CreateAsync(null, Token);
         await using var db = Site(database);
@@ -82,7 +82,9 @@ public class ReadAgainTests
                     return 7;
                 }
 
-                await Task.Delay(TimeSpan.FromSeconds(1), token);
+                await db.Database.OpenConnectionAsync(token);
+                await db.Database.CloseConnectionAsync();
+                await Task.Delay(TimeSpan.FromSeconds(6), token); // It waits between one attempt and the next.
                 await using var closed = new SqlConnection(database.ConnectionString);
                 await using var command = new SqlCommand("SELECT 1", closed);
                 await command.ExecuteReaderAsync(token); // What the driver says of a connection that has just been closed.
