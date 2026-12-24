@@ -26,7 +26,7 @@ public sealed class ErroreModel : PageModel
 
     /// <summary>Where to go when the site opens again: the page that was asked for, or the home page after a form, which must not be sent again.</summary>
     public string Address => HttpMethods.IsGet(Request.Method) && HttpContext.Features.Get<IExceptionHandlerPathFeature>()?.Path is { } path
-        && UriHelper.BuildRelative(Request.PathBase, path, Request.QueryString) is var address && Url.IsLocalUrl(address)
+        && UriHelper.BuildRelative(Request.PathBase, path, Request.QueryString) is var address && Url.IsLocalUrl(address) // For a browser two slashes begin the name of a server.
         ? address
         : "/";
 

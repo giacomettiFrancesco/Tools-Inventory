@@ -19,12 +19,12 @@ public sealed class IndexModel(SearchInstruments search, InstrumentFilters filte
     public async Task<IActionResult> OnGetAsync(
         [FromQuery(Name = "")] InstrumentFilterQuery query, InstrumentSort? ordine, bool inverso, int pagina, CancellationToken cancellationToken)
     {
-        if (!ModelState.IsValid)
+        var filter = query.ToFilter();
+        if (!ModelState.IsValid || InstrumentFilterQuery.IsTooLong(filter))
         {
-            return BadRequest(); // A value outside the closed lists.
+            return BadRequest(); // A value outside the closed lists, or more of them than any page sends.
         }
 
-        var filter = query.ToFilter();
         (Sort, Descending) = (ordine ?? InstrumentSort.Code, inverso);
         Result = await search.ExecuteAsync(filter, Sort, Descending, pagina, cancellationToken);
         Form = (await filters.FormAsync(filter, withStatus: true, "/strumenti", cancellationToken)) with
