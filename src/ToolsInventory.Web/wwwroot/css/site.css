@@ -718,3 +718,68 @@ td.ti-now {
   padding: 0.5rem 1rem;
   text-align: center;
 }
+
+/* Export, lists and administration pages */
+/* A field a metre wide is hard to read and says nothing about what goes in it. */
+.ti-form {
+  max-width: 42rem;
+}
+
+.ti-settings .form-control,
+.ti-settings .form-select {
+  max-width: 34rem;
+}
+
+.ti-settings input[type="number"] {
+  max-width: 9rem;
+}
+
+.ti-choices {
+  max-height: 11rem;
+  padding: 0.5rem 0.75rem;
+  overflow-y: auto;
+  background-color: var(--ti-background);
+  border: 1px solid var(--ti-field-border);
+  border-radius: 0.375rem;
+}
+
+.ti-panel-menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.75rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 1px solid var(--ti-border);
+}
+
+.ti-panel-menu .nav-tabs {
+  --bs-nav-link-padding-x: 0.75rem;
+  border-bottom: 0;
+}
+
+.ti-panel-group {
+  display: block;
+  padding-left: 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--ti-text-secondary);
+}
+
+.ti-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 2.5rem;
+  padding-left: 1.25rem;
+  color: var(--ti-text-secondary);
+}
+
+.ti-steps [aria-current] {
+  font-weight: 700;
+  color: var(--ti-text);
+}
+
+.ti-editing > td {
+  background-color: var(--ti-surface);
+}
+
+.input-group > .form-control-color {
+  flex: 0 0 3.5rem;
+}

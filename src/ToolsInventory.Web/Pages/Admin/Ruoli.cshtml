@@ -5,7 +5,7 @@
 }
 <h1>Ruoli</h1>
 <partial name="_AdminMenu" />
-<p>Ogni ruolo corrisponde a un gruppo di Active Directory. Un cambio di gruppo vale dal successivo accesso a Windows della persona.</p>
+<p>Ogni ruolo corrisponde a un gruppo di Active Directory: qui si sceglie il gruppo, le persone si aggiungono al gruppo in Active Directory. Chi viene aggiunto o tolto deve uscire da Windows e rientrare.</p>
 @if (Model.Problem is { } problem)
 {
     <p class="alert alert-danger" role="alert">@problem</p>
@@ -15,12 +15,13 @@ else if (Model.Saved)
     <p class="alert alert-success" role="status">Salvato.</p>
 }
 <table class="table">
-    <thead><tr><th scope="col">Ruolo</th><th scope="col">Gruppo</th><th scope="col"><span class="visually-hidden">Azioni</span></th></tr></thead>
+    <thead><tr><th scope="col">Ruolo</th><th scope="col">Che cosa può fare</th><th scope="col">Gruppo</th><th scope="col"><span class="visually-hidden">Azioni</span></th></tr></thead>
     <tbody>
         @foreach (var item in Model.Roles)
         {
             <tr>
                 <th scope="row">@RuoliModel.Label(item.Role)</th>
+                <td>@RuoliModel.Description(item.Role)</td>
                 <td>@(item.Group is null ? "Nessuno: il ruolo non è assegnato" : item.Group.Name) @if (item.Group is not null) { <small class="text-body-secondary">@item.Group.Sid</small> }</td>
                 <td>
                     <a class="btn btn-outline-primary btn-sm" asp-page="/Admin/Ruoli" asp-route-role="@item.Role">Cambia</a>
@@ -37,13 +38,13 @@ else if (Model.Saved)
                 </td>
             </tr>
         }
-        <tr><th scope="row">Amministratore</th><td colspan="2">@Model.AdministratorsSid <small class="text-body-secondary">si cambia solo con Setup</small></td></tr>
+        <tr><th scope="row">Amministratore</th><td>@RuoliModel.Description(AppRole.Administrator)</td><td colspan="2">@Model.AdministratorsSid <small class="text-body-secondary">si cambia solo con Setup</small></td></tr>
     </tbody>
 </table>
 @if (Model.Role is { } role)
 {
-    <h2>Gruppo per il ruolo @RuoliModel.Label(role)</h2>
-    <form method="get" class="mb-3">
+    <h2 class="fs-4">Gruppo per il ruolo @RuoliModel.Label(role)</h2>
+    <form method="get" class="mb-3 ti-form">
         <input type="hidden" name="role" value="@role" />
         <label class="form-label" for="text">Cerca il gruppo in Active Directory</label>
         <div class="input-group">
@@ -57,7 +58,7 @@ else if (Model.Saved)
         {
             <p>Nessun gruppo trovato.</p>
         }
-        <ul class="list-group">
+        <ul class="list-group ti-form">
             @foreach (var group in found)
             {
                 <li class="list-group-item">

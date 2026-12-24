@@ -45,6 +45,14 @@ public sealed class RuoliModel(ListRoleGroups list, SearchGroups search, SetRole
         _ => "Amministratore",
     };
 
+    public static string Description(AppRole role) => role switch
+    {
+        AppRole.Reader => "Consulta ed esporta",
+        AppRole.Operator => "Come il Lettore, e registra le tarature",
+        AppRole.Manager => "Come l'Operatore, e gestisce strumenti, responsabili, elenchi e annulli",
+        _ => "Usa solo questo pannello, se non ha anche un altro ruolo",
+    };
+
     private async Task<IActionResult> SaveAsync(AppRole role, string? sid, CancellationToken cancellationToken)
     {
         if (await TryAsync(() => set.ExecuteAsync(role, sid, cancellationToken)))

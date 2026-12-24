@@ -24,7 +24,18 @@ public sealed class IndexModel(ListLookups list, SaveLookup save) : PageModel
         _ => "Ubicazioni",
     };
 
+    /// <summary>Name of this list among the filters of the instruments.</summary>
+    public string FilterName => Kind switch
+    {
+        LookupKind.Type => "tipo",
+        LookupKind.Department => "reparto",
+        _ => "ubicazione",
+    };
+
     public IReadOnlyList<LookupItem> Items { get; private set; } = [];
+
+    /// <summary>The only row open for changes, with what has been typed. Null when nothing is being changed.</summary>
+    public LookupItem? Editing { get; private set; }
 
     public string? NewName { get; private set; }
 
@@ -34,8 +45,11 @@ public sealed class IndexModel(ListLookups list, SaveLookup save) : PageModel
 
     public bool Saved { get; private set; }
 
-    public async Task OnGetAsync(bool salvato, CancellationToken cancellationToken) =>
+    public async Task OnGetAsync(bool salvato, int? modifica, CancellationToken cancellationToken)
+    {
         (Saved, Items) = (salvato, await list.ExecuteAsync(Kind, cancellationToken));
+        Editing = Items.FirstOrDefault(i => i.Id == modifica);
+    }
 
     /// <summary>Without an identifier it is a new item, always active.</summary>
     public async Task<IActionResult> OnPostAsync(int? id, string? name, int? interval, bool active, CancellationToken cancellationToken)
@@ -56,6 +70,8 @@ public sealed class IndexModel(ListLookups list, SaveLookup save) : PageModel
             Problem = error.Message;
             (NewName, NewInterval) = id is null ? (name, interval) : (null, null);
             Items = await list.ExecuteAsync(Kind, cancellationToken);
+            // The row stays open with what has been typed: nothing has to be written again.
+            Editing = Items.FirstOrDefault(i => i.Id == id) is { } item ? item with { Name = name ?? "", DefaultIntervalMonths = interval, IsActive = active } : null;
             return Page();
         }
     }

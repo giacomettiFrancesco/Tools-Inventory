@@ -1,15 +1,16 @@
 @model PersonSearch
 @* Search in Active Directory: a plain form, so the address can be reloaded and works without scripts. *@
-<form method="get" class="mb-3" role="search">
+<form method="get" class="mb-3 ti-form" role="search">
     @foreach (var (name, value) in Model.Hidden)
     {
         <input type="hidden" name="@name" value="@value" />
     }
     <label class="form-label" for="persona">Cerca la persona in Active Directory</label>
     <div class="input-group">
-        <input class="form-control" id="persona" name="persona" value="@Model.Text" minlength="3" maxlength="64" required placeholder="Nome, utente o mail" />
+        <input class="form-control" id="persona" name="persona" value="@Model.Text" minlength="3" maxlength="64" required placeholder="Nome, utente o mail" aria-describedby="persona-help" />
         <button class="btn btn-primary" type="submit">Cerca</button>
     </div>
+    <div class="form-text" id="persona-help">Bastano tre lettere, anche solo l'inizio del cognome.</div>
 </form>
 @if (Model.Problem is { } problem)
 {
@@ -18,7 +19,7 @@
 @if (Model is { Found: { } found, Problem: null })
 {
     <p role="status">@(found.Count == 0 ? "Nessuna persona trovata." : Display.Count(found.Count, "persona trovata.", "persone trovate."))</p>
-    <ul class="list-group">
+    <ul class="list-group ti-form">
         @foreach (var person in found)
         {
             <li class="list-group-item d-flex flex-wrap align-items-center gap-3">

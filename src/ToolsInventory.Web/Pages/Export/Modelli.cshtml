@@ -3,26 +3,28 @@
 @{
     ViewData["Title"] = "Modelli di export";
 }
+<p class="mb-2"><a href="/export">Torna all'export</a></p>
 <h1>Modelli di export</h1>
 @if (Model.Problem is { } problem)
 {
     <p class="alert alert-danger" role="alert">@problem</p>
 }
-<p>Un modello ricalcola sempre i dati aggiornati. Si salva dalla pagina <a href="/export">Export</a>.</p>
 @if (Model.Templates.Count == 0)
 {
-    <p>Nessun modello.</p>
+    <p>Nessun modello. Nella pagina <a href="/export">Export</a> scegli strumenti e colonne, poi salvali con un nome: la volta dopo il file si scarica da qui.</p>
 }
 else
 {
+    <p>Il file contiene sempre i dati di adesso. Dal nome si apre il modello, per guardarlo o cambiarlo.</p>
     <div class="table-responsive">
-        <table class="table">
-            <thead><tr><th scope="col">Nome</th><th scope="col">Titolo del documento</th><th scope="col">Chi lo usa</th><th scope="col">Salvato da</th><th scope="col">Azioni</th></tr></thead>
+        <table class="table align-middle">
+            <thead><tr><th scope="col">Nome</th><th scope="col">Scarica</th><th scope="col">Titolo del documento</th><th scope="col">Chi lo usa</th><th scope="col">Salvato da</th><th scope="col">Azioni</th></tr></thead>
             <tbody>
                 @foreach (var template in Model.Templates)
                 {
                     <tr>
                         <td><a href="@ExportQuery.Link(template.Definition)">@template.Name</a></td>
+                        <td><partial name="_TemplateDownload" model="template" /></td>
                         <td>@template.Definition.Title</td>
                         <td>@(template.IsShared ? "Tutti" : "Solo io")</td>
                         <td>@template.Owner</td>
@@ -43,4 +45,7 @@ else
             </tbody>
         </table>
     </div>
+}
+@section Scripts {
+    <script src="~/js/download.js" asp-append-version="true"></script>
 }

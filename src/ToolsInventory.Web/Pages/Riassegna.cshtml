@@ -13,8 +13,16 @@
     <p class="alert alert-danger" role="alert">@refused</p>
 }
 <p>Passa tutti gli strumenti di una persona a un'altra, in un colpo solo: o tutti o nessuno.</p>
+<ol class="ti-steps" aria-label="Passaggi">
+    @{ var step = Model.From is null ? 0 : Model.To is null ? 1 : 2; }
+    @foreach (var (name, i) in new[] { "Da chi", "A chi", "Conferma" }.Select((name, i) => (name, i)))
+    {
+        <li aria-current="@(i == step ? "step" : null)">@name</li>
+    }
+</ol>
 @if (Model is { From: { } giver, To: { } receiver })
 {
+    <h2 class="fs-4">Controlla e conferma</h2>
     <div class="alert alert-warning">
         <p class="fs-5"><strong>@Display.Count(giver.Instruments, "strumento", "strumenti")</strong> da <strong>@giver.Name</strong> a <strong>@receiver.DisplayName</strong></p>
         <p>@receiver.Department @receiver.Mail</p>
@@ -30,6 +38,7 @@
 }
 else if (Model.From is { } from)
 {
+    <h2 class="fs-4">A chi passano?</h2>
     <p class="fs-5">Da <strong>@from.Name</strong>, @Display.Count(from.Instruments, "strumento", "strumenti"). <a href="/riassegna">Cambia persona</a></p>
     <partial name="_PersonSearch" model="Model.Search" />
 }
@@ -39,10 +48,12 @@ else if (Model.People.Count == 0)
 }
 else
 {
+    <h2 class="fs-4">Di chi sono adesso?</h2>
     <table class="table">
         <thead><tr><th scope="col">Responsabile attuale</th><th scope="col">Strumenti</th><th scope="col"><span class="visually-hidden">Azioni</span></th></tr></thead>
         <tbody>
-            @foreach (var person in Model.People)
+            @* Who has left the company first: they are the usual reason to be here. *@
+            @foreach (var person in Model.People.OrderBy(p => Display.Problem(p.State) is null))
             {
                 <tr>
                     <td>
