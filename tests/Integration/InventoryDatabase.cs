@@ -67,6 +67,10 @@ public sealed class InventoryDatabase : IAsyncDisposable
                 """
                 IF DB_ID(@name) IS NOT NULL
                 BEGIN
+                    -- Whoever still has an idle connection ends at once. Left to the next statement, each database would take three seconds.
+                    DECLARE @end nvarchar(max) = N'';
+                    SELECT @end += N'KILL ' + CAST(session_id AS nvarchar(10)) + N';' FROM sys.dm_exec_sessions WHERE is_user_process = 1 AND database_id = DB_ID(@name);
+                    BEGIN TRY EXEC (@end); END TRY BEGIN CATCH END CATCH; -- One of them has just gone away by itself.
                     DECLARE @drop nvarchar(max) = N'ALTER DATABASE ' + QUOTENAME(@name) + N' SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE ' + QUOTENAME(@name) + N';';
                     EXEC (@drop);
                 END;

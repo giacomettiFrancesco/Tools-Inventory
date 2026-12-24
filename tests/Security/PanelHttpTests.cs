@@ -3,7 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 using ToolsInventory.Application.Administration;
 using ToolsInventory.DevAuth;
 using ToolsInventory.TestData;
-using ToolsInventory.Tests.Integration;
 using Xunit;
 
 namespace ToolsInventory.Tests.Security;

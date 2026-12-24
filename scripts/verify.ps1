@@ -59,7 +59,11 @@ if ($canTryIis) {
 }
 
 $checks = [ordered]@{
-  'format' = { dotnet format ToolsInventory.slnx --verify-no-changes --no-restore }
+  # The third part of the tool, the analysers, would only repeat the build, where every warning is already an error, in half of its time.
+  'format' = {
+    dotnet format whitespace ToolsInventory.slnx --verify-no-changes --no-restore
+    if (-not $LASTEXITCODE) { dotnet format style ToolsInventory.slnx --verify-no-changes --no-restore }
+  }
   'tests: unit, domain coverage' = {
     & "tests/Unit/bin/Debug/net10.0/ToolsInventory.Tests.Unit$exe" --progress off --no-ansi --results-directory artifacts/coverage --coverlet --coverlet-output-format cobertura
     if (-not $LASTEXITCODE) {

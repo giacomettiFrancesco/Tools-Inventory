@@ -19,4 +19,14 @@ public class SystemToolTests
         Assert.Equal((exitCode, attempts, waits), (result.ExitCode, tried, waited));
         Assert.Equal(exitCode == 0 ? "" : message, result.Output);
     }
+
+    [Fact]
+    [Trait("Req", "FR-076")]
+    public void A_tool_that_is_not_there_has_failed_and_the_removal_goes_on()
+    {
+        // As appcmd when somebody has removed IIS before the application.
+        var missing = Path.Combine(Path.GetTempPath(), $"TI-Test-{Guid.NewGuid():N}.exe");
+        Assert.NotEqual(0, SystemTool.Try(missing, "list").ExitCode);
+        Assert.Contains(Path.GetFileName(missing), Assert.Throws<InvalidOperationException>(() => SystemTool.Run(missing, "list")).Message, StringComparison.Ordinal);
+    }
 }

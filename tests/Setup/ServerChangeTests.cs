@@ -1,12 +1,9 @@
 using System.Diagnostics;
 using System.IO.Compression;
-using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Data.SqlClient;
-using ToolsInventory.Infrastructure;
-using ToolsInventory.Infrastructure.Persistence;
 using ToolsInventory.Setup;
 using ToolsInventory.Setup.Operations;
 using ToolsInventory.Setup.Steps;
@@ -136,7 +133,7 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
         Assert.Equal(SetupOutcome.Planned, await Commands(broken, plan, options: confirmed with { Plan = true }, noRights: true).UpdateAsync(Token));
         Assert.Contains("ATTENZIONE", plan.ToString(), StringComparison.Ordinal);
         using var failed = new StringWriter();
-        Assert.Equal(SetupOutcome.RollbackIncomplete, await Commands(broken, failed, options: confirmed, noRights: true).UpdateAsync(Token));
+        Assert.Equal(SetupOutcome.RollbackIncomplete, await Commands(broken, failed, options: confirmed, noRights: true, neverStarts: true).UpdateAsync(Token));
         Assert.Contains("deve ripristinare la copia", failed.ToString(), StringComparison.Ordinal);
         Assert.True(await MaintenanceAsync()); // The old version is never started on that schema.
 
@@ -158,7 +155,7 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
         var data = await DataAsync();
         var broken = NewVersion(true, archive => archive.GetEntry("web/ToolsInventory.Web.dll")!.Delete());
         using var log = new StringWriter();
-        Assert.True(await Commands(broken, log).UpdateAsync(Token) == SetupOutcome.RolledBack, log.ToString());
+        Assert.True(await Commands(broken, log, neverStarts: true).UpdateAsync(Token) == SetupOutcome.RolledBack, log.ToString());
         Assert.Equal(data, await DataAsync());
         Assert.Equal("Inventario", await Installation.SqlAsync<string>(Database, "SELECT MaintenanceMessage FROM ops.Installation WHERE MaintenanceOn = 1"));
         await Installation.ExecuteAsync(Database, "UPDATE ops.Installation SET MaintenanceOn = 0, MaintenanceMessage = NULL;");
@@ -686,13 +683,14 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
     }
 
     private SetupCommands Commands(
-        SetupContext context, TextWriter? log = null, string? crashAt = null, SetupOptions? options = null, bool noRights = false, Action<string>? at = null)
+        SetupContext context, TextWriter? log = null, string? crashAt = null, SetupOptions? options = null, bool noRights = false, Action<string>? at = null, bool neverStarts = false)
     {
         log ??= TextWriter.Null;
         return new SetupCommands(context, new SetupJournal(context.JournalPath), installation.Work, log, options ?? new SetupOptions())
         {
             AssumeNoRights = noRights,
             UndoOnFailure = crashAt is null,
+            StartTimeout = neverStarts ? TimeSpan.FromSeconds(5) : Verification.DefaultStartTimeout,
             Mover = new ServerMover(log)
             {
                 Stage = stage =>
