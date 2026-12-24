@@ -229,7 +229,8 @@ public sealed class AppearanceProvider(IServiceScopeFactory scopes, IInstallatio
         try
         {
             await using var scope = scopes.CreateAsyncScope();
-            _current = await scope.ServiceProvider.GetRequiredService<IAppearanceStore>().ReadPublishedAsync(cancellationToken);
+            // For everybody, and for a while: whoever closes the browser must not leave the others with the initial colours.
+            _current = await scope.ServiceProvider.GetRequiredService<IAppearanceStore>().ReadPublishedAsync(CancellationToken.None);
         }
         catch (Exception error) when (error is SqlException or InvalidOperationException or DatabaseUnavailableException)
         {

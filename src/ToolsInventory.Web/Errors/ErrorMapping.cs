@@ -10,7 +10,11 @@ public static class ErrorMapping
 
     // Errors of this class or above, and the ones listed, mean that the server cannot be used now.
     private const byte ConnectionErrorClass = 17;
-    private static readonly int[] ConnectionErrors = [-2, 4060, 18452, 18456];
+    // 1205 is a deadlock: SQL Server has undone everything, and the next attempt succeeds.
+    private static readonly int[] ConnectionErrors = [-2, 1205, 4060, 18452, 18456];
+
+    // Somebody is working on SQL Server: a restore, a copy, a full disk. Whoever only looks does not notice.
+    private const int ReadOnly = 3906;
 
     // No room in the files of the database, in its log, or beyond the limit of the edition. Waiting does not help.
     private static readonly int[] FullErrors = [1101, 1105, 1827, 9002];
@@ -21,34 +25,24 @@ public static class ErrorMapping
         WriteRefusedException => StatusCodes.Status503ServiceUnavailable,
         BadHttpRequestException bad => bad.StatusCode,
         _ when IsDatabaseFull(error) => StatusCodes.Status507InsufficientStorage,
-        _ => IsDatabaseUnavailable(error) ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status500InternalServerError,
+        _ => IsDatabaseUnavailable(error) || IsDatabaseReadOnly(error) ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status500InternalServerError,
     };
 
-    public static bool IsDatabaseFull(Exception? error)
+    public static bool IsDatabaseFull(Exception? error) => Causes(error).Any(e => e is SqlException sql && FullErrors.Contains(sql.Number));
+
+    public static bool IsDatabaseReadOnly(Exception? error) => Causes(error).Any(e => e is SqlException { Number: ReadOnly });
+
+    /// <summary>The driver has no number when every connection is taken, or when one has broken during a transaction.</summary>
+    public static bool IsDatabaseUnavailable(Exception? error) => Causes(error).Any(e => e is DatabaseUnavailableException
+        || (e is SqlException sql && (sql.Class >= ConnectionErrorClass || ConnectionErrors.Contains(sql.Number)))
+        || e is InvalidOperationException { Source: "Microsoft.Data.SqlClient" });
+
+    private static IEnumerable<Exception> Causes(Exception? error)
     {
         for (var e = error; e is not null; e = e.InnerException)
         {
-            if (e is SqlException sql && FullErrors.Contains(sql.Number))
-            {
-                return true;
-            }
+            yield return e;
         }
-
-        return false;
-    }
-
-    public static bool IsDatabaseUnavailable(Exception? error)
-    {
-        for (var e = error; e is not null; e = e.InnerException)
-        {
-            if (e is DatabaseUnavailableException
-                || (e is SqlException sql && (sql.Class >= ConnectionErrorClass || ConnectionErrors.Contains(sql.Number))))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     public static (string Title, string Text) Describe(int statusCode, Exception? error) => error switch
@@ -61,6 +55,8 @@ public static class ErrorMapping
             ("Server non attivo", "L'applicativo ora lavora su un altro server. Se vedi ancora questa pagina tra qualche minuto, avvisa chi lo amministra."),
         _ when IsDatabaseFull(error) =>
             ("Spazio esaurito", "L'archivio dei dati è pieno: non è stato salvato nulla. Puoi continuare a consultare. Avvisa subito chi amministra l'applicativo."),
+        _ when IsDatabaseReadOnly(error) =>
+            ("Modifiche sospese", "In questo momento l'archivio dei dati si può solo consultare: non è stato salvato nulla. Riprova tra qualche minuto."),
         _ when IsDatabaseUnavailable(error) =>
             ("Servizio non disponibile", "L'archivio dei dati non risponde. Riprova tra qualche minuto."),
         _ => statusCode switch
