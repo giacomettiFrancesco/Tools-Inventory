@@ -7,13 +7,11 @@
 <partial name="_AdminMenu" />
 <partial name="_SaveResult" model="(Model.Saved, Model.Problem, Model.Errors.Count > 0)" />
 <p>Logo, nome, colori e carattere dei file esportati sono quelli della pagina <a href="/admin/aspetto">Aspetto</a>. Qui ci sono i testi che compaiono solo nei documenti.</p>
-<form method="post" class="row" novalidate>
+<form method="post" class="ti-panel ti-settings" novalidate>
     <input type="hidden" name="version" value="@Model.Version" />
-    <div class="col-lg-7 ti-settings">
         @foreach (var field in Model.Fields)
         {
             <partial name="_Field" model="field" />
         }
-        <button class="btn btn-primary" type="submit">Salva</button>
-    </div>
+        <div class="ti-panel-end"><button class="btn btn-primary ti-i-check" type="submit">Salva</button></div>
 </form>

@@ -2,6 +2,12 @@
 
 Le versioni sotto la 1.0 servono per le prove. La 1.0 arriva dopo quelle nel dominio, elencate in [docs/TODO-HW.md](docs/TODO-HW.md).
 
+## 0.24.0
+
+- Il sito ha una grafica nuova, nello stile delle finestre di Setup: riquadri, icone, stati come etichette, menu laterale nell'amministrazione. Pagine, indirizzi e passaggi sono gli stessi. Negli elenchi si vedono più righe.
+- La pagina iniziale mostra su una scala quanti strumenti sono validi, in scadenza o scaduti. La scheda mostra il tempo tra l'ultima taratura e la scadenza.
+- Con la tastiera il codice raggiunto non resta più coperto dai nomi delle colonne.
+
 ## 0.23.1
 
 - Quando la connessione a SQL Server cade durante una lettura, il sito ne apre davvero un'altra. Prima a volte riusava quella caduta, e la pagina diceva che il servizio non era disponibile.

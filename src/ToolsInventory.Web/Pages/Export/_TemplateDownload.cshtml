@@ -4,7 +4,7 @@
     var name = $"\"{Model.Name}\"{(Model.IsShared ? " condiviso" : "")}";
 }
 @* The file of a template without opening it: what is needed every month is one click away. *@
-<form method="post" asp-page="/Export/Genera" class="d-inline-flex flex-wrap align-items-center gap-2">
+<form method="post" asp-page="/Export/Genera" class="btn-group">
     @foreach (var (field, value) in ExportQuery.Write(Model.Definition))
     {
         <input type="hidden" name="@field" value="@value" />

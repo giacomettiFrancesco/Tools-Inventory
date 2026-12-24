@@ -1,6 +1,6 @@
 # Tools Inventory, manuale utente
 
-Versione 0.22 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail, export e pannello di amministrazione.
+Versione 0.24 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail, export e pannello di amministrazione.
 
 `[DA VERIFICARE]` indica ciò che si può confermare solo sull'ambiente reale.
 
@@ -78,7 +78,7 @@ I filtri restano nell'indirizzo della pagina. Copialo per mandare la stessa vist
 
 ### Leggere la scheda
 
-Fai clic sul codice. La scheda mostra in alto stato, scadenza e dati, poi tutte le tarature; in fondo, chi è stato responsabile e i cambi di condizione. I campi vuoti sono elencati in **Non compilati**. La taratura che decide lo stato ha la scritta **Ultima**. Quelle annullate sono barrate.
+Fai clic sul codice. La scheda mostra in alto stato e scadenza, con una scala che va dall'ultima taratura alla scadenza e segna il giorno di oggi. Seguono i dati e tutte le tarature; in fondo, chi è stato responsabile e i cambi di condizione. I campi vuoti sono elencati in **Non compilati**. La taratura che decide lo stato ha la scritta **Ultima**. Quelle annullate sono barrate.
 
 ### Aprire un certificato
 
@@ -238,7 +238,7 @@ Le mail partono solo dopo che l'Amministratore le ha accese. Il programma prepar
 
 **Scegliendo tutto.** Apri **Esporta**.
 1. In **Nuova condizione su** scegli un campo e premi **Aggiungi**. Completa la condizione, per un elenco spuntando una o più voci, e premi **Aggiorna l'anteprima**. Finché è vuota la pagina scrive **Non conta ancora**.
-2. Spunta le colonne e ordinale con **Su** e **Giù**.
+2. Spunta le colonne e ordinale con le frecce **Su** e **Giù**.
 3. Scegli titolo, contenuto, pagina e ordine. I pulsanti per scaricare il file sono in alto a destra, in **3. Il file**.
 
 Con **Solo lo storico tarature** le colonne sono fisse.

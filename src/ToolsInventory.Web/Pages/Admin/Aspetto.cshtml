@@ -23,15 +23,17 @@
         <form method="post" asp-page-handler="Publish"><button class="btn btn-primary" type="submit">Pubblica</button></form>
     </div>
 }
-<form method="post" enctype="multipart/form-data" class="row g-4" novalidate>
-    <div class="col-lg-6">
-        <h2 class="fs-4">Testi</h2>
+<form method="post" enctype="multipart/form-data" class="ti-settings" novalidate>
+    <section class="ti-panel" aria-labelledby="testi">
+        <h2 class="ti-panel-title" id="testi">Testi</h2>
         @foreach (var field in Model.TextFields)
         {
             <partial name="_Field" model="field" />
         }
-        <h2 class="fs-4 mt-4">Carattere e tema</h2>
-        <div class="mb-3">
+    </section>
+    <section class="ti-panel" aria-labelledby="carattere">
+        <h2 class="ti-panel-title" id="carattere">Carattere e tema</h2>
+        <div class="mb-3 ti-field">
             <label class="form-label" for="Font">Carattere</label>
             <select class="form-select" id="Font" name="Font">
                 <option value="System" selected="@(Model.Values.Font == FontChoice.System)">Quello del sistema</option>
@@ -39,7 +41,7 @@
                 <option value="PlexSans" selected="@(Model.Values.Font == FontChoice.PlexSans)">IBM Plex Sans</option>
             </select>
         </div>
-        <div class="mb-3">
+        <div class="mb-3 ti-field">
             <label class="form-label" for="DefaultTheme">Tema per chi non ne ha scelto uno</label>
             <select class="form-select" id="DefaultTheme" name="DefaultTheme">
                 <option value="System" selected="@(Model.Values.DefaultTheme == ThemeMode.System)">Come il sistema</option>
@@ -47,13 +49,13 @@
                 <option value="Dark" selected="@(Model.Values.DefaultTheme == ThemeMode.Dark)">Scuro</option>
             </select>
         </div>
-    </div>
-    <div class="col-lg-6">
-        <h2 class="fs-4">Colori</h2>
-        <p>Scrivi il codice del colore, per esempio @original, oppure sceglilo dal riquadro. Se un colore non si legge bene, il sistema ne usa una tonalità più scura o più chiara. Qui sotto vedi quella applicata nei due temi.</p>
+    </section>
+    <section class="ti-panel" aria-labelledby="colori">
+        <h2 class="ti-panel-title" id="colori">Colori</h2>
+        <p class="ti-note ti-panel-note">Scrivi il codice del colore, per esempio @original, oppure sceglilo dal riquadro. Se un colore non si legge bene, il sistema ne usa una tonalità più scura o più chiara. Qui sotto vedi quella applicata nei due temi.</p>
         @foreach (var color in Model.Colors)
         {
-            <div class="mb-3">
+            <div class="mb-3 ti-field">
                 <label class="form-label" for="@color.Field">@color.Label</label>
                 <div class="input-group">
                     <input class="form-control @(Model.Errors.ContainsKey(color.Field) ? "is-invalid" : null)" id="@color.Field" name="@color.Field" value="@color.Chosen" maxlength="7" autocomplete="off" aria-invalid="@(Model.Errors.ContainsKey(color.Field) ? "true" : null)" aria-describedby="@color.Field-help" />
@@ -72,10 +74,12 @@
                 </div>
             </div>
         }
-        <h2 class="fs-4 mt-4">Immagini</h2>
+    </section>
+    <section class="ti-panel" aria-labelledby="immagini">
+        <h2 class="ti-panel-title" id="immagini">Immagini</h2>
         @foreach (var (slot, label, help) in AspettoModel.Slots)
         {
-            <div class="mb-3">
+            <div class="mb-3 ti-field">
                 <label class="form-label" for="@slot">@label</label>
                 <input class="form-control @(Model.Errors.ContainsKey(slot.ToString()) ? "is-invalid" : null)" type="file" id="@slot" name="@slot" accept="@(slot == ImageSlot.Icon ? "image/png" : "image/png,image/jpeg")" aria-invalid="@(Model.Errors.ContainsKey(slot.ToString()) ? "true" : null)" aria-describedby="@slot-help" />
                 <div id="@slot-help" class="form-text">
@@ -92,19 +96,20 @@
                 {
                     <div class="form-check mt-1">
                         <input class="form-check-input" type="checkbox" id="remove-@slot" name="remove" value="@slot" />
-                        <label class="form-check-label" for="remove-@slot">Togli quella attuale <img class="ti-logo ti-logo-framed d-inline-block" src="/tema/immagini/@image" alt="@label attuale" /></label>
+                        <label class="form-check-label" for="remove-@slot">Togli quella attuale <img class="ti-logo @(slot == ImageSlot.DarkLogo ? "ti-logo-night" : "ti-logo-framed") d-inline-block" src="/tema/immagini/@image" alt="@label attuale" /></label>
                     </div>
                 }
             </div>
         }
-    </div>
-    <div class="col-12">
+    </section>
+    <div class="ti-form-end">
         <button class="btn btn-primary" type="submit" formaction="/admin/aspetto?handler=Save">Salva la bozza e mostra l'anteprima</button>
     </div>
 </form>
 
-<h2 class="fs-4 mt-5">Versioni pubblicate</h2>
-<table class="table">
+<h2 class="ti-section">Versioni pubblicate</h2>
+<div class="ti-panel table-responsive">
+<table class="table ti-rows align-middle mb-0">
     <thead><tr><th scope="col">Pubblicata</th><th scope="col">Da</th><th scope="col">Nome</th><th scope="col"><span class="visually-hidden">Azioni</span></th></tr></thead>
     <tbody>
         @for (var i = 0; i < editor.Published.Count; i++)
@@ -132,6 +137,7 @@
         </tr>
     </tbody>
 </table>
+</div>
 @section Scripts {
     <script src="~/js/colors.js" asp-append-version="true"></script>
 }

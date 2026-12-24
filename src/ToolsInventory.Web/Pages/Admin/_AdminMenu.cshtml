@@ -2,11 +2,11 @@
 @inject ReadLastChange Last
 @{
     var here = ViewContext.HttpContext.Request.Path.Value?.TrimEnd('/') ?? "";
-    (string Group, (string Path, string Title)[] Pages)[] groups =
+    (string Group, (string Path, string Title, string Icon)[] Pages)[] groups =
     [
-        ("Controllo", [("/admin", "Panoramica"), ("/admin/invii", "Invii"), ("/admin/audit", "Registro modifiche")]),
-        ("Impostazioni", [("/admin/ruoli", "Ruoli"), ("/admin/regole", "Regole"), ("/admin/posta", "Posta"), ("/admin/aspetto", "Aspetto"), ("/admin/documenti", "Documenti")]),
-        ("Interventi", [("/admin/manutenzione", "Manutenzione"), ("/admin/connessione", "Database")]),
+        ("Controllo", [("/admin", "Panoramica", "pulse"), ("/admin/invii", "Invii", "send"), ("/admin/audit", "Registro modifiche", "history")]),
+        ("Impostazioni", [("/admin/ruoli", "Ruoli", "users"), ("/admin/regole", "Regole", "rules"), ("/admin/posta", "Posta", "mail"), ("/admin/aspetto", "Aspetto", "drop"), ("/admin/documenti", "Documenti", "document")]),
+        ("Interventi", [("/admin/manutenzione", "Manutenzione", "pause"), ("/admin/connessione", "Database", "database")]),
     ];
     // How each section is called in the audit log. The appearance shows its published versions, with their authors.
     (string Entity, string[] Ids)? topic = here.ToLowerInvariant() switch
@@ -26,12 +26,12 @@
     {
         <div>
             <span class="ti-panel-group" id="menu-@i">@groups[i].Group</span>
-            <ul class="nav nav-tabs" aria-labelledby="menu-@i">
-                @foreach (var (path, title) in groups[i].Pages)
+            <ul class="nav" aria-labelledby="menu-@i">
+                @foreach (var (path, title, icon) in groups[i].Pages)
                 {
                     var current = path == "/admin" ? string.Equals(here, path, StringComparison.OrdinalIgnoreCase) : here.StartsWith(path, StringComparison.OrdinalIgnoreCase);
                     <li class="nav-item">
-                        <a class="nav-link @(current ? "active" : null)" href="@path" aria-current="@(current ? "page" : null)">@title</a>
+                        <a class="nav-link ti-i-@icon @(current ? "active" : null)" href="@path" aria-current="@(current ? "page" : null)">@title</a>
                     </li>
                 }
             </ul>
@@ -40,7 +40,7 @@
 </nav>
 @if (last is not null)
 {
-    <p class="small text-body-secondary" data-last-change>
+    <p class="ti-note" data-last-change>
         Ultima modifica: @Display.Time(last.At), @last.Actor.
         <a href="/admin/audit?entity=@topic!.Value.Entity@(topic.Value.Ids is [var only] ? $"&entityId={only}" : null)">Vedi tutte</a>
     </p>

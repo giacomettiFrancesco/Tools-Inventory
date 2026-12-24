@@ -1,0 +1,34 @@
+@model (DateOnly From, DateOnly Due, DateOnly Today, string Level)
+@{
+    // From the last calibration to the due date, one mark a month, and where today is. Dates and status are written beside: a screen
+    // reader has them already. An expired instrument goes on beyond its due date, up to today.
+    var end = Model.Today > Model.Due ? Model.Today : Model.Due;
+    double whole = end.DayNumber - Model.From.DayNumber;
+    double At(DateOnly day) => Math.Clamp((day.DayNumber - Model.From.DayNumber) / whole, 0, 1);
+    string Place(DateOnly day) => ToolsInventory.Web.Scale.Percent(At(day), 1);
+    string Side(DateOnly day) => At(day) < 0.08 ? "start" : At(day) > 0.92 ? "end" : "middle";
+    var late = end > Model.Due;
+}
+<svg class="ti-interval" aria-hidden="true" focusable="false">
+    @* Where the two dates would touch, only the due date is written: the other one is in the calibrations below. *@
+    @if (At(Model.Due) > 0.3)
+    {
+        <g><text x="0" y="11" text-anchor="start">@Display.Date(Model.From)</text></g>
+    }
+    <text class="ti-interval-due" x="@Place(Model.Due)" y="11" text-anchor="@Side(Model.Due)">@Display.Date(Model.Due)</text>
+    <line x1="0" x2="0" y1="16" y2="26" />
+    @foreach (var (month, at) in ToolsInventory.Web.Scale.Months(Model.From, end))
+    {
+        var place = ToolsInventory.Web.Scale.Percent(at, 1);
+        <line x1="@place" x2="@place" y1="@(month.Month % 3 == 1 ? 19 : 22)" y2="26" />
+    }
+    <line class="ti-interval-due" x1="@Place(Model.Due)" x2="@Place(Model.Due)" y1="14" y2="26" />
+    <rect class="ti-interval-all" x="0" y="28" width="100%" height="6" />
+    <rect class="ti-interval-gone ti-interval-@(late ? "good" : Model.Level)" x="0" y="28" width="@Place(late ? Model.Due : Model.Today)" height="6" />
+    @if (late)
+    {
+        <rect class="ti-interval-gone ti-interval-error" x="@Place(Model.Due)" y="28" width="@ToolsInventory.Web.Scale.Percent(1 - At(Model.Due), 1)" height="6" />
+    }
+    <svg x="@Place(Model.Today)" y="36" overflow="visible"><path d="M0 0 5 7H-5z" /></svg>
+    <text class="ti-interval-today" x="@Place(Model.Today)" y="55" text-anchor="@Side(Model.Today)">oggi</text>
+</svg>

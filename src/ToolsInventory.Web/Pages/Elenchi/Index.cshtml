@@ -5,16 +5,18 @@
     ViewData["Title"] = Model.Title;
     var withInterval = Model.Kind == LookupKind.Type;
 }
-<h1>Tipi, reparti, ubicazioni</h1>
+<div class="ti-head">
+    <h1>Tipi, reparti, ubicazioni</h1>
+</div>
 <nav aria-label="Che cosa modificare">
-    <ul class="nav nav-tabs mb-4">
+    <ul class="nav nav-tabs">
         @foreach (var (path, title) in new[] { ("tipi", "Tipi di strumento"), ("reparti", "Reparti"), ("ubicazioni", "Ubicazioni") })
         {
             <li class="nav-item"><a class="nav-link @(path == Model.Path ? "active" : null)" href="/elenchi/@path" aria-current="@(path == Model.Path ? "page" : null)">@title</a></li>
         }
     </ul>
 </nav>
-<h2 class="fs-4">@Model.Title</h2>
+<h2 class="ti-paper-only">@Model.Title</h2>
 @if (Model.RowErrors.Count > 0)
 {
     @* The reason is below the field, where the focus is: this is for who scrolls back up. *@
@@ -24,30 +26,31 @@ else
 {
     <partial name="_SaveResult" model="(Model.Saved, Model.Problem, false)" />
 }
+<div class="ti-panel">
 @if (Model.Editing is null)
 {
-    <form method="post" class="row g-3 align-items-end mb-4">
-        <div class="col-md-5">
+    <form method="post" class="ti-add">
+        <div class="ti-add-name">
             <label class="form-label" for="new-name">@Model.NewLabel</label>
             <input class="form-control" id="new-name" name="name" value="@Model.NewName" maxlength="100" required />
         </div>
         @if (withInterval)
         {
-            <div class="col-md-3">
+            <div>
                 <label class="form-label" for="new-interval">Intervallo predefinito, in mesi</label>
                 <input class="form-control" id="new-interval" name="interval" type="number" min="1" max="120" value="@Model.NewInterval" />
             </div>
         }
-        <div class="col-auto"><button class="btn btn-primary" type="submit">Aggiungi</button></div>
+        <button class="btn btn-primary ti-i-plus" type="submit">Aggiungi</button>
     </form>
 }
 @if (Model.Items.Count == 0)
 {
-    <p>L'elenco è vuoto.</p>
+    <p class="ti-empty ti-i-tag">L'elenco è vuoto.</p>
 }
 else
 {
-    <p class="d-print-none">
+    <p class="ti-note ti-panel-note d-print-none">
         @if (withInterval)
         {
             <text>L'intervallo è proposto ai nuovi strumenti: cambiarlo non modifica quelli esistenti. </text>
@@ -55,7 +58,7 @@ else
         Una voce non si elimina: se non serve più, togli la spunta a "Utilizzabile" e nessuno potrà sceglierla.
     </p>
     <div class="table-responsive">
-        <table class="table align-middle">
+        <table class="table table-hover ti-rows align-middle mb-0">
             <thead>
                 <tr>
                     <th scope="col">Nome</th>
@@ -135,9 +138,9 @@ else
                                     var saved = Model.SavedRow == stored.Id;
                                     if (saved)
                                     {
-                                        <span class="ti-status ti-status-good small me-2" id="saved" role="status">Salvato</span>
+                                        <span class="ti-status ti-status-good me-2" id="saved" role="status">Salvato</span>
                                     }
-                                    <a class="btn btn-outline-primary btn-sm" href="/elenchi/@Model.Path?modifica=@stored.Id" aria-label="Modifica @stored.Name" autofocus="@saved" aria-describedby="@(saved ? "saved" : null)">Modifica</a>
+                                    <a class="btn btn-outline-primary btn-sm ti-i-pencil" href="/elenchi/@Model.Path?modifica=@stored.Id" aria-label="Modifica @stored.Name" autofocus="@saved" aria-describedby="@(saved ? "saved" : null)">Modifica</a>
                                 }
                             </td>
                         </tr>
@@ -147,3 +150,4 @@ else
         </table>
     </div>
 }
+</div>

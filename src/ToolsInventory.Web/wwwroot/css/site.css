@@ -1,7 +1,18 @@
 /*
-  Connects Bootstrap to the variables of the published appearance (/tema/<version>.css).
-  No colour is written here: scripts/verify refuses it. Images replace the data: addresses that the content policy blocks.
+  The look of the site. No colour is written here: scripts/verify refuses it. They come from the published appearance
+  (/tema/<version>.css), where every shade is derived from the three of the administrator and has its contrast guaranteed.
+
+  1. Bootstrap bound to those variables          4. Pages: home, schedule, card, forms, export, administration
+  2. Icons and statuses                          5. Narrow windows
+  3. Building blocks: header, page head,         6. Paper
+     panels, tables, fields, buttons, messages
+
+  A panel (.ti-panel) is the only box there is: what is inside is divided by thin rules, not by other boxes.
+  The measuring scale is the signature: below the menu, on the home page, on the card, beside the administration.
 */
+
+/* ---------- 1. Bootstrap ---------- */
+
 :root,
 [data-bs-theme="light"],
 [data-bs-theme="dark"] {
@@ -28,7 +39,16 @@
   --bs-code-color: var(--ti-text);
   --bs-form-invalid-color: var(--ti-danger);
   --bs-form-invalid-border-color: var(--ti-danger);
-  --bs-focus-ring-color: rgba(var(--ti-primary-rgb), 0.35);
+  --bs-focus-ring-color: rgba(var(--ti-primary-rgb), 0.25);
+}
+
+:root {
+  /* Codes, serial numbers and dates, where they are to be compared: every figure as wide as the others. */
+  --ti-mono: Consolas, "Cascadia Mono", "Liberation Mono", Menlo, monospace;
+  --ti-side: 1.25rem;
+
+  /* The page does not shift sideways when a longer one brings the scroll bar. */
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -36,49 +56,16 @@ body {
   min-height: 100vh;
   flex-direction: column;
   color: var(--ti-text);
+  font-variant-numeric: tabular-nums;
   background-color: var(--ti-background);
 }
 
 .ti-main {
   flex: 1 0 auto;
-  padding-top: 1rem;
-  padding-bottom: 3rem;
 }
 
-/* The lists are the work: the title takes little room from them. */
 h1 {
   font-size: 1.75rem;
-}
-
-.ti-main > h1 {
-  margin-bottom: 0.75rem;
-}
-
-/* Header */
-.ti-header {
-  color: var(--ti-on-header);
-  background-color: var(--ti-header);
-  border-bottom: 1px solid var(--ti-border);
-}
-
-.ti-header a {
-  color: inherit;
-  text-decoration: none;
-}
-
-.ti-header .nav-link:hover,
-.ti-header .nav-link[aria-current="page"] {
-  text-decoration: underline;
-  text-underline-offset: 0.35em;
-  text-decoration-thickness: 2px;
-}
-
-.ti-brand {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  font-size: 1.15rem;
-  font-weight: 700;
 }
 
 .ti-logo {
@@ -89,41 +76,16 @@ h1 {
   object-fit: contain;
 }
 
-/* Search on every page */
-.ti-quick {
-  display: flex;
-  gap: 0.375rem;
-}
-
-.ti-quick .form-control,
-.ti-quick .btn {
-  border-color: var(--ti-on-header);
-}
-
-.ti-quick .form-control {
-  width: 8.25rem;
-}
-
-@media (min-width: 1200px) {
-  .ti-quick .form-control {
-    width: 12rem;
-  }
-}
-
-.ti-quick .btn {
-  --bs-btn-color: var(--ti-on-header);
-  --bs-btn-hover-color: var(--ti-on-header);
-  --bs-btn-active-color: var(--ti-on-header);
-}
-
-.ti-quick .btn:hover {
-  text-decoration: underline;
-}
-
 /* The main logo on a dark page: a light frame keeps it readable. */
-.ti-logo-framed {
+.ti-logo-framed,
+.ti-logo-night {
   padding: 0.25rem 0.5rem;
   border-radius: 0.25rem;
+}
+
+/* The logo for the dark theme, shown to who chooses it on a light page. */
+[data-bs-theme="light"] .ti-logo-night {
+  background-color: var(--ti-text);
 }
 
 [data-bs-theme="dark"] .ti-logo-framed {
@@ -143,148 +105,37 @@ h1 {
   display: block;
 }
 
-.ti-footer {
-  padding: 0.75rem 0;
-  color: var(--ti-text-secondary);
-  border-top: 1px solid var(--ti-border);
-}
-
-/* Buttons */
-.btn-primary {
-  --bs-btn-color: var(--ti-on-primary);
-  --bs-btn-bg: var(--ti-primary);
-  --bs-btn-border-color: var(--ti-primary);
-  --bs-btn-hover-color: var(--ti-on-primary);
-  --bs-btn-hover-bg: var(--ti-primary-hover);
-  --bs-btn-hover-border-color: var(--ti-primary-hover);
-  --bs-btn-active-color: var(--ti-on-primary);
-  --bs-btn-active-bg: var(--ti-primary-hover);
-  --bs-btn-active-border-color: var(--ti-primary-hover);
-  --bs-btn-disabled-color: var(--ti-on-primary);
-  --bs-btn-disabled-bg: var(--ti-primary);
-  --bs-btn-disabled-border-color: var(--ti-primary);
-  --bs-btn-focus-shadow-rgb: var(--ti-primary-rgb);
-}
-
-.btn-outline-primary,
-.btn-outline-secondary {
-  --bs-btn-color: var(--ti-link);
-  --bs-btn-border-color: var(--ti-link);
-  --bs-btn-hover-color: var(--ti-on-primary);
-  --bs-btn-hover-bg: var(--ti-primary);
-  --bs-btn-hover-border-color: var(--ti-primary);
-  --bs-btn-active-color: var(--ti-on-primary);
-  --bs-btn-active-bg: var(--ti-primary-hover);
-  --bs-btn-active-border-color: var(--ti-primary-hover);
-  --bs-btn-disabled-color: var(--ti-text-secondary);
-  --bs-btn-disabled-border-color: var(--ti-border);
-  --bs-btn-focus-shadow-rgb: var(--ti-primary-rgb);
-}
-
-.btn-outline-secondary {
-  --bs-btn-color: var(--ti-text);
-  --bs-btn-border-color: var(--ti-field-border);
-}
-
-.btn-danger,
-.btn-outline-danger {
-  --bs-btn-color: var(--ti-danger);
-  --bs-btn-bg: var(--ti-background);
-  --bs-btn-border-color: var(--ti-danger);
-  --bs-btn-hover-color: var(--ti-background);
-  --bs-btn-hover-bg: var(--ti-danger);
-  --bs-btn-hover-border-color: var(--ti-danger);
-  --bs-btn-active-color: var(--ti-background);
-  --bs-btn-active-bg: var(--ti-danger);
-  --bs-btn-active-border-color: var(--ti-danger);
-  --bs-btn-focus-shadow-rgb: var(--ti-danger-rgb);
-}
-
-.btn-danger {
-  --bs-btn-color: var(--ti-background);
-  --bs-btn-bg: var(--ti-danger);
-}
-
-/* Fields */
-.form-control,
-.form-select,
-.form-check-input {
-  color: var(--ti-text);
-  background-color: var(--ti-background);
-  border-color: var(--ti-field-border);
-}
-
-.form-control:focus,
-.form-select:focus,
-.form-check-input:focus {
-  color: var(--ti-text);
-  background-color: var(--ti-background);
-  border-color: var(--ti-primary);
-  box-shadow: 0 0 0 0.2rem var(--bs-focus-ring-color);
-}
-
-.form-control::placeholder {
-  color: var(--ti-text-secondary);
-}
-
-.form-select {
-  --bs-form-select-bg-img: url("/img/chevron.svg");
-}
-
-[data-bs-theme="dark"] .form-select {
-  --bs-form-select-bg-img: url("/img/chevron-light.svg");
-}
-
-.form-check-input:checked {
-  background-color: var(--ti-primary);
-  border-color: var(--ti-primary);
-}
-
-.form-check-input:checked[type="checkbox"] {
-  --bs-form-check-bg-image: url("/img/check.svg");
-}
-
-.form-check-input:checked[type="radio"] {
-  --bs-form-check-bg-image: url("/img/radio.svg");
-}
-
-.is-invalid,
-.input-validation-error {
-  border-color: var(--ti-danger);
-}
-
-.is-invalid.form-control {
-  background-image: none;
-}
-
-/* A list keeps its arrow: without, it looks like a text field. */
-.is-invalid.form-select {
-  --bs-form-select-bg-icon: none;
-  padding-right: 2.25rem;
-}
-
-.text-danger,
-.field-validation-error {
-  color: var(--ti-danger) !important;
-}
-
-/* Tables, lists, tabs */
 .table {
   --bs-table-color: var(--ti-text);
   --bs-table-bg: transparent;
   --bs-table-border-color: var(--ti-border);
   --bs-table-hover-color: var(--ti-text);
-  --bs-table-hover-bg: var(--ti-surface);
+  --bs-table-hover-bg: var(--ti-hover);
 }
 
 .table > thead th {
-  color: var(--ti-text);
-  background-color: var(--ti-surface);
   white-space: nowrap;
 }
 
+.table > caption {
+  caption-side: top;
+}
+
+.table code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ti-before {
+  text-decoration: line-through;
+}
+
+.ti-lines {
+  white-space: pre-line;
+}
+
 /* A code cut in two makes every row twice as high. In a narrow window the status matters more. */
-@media (min-width: 992px) {
+@media (min-width: 768px) {
   .ti-code {
     white-space: nowrap;
   }
@@ -296,97 +147,2343 @@ h1 {
   min-width: 8rem;
 }
 
-/* Lists of instruments: filters, what is in use, then one line with count, pages and export */
-.ti-filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
-  gap: 0.5rem 0.75rem;
-  margin-bottom: 0.75rem;
-}
-
-/* A list is as wide as its longest name, unless it is told not to be. */
-.ti-filters > * {
-  min-width: 0;
-}
-
-.ti-filters .form-label {
-  margin-bottom: 0.125rem;
-}
-
-.ti-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 0;
-  margin-bottom: 0.75rem;
-  list-style: none;
-}
-
-.ti-chips a {
-  display: block;
-  padding: 0.125rem 0.625rem;
-  color: var(--ti-on-primary-subtle);
-  text-decoration: none;
-  overflow-wrap: anywhere;
-  background-color: var(--ti-primary-subtle);
-  border: 1px solid var(--ti-border);
-  border-radius: 1rem;
-}
-
-.ti-chips a::after {
-  margin-left: 0.5rem;
-  content: "\2715" / "";
-}
-
-.ti-chips a:hover {
-  text-decoration: line-through;
-}
-
-.ti-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 0.75rem;
-  align-items: center;
-  margin-bottom: 0.5rem;
-  font-size: 0.9375rem;
-}
-
-.ti-bar > p {
-  margin: 0 auto 0 0;
-}
-
-.ti-pages {
-  margin-bottom: 1rem;
-}
-
-.ti-bar .ti-pages {
-  margin: 0;
-}
-
-.ti-instruments {
-  font-size: 0.9375rem;
-}
-
-.ti-instruments > :not(caption) > * > * {
-  padding: 0.375rem 0.5rem;
-}
-
 .ti-instruments td:nth-child(2) {
   overflow-wrap: anywhere;
   min-width: 14rem;
 }
 
-/* What is there only for screen readers stays inside the box that scrolls. */
-.table-responsive {
-  position: relative;
+/* Calibrations of the card: short values stay on one line, notes and names of files take the rest */
+.ti-calibrations :is(th, td):nth-child(-n + 4),
+.ti-calibrations :is(th, td):last-child {
+  white-space: nowrap;
+}
+
+.ti-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ti-facts-wide {
+  grid-column: 1 / -1;
+}
+
+.ti-chips {
+  padding: 0;
+  list-style: none;
+}
+
+.ti-chips a {
+  overflow-wrap: anywhere;
+}
+
+.text-danger,
+.field-validation-error {
+  color: var(--ti-danger) !important;
+}
+
+/* A status always has a sign and a word, never only a colour (brief §9). */
+.ti-status {
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--ti-neutral);
 }
 
 /* Where the instrument is, or what is wrong with an account: below, so the column stays as wide as the statuses.
    With a wide font it breaks, or every other row of the list would. */
 .ti-status.ti-away {
   display: block;
-  font-size: 0.8125rem;
   white-space: normal;
+}
+
+.ti-status-good {
+  color: var(--ti-good);
+}
+
+.ti-status-warning {
+  color: var(--ti-warning);
+}
+
+.ti-status-error {
+  color: var(--ti-danger);
+}
+
+/* ---------- 2. Icons and statuses ---------- */
+
+@media screen {
+  /* One file, one drawing beside the other. The shape is that of the drawing, the colour that of the words beside it. */
+  [class*="ti-i-"]::before,
+  .ti-status::before,
+  .ti-chips a::after,
+  .ti-instruments th > a::after,
+  .ti-past::before,
+  .ti-now::before,
+  .alert::before,
+  .ti-notice::before,
+  details:not(.ti-disclosure) > summary::before {
+    display: inline-block;
+    flex: none;
+    width: 1em;
+    height: 1em;
+    content: "";
+    background-color: var(--ti-sign, currentcolor);
+    mask: url("/img/icons.svg") calc(var(--ti-icon) * -1em) 0 / 35em 1em no-repeat;
+  }
+
+  .ti-i-gauge { --ti-icon: 0; }
+  .ti-i-calendar { --ti-icon: 1; }
+  .ti-i-download { --ti-icon: 2; }
+  .ti-i-tag { --ti-icon: 3; }
+  .ti-i-sliders { --ti-icon: 4; }
+  .ti-i-search { --ti-icon: 5; }
+  .ti-i-user { --ti-icon: 6; }
+  .ti-i-plus { --ti-icon: 7; }
+  .ti-i-swap { --ti-icon: 8; }
+  .ti-i-back { --ti-icon: 9; }
+  .ti-i-file { --ti-icon: 10; }
+  .ti-i-pencil { --ti-icon: 11; }
+  .ti-i-check,
+  .ti-status-good { --ti-icon: 12; }
+  .ti-status-warning,
+  .alert-warning,
+  .ti-notice { --ti-icon: 13; }
+  .ti-status-error,
+  .ti-past,
+  .alert-danger { --ti-icon: 14; }
+  .ti-status { --ti-icon: 15; }
+  .ti-status-good { --ti-icon: 12; }
+  .ti-status-warning { --ti-icon: 13; }
+  .ti-status-error { --ti-icon: 14; }
+  summary { --ti-icon: 16; }
+  .ti-i-send { --ti-icon: 17; }
+  .ti-i-up,
+  th[aria-sort="ascending"] > a { --ti-icon: 18; }
+  .ti-i-down,
+  th[aria-sort="descending"] > a { --ti-icon: 19; }
+  .ti-i-close,
+  .ti-chips a { --ti-icon: 20; }
+  .ti-i-trash { --ti-icon: 21; }
+  .ti-i-mail { --ti-icon: 22; }
+  .ti-i-users { --ti-icon: 23; }
+  .ti-i-rules { --ti-icon: 24; }
+  .ti-i-drop { --ti-icon: 25; }
+  .ti-i-pause { --ti-icon: 26; }
+  .ti-i-database { --ti-icon: 27; }
+  .ti-i-history { --ti-icon: 28; }
+  .ti-i-pulse { --ti-icon: 29; }
+  .ti-i-lock { --ti-icon: 30; }
+  .ti-i-columns { --ti-icon: 31; }
+  .ti-i-record { --ti-icon: 32; }
+  .ti-i-document { --ti-icon: 33; }
+  .ti-i-info,
+  .alert { --ti-icon: 34; }
+  .alert-success { --ti-icon: 12; }
+  .alert-warning { --ti-icon: 13; }
+  .alert-danger { --ti-icon: 14; }
+
+  .ti-status {
+    display: inline-flex;
+    gap: 0.375em;
+    align-items: center;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+  }
+
+  .ti-status::before {
+    font-size: 0.9375rem;
+  }
+
+  .ti-status-warning::before,
+  .ti-notice::before {
+    color: var(--ti-warning-shape);
+  }
+
+  /* What asks for something stands out on a trace of its colour. What is fine stays quiet: it is most of them. */
+  .ti-status:is(.ti-status-warning, .ti-status-error) {
+    padding: 0 0.5rem 0 0.375rem;
+    border-radius: 0.25rem;
+  }
+
+  .ti-status-warning {
+    color: var(--ti-on-warning-fill);
+    background-color: var(--ti-warning-fill);
+  }
+
+  .ti-status-error {
+    color: var(--ti-on-danger-fill);
+    background-color: var(--ti-danger-fill);
+  }
+
+  .ti-status.ti-away,
+  .ti-counter .ti-status {
+    padding: 0;
+    background: none;
+  }
+
+  .ti-status.ti-away {
+    display: block;
+    padding-left: 1.25rem;
+    font-size: 0.75rem;
+    font-weight: 400;
+    line-height: 1.125rem;
+    color: var(--ti-text-secondary);
+    text-indent: -1.25rem;
+  }
+
+  .ti-status.ti-away::before {
+    margin-right: 0.4375rem;
+    font-size: 0.8125rem;
+    vertical-align: -0.125rem;
+  }
+
+  .ti-counter .ti-status-warning {
+    color: var(--ti-warning);
+  }
+
+  .ti-counter .ti-status-error {
+    color: var(--ti-danger);
+  }
+
+  /* Whoever has chosen the colours of Windows gets the drawings in the colour of the text. */
+  @media (forced-colors: active) {
+    :root {
+      --ti-sign: CanvasText;
+    }
+
+    .nav-link:is([aria-current], .active)::after {
+      background-color: Highlight !important;
+    }
+  }
+}
+
+/* ---------- 3. Building blocks ---------- */
+
+@media screen {
+  body {
+    font-size: 0.9375rem;
+    background-color: var(--ti-canvas);
+  }
+
+  a {
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ti-primary);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    margin: 0;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  h1 {
+    font-size: 1.625rem;
+    letter-spacing: -0.01em;
+  }
+
+  h1 a {
+    font-family: var(--ti-mono);
+    letter-spacing: -0.02em;
+    text-decoration: none;
+  }
+
+  h1 a:hover {
+    text-decoration: underline;
+  }
+
+  h2 {
+    font-size: 1.0625rem;
+  }
+
+  h3 {
+    font-size: 0.9375rem;
+  }
+
+  p {
+    margin-bottom: 0.75rem;
+  }
+
+  .ti-paper-only {
+    display: none;
+  }
+
+  .container-fluid {
+    max-width: 120rem;
+    padding-right: var(--ti-side);
+    padding-left: var(--ti-side);
+  }
+
+  .ti-main {
+    width: 100%;
+    padding-top: 0.875rem;
+    padding-bottom: 2rem;
+  }
+
+  /* Header */
+  .ti-header {
+    position: relative;
+    color: var(--ti-on-header);
+    background-color: var(--ti-header);
+    border-bottom: 1px solid var(--ti-header-line);
+  }
+
+  .ti-header a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .ti-header :focus-visible {
+    outline-color: var(--ti-on-header);
+  }
+
+  .ti-header-row {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 1.25rem;
+    align-items: center;
+    min-height: 3.375rem;
+  }
+
+  .ti-brand {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .ti-brand .ti-logo {
+    height: 2rem;
+  }
+
+  .ti-brand span {
+    padding-left: 0.75rem;
+    border-left: 1px solid var(--ti-header-line);
+  }
+
+  .ti-menu {
+    align-self: stretch;
+  }
+
+  .ti-header .nav-link {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    gap: 0.4375rem;
+    align-items: center;
+    padding: 0 0.6875rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--ti-on-header-secondary);
+  }
+
+  .ti-header .nav-link::before {
+    font-size: 1.125rem;
+  }
+
+  .ti-header .nav-link:hover,
+  .ti-header .nav-link[aria-current="page"] {
+    color: var(--ti-on-header);
+  }
+
+  /* The scale below the menu, and on it a mark where one is. */
+  .ti-header::after {
+    position: absolute;
+    inset: auto 0 0;
+    height: 0.375rem;
+    pointer-events: none;
+    content: "";
+    background:
+      repeating-linear-gradient(to right, var(--ti-header-edge) 0 1px, transparent 1px 2.5rem) var(--ti-side) 100% / 100% 0.375rem no-repeat,
+      repeating-linear-gradient(to right, var(--ti-header-edge) 0 1px, transparent 1px 0.5rem) var(--ti-side) 100% / 100% 0.1875rem no-repeat;
+    opacity: 0.55;
+    mask: linear-gradient(to right, black, transparent 70%);
+  }
+
+  .ti-menu .nav-link::after {
+    position: absolute;
+    inset: auto 0.6875rem 0;
+    height: 0.1875rem;
+    content: "";
+    background-color: transparent;
+    border-radius: 0.125rem 0.125rem 0 0;
+  }
+
+  .ti-menu .nav-link:hover::after {
+    background-color: var(--ti-header-edge);
+  }
+
+  .ti-menu .nav-link[aria-current="page"]::after {
+    background-color: var(--ti-header-mark);
+  }
+
+  .ti-tools {
+    display: flex;
+    gap: 0.25rem;
+    align-items: center;
+    margin-left: auto;
+  }
+
+  .ti-tools .nav-link {
+    padding: 0.375rem 0 0.375rem 0.75rem;
+    font-weight: 400;
+  }
+
+  /* Search on every page */
+  .ti-quick {
+    display: flex;
+  }
+
+  .ti-quick .form-control {
+    width: 13rem;
+    border-color: var(--ti-header-edge);
+    border-right: 0;
+    border-radius: 0.375rem 0 0 0.375rem;
+  }
+
+  .ti-quick .btn {
+    padding: 0 0.625rem;
+    color: var(--ti-link);
+    background-color: var(--ti-background);
+    border-color: var(--ti-header-edge);
+    border-left: 0;
+    border-radius: 0 0.375rem 0.375rem 0;
+  }
+
+  .ti-quick .btn::before {
+    font-size: 1.125rem;
+  }
+
+  .ti-quick .btn:hover {
+    background-color: var(--ti-hover);
+  }
+
+  .ti-notice {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    justify-content: center;
+    padding: 0.1875rem 1rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--ti-on-warning-fill);
+    background-color: var(--ti-warning-fill);
+    border-bottom: 1px solid var(--ti-warning-line);
+  }
+
+  .ti-footer {
+    padding: 0.625rem 0;
+    font-size: 0.8125rem;
+    color: var(--ti-text-secondary);
+    border-top: 1px solid var(--ti-line);
+  }
+
+  /* Page head: what it is, about what, and what can be done */
+  .ti-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    min-height: 2.25rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .ti-head > h1 {
+    margin-right: auto;
+  }
+
+  .ti-head > h1:has(+ .ti-head-about) {
+    margin-right: 0.5rem;
+  }
+
+  .ti-head-about {
+    margin: 0.25rem auto 0 0;
+    font-size: 1.0625rem;
+    color: var(--ti-text-secondary);
+  }
+
+  .ti-title-code {
+    font-family: var(--ti-mono);
+    font-size: 1.75rem;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+  }
+
+  .ti-back {
+    margin-bottom: 0.125rem;
+    font-size: 0.8125rem;
+  }
+
+  .ti-back a {
+    display: inline-flex;
+    gap: 0.375rem;
+    align-items: center;
+    text-decoration: none;
+  }
+
+  .ti-back a:hover {
+    text-decoration: underline;
+  }
+
+  .ti-lead,
+  .ti-main > p:not([class]) {
+    max-width: 60rem;
+    color: var(--ti-text-secondary);
+  }
+
+  .ti-section {
+    margin: 1.25rem 0 0.625rem;
+  }
+
+  .ti-note {
+    max-width: 60rem;
+    margin-bottom: 0.75rem;
+    font-size: 0.8125rem;
+    color: var(--ti-text-secondary);
+  }
+
+  .ti-tag,
+  .ti-calibrations td > strong {
+    padding: 0.0625rem 0.4375rem;
+    margin-left: 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--ti-on-primary-subtle);
+    background-color: var(--ti-primary-subtle);
+    border-radius: 0.25rem;
+  }
+
+  /* Panels */
+  .ti-panel {
+    margin-bottom: 1rem;
+    background-color: var(--ti-background);
+    border: 1px solid var(--ti-line);
+    border-radius: 0.5rem;
+  }
+
+  .ti-pad {
+    padding: 1rem 1.25rem 1.25rem;
+  }
+
+  .ti-pad > h2 {
+    margin-bottom: 0.75rem;
+  }
+
+  .ti-narrow {
+    max-width: 52rem;
+  }
+
+  .ti-panel-title {
+    padding: 0.75rem 1.25rem;
+  }
+
+  .ti-panel-title:has(> .ti-status) {
+    padding-bottom: 0.25rem;
+  }
+
+  .ti-panel-title > .ti-status {
+    font-size: 1rem;
+    line-height: 1.75rem;
+  }
+
+  .ti-panel-note {
+    max-width: none;
+    padding: 0 1.25rem 0.75rem;
+    margin: 0;
+  }
+
+  .ti-panel-note:first-child {
+    padding-top: 0.75rem;
+  }
+
+  .ti-panel-end {
+    padding: 0.75rem 1.25rem;
+    margin: 0;
+    border-top: 1px solid var(--ti-line);
+  }
+
+  .ti-inset {
+    padding: 0.75rem 1rem;
+    margin-bottom: 1rem;
+    background-color: var(--ti-quiet);
+    border: 1px solid var(--ti-line);
+    border-radius: 0.375rem;
+  }
+
+  .ti-inset[class*="ti-i-"] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    align-items: center;
+  }
+
+  .ti-inset[class*="ti-i-"]::before {
+    margin-right: 0.25rem;
+    font-size: 1.25rem;
+    color: var(--ti-link);
+  }
+
+  .ti-person > span {
+    margin-right: auto;
+  }
+
+  .ti-two {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 1rem;
+    align-items: start;
+  }
+
+  .ti-with-aside {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 24rem;
+    gap: 0 1rem;
+    align-items: start;
+  }
+
+  /* Nothing to show: said in the middle of the empty place, not in a corner. */
+  .ti-empty {
+    padding: 2.5rem 1.25rem;
+    margin: 0;
+    color: var(--ti-text-secondary);
+    text-align: center;
+  }
+
+  .ti-empty::before {
+    display: block !important;
+    margin: 0 auto 0.75rem;
+    font-size: 2rem;
+    color: var(--ti-accent);
+  }
+
+  .ti-none {
+    margin: 0;
+    color: var(--ti-text-secondary);
+  }
+
+  /* Buttons */
+  .btn {
+    --bs-btn-padding-x: 0.875rem;
+    --bs-btn-padding-y: 0.375rem;
+    --bs-btn-font-size: 0.875rem;
+    --bs-btn-font-weight: 600;
+    --bs-btn-border-radius: 0.375rem;
+    --bs-btn-disabled-opacity: 1;
+
+    display: inline-flex;
+    gap: 0.4375rem;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .btn[hidden] {
+    display: none;
+  }
+
+  .btn[class*="ti-i-"]::before {
+    margin-left: -0.125rem;
+    font-size: 1.0625rem;
+  }
+
+  .btn-sm {
+    --bs-btn-padding-x: 0.625rem;
+    --bs-btn-padding-y: 0.1875rem;
+    --bs-btn-font-size: 0.8125rem;
+    --bs-btn-border-radius: 0.25rem;
+  }
+
+  .btn-primary {
+    --bs-btn-color: var(--ti-on-primary);
+    --bs-btn-bg: var(--ti-primary);
+    --bs-btn-border-color: var(--ti-primary);
+    --bs-btn-hover-color: var(--ti-on-primary);
+    --bs-btn-hover-bg: var(--ti-primary-hover);
+    --bs-btn-hover-border-color: var(--ti-primary-hover);
+    --bs-btn-active-color: var(--ti-on-primary);
+    --bs-btn-active-bg: var(--ti-primary-hover);
+    --bs-btn-active-border-color: var(--ti-primary-hover);
+    --bs-btn-disabled-color: var(--ti-text-secondary);
+    --bs-btn-disabled-bg: var(--ti-surface);
+    --bs-btn-disabled-border-color: var(--ti-line);
+    --bs-btn-focus-shadow-rgb: var(--ti-primary-rgb);
+  }
+
+  /* The others are quiet: only one button for each page is filled. */
+  .btn-outline-primary,
+  .btn-outline-secondary {
+    --bs-btn-color: var(--ti-text);
+    --bs-btn-bg: var(--ti-background);
+    --bs-btn-border-color: var(--ti-field-border);
+    --bs-btn-hover-color: var(--ti-text);
+    --bs-btn-hover-bg: var(--ti-hover);
+    --bs-btn-hover-border-color: var(--ti-text-secondary);
+    --bs-btn-active-color: var(--ti-text);
+    --bs-btn-active-bg: var(--ti-hover);
+    --bs-btn-active-border-color: var(--ti-text);
+    --bs-btn-disabled-color: var(--ti-text-secondary);
+    --bs-btn-disabled-bg: var(--ti-surface);
+    --bs-btn-disabled-border-color: var(--ti-line);
+    --bs-btn-focus-shadow-rgb: var(--ti-primary-rgb);
+  }
+
+  .btn-outline-primary[class*="ti-i-"]::before,
+  .btn-outline-secondary[class*="ti-i-"]::before {
+    color: var(--ti-link);
+  }
+
+  .btn-link {
+    --bs-btn-color: var(--ti-link);
+    --bs-btn-hover-color: var(--ti-link-hover);
+    --bs-btn-hover-bg: var(--ti-hover);
+    --bs-btn-active-color: var(--ti-link-hover);
+    --bs-btn-active-bg: var(--ti-hover);
+    --bs-btn-padding-x: 0.625rem;
+
+    text-decoration: none;
+  }
+
+  .btn-danger,
+  .btn-outline-danger {
+    --bs-btn-color: var(--ti-danger);
+    --bs-btn-bg: var(--ti-background);
+    --bs-btn-border-color: var(--ti-danger);
+    --bs-btn-hover-color: var(--ti-background);
+    --bs-btn-hover-bg: var(--ti-danger);
+    --bs-btn-hover-border-color: var(--ti-danger);
+    --bs-btn-active-color: var(--ti-background);
+    --bs-btn-active-bg: var(--ti-danger);
+    --bs-btn-active-border-color: var(--ti-danger);
+    --bs-btn-focus-shadow-rgb: var(--ti-danger-rgb);
+  }
+
+  .btn-danger {
+    --bs-btn-color: var(--ti-background);
+    --bs-btn-bg: var(--ti-danger);
+  }
+
+  /* Forty times the same button in a table is noise: there it has a frame only under the mouse. */
+  .table .btn-outline-primary:not(.btn-group > .btn) {
+    --bs-btn-color: var(--ti-link);
+    --bs-btn-bg: transparent;
+    --bs-btn-border-color: transparent;
+    --bs-btn-hover-color: var(--ti-link-hover);
+    --bs-btn-hover-border-color: var(--ti-line);
+  }
+
+  .ti-form-end {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    margin: 0.75rem 0 0;
+  }
+
+  summary {
+    display: inline-flex;
+    gap: 0.25rem;
+    align-items: center;
+    padding: 0.1875rem 0.5rem 0.1875rem 0.25rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--ti-link);
+    list-style: none;
+    border-radius: 0.25rem;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  summary:hover {
+    background-color: var(--ti-hover);
+  }
+
+  details:not([open], .ti-disclosure) > summary::before {
+    transform: rotate(-90deg);
+  }
+
+  .ti-disclosure[open] > summary {
+    margin-bottom: 0.75rem;
+  }
+
+  .ti-disclosure > summary {
+    padding: 0.1875rem 0.625rem;
+    color: var(--ti-text);
+  }
+
+  .ti-remove[open] > summary {
+    margin-bottom: 0.375rem;
+  }
+
+  /* Fields */
+  .form-label {
+    display: block;
+    margin-bottom: 0.25rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  .form-text {
+    margin-top: 0.25rem;
+    font-size: 0.8125rem;
+    color: var(--ti-text-secondary);
+  }
+
+  .form-control,
+  .form-select {
+    min-height: 2.125rem;
+    padding: 0.3125rem 0.625rem;
+    font-size: 0.875rem;
+    border-radius: 0.375rem;
+  }
+
+  .form-control,
+  .form-select,
+  .form-check-input {
+    color: var(--ti-text);
+    background-color: var(--ti-background);
+    border-color: var(--ti-field-border);
+  }
+
+  :is(.form-control, .form-select, .form-check-input):hover {
+    border-color: var(--ti-text-secondary);
+  }
+
+  .form-control:focus,
+  .form-select:focus,
+  .form-check-input:focus {
+    color: var(--ti-text);
+    background-color: var(--ti-background);
+    border-color: var(--ti-primary);
+    outline: 0;
+    box-shadow: 0 0 0 1px var(--ti-primary), 0 0 0 0.25rem var(--bs-focus-ring-color);
+  }
+
+  .form-control::placeholder {
+    color: var(--ti-text-secondary);
+  }
+
+  .form-control[type="file"] {
+    padding: 0.3125rem 0.625rem;
+  }
+
+  .form-control::file-selector-button {
+    padding: 0.3125rem 0.75rem;
+    margin: -0.3125rem 0.75rem -0.3125rem -0.625rem;
+    font-weight: 600;
+    color: var(--ti-text);
+    background-color: var(--ti-surface);
+  }
+
+  .form-control:hover:not(:disabled, [readonly])::file-selector-button {
+    background-color: var(--ti-hover);
+  }
+
+  .form-select {
+    --bs-form-select-bg-img: url("/img/chevron.svg");
+
+    padding-right: 1.875rem;
+    background-position: right 0.625rem center;
+    background-size: 0.75rem 0.625rem;
+  }
+
+  [data-bs-theme="dark"] .form-select {
+    --bs-form-select-bg-img: url("/img/chevron-light.svg");
+  }
+
+  .form-check-input {
+    margin-top: 0.2rem;
+  }
+
+  .form-check-input:checked {
+    background-color: var(--ti-primary);
+    border-color: var(--ti-primary);
+  }
+
+  .form-check-input:checked[type="checkbox"] {
+    --bs-form-check-bg-image: url("/img/check.svg");
+  }
+
+  .form-check-input:checked[type="radio"] {
+    --bs-form-check-bg-image: url("/img/radio.svg");
+  }
+
+  .is-invalid,
+  .input-validation-error {
+    border-color: var(--ti-danger);
+  }
+
+  .is-invalid.form-control {
+    background-image: none;
+  }
+
+  /* A list keeps its arrow: without, it looks like a text field. As precise as Bootstrap, whose sign is a data: address. */
+  .is-invalid.form-select:not([multiple]):not([size]) {
+    --bs-form-select-bg-icon: none;
+
+    padding-right: 2.25rem;
+  }
+
+  legend {
+    float: none;
+    width: auto;
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  .ti-form {
+    max-width: 42rem;
+  }
+
+  .input-group > .form-control-color {
+    flex: 0 0 3rem;
+    min-height: 2.125rem;
+  }
+
+  /* Tables */
+  .table {
+    --bs-table-border-color: var(--ti-line);
+
+    font-size: 0.875rem;
+  }
+
+  .table > :not(caption) > * > * {
+    padding: 0.4375rem 0.625rem;
+  }
+
+  .table > :not(caption) > * > :first-child {
+    padding-left: 1.25rem;
+  }
+
+  .table > :not(caption) > * > :last-child {
+    padding-right: 1.25rem;
+  }
+
+  .table > tbody > tr:last-child > * {
+    border-bottom: 0;
+  }
+
+  .table > thead th {
+    padding-top: 0.375rem;
+    padding-bottom: 0.375rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--ti-text-secondary);
+    background-color: var(--ti-quiet);
+    border-top: 1px solid var(--ti-line);
+  }
+
+  .ti-panel.table-responsive > .table > thead th {
+    border-top: 0;
+  }
+
+  .table > thead th a {
+    display: inline-flex;
+    gap: 0.25rem;
+    align-items: center;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .table > thead th a:hover,
+  .table > thead th[aria-sort] a {
+    color: var(--ti-link);
+  }
+
+  .table > thead th a:hover {
+    text-decoration: underline;
+  }
+
+  .ti-instruments th > a::after {
+    font-size: 0.875rem;
+    visibility: hidden;
+  }
+
+  .ti-instruments th[aria-sort] > a::after {
+    visibility: visible;
+  }
+
+  .table > tbody th {
+    font-weight: 600;
+  }
+
+  .table > caption {
+    padding: 0 1.25rem 0.75rem;
+    font-size: 0.8125rem;
+    color: var(--ti-text-secondary);
+  }
+
+  .table td a {
+    text-decoration: none;
+  }
+
+  .table td a:hover {
+    text-decoration: underline;
+  }
+
+  .ti-serial {
+    font-size: 0.8125rem;
+    color: var(--ti-text-secondary);
+  }
+
+  /* The list: the code to open it, what it is, the day. The rest is there for who looks for it. */
+  .ti-instruments > :not(caption) > * > * {
+    padding: 0.3125rem 0.5rem;
+  }
+
+  .ti-instruments > tbody > * > * {
+    vertical-align: top;
+  }
+
+  .ti-instruments td:first-child {
+    font-family: var(--ti-mono);
+    font-weight: 700;
+  }
+
+  .ti-instruments .ti-serial {
+    margin-left: 0.25rem;
+    font-family: var(--ti-mono);
+    font-size: 0.75rem;
+  }
+
+  .ti-instruments td:is(:nth-child(3), :nth-child(4), :nth-child(5)) {
+    color: var(--ti-text-secondary);
+  }
+
+  .ti-instruments .ti-day {
+    font-family: var(--ti-mono);
+    font-size: 0.9375rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .ti-instruments tbody tr:hover > * {
+    --bs-table-bg-state: var(--ti-hover);
+  }
+
+  .ti-instruments tbody tr:hover > td:first-child {
+    box-shadow: inset 0.1875rem 0 var(--ti-primary);
+  }
+
+  /* What is there only for screen readers stays inside the box that scrolls. */
+  .table-responsive {
+    position: relative;
+  }
+
+  /* Bars above a table */
+  .ti-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+    gap: 0.5rem 0.75rem;
+    align-items: end;
+    padding: 0.625rem 1.25rem 0.75rem;
+    background-color: var(--ti-quiet);
+    border-bottom: 1px solid var(--ti-line);
+    border-radius: 0.4375rem 0.4375rem 0 0;
+  }
+
+  /* A list is as wide as its longest name, unless it is told not to be. */
+  .ti-filters > * {
+    min-width: 0;
+  }
+
+  .ti-filters .form-label {
+    margin-bottom: 0.125rem;
+    font-weight: 400;
+    color: var(--ti-text-secondary);
+  }
+
+  /* Which filters are in use is seen at a glance. */
+  .ti-filters .form-select:has(option:checked:not([value=""])),
+  .ti-filters .form-control[value]:not([value=""]) {
+    font-weight: 600;
+    color: var(--ti-on-primary-subtle);
+    background-color: var(--ti-primary-subtle);
+    border-color: var(--ti-primary);
+  }
+
+  .ti-filters-do {
+    display: flex;
+    gap: 0.25rem;
+    white-space: nowrap;
+  }
+
+  .ti-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    padding: 0.625rem 1.25rem 0;
+    margin: 0;
+  }
+
+  .ti-chips a {
+    display: flex;
+    gap: 0.375rem;
+    align-items: center;
+    padding: 0.0625rem 0.375rem 0.0625rem 0.625rem;
+    font-size: 0.8125rem;
+    color: var(--ti-on-primary-subtle);
+    text-decoration: none;
+    background-color: var(--ti-primary-subtle);
+    border-radius: 0.25rem;
+  }
+
+  .ti-chips a:hover {
+    text-decoration: line-through;
+  }
+
+  .ti-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem 1.25rem;
+    align-items: center;
+    padding: 0.4375rem 1.25rem;
+    font-size: 0.875rem;
+  }
+
+  .ti-bar > p,
+  .ti-bar > h2 {
+    margin: 0 auto 0 0;
+  }
+
+  .ti-bar > p {
+    color: var(--ti-text-secondary);
+  }
+
+  .ti-bar > h2:has(~ .ti-export) {
+    margin: 0;
+  }
+
+  .ti-bar > h2:not(:has(~ .ti-export)) ~ p {
+    margin: 0;
+  }
+
+  .ti-bar > h2 a {
+    text-decoration: none;
+  }
+
+  .ti-bar > h2 a:hover {
+    text-decoration: underline;
+  }
+
+  .ti-export {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem 0.5rem;
+    align-items: center;
+  }
+
+  .ti-export > [class*="ti-i-"] {
+    display: inline-flex;
+    gap: 0.375rem;
+    align-items: center;
+  }
+
+  .ti-export > [class*="ti-i-"]::before {
+    font-size: 1.125rem;
+    color: var(--ti-link);
+  }
+
+  .ti-export > a {
+    margin-left: 0.25rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .ti-export > a:hover {
+    text-decoration: underline;
+  }
+
+  .form-select-sm,
+  .ti-export .btn {
+    min-height: 1.75rem;
+    padding-top: 0.125rem;
+    padding-bottom: 0.125rem;
+    font-size: 0.8125rem;
+    border-radius: 0.25rem;
+  }
+
+  .btn-group > .btn:not(:last-child) {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  .btn-group > .btn:not(:first-of-type) {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+
+  /* Pages */
+  .pagination {
+    --bs-pagination-color: var(--ti-link);
+    --bs-pagination-bg: transparent;
+    --bs-pagination-border-color: transparent;
+    --bs-pagination-hover-color: var(--ti-link-hover);
+    --bs-pagination-hover-bg: var(--ti-hover);
+    --bs-pagination-hover-border-color: transparent;
+    --bs-pagination-focus-bg: transparent;
+    --bs-pagination-active-color: var(--ti-on-primary);
+    --bs-pagination-active-bg: var(--ti-primary);
+    --bs-pagination-active-border-color: var(--ti-primary);
+    --bs-pagination-disabled-color: var(--ti-text);
+    --bs-pagination-disabled-bg: transparent;
+    --bs-pagination-disabled-border-color: transparent;
+
+    gap: 0.125rem;
+    margin: 0;
+  }
+
+  .ti-pages .page-link {
+    min-width: 1.75rem;
+    padding: 0.1875rem 0.5rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-align: center;
+    border-radius: 0.25rem;
+  }
+
+  .ti-panel > nav:last-child {
+    display: flex;
+    justify-content: end;
+    padding: 0.5rem 1.25rem;
+    border-top: 1px solid var(--ti-line);
+  }
+
+  /* Messages */
+  .alert {
+    --bs-alert-color: var(--ti-text);
+    --bs-alert-bg: var(--ti-neutral-fill);
+    --bs-alert-border-color: var(--ti-neutral-line);
+    --ti-alert-sign: var(--ti-neutral);
+    --bs-link-color-rgb: var(--ti-text-rgb);
+
+    position: relative;
+    padding: 0.625rem 1rem 0.625rem 2.75rem;
+    margin-bottom: 0.75rem;
+    border-radius: 0.375rem;
+  }
+
+  .alert::before {
+    position: absolute;
+    top: 0.75rem;
+    left: 1rem;
+    font-size: 1.125rem;
+    color: var(--ti-alert-sign);
+  }
+
+  .alert a:not(.btn) {
+    color: var(--ti-alert-link, inherit);
+  }
+
+  .alert-danger {
+    --bs-alert-bg: var(--ti-danger-fill);
+    --bs-alert-border-color: var(--ti-danger-line);
+    --ti-alert-sign: var(--ti-danger);
+    --ti-alert-link: var(--ti-link-on-danger-fill);
+  }
+
+  .alert-warning {
+    --bs-alert-bg: var(--ti-warning-fill);
+    --bs-alert-border-color: var(--ti-warning-line);
+    --ti-alert-sign: var(--ti-warning-shape);
+    --ti-alert-link: var(--ti-link-on-warning-fill);
+  }
+
+  .alert-success {
+    --bs-alert-bg: var(--ti-good-fill);
+    --bs-alert-border-color: var(--ti-good-line);
+    --ti-alert-sign: var(--ti-good);
+    --ti-alert-link: var(--ti-link-on-good-fill);
+  }
+
+  .alert-info {
+    --ti-alert-sign: var(--ti-primary);
+    --ti-alert-link: var(--ti-link-on-neutral-fill);
+  }
+
+  .alert h2 {
+    margin-bottom: 0.25rem;
+    font-size: 0.9375rem;
+  }
+
+  .alert .text-danger {
+    color: var(--ti-on-warning-fill) !important;
+  }
+
+  /* What is said about a file. The two places are always there, empty, so that screen readers notice when something is written. */
+  .ti-download {
+    flex-basis: 100%;
+  }
+
+  .ti-download > :not(:empty) {
+    margin-bottom: 0.5rem;
+  }
+
+  .ti-bar + .ti-download {
+    padding: 0 1.25rem;
+    text-align: end;
+  }
+
+  .ti-bar + .ti-download > .alert {
+    text-align: start;
+  }
+
+  /* Tabs */
+  .nav-tabs {
+    --bs-nav-tabs-border-width: 0;
+
+    gap: 0.25rem;
+    margin-bottom: 0.75rem;
+    border-bottom: 1px solid var(--ti-line);
+  }
+
+  .nav-tabs .nav-link {
+    padding: 0.4375rem 0.75rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--ti-text-secondary);
+    border-radius: 0.25rem 0.25rem 0 0;
+  }
+
+  .nav-tabs .nav-link:hover {
+    color: var(--ti-link);
+  }
+
+  .nav-tabs .nav-link.active {
+    color: var(--ti-link);
+    background: none;
+    box-shadow: inset 0 -0.1875rem var(--ti-primary);
+  }
+
+  /* Lists of people, groups, files, saved templates */
+  .list-group {
+    --bs-list-group-color: var(--ti-text);
+    --bs-list-group-bg: var(--ti-background);
+    --bs-list-group-border-color: var(--ti-line);
+    --bs-list-group-item-padding-x: 0.75rem;
+    --bs-list-group-item-padding-y: 0.375rem;
+    --bs-list-group-border-radius: 0.375rem;
+  }
+
+  /* ---------- 4. Pages ---------- */
+
+  /* Home: how the instruments of the whole company are. The scale has all of them, each number opens its own. */
+  .ti-totals {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    overflow: hidden;
+    border-bottom: 1px solid var(--ti-line);
+  }
+
+  .ti-counter {
+    display: flex;
+    flex-direction: column;
+    padding: 0.5rem 1.25rem 0.625rem;
+    color: var(--ti-text);
+    text-decoration: none;
+  }
+
+  /* The rule on the left of the first of each line falls outside. */
+  .ti-totals .ti-counter {
+    margin: 0 0 0 -1px;
+    border-left: 1px solid var(--ti-line);
+  }
+
+  .ti-counter:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .ti-counter:hover {
+    background-color: var(--ti-hover);
+  }
+
+  .ti-counter:hover .ti-status {
+    text-decoration: underline;
+  }
+
+  .ti-counter-number {
+    font-size: 2.125rem;
+    font-weight: 300;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
+  .ti-share {
+    display: block;
+    width: 100%;
+    height: 6px;
+  }
+
+  .ti-share-marked {
+    width: calc(100% - 2.5rem);
+    height: 19px;
+    margin: 0.125rem 1.25rem 0.375rem;
+  }
+
+  .ti-share line {
+    stroke: var(--ti-accent);
+    stroke-width: 1px;
+    opacity: 0.6;
+  }
+
+  .ti-share rect {
+    fill: var(--ti-neutral-line);
+    stroke: var(--ti-background);
+    stroke-width: 1px;
+  }
+
+  .ti-share .ti-share-good {
+    fill: var(--ti-good-shape);
+  }
+
+  .ti-share .ti-share-warning {
+    fill: var(--ti-warning-shape);
+  }
+
+  .ti-share .ti-share-error {
+    fill: var(--ti-danger-shape);
+  }
+
+  .ti-departments :is(th, td):not(:first-child) {
+    width: 11%;
+    text-align: right;
+  }
+
+  .ti-departments :is(th, td):nth-child(2) {
+    width: 30%;
+  }
+
+  .ti-departments > thead th {
+    border-top: 0;
+  }
+
+  .ti-departments td:nth-child(2) > .ti-share {
+    display: inline-block;
+    width: calc(100% - 3.5rem);
+    margin-right: 0.75rem;
+    vertical-align: 0.125rem;
+  }
+
+  .ti-departments td:nth-child(2) > a {
+    display: inline-block;
+    min-width: 2.5rem;
+    font-weight: 600;
+  }
+
+  .ti-departments tbody th {
+    font-weight: 400;
+  }
+
+  .ti-departments > :not(caption) > * > * {
+    padding-top: 0.3125rem;
+    padding-bottom: 0.3125rem;
+  }
+
+  /* Schedule: two counters, then one row for each year */
+  .ti-schedule {
+    display: grid;
+    grid-template-columns: 13rem minmax(0, 1fr);
+  }
+
+  .ti-counters {
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--ti-line);
+  }
+
+  .ti-counters .ti-counter {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .ti-counters .ti-counter + .ti-counter {
+    border-top: 1px solid var(--ti-line);
+  }
+
+  .ti-counter[aria-current] {
+    background-color: var(--ti-primary-subtle);
+    box-shadow: inset 0.1875rem 0 var(--ti-primary);
+  }
+
+  .ti-counter[aria-current] .ti-status {
+    color: var(--ti-text);
+  }
+
+  .ti-calendar {
+    padding: 0.625rem 0 0.375rem;
+  }
+
+  .ti-calendar h2 {
+    padding: 0 1.25rem;
+    margin-bottom: 0.25rem;
+    font-size: 0.9375rem;
+  }
+
+  .ti-months > thead > tr > th {
+    background: none;
+    border-top: 0;
+  }
+
+  .ti-months > :not(caption) > * > * {
+    position: relative;
+    padding: 0.1875rem 0.5rem;
+    text-align: right;
+  }
+
+  .ti-months th:first-child {
+    text-align: left;
+  }
+
+  /* The whole cell opens the month, and the fuller the month the deeper its shade: the busy ones are seen at once. */
+  .ti-months td:has(a) {
+    padding: 1px;
+  }
+
+  .ti-months td a {
+    display: block;
+    padding: 0.125rem 0.4375rem;
+    font-family: var(--ti-mono);
+    font-size: 0.9375rem;
+    font-weight: 700;
+    color: var(--ti-on-primary-subtle);
+    background-color: color-mix(in srgb, var(--ti-primary-subtle) var(--ti-load), var(--ti-background));
+    border-radius: 0.1875rem;
+  }
+
+  .ti-load-1 { --ti-load: 25%; }
+  .ti-load-2 { --ti-load: 50%; }
+  .ti-load-3 { --ti-load: 75%; }
+  .ti-load-4 { --ti-load: 100%; }
+
+  .ti-months td a:hover {
+    box-shadow: 0 0 0 1px var(--ti-primary);
+  }
+
+  .ti-months .ti-past a {
+    color: var(--ti-on-danger-fill);
+    background-color: var(--ti-danger-fill);
+  }
+
+  .ti-past::before,
+  .ti-now::before {
+    margin-right: 0.375rem;
+    font-size: 0.8125rem;
+    vertical-align: -0.125rem;
+  }
+
+  .ti-months :is(.ti-past, .ti-now)::before {
+    position: absolute;
+    top: calc(50% - 0.5em);
+    left: 0.4375rem;
+    pointer-events: none;
+  }
+
+  .ti-past::before {
+    color: var(--ti-danger-shape);
+  }
+
+  .ti-now {
+    --ti-icon: 1;
+  }
+
+  .ti-now::before {
+    color: var(--ti-link);
+  }
+
+  td.ti-now {
+    box-shadow: inset 0 0 0 0.125rem var(--ti-primary);
+  }
+
+  .ti-months td.ti-now:has(a) {
+    padding: 2px;
+  }
+
+  .ti-months td.ti-now a {
+    padding: calc(0.125rem - 1px) calc(0.4375rem - 1px);
+  }
+
+  .ti-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.25rem;
+    padding: 0 1.25rem;
+    margin: 0.375rem 0 0;
+    font-size: 0.75rem;
+    color: var(--ti-text-secondary);
+  }
+
+  /* The chosen month is a filled cell, besides its sign. */
+  .ti-months td:has(a[aria-current]) {
+    background-color: var(--ti-primary);
+  }
+
+  .ti-months td:has(a[aria-current]),
+  .ti-months td a[aria-current] {
+    color: var(--ti-on-primary);
+  }
+
+  .ti-months td:has(a[aria-current])::before {
+    color: inherit;
+  }
+
+  .ti-months td a[aria-current] {
+    background: none;
+  }
+
+  .ti-months a[aria-current]::after {
+    font-size: 0.75rem;
+    content: " \25C0" / "";
+  }
+
+  /* Card: how it is now, on its scale, then its data */
+  .ti-now-is {
+    display: grid;
+    grid-template-columns: auto minmax(16rem, 1fr);
+    gap: 0.5rem 3rem;
+    align-items: center;
+    padding: 0.875rem 1.25rem 0.625rem;
+  }
+
+  .ti-now-is:has(+ .ti-panel) {
+    margin-bottom: 0;
+    border-radius: 0.5rem 0.5rem 0 0;
+  }
+
+  .ti-now-is + .ti-panel {
+    border-top: 0;
+    border-radius: 0 0 0.5rem 0.5rem;
+  }
+
+  .ti-now-words {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem 1rem;
+    align-items: center;
+    min-height: 2.25rem;
+  }
+
+  .ti-now-words .ti-status {
+    font-size: 1.0625rem;
+    line-height: 2.125rem;
+  }
+
+  .ti-now-words .ti-status:is(.ti-status-warning, .ti-status-error) {
+    padding: 0 0.75rem 0 0.5rem;
+    border-radius: 0.375rem;
+  }
+
+  .ti-now-words .ti-status::before {
+    font-size: 1.25rem;
+  }
+
+  .ti-due {
+    font-size: 1.375rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  .ti-interval {
+    display: block;
+    width: 100%;
+    height: 58px;
+    overflow: visible;
+    fill: var(--ti-text-secondary);
+  }
+
+  .ti-interval text {
+    font-family: var(--ti-mono);
+    font-size: 0.75rem;
+  }
+
+  .ti-interval line {
+    stroke: var(--ti-accent);
+    stroke-width: 1px;
+    shape-rendering: crispedges;
+  }
+
+  .ti-interval path {
+    fill: var(--ti-text);
+  }
+
+  .ti-interval .ti-interval-due {
+    font-weight: 700;
+    fill: var(--ti-text);
+    stroke: var(--ti-text);
+  }
+
+  .ti-interval text.ti-interval-due {
+    stroke: none;
+  }
+
+  .ti-interval .ti-interval-today {
+    font-family: inherit;
+    fill: var(--ti-text);
+  }
+
+  .ti-interval-all {
+    fill: var(--ti-line);
+  }
+
+  .ti-interval-gone {
+    fill: var(--ti-primary);
+  }
+
+  .ti-interval-warning {
+    fill: var(--ti-warning-shape);
+  }
+
+  .ti-interval-error {
+    fill: var(--ti-danger-shape);
+  }
+
+  .ti-interval-neutral {
+    fill: var(--ti-neutral);
+  }
+
+  .ti-facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 0.625rem 1.5rem;
+    margin: 0;
+  }
+
+  .ti-facts-card {
+    padding: 0.75rem 1.25rem 0.875rem;
+  }
+
+  .ti-facts dt {
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: var(--ti-text-secondary);
+  }
+
+  .ti-facts-rows {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .ti-facts-rows > div {
+    display: grid;
+    grid-template-columns: 9.5rem 1fr;
+    gap: 0.75rem;
+    padding: 0.4375rem 0;
+    border-top: 1px solid var(--ti-line);
+  }
+
+  .ti-facts-rows dt {
+    line-height: 1.4375rem;
+  }
+
+  .ti-calibrations td:is(:first-child, :nth-child(2)) {
+    font-family: var(--ti-mono);
+  }
+
+  .ti-calibrations td:nth-child(2) > strong {
+    font-family: var(--ti-font);
+  }
+
+  .ti-voided td {
+    color: var(--ti-text-secondary);
+  }
+
+  .ti-voided td:nth-child(2) > strong {
+    color: var(--ti-on-neutral-fill);
+    background-color: var(--ti-neutral-fill);
+  }
+
+  .ti-certificate {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.5rem;
+  }
+
+  /* What has happened, on a vertical scale: the present on top */
+  .ti-timeline {
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  .ti-timeline > li {
+    position: relative;
+    padding: 0 0 0.875rem 1.75rem;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+    background:
+      linear-gradient(var(--ti-accent), var(--ti-accent)) 0.3125rem 0.625rem / 1px 100% no-repeat,
+      repeating-linear-gradient(var(--ti-accent) 0 1px, transparent 1px 0.5rem) 0.3125rem 0.625rem / 0.25rem 100% no-repeat;
+  }
+
+  .ti-timeline > li::before {
+    position: absolute;
+    top: 0.625rem;
+    left: 0.3125rem;
+    width: 0.9375rem;
+    height: 1px;
+    content: "";
+    background-color: var(--ti-text);
+  }
+
+  .ti-timeline > li:first-child::before {
+    top: 0.4375rem;
+    left: 0.0625rem;
+    width: 0.5rem;
+    height: 0.5rem;
+    background-color: var(--ti-primary);
+    border-radius: 50%;
+  }
+
+  .ti-timeline > li:last-child {
+    padding-bottom: 0;
+    background: none;
+  }
+
+  /* Calibration form: with the message of the previous one and a contradiction to confirm, it still fits the smallest screen */
+  .ti-record > .ti-pad {
+    padding: 0.75rem 1.25rem 1rem;
+  }
+
+  .ti-record .mb-3 {
+    margin-bottom: 0.5rem !important;
+  }
+
+  .ti-record .form-text {
+    margin-top: 0.125rem;
+  }
+
+  .ti-number {
+    margin: 0;
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  .ti-number strong {
+    display: block;
+    margin-top: 0.25rem;
+    font-family: var(--ti-mono);
+    font-size: 1.5rem;
+    line-height: 2.125rem;
+  }
+
+  .ti-foreseen {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    width: auto;
+    max-width: calc(100% - 1.5rem);
+    padding: 0.3125rem 0.75rem;
+    margin: 0 0.75rem 0.625rem;
+    font-size: 0.875rem;
+    background-color: var(--ti-quiet);
+    border: 1px solid var(--ti-line);
+    border-radius: 0.375rem;
+  }
+
+  .ti-foreseen::before {
+    font-size: 1.125rem;
+    color: var(--ti-link);
+  }
+
+  /* Two answers, two places to press: as big as the fields. */
+  .ti-options {
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  .ti-options .form-check {
+    position: relative;
+    display: flex;
+    flex: 1;
+    gap: 0.5rem;
+    align-items: center;
+    min-height: 2.125rem;
+    padding: 0 0.75rem;
+    margin: 0;
+    border: 1px solid var(--ti-field-border);
+    border-radius: 0.375rem;
+  }
+
+  .ti-options .form-check:hover {
+    background-color: var(--ti-hover);
+  }
+
+  .ti-options .form-check:has(:checked),
+  .ti-choice .form-check:has(:checked) {
+    background-color: var(--ti-primary-subtle);
+    border-color: var(--ti-primary);
+    box-shadow: inset 0 0 0 1px var(--ti-primary);
+  }
+
+  .ti-options .form-check-input {
+    float: none;
+    margin: 0;
+  }
+
+  .ti-options .form-check-label::after,
+  .ti-choice .form-check-label::after {
+    position: absolute;
+    inset: 0;
+    content: "";
+  }
+
+  .ti-options .form-check-input,
+  .ti-choice .form-check-input {
+    position: relative;
+    z-index: 1;
+  }
+
+  .ti-recap .ti-facts-rows > div:last-child {
+    padding-bottom: 0;
+  }
+
+  /* Instrument form: a box that is ticked, on the line of the fields beside it */
+  @media (min-width: 576px) {
+    .ti-check-beside {
+      margin-top: 1.875rem;
+    }
+  }
+
+  /* Preferences: a card for each theme */
+  .ti-choice {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .ti-choice legend {
+    margin-bottom: 0.5rem;
+  }
+
+  .ti-choice .form-check {
+    position: relative;
+    padding: 0.625rem 1rem 0.625rem 2.75rem;
+    margin: 0;
+    border: 1px solid var(--ti-line);
+    border-radius: 0.375rem;
+  }
+
+  .ti-choice .form-check:hover {
+    background-color: var(--ti-hover);
+    border-color: var(--ti-field-border);
+  }
+
+  .ti-choice .form-check-label {
+    font-weight: 600;
+  }
+
+  /* Reassignment: the steps are marks on a scale */
+  .ti-steps {
+    display: flex;
+    padding: 0.75rem 1.25rem 0;
+    margin: 0;
+    list-style-position: inside;
+    color: var(--ti-text-secondary);
+    background: repeating-linear-gradient(to right, var(--ti-accent) 0 1px, transparent 1px 0.5rem) 1.25rem 100% / calc(100% - 2.5rem) 0.25rem no-repeat;
+    border-bottom: 1px solid var(--ti-line);
+  }
+
+  .ti-steps li {
+    flex: 0 1 12rem;
+    padding-bottom: 0.75rem;
+    font-size: 0.875rem;
+  }
+
+  .ti-steps [aria-current] {
+    font-weight: 600;
+    color: var(--ti-link);
+    box-shadow: inset 0 -0.1875rem var(--ti-primary);
+  }
+
+  /* Types, departments, locations */
+  .ti-add {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: end;
+    padding: 0.75rem 1.25rem;
+  }
+
+  .ti-add-name {
+    flex: 0 1 24rem;
+  }
+
+  .ti-rows td:has(> .btn),
+  .ti-rows td:has(> form > .btn) {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+
+  /* Without a frame the button ends where its words do, in line with the edge of the other panels. */
+  .ti-rows td:last-child:has(> .btn) {
+    padding-right: 0.625rem;
+  }
+
+  .ti-editing > td {
+    background-color: var(--ti-primary-subtle);
+  }
+
+  /* Export */
+  .ti-templates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+    align-items: center;
+    padding: 0.625rem 1.25rem;
+  }
+
+  .ti-templates > h2 {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    font-size: 0.9375rem;
+  }
+
+  .ti-templates > h2::before {
+    font-size: 1.25rem;
+    color: var(--ti-link);
+  }
+
+  .ti-templates > .list-group {
+    flex: 1;
+    flex-flow: row wrap;
+    gap: 0.375rem 0.5rem;
+    max-width: none;
+  }
+
+  .ti-templates .list-group-item {
+    padding: 0.1875rem 0.25rem 0.1875rem 0.75rem;
+    border: 1px solid var(--ti-line);
+    border-radius: 0.375rem;
+  }
+
+  .ti-templates > p {
+    margin: 0;
+    font-size: 0.8125rem;
+  }
+
+  .ti-templates .btn-group {
+    margin-left: 0.75rem;
+  }
+
+  .ti-condition {
+    position: relative;
+    padding: 0.5rem 1rem 0.75rem;
+    margin-bottom: 0.75rem;
+    background-color: var(--ti-quiet);
+    border: 1px solid var(--ti-line);
+    border-radius: 0.375rem;
+  }
+
+  .ti-condition legend {
+    float: left;
+    width: 100%;
+    margin-bottom: 0.125rem;
+  }
+
+  .ti-condition-end {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    width: auto;
+    margin: 0 !important;
+  }
+
+  .ti-whole {
+    flex: 1 0 100%;
+  }
+
+  .ti-condition legend + * {
+    clear: both;
+  }
+
+  .ti-more {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: end;
+  }
+
+  .ti-choices {
+    max-height: 10rem;
+    padding: 0.5rem 0.75rem;
+    overflow-y: auto;
+    background-color: var(--ti-background);
+    border: 1px solid var(--ti-field-border);
+    border-radius: 0.375rem;
+  }
+
+  .ti-columns {
+    max-height: 24rem;
+    padding: 0;
+    margin: 0;
+    overflow-y: auto;
+    list-style: none;
+    border: 1px solid var(--ti-line);
+    border-radius: 0.375rem;
+  }
+
+  .ti-columns li {
+    display: flex;
+    gap: 0.25rem;
+    align-items: center;
+    padding: 0.1875rem 0.5rem 0.1875rem 0.75rem;
+    border-bottom: 1px solid var(--ti-line);
+  }
+
+  .ti-columns li:hover {
+    background-color: var(--ti-hover);
+  }
+
+  .ti-columns li:last-child {
+    border-bottom: 0;
+  }
+
+  .ti-columns .btn {
+    --bs-btn-padding-x: 0.3125rem;
+    --bs-btn-padding-y: 0.3125rem;
+  }
+
+  .ti-columns .btn::before {
+    margin: 0;
+  }
+
+  .ti-file-panel .ti-condition {
+    margin: 1rem 0 0;
+  }
+
+  /* The file stays in sight while conditions and columns are chosen. */
+  @media (min-width: 1200px) and (min-height: 760px) {
+    .ti-file-panel {
+      position: sticky;
+      top: 1rem;
+    }
+  }
+
+  /* Errors, refused access, maintenance */
+  .ti-stop {
+    max-width: 40rem;
+    padding: 2.5rem 3rem;
+    margin: 4vh auto 1rem;
+  }
+
+  .ti-stop::before {
+    margin-bottom: 1rem;
+    font-size: 2.5rem;
+    color: var(--ti-link);
+  }
+
+  .ti-stop h1 {
+    margin-bottom: 0.5rem;
+  }
+
+  .ti-stop p:last-child {
+    margin: 1.25rem 0 0;
+  }
+
+  /* Administration: the sections on a vertical scale, the page beside it */
+  .ti-main:has(> .ti-panel-menu) {
+    display: grid;
+    grid-template-columns: 13.5rem minmax(0, 1fr);
+    grid-template-rows: repeat(40, auto) 1fr;
+    column-gap: 1.75rem;
+    align-content: start;
+  }
+
+  .ti-main:has(> .ti-panel-menu) > * {
+    grid-column: 2;
+    min-width: 0;
+  }
+
+  .ti-main:has(> .ti-panel-menu) > h1 {
+    margin-bottom: 0.75rem;
+  }
+
+  .ti-main:has(> .ti-panel-menu) > .ti-panel-menu {
+    grid-row: 1 / -1;
+    grid-column: 1;
+    align-self: start;
+    padding: 0.25rem 0 0 0.625rem;
+    background:
+      linear-gradient(var(--ti-accent), var(--ti-accent)) 0 0 / 1px 100% no-repeat,
+      repeating-linear-gradient(var(--ti-accent) 0 1px, transparent 1px 0.5rem) 0 0 / 0.25rem 100% no-repeat;
+  }
+
+  .ti-panel-menu > div + div {
+    margin-top: 1rem;
+  }
+
+  .ti-panel-group {
+    display: block;
+    padding-left: 0.625rem;
+    font-size: 0.75rem;
+    color: var(--ti-text-secondary);
+  }
+
+  .ti-panel-menu .nav {
+    flex-direction: column;
+  }
+
+  .ti-panel-menu .nav-link {
+    position: relative;
+    display: flex;
+    gap: 0.5625rem;
+    align-items: center;
+    padding: 0.3125rem 0.625rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--ti-text-secondary);
+    border-radius: 0.375rem;
+  }
+
+  .ti-panel-menu .nav-link::before {
+    font-size: 1.0625rem;
+  }
+
+  .ti-panel-menu .nav-link:hover {
+    color: var(--ti-link);
+  }
+
+  .ti-panel-menu .nav-link.active {
+    color: var(--ti-on-primary-subtle);
+    background-color: var(--ti-primary-subtle);
+  }
+
+  .ti-panel-menu .nav-link.active::after {
+    position: absolute;
+    left: -0.625rem;
+    width: 0.625rem;
+    height: 0.1875rem;
+    content: "";
+    background-color: var(--ti-primary);
+  }
+
+  /* Settings, as in the wizard that installs the program: what it is on the left, its value on the right */
+  .ti-settings .ti-field,
+  .ti-setting {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    grid-template-columns: 17rem minmax(0, 34rem);
+    column-gap: 2rem;
+    align-items: start;
+    padding: 0.75rem 1.25rem;
+    margin: 0 !important;
+    border-top: 1px solid var(--ti-line);
+  }
+
+  .ti-settings .ti-field > .form-label {
+    grid-row: 1;
+    grid-column: 1;
+    margin: 0.375rem 0 0;
+    font-size: 0.875rem;
+  }
+
+  .ti-settings .ti-field > :is(.form-control, .form-select, .input-group) {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+
+  .ti-settings .ti-field > .form-text {
+    grid-row: 2;
+    grid-column: 1;
+    margin: 0;
+  }
+
+  .ti-settings .ti-field > .form-text:empty {
+    display: none;
+  }
+
+  /* A mistake is said where one is writing. */
+  .ti-settings .ti-field > .form-text:has(.text-danger),
+  .ti-settings .ti-field > .form-check {
+    grid-row: 3;
+    grid-column: 2;
+    margin-top: 0.375rem;
+  }
+
+  .ti-settings .ti-field > .form-check {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    padding: 0;
+  }
+
+  .ti-settings .ti-field > .form-check > .form-check-input {
+    float: none;
+    margin: 0;
+  }
+
+  .ti-settings input[type="number"] {
+    max-width: 9rem;
+  }
+
+  .ti-setting > .form-text {
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
+  }
+
+  .ti-setting > .form-check {
+    grid-column: 1;
+    margin: 0;
+    font-weight: 600;
+  }
+
+  .ti-roles td:last-child:not([colspan]) {
+    white-space: nowrap;
+  }
+
+  .ti-components tbody th {
+    width: 14rem;
+  }
+
+  .ti-components td:nth-child(2) {
+    width: 9rem;
+  }
+
+  .ti-log td {
+    vertical-align: top;
+  }
+
+  .ti-big {
+    font-size: 1.125rem;
+  }
+
+  .ti-big .ti-status {
+    font-size: inherit;
+    line-height: 1.75rem;
+  }
+
+  .ti-preview h3 {
+    margin-bottom: 0.375rem;
+  }
+
+  .ti-preview,
+  h2 + .ti-paper {
+    margin-top: 0.625rem;
+  }
+
+  .ti-preview {
+    padding: 1rem;
+    color: var(--ti-text);
+    background-color: var(--ti-background);
+    border: 1px solid var(--ti-line);
+    border-radius: 0.5rem;
+  }
+
+  .ti-paper {
+    padding: 1.5rem;
+    color: var(--ti-text);
+    background-color: var(--ti-background);
+    border: 1px solid var(--ti-line);
+  }
 }
 
 /* The names of the columns stay in sight. A box that scrolls sideways would keep them inside itself, so only where nothing has to.
@@ -399,8 +2496,9 @@ h1 {
   .ti-list thead th {
     position: sticky;
     top: 0;
-    z-index: 1;
-    box-shadow: inset 0 -1px var(--ti-border);
+    z-index: 2;
+    border-bottom: 0;
+    box-shadow: inset 0 -1px var(--ti-line);
   }
 
   :root:has(.ti-list) {
@@ -408,15 +2506,100 @@ h1 {
   }
 }
 
-/* In a narrow window the due date, the status and the responsible person stay: type, department and location are in the card.
-   On paper all of them stay. */
+/* Months of the same width */
+@media (min-width: 768px) {
+  .ti-months {
+    table-layout: fixed;
+  }
+}
+
+/* ---------- 5. Narrow windows ---------- */
+
 @media screen and (max-width: 1199.98px) {
+  :root {
+    --ti-side: 1rem;
+  }
+
+  .ti-header .nav-link {
+    padding-right: 0.4375rem;
+    padding-left: 0.4375rem;
+  }
+
+  .ti-header .nav-link::before {
+    display: none;
+  }
+
+  .ti-tools .nav-link {
+    padding-right: 0;
+  }
+
+  .ti-menu .nav-link::after {
+    right: 0.4375rem;
+    left: 0.4375rem;
+  }
+
+  .ti-header-row {
+    column-gap: 0.625rem;
+  }
+
+  .ti-quick .form-control {
+    width: 7.75rem;
+  }
+
+  .ti-months > :not(caption) > * > * {
+    padding-right: 0.25rem;
+    padding-left: 0.25rem;
+    white-space: nowrap;
+  }
+
+  .ti-months :is(.ti-past, .ti-now)::before {
+    left: 0.1875rem;
+  }
+
+  .ti-calibrations > :not(caption) > * > :not(:first-child, :last-child) {
+    padding-right: 0.375rem;
+    padding-left: 0.375rem;
+  }
+
+  .ti-with-aside {
+    grid-template-columns: minmax(0, 1fr) 19rem;
+  }
+
+  .ti-settings .ti-field,
+  .ti-setting {
+    grid-template-columns: 14rem minmax(0, 1fr);
+    column-gap: 1.25rem;
+  }
+
+  /* In a narrow window the due date, the status and the responsible person stay: type, department and location are in the card.
+     On paper all of them stay. */
   .ti-instruments :is(th, td):nth-child(3) {
     display: none;
   }
 }
 
 @media screen and (max-width: 991.98px) {
+  /* The menu has a line of its own. */
+  .ti-brand,
+  .ti-tools {
+    padding-top: 0.5rem;
+  }
+
+  .ti-quick .form-control {
+    width: 11rem;
+  }
+
+  .ti-menu {
+    order: 1;
+    width: 100%;
+    margin: 0 -0.4375rem;
+  }
+
+  .ti-menu .nav-link {
+    padding-top: 0.25rem;
+    padding-bottom: 0.625rem;
+  }
+
   .ti-instruments :is(th, td):is(:nth-child(4), :nth-child(5)) {
     display: none;
   }
@@ -424,475 +2607,158 @@ h1 {
   .ti-instruments td:nth-child(2) {
     min-width: 10rem;
   }
-}
 
-.table > caption {
-  caption-side: top;
-}
-
-.ti-before {
-  text-decoration: line-through;
-}
-
-.table code {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.list-group {
-  --bs-list-group-color: var(--ti-text);
-  --bs-list-group-bg: var(--ti-background);
-  --bs-list-group-border-color: var(--ti-border);
-}
-
-.nav-tabs {
-  --bs-nav-tabs-link-active-color: var(--ti-on-primary-subtle);
-  --bs-nav-tabs-link-active-bg: var(--ti-primary-subtle);
-  --bs-nav-link-color: var(--ti-link);
-  --bs-nav-link-hover-color: var(--ti-link-hover);
-}
-
-.pagination {
-  --bs-pagination-color: var(--ti-link);
-  --bs-pagination-bg: var(--ti-background);
-  --bs-pagination-border-color: var(--ti-border);
-  --bs-pagination-hover-color: var(--ti-link-hover);
-  --bs-pagination-hover-bg: var(--ti-surface);
-  --bs-pagination-active-color: var(--ti-on-primary);
-  --bs-pagination-active-bg: var(--ti-primary);
-  --bs-pagination-active-border-color: var(--ti-primary);
-  --bs-pagination-disabled-color: var(--ti-text);
-  --bs-pagination-disabled-bg: var(--ti-background);
-  --bs-pagination-disabled-border-color: var(--ti-border);
-}
-
-/* Messages */
-.alert {
-  --bs-alert-color: var(--ti-text);
-  --bs-alert-bg: var(--ti-surface);
-  --bs-alert-border-color: var(--ti-neutral);
-  border-left-width: 0.35rem;
-}
-
-.alert-danger {
-  --bs-alert-border-color: var(--ti-danger);
-}
-
-.alert-warning {
-  --bs-alert-border-color: var(--ti-warning);
-}
-
-.alert-success {
-  --bs-alert-border-color: var(--ti-good);
-}
-
-.alert-info {
-  --bs-alert-border-color: var(--ti-primary);
-}
-
-/* A status always has a sign and a word, never only a colour (brief §9). */
-.ti-status {
-  font-weight: 700;
-  white-space: nowrap;
-  color: var(--ti-neutral);
-}
-
-.ti-status::before {
-  display: inline-block;
-  width: 1.4em;
-  content: "\25CB" / "";
-}
-
-@media (max-width: 575.98px) {
-  .ti-status {
-    white-space: normal;
+  .ti-with-aside,
+  .ti-two,
+  .ti-schedule,
+  .ti-now-is {
+    grid-template-columns: minmax(0, 1fr);
   }
-}
 
-.ti-status-good {
-  color: var(--ti-good);
-}
-
-.ti-status-good::before {
-  content: "\2713" / "";
-}
-
-.ti-status-warning {
-  color: var(--ti-warning);
-}
-
-.ti-status-warning::before {
-  content: "\25B2" / "";
-}
-
-.ti-status-error {
-  color: var(--ti-danger);
-}
-
-.ti-status-error::before {
-  content: "\2715" / "";
-}
-
-/* Counters of the home page */
-.ti-counter {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.75rem;
-  align-items: baseline;
-  padding: 0.5rem 1rem;
-  color: var(--ti-text);
-  text-decoration: none;
-  background-color: var(--ti-surface);
-  border: 1px solid var(--ti-border);
-  border-radius: 0.5rem;
-}
-
-.ti-counter:hover {
-  border-color: var(--ti-primary);
-}
-
-.ti-counter-number {
-  font-size: 1.75rem;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.ti-counters {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  justify-content: center;
-}
-
-/* Beside each other where they do not stand beside the months. */
-@media (max-width: 1199.98px) {
   .ti-counters {
+    flex-direction: row;
+    border-right: 0;
+    border-bottom: 1px solid var(--ti-line);
+  }
+
+  .ti-counters .ti-counter + .ti-counter {
+    border-top: 0;
+    border-left: 1px solid var(--ti-line);
+  }
+
+  /* The sections of the administration above the page */
+  .ti-main:has(> .ti-panel-menu) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ti-main:has(> .ti-panel-menu) > *,
+  .ti-main:has(> .ti-panel-menu) > .ti-panel-menu {
+    grid-row: auto;
+    grid-column: 1;
+  }
+
+  .ti-main:has(> .ti-panel-menu) > .ti-panel-menu {
+    padding: 0;
+    margin-bottom: 0.75rem;
+    background: none;
+  }
+
+  .ti-panel-menu > div + div {
+    margin-top: 0.25rem;
+  }
+
+  .ti-panel-menu .nav {
     flex-direction: row;
   }
 
-  .ti-counters > * {
+  .ti-panel-menu .nav-link.active::after {
+    content: none;
+  }
+}
+
+@media screen and (max-width: 575.98px) {
+  :root {
+    --ti-side: 0.75rem;
+  }
+
+  .ti-status {
+    white-space: normal;
+  }
+
+  .ti-pad,
+  .ti-now-is,
+  .ti-panel > :is(.ti-filters, .ti-bar, .ti-chips, .ti-add, .ti-facts-card, .ti-panel-title, .ti-panel-note, .ti-panel-end, .ti-steps, .ti-totals) {
+    padding-right: 0.75rem;
+    padding-left: 0.75rem;
+  }
+
+  .table > :not(caption) > * > :first-child {
+    padding-left: 0.75rem;
+  }
+
+  .ti-brand .ti-logo {
+    max-width: 7rem;
+  }
+
+  .ti-tools {
+    flex-wrap: wrap;
+  }
+
+  .ti-quick,
+  .ti-quick .form-control {
     flex: 1;
   }
-}
 
-/* Export page */
-.ti-condition {
-  padding: 0.75rem 1rem;
-  margin-bottom: 0.75rem;
-  background-color: var(--ti-surface);
-  border: 1px solid var(--ti-border);
-  border-radius: 0.5rem;
-}
-
-.ti-condition legend {
-  float: none;
-  width: auto;
-  margin-bottom: 0.25rem;
-  font-weight: 700;
-}
-
-.ti-columns {
-  max-height: 26rem;
-  padding: 0;
-  margin: 0;
-  overflow-y: auto;
-  list-style: none;
-  border: 1px solid var(--ti-border);
-  border-radius: 0.5rem;
-}
-
-.ti-columns li {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  padding: 0.35rem 0.75rem;
-  border-bottom: 1px solid var(--ti-border);
-}
-
-.ti-columns li:last-child {
-  border-bottom: 0;
-}
-
-/* Schedule: one row for each year */
-.ti-months th,
-.ti-months td {
-  text-align: right;
-}
-
-.ti-months th:first-child {
-  text-align: left;
-}
-
-.ti-months a[aria-current] {
-  font-weight: 700;
-}
-
-.ti-months a[aria-current]::after {
-  content: " \25C0" / "";
-}
-
-/* Months gone by have the sign of what is expired, because everything in them is. */
-.ti-past::before {
-  margin-right: 0.25em;
-  font-size: 0.75em;
-  color: var(--ti-danger);
-  content: "\2715" / "";
-}
-
-td.ti-now {
-  outline: 2px solid var(--ti-primary);
-  outline-offset: -2px;
-}
-
-.ti-now::before {
-  margin-right: 0.25em;
-  font-size: 0.75em;
-  color: var(--ti-link);
-  content: "\25B6" / "";
-}
-
-.ti-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1rem;
-  margin-bottom: 0.25rem;
-  font-size: 0.8125rem;
-  color: var(--ti-text-secondary);
-}
-
-.ti-counter[aria-current] {
-  border-color: var(--ti-primary);
-}
-
-/* Card, calibration and instrument forms: labels above their values, as many beside each other as there is room for */
-.ti-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
-  gap: 0.5rem 1.5rem;
-  margin-bottom: 1.5rem;
-}
-
-.ti-facts dt {
-  font-size: 0.875em;
-  font-weight: 400;
-  color: var(--ti-text-secondary);
-}
-
-.ti-facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.ti-facts-wide {
-  grid-column: 1 / -1;
-}
-
-.ti-lines {
-  white-space: pre-line;
-}
-
-.ti-recap {
-  padding: 1rem;
-  background-color: var(--ti-surface);
-  border: 1px solid var(--ti-border);
-  border-radius: 0.5rem;
-}
-
-.ti-recap .ti-facts {
-  margin-bottom: 0;
-}
-
-/* Home page: how the instruments of the whole company are */
-.ti-bar > h2 {
-  margin: 0 auto 0 0;
-}
-
-.ti-bar > h2 ~ p {
-  margin: 0;
-}
-
-.ti-totals {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
-  gap: 0.75rem;
-}
-
-/* Where only some of them would fit on one line, all of them take two. And the menu leaves room for the name of the user. */
-@media (max-width: 1199.98px) {
-  .ti-totals .ti-counter {
-    flex-direction: column;
+  .ti-tools:has(.ti-quick) {
+    width: 100%;
+    padding-bottom: 0.375rem;
   }
 
-  .ti-header .nav-link {
-    padding-right: 0.4rem;
-    padding-left: 0.4rem;
+  .ti-tools {
+    padding-top: 0.25rem;
+  }
+
+  .ti-totals {
+    padding: 0 !important;
+  }
+
+  .ti-counter {
+    padding: 0.5rem 0.75rem;
+  }
+
+  .ti-departments .ti-share {
+    display: none !important;
+  }
+
+  .ti-share-marked {
+    width: calc(100% - 1.5rem);
+    margin-inline: 0.75rem;
+  }
+
+  .ti-calendar > :is(h2, .ti-legend) {
+    padding: 0 0.75rem;
+  }
+
+  .ti-facts:not(.ti-facts-rows) {
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  }
+
+  .ti-due {
+    font-size: 1.25rem;
+  }
+
+  .ti-settings .ti-field,
+  .ti-setting {
+    display: block;
+  }
+
+  .ti-settings .ti-field > .form-label {
+    margin-bottom: 0.25rem;
+  }
+
+  .ti-stop {
+    padding: 1.5rem 1rem;
+  }
+
+  .ti-options {
+    flex-wrap: wrap;
   }
 }
 
-.ti-departments :is(th, td):not(:first-child) {
-  width: 12%;
-  text-align: right;
-}
-
-.ti-departments tbody th {
-  font-weight: 400;
-}
-
-/* The page does not shift sideways when a longer one brings the scroll bar. */
-:root {
-  scrollbar-gutter: stable;
-}
-
-/* Instrument form: a box that is ticked, on the line of the fields beside it */
-@media (min-width: 576px) {
-  .ti-check-beside {
-    margin-top: 2.4375rem;
+@media (prefers-reduced-motion: no-preference) {
+  .nav-link,
+  .ti-counter,
+  .form-check,
+  .table tbody tr > * {
+    transition: background-color 0.12s, color 0.12s;
   }
 }
 
-/* Calibration form: with the message of the previous one and a contradiction to confirm, it still fits the smallest screen */
-.ti-record .mb-3 {
-  margin-bottom: 0.5rem !important;
-}
+/* ---------- 6. Paper ---------- */
 
-/* Calibrations of the card: short values stay on one line, notes and names of files take the rest */
-.ti-calibrations :is(th, td):nth-child(-n + 4),
-.ti-calibrations :is(th, td):last-child {
-  white-space: nowrap;
-}
-
-/* Schedule: months of the same width, and the chosen one is a filled cell besides its sign */
-@media (min-width: 768px) {
-  .ti-months {
-    table-layout: fixed;
-  }
-}
-
-.ti-months td:has(a[aria-current]) {
-  background-color: var(--ti-primary);
-}
-
-.ti-months td:has(a[aria-current]),
-.ti-months td a[aria-current] {
-  color: var(--ti-on-primary);
-}
-
-.ti-months td:has(a[aria-current])::before {
-  color: inherit;
-}
-
-/* Appearance page */
-.ti-preview {
-  padding: 1rem;
-  color: var(--ti-text);
-  background-color: var(--ti-background);
-  border: 1px solid var(--ti-border);
-  border-radius: 0.5rem;
-}
-
-.ti-paper {
-  padding: 1.5rem;
-  color: var(--ti-text);
-  background-color: var(--ti-background);
-  border: 1px solid var(--ti-border);
-}
-
-:focus-visible {
-  outline: 3px solid var(--ti-primary);
-  outline-offset: 2px;
-}
-
-.ti-header :focus-visible {
-  outline-color: var(--ti-on-header);
-}
-
-.ti-notice {
-  border-bottom: 2px solid var(--ti-warning);
-  font-weight: 600;
-  padding: 0.5rem 1rem;
-  text-align: center;
-}
-
-/* Export, lists and administration pages */
-/* A field a metre wide is hard to read and says nothing about what goes in it. */
-.ti-form {
-  max-width: 42rem;
-}
-
-.ti-settings .form-control,
-.ti-settings .form-select {
-  max-width: 34rem;
-}
-
-.ti-settings input[type="number"] {
-  max-width: 9rem;
-}
-
-.ti-choices {
-  max-height: 11rem;
-  padding: 0.5rem 0.75rem;
-  overflow-y: auto;
-  background-color: var(--ti-background);
-  border: 1px solid var(--ti-field-border);
-  border-radius: 0.375rem;
-}
-
-.ti-panel-menu {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.75rem;
-  margin-bottom: 1.25rem;
-  border-bottom: 1px solid var(--ti-border);
-}
-
-.ti-panel-menu .nav-tabs {
-  --bs-nav-link-padding-x: 0.75rem;
-  border-bottom: 0;
-}
-
-.ti-panel-group {
-  display: block;
-  padding-left: 0.75rem;
-  font-size: 0.8125rem;
-  color: var(--ti-text-secondary);
-}
-
-.ti-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 2.5rem;
-  padding-left: 1.25rem;
-  color: var(--ti-text-secondary);
-}
-
-.ti-steps [aria-current] {
-  font-weight: 700;
-  color: var(--ti-text);
-}
-
-.ti-editing > td {
-  background-color: var(--ti-surface);
-}
-
-.input-group > .form-control-color {
-  flex: 0 0 3.5rem;
-}
-
-/* What is said about a file. The two places are always there, empty, so that screen readers notice when something is written. */
-.ti-download {
-  flex-basis: 100%;
-}
-
-.ti-download > :not(:empty) {
-  margin-bottom: 0.5rem;
-}
-
-.ti-bar + .ti-download {
-  text-align: end;
-}
-
-/* On paper: what the page says, without what is there to be used. Lists lie on their side, so that every column has its room.
-   Colours are those of the light theme (ThemeCss writes the dark ones only for the screen). */
+/* What the page says, without what is there to be used. Lists lie on their side, so that every column has its room.
+   Colours are those of the light theme (ThemeCss writes the dark ones only for the screen). Signs are characters: a browser
+   does not print backgrounds, and the icons of the screen are made with them. */
 @page {
   size: A4;
   margin: 12mm;
@@ -918,10 +2784,6 @@ td.ti-now {
     page: ti-wide;
   }
 
-  .ti-main {
-    padding-block: 0;
-  }
-
   .ti-header,
   .ti-footer,
   .ti-main nav,
@@ -933,6 +2795,8 @@ td.ti-now {
   .ti-main:has(table) form,
   .ti-filters,
   .ti-disclosure,
+  .ti-share,
+  .ti-interval,
   .ti-main details:not([open]),
   [data-back-to-list],
   [data-download-status],
@@ -959,12 +2823,139 @@ td.ti-now {
   .ti-notice {
     padding: 0 0 0.25rem;
     margin-bottom: 0.5rem;
-    border-bottom-width: 1px;
+    font-weight: 600;
+    text-align: center;
+    border-bottom: 1px solid var(--ti-warning);
+  }
+
+  h1,
+  .ti-head {
+    margin-bottom: 0.75rem;
+    break-after: avoid;
+  }
+
+  .ti-head,
+  .ti-now-words {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1rem;
+    align-items: baseline;
+  }
+
+  .ti-head > * {
+    margin: 0;
+  }
+
+  .ti-head-about,
+  .ti-now-words {
+    font-size: 1.25rem;
+  }
+
+  .ti-now-words {
+    margin-bottom: 1rem;
+  }
+
+  h2 {
+    margin-bottom: 0.5rem;
+    font-size: calc(1.275rem + 0.3vw);
+    break-after: avoid;
+  }
+
+  section,
+  .ti-panel {
+    margin-bottom: 1rem;
+  }
+
+  .ti-two {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem;
+  }
+
+  .ti-timeline {
+    padding: 0;
+    list-style: none;
+  }
+
+  .ti-timeline > li {
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--ti-border);
+    break-inside: avoid;
+  }
+
+  .ti-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    align-items: center;
+    margin-bottom: 0.5rem;
+    font-size: 0.9375rem;
+  }
+
+  .ti-bar > :first-child {
+    margin: 0 auto 0 0;
+  }
+
+  .ti-bar > p {
+    margin: 0;
+  }
+
+  /* Statuses */
+  .ti-status::before,
+  .ti-past::before,
+  .ti-now::before {
+    display: inline-block;
+    width: 1.4em;
+    content: "\25CB" / "";
+  }
+
+  .ti-status-good::before {
+    content: "\2713" / "";
+  }
+
+  .ti-status-warning::before {
+    content: "\25B2" / "";
+  }
+
+  .ti-status-error::before,
+  .ti-past::before {
+    content: "\2715" / "";
+  }
+
+  .ti-now::before {
+    content: "\25B6" / "";
+  }
+
+  .ti-past::before {
+    color: var(--ti-danger);
+  }
+
+  .ti-status.ti-away {
+    font-size: 0.8125rem;
+  }
+
+  .ti-instruments th[aria-sort="ascending"] > a::after {
+    content: " \25B2" / "";
+  }
+
+  .ti-instruments th[aria-sort="descending"] > a::after {
+    content: " \25BC" / "";
+  }
+
+  .ti-serial,
+  .ti-legend,
+  .ti-note {
+    font-size: 0.875em;
+    color: var(--ti-text-secondary);
+  }
+
+  .ti-legend {
+    display: flex;
+    gap: 0 1rem;
   }
 
   /* The filters in use, as a sentence. */
   .ti-chips {
-    display: block;
     margin-bottom: 0.25rem;
   }
 
@@ -980,18 +2971,6 @@ td.ti-now {
     content: "; ";
   }
 
-  .ti-chips a {
-    display: inline;
-    padding: 0;
-    color: inherit;
-    background: none;
-    border: 0;
-  }
-
-  .ti-chips a::after {
-    content: none;
-  }
-
   /* Tables: nothing scrolls on paper, the names of the columns come back on every page and no row is cut in two. */
   .table-responsive {
     overflow: visible;
@@ -1002,6 +2981,7 @@ td.ti-now {
   }
 
   .table > thead th {
+    background-color: var(--ti-surface);
     border-bottom: 1px solid var(--ti-text);
   }
 
@@ -1012,17 +2992,12 @@ td.ti-now {
     break-inside: avoid;
   }
 
-  h1,
-  h2 {
-    break-after: avoid;
+  .table > :not(caption) > * > * {
+    padding: 0.25rem 0.375rem;
   }
 
   .ti-instruments {
     font-size: 0.875rem;
-  }
-
-  .ti-instruments > :not(caption) > * > * {
-    padding: 0.25rem 0.375rem;
   }
 
   .ti-instruments td:nth-child(2) {
@@ -1040,8 +3015,90 @@ td.ti-now {
     white-space: nowrap;
   }
 
-  /* The other tables, a little closer: a card with its history stays on one sheet. */
-  .table:not(.ti-instruments) > :not(caption) > * > * {
-    padding: 0.25rem 0.375rem;
+  .ti-departments :is(th, td):not(:first-child),
+  .ti-months th,
+  .ti-months td {
+    text-align: right;
+  }
+
+  .ti-departments tbody th {
+    font-weight: 400;
+  }
+
+  .ti-months th:first-child {
+    text-align: left;
+  }
+
+  /* Counters and data */
+  .ti-totals,
+  .ti-counters {
+    display: flex;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .ti-counter {
+    flex: 1;
+    padding: 0.5rem 1rem;
+    background-color: var(--ti-surface);
+    border: 1px solid var(--ti-border);
+    border-radius: 0.5rem;
+  }
+
+  td.ti-now {
+    outline: 2px solid var(--ti-primary);
+    outline-offset: -2px;
+  }
+
+  .ti-steps {
+    display: flex;
+    gap: 0.25rem 2.5rem;
+    padding-left: 1.25rem;
+    color: var(--ti-text-secondary);
+  }
+
+  .ti-steps [aria-current] {
+    font-weight: 700;
+    color: var(--ti-text);
+  }
+
+  .ti-counter-number {
+    display: block;
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .ti-facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 0.5rem 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .ti-facts dt {
+    font-size: 0.875em;
+    font-weight: 400;
+    color: var(--ti-text-secondary);
+  }
+
+  .alert {
+    --bs-alert-color: var(--ti-text);
+    --bs-alert-bg: var(--ti-surface);
+    --bs-alert-border-color: var(--ti-neutral);
+
+    border-left-width: 0.35rem;
+  }
+
+  .alert-danger {
+    --bs-alert-border-color: var(--ti-danger);
+  }
+
+  .alert-warning {
+    --bs-alert-border-color: var(--ti-warning);
+  }
+
+  .alert h2 {
+    font-size: 1.25rem;
   }
 }

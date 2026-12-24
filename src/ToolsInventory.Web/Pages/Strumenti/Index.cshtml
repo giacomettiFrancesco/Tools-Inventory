@@ -8,18 +8,19 @@
     var result = Model.Result;
     var export = ExportDefinition.From("Elenco strumenti", Model.Form.Filter, Model.Sort, Model.Descending);
 }
-<div class="d-flex flex-wrap align-items-center gap-3 mb-2">
-    <h1 class="me-auto mb-0">Strumenti</h1>
+<div class="ti-head">
+    <h1>Strumenti</h1>
     @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Manager)))
     {
-        <a class="btn btn-outline-primary" href="/riassegna@(Model.Form.Filter.Responsible is [> 0 and var person] ? $"?da={person}" : null)">Riassegna in blocco</a>
-        <a class="btn btn-primary" href="/strumenti/nuovo">Nuovo strumento</a>
+        <a class="btn btn-outline-primary ti-i-swap" href="/riassegna@(Model.Form.Filter.Responsible is [> 0 and var person] ? $"?da={person}" : null)">Riassegna in blocco</a>
+        <a class="btn btn-primary ti-i-plus" href="/strumenti/nuovo">Nuovo strumento</a>
     }
 </div>
+<div class="ti-panel">
 <partial name="_InstrumentFilters" model="Model.Form" />
 @if (result.Total == 0)
 {
-    <p role="status">Nessuno strumento trovato.@if (Request.QueryString.HasValue) { <text> </text><a href="/strumenti">Togli i filtri</a> }</p>
+    <p class="ti-empty ti-i-search" role="status">Nessuno strumento trovato.@if (Request.QueryString.HasValue) { <text> </text><a href="/strumenti">Togli i filtri</a> }</p>
 }
 else
 {
@@ -29,14 +30,14 @@ else
         <partial name="_ExportButtons" model="(export, true)" />
     </div>
     <div class="table-responsive ti-list">
-        <table class="table table-hover ti-instruments">
+        <table class="table table-hover ti-instruments mb-0">
             <thead>
                 <tr>
                     @foreach (var sort in Enum.GetValues<InstrumentSort>().Where(s => s != InstrumentSort.Urgency))
                     {
                         var active = sort == Model.Sort;
                         <th scope="col" aria-sort="@(active ? Model.Descending ? "descending" : "ascending" : null)">
-                            <a href="@Model.LinkTo(1, sort, active && !Model.Descending)">@Display.Label(sort)</a>@(active ? Model.Descending ? " ▼" : " ▲" : null)
+                            <a href="@Model.LinkTo(1, sort, active && !Model.Descending)">@Display.Label(sort)</a>
                         </th>
                     }
                 </tr>
@@ -48,6 +49,7 @@ else
     </div>
     <partial name="_Pager" model="new Pager(result.Number, result.Count, n => Model.LinkTo(n, Model.Sort, Model.Descending), IsRepeated: true)" />
 }
+</div>
 @section Scripts {
     <script src="~/js/list.js" asp-append-version="true"></script>
     <script src="~/js/download.js" asp-append-version="true"></script>

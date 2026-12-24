@@ -3,21 +3,23 @@
 @{
     ViewData["Title"] = "Modelli";
 }
-<p class="mb-2"><a href="/export">Torna a Esporta</a></p>
-<h1>Modelli</h1>
+<p class="ti-back"><a class="ti-i-back" href="/export">Torna a Esporta</a></p>
+<div class="ti-head">
+    <h1>Modelli</h1>
+</div>
 @if (Model.Problem is { } problem)
 {
     <p class="alert alert-danger" role="alert">@problem</p>
 }
 @if (Model.Templates.Count == 0)
 {
-    <p>Nessun modello. Nella pagina <a href="/export">Esporta</a> scegli strumenti e colonne, poi salvali con un nome: la volta dopo il file si scarica da qui.</p>
+    <div class="ti-panel"><p class="ti-empty ti-i-document">Nessun modello. Nella pagina <a href="/export">Esporta</a> scegli strumenti e colonne, poi salvali con un nome: la volta dopo il file si scarica da qui.</p></div>
 }
 else
 {
-    <p>Il file contiene sempre i dati di adesso. Dal nome si apre il modello, per guardarlo o cambiarlo.</p>
-    <div class="table-responsive">
-        <table class="table align-middle">
+    <p class="ti-lead">Il file contiene sempre i dati di adesso. Dal nome si apre il modello, per guardarlo o cambiarlo.</p>
+    <div class="ti-panel table-responsive">
+        <table class="table table-hover ti-rows align-middle mb-0">
             <thead><tr><th scope="col">Nome</th><th scope="col">Scarica</th><th scope="col">Titolo del documento</th><th scope="col">Chi lo usa</th><th scope="col">Salvato da</th><th scope="col">Azioni</th></tr></thead>
             <tbody>
                 @foreach (var template in Model.Templates)
@@ -31,11 +33,11 @@ else
                         <td>
                             @if (!template.IsShared || Model.MayManageShared)
                             {
-                                <details>
+                                <details class="ti-remove">
                                     <summary>Elimina</summary>
                                     <form method="post" class="mt-2">
                                         <input type="hidden" name="id" value="@template.Id" />
-                                        <button class="btn btn-sm btn-danger" type="submit">Elimina "@template.Name" per sempre</button>
+                                        <button class="btn btn-sm btn-danger ti-i-trash" type="submit">Elimina "@template.Name" per sempre</button>
                                     </form>
                                 </details>
                             }

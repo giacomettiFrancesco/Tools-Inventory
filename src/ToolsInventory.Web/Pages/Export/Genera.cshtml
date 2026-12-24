@@ -3,9 +3,10 @@
 @{
     ViewData["Title"] = "Esportazione non riuscita";
 }
+<div class="ti-panel ti-pad ti-narrow">
 <h1>Il file non è stato creato</h1>
 <p class="alert alert-warning" role="alert">@Model.Problem</p>
-<form method="post" class="d-flex flex-wrap gap-2">
+<form method="post" class="ti-form-end">
     @foreach (var (name, value) in ExportQuery.Write(Model.Definition))
     {
         <input type="hidden" name="@name" value="@value" />
@@ -17,3 +18,4 @@
     }
     <button class="btn btn-outline-secondary" type="submit" formaction="/export" name="azione" value="aggiorna">Cambia condizioni o colonne</button>
 </form>
+</div>

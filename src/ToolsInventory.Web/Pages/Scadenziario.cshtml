@@ -5,11 +5,15 @@
 @{
     ViewData["Title"] = "Scadenziario";
     var result = Model.Result;
+    double busiest = Model.Schedule.Months.Select(m => m.Count).DefaultIfEmpty().Max();
 }
-<h1>Scadenziario</h1>
+<div class="ti-head">
+    <h1>Scadenziario</h1>
+</div>
+<div class="ti-panel">
 <partial name="_InstrumentFilters" model="Model.Form" />
-<div class="row g-3 mb-2">
-<div class="col-xl-3 ti-counters">
+<div class="ti-schedule">
+<div class="ti-counters">
     @foreach (var (view, status, count) in new[] { (ScheduleView.Scaduti, InstrumentStatus.Expired, Model.Schedule.Expired), (ScheduleView.InScadenza, InstrumentStatus.DueSoon, Model.Schedule.DueSoon) })
     {
         <partial name="_Counter" model="(Model.LinkTo(view, null, 1), status, count, Model.Month is null && Model.View == view)" />
@@ -17,10 +21,10 @@
 </div>
 @if (Model.Schedule.Months.Count > 0)
 {
-    <div class="col-xl-9">
-    <h2 class="fs-5" id="mesi">Scadenze per mese</h2>
+    <div class="ti-calendar">
+    <h2 id="mesi">Scadenze per mese</h2>
     <div class="table-responsive">
-        <table class="table table-sm ti-months mb-1" aria-labelledby="mesi">
+        <table class="table table-sm ti-months mb-0" aria-labelledby="mesi">
             <thead>
                 <tr>
                     <th scope="col">Anno</th>
@@ -44,7 +48,7 @@
                             <td class="@(first < Model.CurrentMonth && cell is not null ? "ti-past" : first == Model.CurrentMonth ? "ti-now" : null)">
                                 @if (cell is not null)
                                 {
-                                    <a href="@Model.LinkTo(ScheduleView.Tutti, cell.Month, 1)" aria-current="@(Model.Month == cell.Month ? "true" : null)" aria-label="@Display.Number(cell.Count), @ScadenziarioModel.Name(cell.Month)@(when is null ? null : ", " + when)">@Display.Number(cell.Count)</a>
+                                    <a class="ti-load-@((int)Math.Ceiling(cell.Count / busiest * 4))" href="@Model.LinkTo(ScheduleView.Tutti, cell.Month, 1)" aria-current="@(Model.Month == cell.Month ? "true" : null)" aria-label="@Display.Number(cell.Count), @ScadenziarioModel.Name(cell.Month)@(when is null ? null : ", " + when)">@Display.Number(cell.Count)</a>
                                 }
                             </td>
                         }
@@ -59,20 +63,23 @@
     </div>
 }
 </div>
-<h2 class="fs-4">@Model.Heading</h2>
+</div>
+<div class="ti-panel">
 @if (result.Total == 0)
 {
-    <p role="status">Nessuno strumento trovato.@if (Request.QueryString.HasValue) { <text> </text><a href="/scadenziario">Togli i filtri</a> }</p>
+    <h2 class="ti-panel-title">@Model.Heading</h2>
+    <p class="ti-empty ti-i-search" role="status">Nessuno strumento trovato.@if (Request.QueryString.HasValue) { <text> </text><a href="/scadenziario">Togli i filtri</a> }</p>
 }
 else
 {
     <div class="ti-bar">
+        <h2>@Model.Heading</h2>
         <p role="status">@Display.Count(result.Total, "strumento", "strumenti"), pagina @result.Number di @result.Count, dal più urgente</p>
         <partial name="_Pager" model="new Pager(result.Number, result.Count, n => Model.LinkTo(Model.View, Model.Month, n))" />
         <partial name="_ExportButtons" model="(Model.Export, false)" />
     </div>
     <div class="table-responsive ti-list">
-        <table class="table table-hover ti-instruments">
+        <table class="table table-hover ti-instruments mb-0">
             <thead>
                 <tr><th scope="col">Codice</th><th scope="col">Descrizione</th><th scope="col">Tipo</th><th scope="col">Reparto</th><th scope="col">Ubicazione</th><th scope="col">Scadenza</th><th scope="col">Stato</th><th scope="col">Responsabile</th></tr>
             </thead>
@@ -83,6 +90,7 @@ else
     </div>
     <partial name="_Pager" model="new Pager(result.Number, result.Count, n => Model.LinkTo(Model.View, Model.Month, n), IsRepeated: true)" />
 }
+</div>
 @section Scripts {
     <script src="~/js/list.js" asp-append-version="true"></script>
     <script src="~/js/download.js" asp-append-version="true"></script>

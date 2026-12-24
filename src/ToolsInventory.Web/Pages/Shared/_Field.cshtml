@@ -3,7 +3,7 @@
     var wrong = Model.Error is not null;
     var help = $"{Model.Name}-help";
 }
-<div class="mb-3">
+<div class="mb-3 ti-field">
     <label class="form-label" for="@Model.Name">@Model.Label@(Model.Required ? " (obbligatorio)" : null)</label>
     @if (Model.Options is { } options)
     {

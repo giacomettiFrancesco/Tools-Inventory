@@ -13,7 +13,7 @@
     <p class="alert alert-success" role="status">Rimesse in coda: @retried. Partono entro un quarto d'ora.</p>
 }
 <p>Le mail partono ogni quarto d'ora. Per controllare il server di posta, <a href="/admin/posta">invia una mail di prova</a>.</p>
-<ul class="nav nav-tabs mb-4" aria-label="Stato delle mail">
+<ul class="nav nav-tabs" aria-label="Stato delle mail">
     <li class="nav-item"><a class="nav-link @(Model.State is null ? "active" : null)" href="/admin/invii" aria-current="@(Model.State is null ? "true" : null)">Tutte</a></li>
     @foreach (var state in Enum.GetValues<MailState>())
     {
@@ -22,22 +22,25 @@
         </li>
     }
 </ul>
+<div class="ti-panel">
 @if (failed > 0)
 {
-    <form method="post" class="mb-3">
+    <form method="post" class="ti-add">
         <button class="btn btn-outline-primary" type="submit">Rimetti in coda tutte quelle non inviate</button>
     </form>
 }
 @if (Model.Result.Total == 0)
 {
-    <p>Nessuna mail.</p>
+    <p class="ti-empty ti-i-mail">Nessuna mail.</p>
 }
 else
 {
+    <div class="ti-bar">
     <p>@Model.Result.Total mail, pagina @Model.Result.Number di @Model.Result.Count</p>
     <partial name="_Pager" model="new Pager(Model.Result.Number, Model.Result.Count, n => Model.LinkTo(n))" />
+    </div>
     <div class="table-responsive">
-        <table class="table table-sm">
+        <table class="table table-hover ti-rows mb-0">
             <thead><tr><th scope="col">Preparata</th><th scope="col">Tipo</th><th scope="col">A</th><th scope="col">Oggetto</th><th scope="col">Stato</th><th scope="col">Dettaglio</th><th scope="col">Azioni</th></tr></thead>
             <tbody>
                 @foreach (var mail in Model.Result.Items)
@@ -75,3 +78,4 @@ else
     </div>
     <partial name="_Pager" model="new Pager(Model.Result.Number, Model.Result.Count, n => Model.LinkTo(n), IsRepeated: true)" />
 }
+</div>

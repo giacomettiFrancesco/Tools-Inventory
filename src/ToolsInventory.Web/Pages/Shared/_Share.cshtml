@@ -1,0 +1,26 @@
+@using ToolsInventory.Application.Instruments
+@using ToolsInventory.Domain.Instruments
+@model (StatusTotals Counts, int Whole, bool WithMarks)
+@{
+    // Each status is as long as the instruments it has. The numbers beside say the same: here nothing has to be read.
+    var others = new[] { InstrumentStatus.NotSubject, InstrumentStatus.OutOfService, InstrumentStatus.Retired };
+    double before = 0;
+}
+<svg class="ti-share @(Model.WithMarks ? "ti-share-marked" : null)" aria-hidden="true" focusable="false">
+    @if (Model.WithMarks)
+    {
+        @for (var mark = 0; mark <= 100; mark += 2)
+        {
+            <line x1="@mark%" x2="@mark%" y1="@(mark % 10 == 0 ? 0 : 4)" y2="8" />
+        }
+    }
+    @foreach (var status in SummariseInstruments.Shown.Concat(others))
+    {
+        var count = Model.Counts[status];
+        if (count > 0)
+        {
+            <rect class="ti-share-@Display.Level(status)" x="@ToolsInventory.Web.Scale.Percent(before, Model.Whole)" y="@(Model.WithMarks ? 11 : 0)" width="@ToolsInventory.Web.Scale.Percent(count, Model.Whole)" height="@(Model.WithMarks ? 8 : 6)" />
+        }
+        before += count;
+    }
+</svg>

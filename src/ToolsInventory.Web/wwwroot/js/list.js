@@ -16,3 +16,11 @@
     link.href = last;
   }
 })();
+
+// The names of the columns stay in sight above the rows, and at times the browser leaves half under them what the keyboard has just
+// reached. Only with the keyboard: under the mouse a row that moves away would lose the click.
+document.querySelector("table.ti-instruments tbody")?.addEventListener("focusin", ({ target }) => {
+  if (target.matches(":focus-visible")) {
+    target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  }
+});

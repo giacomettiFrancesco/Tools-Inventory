@@ -8,7 +8,7 @@
     <label class="form-label" for="persona">Cerca un collega</label>
     <div class="input-group">
         <input class="form-control" id="persona" name="persona" value="@Model.Text" minlength="3" maxlength="64" required placeholder="Nome, utente o mail" aria-describedby="persona-help" />
-        <button class="btn btn-primary" type="submit">Cerca</button>
+        <button class="btn btn-primary ti-i-search" type="submit">Cerca</button>
     </div>
     <div class="form-text" id="persona-help">Bastano tre lettere, anche solo l'inizio del cognome.</div>
 </form>
@@ -23,14 +23,14 @@
         @foreach (var person in found)
         {
             <li class="list-group-item d-flex flex-wrap align-items-center gap-3">
-                <span class="me-auto">@person.DisplayName <small class="text-body-secondary">@person.Department @person.Mail</small></span>
+                <span class="me-auto">@person.DisplayName <small class="ti-serial">@person.Department @person.Mail</small></span>
                 <form method="@(Model.IsOnlyChoice ? "get" : "post")">
                     @foreach (var (name, value) in Model.Hidden)
                     {
                         <input type="hidden" name="@name" value="@value" />
                     }
                     <input type="hidden" name="@(Model.IsOnlyChoice ? "a" : "sid")" value="@person.Sid" />
-                    <button class="btn btn-primary btn-sm" type="submit" aria-label="@(Model.IsOnlyChoice ? $"Scegli {person.DisplayName}" : $"{Model.Action} a {person.DisplayName}")">@Model.Action</button>
+                    <button class="btn btn-outline-primary btn-sm" type="submit" aria-label="@(Model.IsOnlyChoice ? $"Scegli {person.DisplayName}" : $"{Model.Action} a {person.DisplayName}")">@Model.Action</button>
                 </form>
             </li>
         }

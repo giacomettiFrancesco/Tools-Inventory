@@ -5,11 +5,12 @@
     var instrument = Model.Instrument!;
     ViewData["Title"] = "Annulla taratura";
 }
-<h1>Annulla taratura</h1>
-<p class="fs-5">Strumento <a href="/strumenti/@instrument.Id">@instrument.Code</a>, @instrument.Description</p>
-<div class="row">
-    <div class="col-lg-7">
-        <div class="ti-recap mb-3">
+<div class="ti-head">
+    <h1>Annulla taratura</h1>
+    <p class="ti-head-about">Strumento <a href="/strumenti/@instrument.Id">@instrument.Code</a>, @instrument.Description</p>
+</div>
+<div class="ti-panel ti-pad ti-narrow">
+        <div class="ti-inset">
             <dl class="ti-facts">
                 <div><dt>Numero</dt><dd>@(item.Number?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "Non registrato")</dd></div>
                 <div><dt>Data</dt><dd>@Display.Date(item.Date)</dd></div>
@@ -36,9 +37,10 @@
                     <label class="form-label" for="reason">Motivo (obbligatorio)</label>
                     <input class="form-control" id="reason" name="reason" maxlength="500" required value="@Model.Reason" />
                 </div>
+                <div class="ti-form-end">
                 <button class="btn btn-danger" type="submit">Annulla la taratura</button>
                 <a class="btn btn-outline-secondary" href="/strumenti/@item.InstrumentId">Torna alla scheda</a>
+                </div>
             </form>
         }
-    </div>
 </div>

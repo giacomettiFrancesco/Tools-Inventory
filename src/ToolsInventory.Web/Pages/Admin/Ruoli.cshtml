@@ -14,8 +14,8 @@ else if (Model.Saved)
 {
     <p class="alert alert-success" role="status">Salvato.</p>
 }
-<div class="table-responsive">
-<table class="table">
+<div class="ti-panel table-responsive">
+<table class="table ti-rows ti-roles align-middle mb-0">
     <thead><tr><th scope="col">Ruolo</th><th scope="col">Che cosa può fare</th><th scope="col">Gruppo</th><th scope="col"><span class="visually-hidden">Azioni</span></th></tr></thead>
     <tbody>
         @foreach (var item in Model.Roles)
@@ -23,12 +23,12 @@ else if (Model.Saved)
             <tr>
                 <th scope="row">@Display.Label(item.Role)</th>
                 <td>@RuoliModel.Description(item.Role)</td>
-                <td>@(item.Group is null ? "Nessuno: il ruolo non è assegnato" : item.Group.Name) @if (item.Group is not null) { <small class="text-body-secondary">@item.Group.Sid</small> }</td>
+                <td>@(item.Group is null ? "Nessuno: il ruolo non è assegnato" : item.Group.Name) @if (item.Group is not null) { <small class="ti-serial d-block">@item.Group.Sid</small> }</td>
                 <td>
                     <a class="btn btn-outline-primary btn-sm" asp-page="/Admin/Ruoli" asp-route-role="@item.Role">Cambia</a>
                     @if (item.Group is not null)
                     {
-                        <details class="d-inline-block align-top ms-2">
+                        <details class="ti-remove d-inline-block align-top">
                             <summary>Togli</summary>
                             <form method="post" asp-page-handler="Clear" class="mt-2">
                                 <input type="hidden" name="role" value="@item.Role" />
@@ -39,19 +39,20 @@ else if (Model.Saved)
                 </td>
             </tr>
         }
-        <tr><th scope="row">Amministratore</th><td>@RuoliModel.Description(AppRole.Administrator)</td><td colspan="2">@Model.AdministratorsSid <small class="text-body-secondary">si cambia solo con Setup</small></td></tr>
+        <tr><th scope="row">Amministratore</th><td>@RuoliModel.Description(AppRole.Administrator)</td><td colspan="2">@Model.AdministratorsSid <small class="ti-serial">si cambia solo con Setup</small></td></tr>
     </tbody>
 </table>
 </div>
 @if (Model.Role is { } role)
 {
-    <h2 class="fs-4">Gruppo per il ruolo @Display.Label(role)</h2>
+    <div class="ti-panel ti-pad">
+    <h2>Gruppo per il ruolo @Display.Label(role)</h2>
     <form method="get" class="mb-3 ti-form">
         <input type="hidden" name="role" value="@role" />
         <label class="form-label" for="text">Cerca il gruppo in Active Directory</label>
         <div class="input-group">
             <input class="form-control" id="text" name="text" value="@Model.Text" minlength="3" maxlength="64" required />
-            <button class="btn btn-primary" type="submit">Cerca</button>
+            <button class="btn btn-primary ti-i-search" type="submit">Cerca</button>
         </div>
     </form>
     @if (Model.Found is { } found)
@@ -67,11 +68,12 @@ else if (Model.Saved)
                     <form method="post" asp-page-handler="Set" class="d-flex flex-wrap align-items-center gap-3">
                         <input type="hidden" name="role" value="@role" />
                         <input type="hidden" name="sid" value="@group.Sid" />
-                        <span class="me-auto">@group.Name <small class="text-body-secondary">@group.Sid</small></span>
-                        <button class="btn btn-sm btn-primary" type="submit" aria-label="Assegna @group.Name al ruolo @Display.Label(role)">Assegna</button>
+                        <span class="me-auto">@group.Name <small class="ti-serial">@group.Sid</small></span>
+                        <button class="btn btn-sm btn-outline-primary" type="submit" aria-label="Assegna @group.Name al ruolo @Display.Label(role)">Assegna</button>
                     </form>
                 </li>
             }
         </ul>
     }
+    </div>
 }

@@ -10,7 +10,7 @@
 @if (Model.Missing.Count > 0)
 {
     <section class="alert alert-warning" aria-labelledby="da-completare">
-        <h2 class="h5" id="da-completare">Da completare</h2>
+        <h2 id="da-completare">Da completare</h2>
         <p class="mb-2">Conviene farlo in quest'ordine. Ogni voce apre la sua pagina.</p>
         <ol class="mb-0">
             @foreach (var item in Model.Missing)
@@ -20,7 +20,8 @@
         </ol>
     </section>
 }
-<h2 class="fs-4">
+<div class="ti-panel">
+<h2 class="ti-panel-title">
     @if (errors > 0)
     {
         <span class="ti-status ti-status-error">@Display.Count(errors, "componente non funziona", "componenti non funzionano")</span>
@@ -35,7 +36,7 @@
     }
 </h2>
 <div class="table-responsive">
-<table class="table">
+<table class="table ti-rows ti-components mb-0">
     <caption>Stato dei componenti, controllato all'apertura della pagina</caption>
     <thead>
         <tr><th scope="col">Componente</th><th scope="col">Stato</th><th scope="col">Dettaglio e che cosa fare</th></tr>
@@ -64,4 +65,5 @@
         }
     </tbody>
 </table>
+</div>
 </div>

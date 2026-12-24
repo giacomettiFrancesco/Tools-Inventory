@@ -13,23 +13,23 @@
     </div>
     return;
 }
-<p>In uso: <strong>@Model.Current.Database</strong> su <strong>@Model.Current.Server</strong></p>
-<p>Serve solo se i dati sono già stati spostati su un altro server SQL. Per spostarli si usa Setup. La prova non cambia nulla: mostra i due database a confronto, e solo dopo si conferma.</p>
-<form method="post" asp-page-handler="Test" class="ti-form">
-    <div class="mb-3">
+<p class="ti-inset ti-i-database">In uso: <strong>@Model.Current.Database</strong> su <strong>@Model.Current.Server</strong></p>
+<p class="ti-lead">Serve solo se i dati sono già stati spostati su un altro server SQL. Per spostarli si usa Setup. La prova non cambia nulla: mostra i due database a confronto, e solo dopo si conferma.</p>
+<form method="post" asp-page-handler="Test" class="ti-panel ti-settings">
+    <div class="mb-3 ti-field">
         <label class="form-label" asp-for="Server">Server, con la porta se non è 1433</label>
         <input class="form-control" asp-for="Server" maxlength="260" required autocomplete="off" />
     </div>
-    <div class="mb-3">
+    <div class="mb-3 ti-field">
         <label class="form-label" asp-for="Database">Database</label>
         <input class="form-control" asp-for="Database" maxlength="100" required autocomplete="off" />
     </div>
-    <button class="btn btn-primary" type="submit">Prova</button>
+    <div class="ti-panel-end"><button class="btn btn-primary" type="submit">Prova</button></div>
 </form>
 @if (Model.Result is { } result)
 {
     <section class="mt-4" aria-live="polite">
-        <h2>Esito della prova</h2>
+        <h2 class="ti-section">Esito della prova</h2>
         @foreach (var problem in result.Problems)
         {
             <p class="alert alert-danger">@problem</p>
@@ -40,7 +40,7 @@
         }
         @if (result.Target is { } target)
         {
-            <table class="table">
+            <div class="ti-panel table-responsive"><table class="table ti-rows mb-0">
                 <thead><tr><th scope="col"></th><th scope="col">In uso</th><th scope="col">Nuovo</th></tr></thead>
                 <tbody>
                     <tr><th scope="row">Database</th><td>@Model.Current.Database su @Model.Current.Server</td><td>@Model.Database su @Model.Server</td></tr>
@@ -48,7 +48,7 @@
                     <tr><th scope="row">Strumenti</th><td>@result.Current?.Instruments</td><td>@target.Instruments</td></tr>
                     <tr><th scope="row">Tarature</th><td>@result.Current?.Calibrations</td><td>@target.Calibrations</td></tr>
                 </tbody>
-            </table>
+            </table></div>
         }
         @if (result.Accepted)
         {

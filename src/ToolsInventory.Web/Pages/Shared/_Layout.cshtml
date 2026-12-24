@@ -33,42 +33,42 @@
 <body>
     <a class="visually-hidden-focusable" href="#contenuto">Vai al contenuto</a>
     <header class="ti-header">
-        <div class="container-fluid d-flex flex-wrap align-items-center gap-2 py-2">
+        <div class="container-fluid ti-header-row">
             <a class="ti-brand" href="@(closed ? null : "/")">
                 <partial name="_Logo" model="look" />
                 <span>@look.Values.AppName</span>
             </a>
             @if (!closed)
             {
-                <nav class="nav me-auto" aria-label="Menu principale">
+                <nav class="nav ti-menu" aria-label="Menu principale">
                     @if (consults)
                     {
-                        <a class="nav-link" href="/strumenti" aria-current="@(path.StartsWith("/strumenti", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Strumenti</a>
-                        <a class="nav-link" href="/scadenziario" aria-current="@(path.StartsWith("/scadenziario", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Scadenziario</a>
-                        <a class="nav-link" href="/export" aria-current="@(path.StartsWith("/export", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Esporta</a>
+                        <a class="nav-link ti-i-gauge" href="/strumenti" aria-current="@(path.StartsWith("/strumenti", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Strumenti</a>
+                        <a class="nav-link ti-i-calendar" href="/scadenziario" aria-current="@(path.StartsWith("/scadenziario", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Scadenziario</a>
+                        <a class="nav-link ti-i-download" href="/export" aria-current="@(path.StartsWith("/export", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Esporta</a>
                     }
                     @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Manager)))
                     {
-                        <a class="nav-link" href="/elenchi/tipi" aria-current="@(path.StartsWith("/elenchi", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Tipi, reparti, ubicazioni</a>
+                        <a class="nav-link ti-i-tag" href="/elenchi/tipi" aria-current="@(path.StartsWith("/elenchi", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Tipi, reparti, ubicazioni</a>
                     }
                     @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Administrator)))
                     {
-                        <a class="nav-link" href="/admin" aria-current="@(path.StartsWith("/admin", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Amministrazione</a>
+                        <a class="nav-link ti-i-sliders" href="/admin" aria-current="@(path.StartsWith("/admin", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Amministrazione</a>
                     }
                 </nav>
             }
-            @* Together: where the menu leaves no room, both go to the line below, on the right. *@
-            <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+            @* Together: where the menu leaves no room, it goes to the line below and these stay beside the name. *@
+            <div class="ti-tools">
                 @if (consults)
                 {
                     <form class="ti-quick d-print-none" action="/cerca" method="get" role="search" aria-label="Ricerca rapida">
                         <input class="form-control form-control-sm" type="search" name="testo" maxlength="100" required aria-label="Codice dello strumento, o parole da cercare" placeholder="Codice o parole" title="Con il codice esatto si apre subito la scheda" autocomplete="off" />
-                        <button class="btn btn-sm" type="submit">Cerca</button>
+                        <button class="btn ti-i-search" type="submit"><span class="visually-hidden">Cerca</span></button>
                     </form>
                 }
                 @if (!closed && User.HasClaim(c => c.Type == AppClaims.Role))
                 {
-                    <a class="nav-link" href="/preferenze">@User.Identity?.Name</a>
+                    <a class="nav-link ti-i-user" href="/preferenze" aria-current="@(path.StartsWith("/preferenze", StringComparison.OrdinalIgnoreCase) ? "page" : null)">@User.Identity?.Name</a>
                 }
             </div>
         </div>
@@ -87,7 +87,7 @@
     @if (look.Values.CompanyName is not null || look.Values.FooterText is not null)
     {
         <footer class="ti-footer">
-            <div class="container-fluid d-flex flex-wrap gap-3 small">
+            <div class="container-fluid d-flex flex-wrap gap-3">
                 <span>@look.Values.CompanyName</span>
                 <span>@look.Values.FooterText</span>
             </div>
