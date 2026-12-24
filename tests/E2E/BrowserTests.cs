@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Playwright;
 using ToolsInventory.DevAuth;
+using ToolsInventory.Domain.Appearance;
 using ToolsInventory.Tests.Integration;
 using Xunit;
 
@@ -27,6 +28,18 @@ public sealed class RunningBrowser : IAsyncLifetime
     {
         Database = await InventoryDatabase.CreateAsync(TestData.SyntheticInventory.Create(instruments: 200, calibrations: 1_000), CancellationToken.None);
         await Database.AddResponsibleAsync(20, CancellationToken.None);
+        if (!OperatingSystem.IsWindows())
+        {
+            // People have Windows (brief §7), whose font is narrower than what another system puts in its place: measures of the pages
+            // are taken with the one that the application carries with it.
+            await using var db = Database.NewContext();
+            await db.Database.ExecuteSqlAsync(
+                $"""
+                INSERT INTO app.Appearance (Id, AuthorSid, PublishedBy, PublishedAt, AppName, PrimaryColor, AccentColor, HeaderColor, Font, DefaultTheme)
+                VALUES (1, 'S-1-5-18', N'x', SYSUTCDATETIME(), N'Tools Inventory', '#2F5D8C', '#6B7F93', '#FFFFFF', {(int)FontChoice.SourceSans}, {(int)ThemeMode.System});
+                """);
+        }
+
         _app = DevHost.Build(
             ["--environment", "Development", "--urls", "http://127.0.0.1:0", "--contentRoot", Path.Combine(RepositoryRoot(), "src", "ToolsInventory.Web"),
                 "--ConnectionStrings:Inventory", Database.ConnectionString],
@@ -221,12 +234,12 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await page.ClickAsync("text=Aggiorna l'anteprima");
         await page.WaitForURLAsync("**v0=999*");
         await page.ClickAsync("button[value=Csv]");
-        Assert.True(await page.IsVisibleAsync("text=non c'è nulla da esportare"));
+        await Assertions.Expect(page.Locator("[data-download-status] [role=alert]")).ToContainTextAsync("non c'è nulla da esportare");
 
         // With a condition to be completed nothing is exported either: it would be more than what the page announces.
         await page.GotoAsync("/export?f0=code&o0=Is");
         await page.ClickAsync("button[value=Csv]");
-        Assert.True(await page.IsVisibleAsync("text=C'è una condizione da completare"));
+        await Assertions.Expect(page.Locator("[data-download-status] [role=alert]")).ToContainTextAsync("C'è una condizione da completare");
         await page.GotoAsync("/export");
         Assert.NotNull(await page.GetByLabel("Contenuto").GetAttributeAsync("name"));
     }
@@ -329,14 +342,14 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await using var context = await running.SignInAsync("gestore");
         var page = await context.NewPageAsync();
         await page.GotoAsync("/strumenti/9/modifica");
-        foreach (var (ticked, expected) in new[] { (true, "Sì"), (false, "No"), (true, "Sì") })
+        foreach (var (ticked, expected) in new[] { (true, "12 mesi"), (false, "Non soggetto a taratura"), (true, "12 mesi") })
         {
             await page.GotoAsync("/strumenti/9/modifica");
             await page.SetCheckedAsync("#SubjectToCalibration", ticked);
             await page.FillAsync("#IntervalMonths", "12");
             await page.ClickAsync("main button[type=submit]");
             await page.WaitForURLAsync("**/strumenti/9?salvato=Dati");
-            Assert.Equal(expected, await page.Locator("tr", new() { HasText = "Soggetto a taratura" }).Locator("td").InnerTextAsync());
+            Assert.Equal(expected, await page.Locator(".ti-facts div", new() { HasText = "Intervallo di taratura" }).Locator("dd").InnerTextAsync());
         }
     }
 

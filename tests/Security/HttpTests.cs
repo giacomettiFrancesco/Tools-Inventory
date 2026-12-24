@@ -97,12 +97,17 @@ public partial class HttpTests(RunningApp running) : IClassFixture<RunningApp>
         Assert.Equal(HttpStatusCode.Redirect, write.StatusCode);
         Assert.True(await ExistsAsync(text));
 
-        using var page = await SendAsync(HttpMethod.Get, "gestore");
-        var html = await page.Content.ReadAsStringAsync(Token);
-        Assert.Contains($"value=\"{text}\"", WebUtility.HtmlDecode(html), StringComparison.Ordinal);
-        // The page has its own script and images, never with this content.
-        Assert.DoesNotContain("<script>", html, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("<img src=x", html, StringComparison.OrdinalIgnoreCase);
+        await using var db = running.Database.NewContext();
+        var id = await db.Departments.Where(d => d.Name == text).Select(d => d.Id).SingleAsync(Token);
+        foreach (var (address, expected) in ((string, string)[])[(Page, $"<td>{text}</td>"), ($"{Page}?modifica={id}", $"value=\"{text}\"")])
+        {
+            using var page = await SendAsync(HttpMethod.Get, "gestore", address);
+            var html = await page.Content.ReadAsStringAsync(Token);
+            Assert.Contains(expected, WebUtility.HtmlDecode(html), StringComparison.Ordinal);
+            // The page has its own script and images, never with this content.
+            Assert.DoesNotContain("<script>", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("<img src=x", html, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     [Fact]
@@ -151,10 +156,13 @@ public partial class HttpTests(RunningApp running) : IClassFixture<RunningApp>
         Assert.Matches("<code>.+</code>", html);
         Assert.All(["Exception", "127.0.0.1", "utente", "segreta", " at ", "SqlClient"],
             detail => Assert.DoesNotContain(detail, html, StringComparison.Ordinal));
-        // The home page does not need the database, and administrators are known without it.
+        // Administrators are known without the database, and from the home page they reach the panel that repairs it.
         using var home = Request(HttpMethod.Get, "amministratore", "/");
         using var homeResponse = await broken.GetTestClient().SendAsync(home, Token);
-        Assert.Equal(HttpStatusCode.OK, homeResponse.StatusCode);
+        Assert.Equal((HttpStatusCode.Redirect, "/admin"), (homeResponse.StatusCode, homeResponse.Headers.Location?.OriginalString));
+        using var panel = Request(HttpMethod.Get, "amministratore", "/admin");
+        using var panelResponse = await broken.GetTestClient().SendAsync(panel, Token);
+        Assert.Equal(HttpStatusCode.OK, panelResponse.StatusCode);
         Assert.Equal((503, "Unhealthy"), await HealthAsync(broken, "/health/ready", "127.0.0.1"));
         Assert.Equal((200, "Healthy"), await HealthAsync(broken, "/health/live", "127.0.0.1"));
     }

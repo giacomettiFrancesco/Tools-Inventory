@@ -12,7 +12,11 @@ public sealed class ManutenzioneModel(SetMaintenance maintenance, IInstallationM
 
     public bool IsOn { get; private set; }
 
-    public async Task OnGetAsync(CancellationToken cancellationToken) => IsOn = (await monitor.GetAsync(cancellationToken)).MaintenanceOn;
+    public async Task OnGetAsync(CancellationToken cancellationToken)
+    {
+        var status = await monitor.GetAsync(cancellationToken);
+        (IsOn, Message) = (status.MaintenanceOn, status.MaintenanceOn ? status.MaintenanceMessage : null);
+    }
 
     public async Task<IActionResult> OnPostAsync(bool? on, CancellationToken cancellationToken)
     {

@@ -14,8 +14,8 @@
     return;
 }
 <p>In uso: <strong>@Model.Current.Database</strong> su <strong>@Model.Current.Server</strong></p>
-<p>Da qui si passa a un database già spostato altrove. Per spostare i dati serve Setup.</p>
-<form method="post" asp-page-handler="Test">
+<p>Serve solo se i dati sono già stati spostati su un altro server SQL. Per spostarli si usa Setup. La prova non cambia nulla: mostra i due database a confronto, e solo dopo si conferma.</p>
+<form method="post" asp-page-handler="Test" class="ti-form">
     <div class="mb-3">
         <label class="form-label" asp-for="Server">Server, con la porta se non è 1433</label>
         <input class="form-control" asp-for="Server" maxlength="260" required autocomplete="off" />

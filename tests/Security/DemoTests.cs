@@ -34,7 +34,33 @@ public class DemoTests
         Assert.Equal(320, await db.Instruments.CountAsync(Token));
         Assert.Equal(InstrumentConditions.All.Order(), await db.Instruments.Select(i => i.Condition).Distinct().OrderBy(c => c).ToListAsync(Token));
         Assert.True(await db.Calibrations.AnyAsync(c => c.Suitable == false, Token));
+        Assert.Equal(("Officine Esempio", true), await db.Appearances.Where(a => a.PublishedAt != null).Select(a => new ValueTuple<string?, bool>(a.CompanyName, a.LogoId != null)).SingleAsync(Token));
+
+        // Somebody else before, and never two at the same time.
+        var periods = (await db.Assignments.AsNoTracking().ToListAsync(Token)).GroupBy(a => a.InstrumentId).Select(g => g.OrderBy(a => a.StartedAt).ToList()).ToList();
+        Assert.Contains(periods, p => p.Count == 3);
+        Assert.All(periods, p => Assert.Null(p[^1].EndedAt));
+        Assert.All(periods.SelectMany(p => p.Zip(p.Skip(1))), pair => Assert.Equal(pair.First.EndedAt, pair.Second.StartedAt));
+        Assert.Equal(12, (await db.InstrumentTypes.SingleAsync(t => t.Name == "Calibro", Token)).DefaultIntervalMonths);
         Assert.True(await db.Assignments.Where(a => a.PersonNameSnapshot == "Gestore Di Prova").CountAsync(Token) > 5);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-014")]
+    public async Task In_a_demonstration_the_scheduled_work_really_runs()
+    {
+        await using var database = await InventoryDatabase.CreateAsync(null, Token);
+        using var closing = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var work = DemoData.WorkAsync(database.ConnectionString, closing.Token);
+        await using var db = database.NewContext();
+        while (!await db.JobRuns.AnyAsync(r => r.Command == "run" && r.Succeeded == true, Token))
+        {
+            Assert.False(work.IsCompleted);
+            await Task.Delay(100, Token);
+        }
+
+        await closing.CancelAsync();
+        await work; // It ends with the site, without errors.
     }
 
     [Fact]

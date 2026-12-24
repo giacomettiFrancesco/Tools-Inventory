@@ -1,16 +1,47 @@
-<nav aria-label="Amministrazione">
-    <ul class="nav nav-tabs mb-4">
-        @foreach (var (path, title) in new[]
-        {
-            ("/admin", "Panoramica"), ("/admin/connessione", "Database"), ("/admin/ruoli", "Ruoli"), ("/admin/aspetto", "Aspetto"),
-            ("/admin/documenti", "Documenti"), ("/admin/regole", "Regole"), ("/admin/posta", "Posta"), ("/admin/invii", "Invii"),
-            ("/admin/manutenzione", "Manutenzione"), ("/admin/audit", "Registro modifiche"),
-        })
-        {
-            var current = (ViewContext.HttpContext.Request.Path.Value?.TrimEnd('/') ?? "") is var here && (path == "/admin" ? string.Equals(here, path, StringComparison.OrdinalIgnoreCase) : here.StartsWith(path, StringComparison.OrdinalIgnoreCase));
-            <li class="nav-item">
-                <a class="nav-link @(current ? "active" : null)" href="@path" aria-current="@(current ? "page" : null)">@title</a>
-            </li>
-        }
-    </ul>
+@using ToolsInventory.Application.Administration
+@inject ReadLastChange Last
+@{
+    var here = ViewContext.HttpContext.Request.Path.Value?.TrimEnd('/') ?? "";
+    (string Group, (string Path, string Title)[] Pages)[] groups =
+    [
+        ("Controllo", [("/admin", "Panoramica"), ("/admin/invii", "Invii"), ("/admin/audit", "Registro modifiche")]),
+        ("Impostazioni", [("/admin/ruoli", "Ruoli"), ("/admin/regole", "Regole"), ("/admin/posta", "Posta"), ("/admin/aspetto", "Aspetto"), ("/admin/documenti", "Documenti")]),
+        ("Interventi", [("/admin/manutenzione", "Manutenzione"), ("/admin/connessione", "Database")]),
+    ];
+    // How each section is called in the audit log. The appearance shows its published versions, with their authors.
+    (string Entity, string? Id)? topic = here.ToLowerInvariant() switch
+    {
+        "/admin/ruoli" => ("RoleMapping", null),
+        "/admin/regole" => ("Setting", "rules"),
+        "/admin/posta" => ("Setting", "mail"),
+        "/admin/documenti" => ("Setting", "documents"),
+        "/admin/connessione" => ("Setting", "connection"),
+        "/admin/manutenzione" => ("Installation", null),
+        _ => null,
+    };
+    var last = topic is var (entity, id) ? await Last.ExecuteAsync(entity, id, Context.RequestAborted) : null;
+}
+<nav class="ti-panel-menu" aria-label="Amministrazione">
+    @for (var i = 0; i < groups.Length; i++)
+    {
+        <div>
+            <span class="ti-panel-group" id="menu-@i">@groups[i].Group</span>
+            <ul class="nav nav-tabs" aria-labelledby="menu-@i">
+                @foreach (var (path, title) in groups[i].Pages)
+                {
+                    var current = path == "/admin" ? string.Equals(here, path, StringComparison.OrdinalIgnoreCase) : here.StartsWith(path, StringComparison.OrdinalIgnoreCase);
+                    <li class="nav-item">
+                        <a class="nav-link @(current ? "active" : null)" href="@path" aria-current="@(current ? "page" : null)">@title</a>
+                    </li>
+                }
+            </ul>
+        </div>
+    }
 </nav>
+@if (last is not null)
+{
+    <p class="small text-body-secondary" data-last-change>
+        Ultima modifica: @Display.Time(last.At), @last.Actor.
+        <a href="/admin/audit?entity=@topic!.Value.Entity&entityId=@topic.Value.Id">Vedi tutte</a>
+    </p>
+}

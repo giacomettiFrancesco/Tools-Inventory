@@ -1,5 +1,6 @@
-// Makes the export page quicker: shows only the values that an operator needs, moves the columns without reloading, and
-// remembers the rows chosen by hand while the pages change. Without scripts everything but the choice of the rows still works.
+// Makes the export page quicker: shows only the values that an operator needs, moves the columns without reloading, says when
+// the preview is older than the choices, and remembers the rows chosen by hand while the pages change. Without scripts
+// everything but the choice of the rows still works.
 (() => {
   const form = document.querySelector("[data-export-form]");
   if (!form) {
@@ -17,6 +18,15 @@
     update();
   }
 
+  // The file follows what the form says now; count and preview are those of when the page was drawn.
+  const stale = form.querySelector("[data-stale]");
+  const changed = () => (stale.textContent = "Hai cambiato qualcosa: il file ne terrà conto. Per rivedere conteggio e anteprima, aggiornala.");
+  form.addEventListener("change", (event) => {
+    if (!["aggiungi", "modello", "condiviso"].includes(event.target.name)) {
+      changed();
+    }
+  });
+
   form.querySelector("[data-columns]").addEventListener("click", (event) => {
     const button = event.target.closest("button");
     const item = button?.closest("li");
@@ -30,6 +40,7 @@
     if (other) {
       (up ? other : item).before(up ? item : other);
       button.focus();
+      changed();
     }
   });
 

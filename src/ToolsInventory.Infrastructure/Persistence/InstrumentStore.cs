@@ -78,6 +78,9 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
         return new InstrumentDetails(item, instrument, changes);
     }
 
+    public Task<int?> FindAsync(string code, CancellationToken cancellationToken) =>
+        db.Instruments.Where(i => i.Code == code).Select(i => (int?)i.Id).SingleOrDefaultAsync(cancellationToken);
+
     public int Add(Instrument instrument) => db.Instruments.Add(instrument).Entity.Id;
 
     public async Task<Instrument?> LoadAsync(int id, byte[]? expectedVersion, CancellationToken cancellationToken)

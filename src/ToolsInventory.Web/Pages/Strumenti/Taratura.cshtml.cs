@@ -7,6 +7,7 @@ using ToolsInventory.Application;
 using ToolsInventory.Application.Calibrations;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.Mail;
+using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Domain.Instruments;
 
@@ -16,12 +17,17 @@ namespace ToolsInventory.Web.Pages.Strumenti;
 [RequestTimeout(WebApp.LongRequestPolicy)]
 [RequestSizeLimit(MaximumRequest)]
 [RequestFormLimits(MultipartBodyLengthLimit = MaximumRequest)]
-public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record, ReadCalibrations calibrations, ReadUploadLimit limit, IClock clock) : PageModel
+public sealed class TaraturaModel(ICaller caller, OpenInstrument open, RecordCalibration record, ReadCalibrations calibrations, ReadUploadLimit limit, IClock clock) : PageModel
 {
     // A little more than the limit of the documents together: slightly larger ones get a message beside the field. IIS stops at 28.6 MB.
     private const int MaximumRequest = 28 * 1024 * 1024;
 
     public InstrumentListItem? Item { get; private set; }
+
+    public Instrument? Instrument { get; private set; }
+
+    /// <summary>The one that decides the due date now.</summary>
+    public CalibrationItem? Last { get; private set; }
 
     public int MaximumMegabytes { get; private set; }
 
@@ -43,7 +49,7 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
         Required = true,
         LatestDate = clock.Today,
         Error = Errors.GetValueOrDefault(nameof(Input.Date)),
-        Help = $"È proposta oggi, {Display.Date(clock.Today)}: controlla che sia quella del certificato.",
+        Help = "È proposta oggi: controlla il certificato.",
     };
 
     public FormField NotesField => new(nameof(Input.Notes), "Note", Input.Notes)
@@ -51,6 +57,7 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
         Type = "textarea",
         MaximumLength = Calibration.NotesMaximumLength,
         Error = Errors.GetValueOrDefault(nameof(Input.Notes)),
+        Rows = 2,
         Help = "Obbligatorie se esito e decisione sono in contrasto.",
     };
 
@@ -78,6 +85,46 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
         }
 
         return await ShowAsync(id, cancellationToken);
+    }
+
+    /// <summary>For the script of the page, when the date changes: the rule stays here, in its only place.</summary>
+    /// <param name="id">Instrument.</param>
+    /// <param name="data">Date of the calibration.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    public async Task<IActionResult> OnGetScadenzaAsync(int id, DateOnly? data, CancellationToken cancellationToken)
+    {
+        caller.Demand(Operation.RecordCalibration); // Like the page it belongs to.
+        return await ReadInstrumentAsync(id, cancellationToken) ? Content(NewDueDate(ModelState.IsValid ? data : null)) : NotFound();
+    }
+
+    /// <summary>What becomes of the due date with a calibration of that day. It says so with its condition: the decision is still to be made.</summary>
+    public string NewDueDate(DateOnly? date)
+    {
+        if (date is not { } day || day > clock.Today || day.Year < 1970)
+        {
+            return "Dipende dalla data della taratura";
+        }
+
+        if (!Instrument!.SubjectToCalibration)
+        {
+            return "Nessuna: lo strumento non è soggetto a taratura";
+        }
+
+        if (Last?.Date > day)
+        {
+            return $"Non cambia: decide quella del {Display.Date(Last.Date)}, più recente";
+        }
+
+        var due = StatusRule.DueDateOf(new CalibrationFacts
+        {
+            Condition = Instrument.Condition,
+            SubjectToCalibration = true,
+            IntervalMonths = Instrument.IntervalMonths,
+            FirstDueDate = Instrument.FirstDueDate,
+            LastDate = day,
+            LastSuitable = true,
+        });
+        return $"{Display.Date(due)}, con data {Display.Date(day)} e decisione Idoneo. Nessuna, se è Non idoneo";
     }
 
     public async Task<IActionResult> OnPostAsync(
@@ -116,13 +163,12 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
     {
         ModelState.Clear();
         MaximumMegabytes = await limit.MegabytesAsync(cancellationToken);
-        Item = (await open.ExecuteAsync(id, cancellationToken))?.Item;
-        if (Item is null)
+        if (!await ReadInstrumentAsync(id, cancellationToken))
         {
             return NotFound();
         }
 
-        if (Item.Condition == InstrumentCondition.Retired)
+        if (Item!.Condition == InstrumentCondition.Retired)
         {
             // Before the PDFs are chosen, and not after they have been sent. No number is kept for what cannot be recorded.
             Problem = RecordCalibration.Retired;
@@ -139,5 +185,17 @@ public sealed class TaraturaModel(OpenInstrument open, RecordCalibration record,
 
         Input = Input with { Number = number };
         return Page();
+    }
+
+    private async Task<bool> ReadInstrumentAsync(int id, CancellationToken cancellationToken)
+    {
+        if (await open.ExecuteAsync(id, cancellationToken) is not { } details)
+        {
+            return false;
+        }
+
+        (Item, Instrument) = (details.Item, details.Instrument);
+        Last = (await calibrations.OfInstrumentAsync(id, cancellationToken)).FirstOrDefault(c => c.Void is null);
+        return true;
     }
 }

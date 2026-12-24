@@ -1,6 +1,6 @@
 # Tools Inventory, manuale utente
 
-Versione 0.15 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail, export e pannello di amministrazione.
+Versione 0.16 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail, export e pannello di amministrazione.
 
 `[DA VERIFICARE]` indica ciò che si può confermare solo sull'ambiente reale.
 
@@ -56,7 +56,13 @@ La **prossima scadenza** è la data dell'ultima taratura valida più l'intervall
 
 Sotto, **I miei strumenti** elenca quelli di cui sei responsabile, dal più urgente.
 
+Se sei solo Amministratore, il sito si apre sul pannello.
+
 ### Trovare uno strumento
+
+**Se conosci il codice**, scrivilo nella casella in alto a destra, su qualsiasi pagina, e premi Invio: si apre la scheda. Con altre parole si apre l'elenco filtrato.
+
+**Per cercare con più filtri:**
 
 1. Apri **Strumenti**.
 2. In **Cerca** scrivi una o più parole, anche a metà e in qualsiasi ordine: `ohm 100` trova "100 Ohm", `capto posiz` trova "Posizionamento Capto". La ricerca guarda codice, descrizione, matricola, costruttore, modello, campo di misura e tipo. `*` vale per qualsiasi testo: `c*pto`. Puoi anche scegliere **Tipo**, **Reparto**, **Ubicazione**, **Responsabile**, **Stato** e **Condizione**.
@@ -66,13 +72,13 @@ Sotto, **I miei strumenti** elenca quelli di cui sei responsabile, dal più urge
 
 Per vedere solo gli strumenti che sono al loro posto, scegli la condizione **In uso**. Per l'elenco dei prestiti scegli **In prestito**: l'export può avere anche le colonne **Condizione dal** e **Nota sulla condizione**.
 
-**Azzera** toglie i filtri. In **Responsabile**, la voce **Nessuno** trova gli strumenti non assegnati; **Nessuno attivo** aggiunge quelli di persone il cui account non funziona più.
+I filtri in uso compaiono sotto i campi: fai clic su uno per togliere solo quello. **Azzera** li toglie tutti. In **Responsabile**, la voce **Nessuno** trova gli strumenti non assegnati; **Nessuno attivo** aggiunge quelli di persone il cui account non funziona più.
 
 I filtri restano nell'indirizzo della pagina. Copialo per mandare la stessa vista a un collega: la vedrà solo se ha un ruolo.
 
 ### Leggere la scheda
 
-Fai clic sul codice. La scheda mostra i dati, lo stato, chi è stato responsabile e quando, i cambi di condizione e tutte le tarature. La taratura che decide lo stato ha la scritta **Ultima valida**. Quelle annullate sono barrate.
+Fai clic sul codice. La scheda mostra in alto stato, scadenza e dati, poi tutte le tarature; in fondo, chi è stato responsabile e i cambi di condizione. I campi vuoti sono elencati in **Non compilati**. La taratura che decide lo stato ha la scritta **Ultima valida**. Quelle annullate sono barrate.
 
 ### Aprire un certificato
 
@@ -82,7 +88,7 @@ Nella tabella **Tarature**, un clic sul nome del file apre il PDF in un'altra sc
 
 1. Apri **Scadenziario**. All'inizio elenca gli strumenti scaduti e in scadenza.
 2. Fai clic su **Scaduto** o **In scadenza** per vedere solo quelli.
-3. In **Scadenze per mese**, fai clic su un numero per vedere gli strumenti di quel mese.
+3. In **Scadenze per mese**, fai clic su un numero per vedere gli strumenti di quel mese. ✕ indica un mese passato: quegli strumenti sono scaduti. ▶ indica il mese in corso.
 
 Qui ci sono solo gli strumenti **Scaduto**, **In scadenza** e **Valido**. Gli altri stati non hanno una scadenza da rispettare: cercali da **Strumenti**.
 
@@ -99,7 +105,7 @@ La scelta vale solo per te, su ogni PC.
 Prepara i certificati in PDF: almeno uno, al massimo dieci. La dimensione massima è scritta sotto il campo: 25 MB in tutto, salvo un limite più basso deciso dall'Amministratore.
 
 1. Apri la scheda dello strumento e premi **Registra taratura**. In alto c'è il **Numero della taratura**, unico per tutti gli strumenti. È riservato a te per 12 ore: puoi scriverlo nei PDF con calma, anche se intanto altri registrano. Se chiudi e riapri il modulo dello stesso strumento lo ritrovi. Se non lo usi, dopo 12 ore passa a un'altra taratura: per questo i numeri non sono sempre in ordine di registrazione.
-2. Controlla la **Data della taratura**: è proposta quella di oggi. Può essere passata, non futura.
+2. Controlla la **Data della taratura**: è proposta quella di oggi. Può essere passata, non futura. Sotto, **Nuova scadenza** dice quale sarà con quella data, secondo la decisione.
 3. Scegli l'**Esito**: **In tolleranza** o **Fuori tolleranza**.
 4. Scegli la **Decisione**: **Idoneo** o **Non idoneo**. È la decisione, non l'esito, a stabilire se lo strumento si può usare.
 5. Se serve, scrivi le **Note**.
@@ -146,7 +152,7 @@ Tipi, reparti e ubicazioni servono prima di creare uno strumento.
 1. Apri **Elenchi** e scegli **Tipi di strumento**, **Reparti** o **Ubicazioni**.
 2. Scrivi il nome in **Nuova voce** e premi **Aggiungi**. Per un tipo puoi indicare l'**Intervallo predefinito, in mesi**.
 
-Per correggere una voce, modificala nella sua riga e premi **Salva** in quella riga. Le voci non si eliminano: togli la spunta da **Utilizzabile** e non si potranno più scegliere. Gli strumenti che le usano le conservano.
+Per correggere una voce premi **Modifica** nella sua riga, correggi e premi **Salva**. Si modifica una voce alla volta. Il numero accanto alla voce apre gli strumenti che la usano. Le voci non si eliminano: togli la spunta da **Utilizzabile** e non si potranno più scegliere. Gli strumenti che le usano le conservano.
 
 Cambiare l'intervallo di un tipo non modifica gli strumenti esistenti.
 
@@ -163,15 +169,15 @@ Lo strumento nasce **In uso** e senza responsabile. Un codice non si può riutil
 ### Modificare uno strumento
 
 1. Dalla scheda premi **Modifica**.
-2. Correggi i dati e premi **Salva**. **Annulla** torna alla scheda senza salvare.
+2. Correggi i dati e premi **Salva**. **Annulla** torna alla scheda senza salvare. Se lasci la pagina in un altro modo con modifiche non salvate, il browser chiede conferma.
 
 Se intanto un collega ha modificato lo stesso strumento, un avviso ti dice che non è stato salvato nulla. Apri la scheda aggiornata e confronta: se premi di nuovo **Salva**, valgono i tuoi dati.
 
 ### Prestiti, fuori servizio, dismissione
 
-1. Nella scheda, alla voce **Condizione**, scegli la nuova condizione in **Cambia in**.
+1. Nella scheda, accanto a **Condizione** o a **Nota sulla condizione**, premi **Cambia**. Scegli la nuova condizione in **Cambia in**.
 2. In **Dal** correggi la data, se il cambio è avvenuto prima di oggi.
-3. Scrivi il **Motivo o nota** e premi **Cambia condizione**. Per un prestito scrivi a chi, dove e quando rientra.
+3. Scrivi il **Motivo o nota** e premi **Salva la condizione**. Per un prestito scrivi a chi, dove e quando rientra.
 
 | Condizione | Scadenza e promemoria |
 |---|---|
@@ -185,7 +191,7 @@ Uno strumento non si elimina mai: si dismette. Resta consultabile e può tornare
 
 ### Assegnare un responsabile
 
-1. Dalla scheda premi **Cambia responsabile**.
+1. Nella scheda, accanto a **Responsabile**, premi **Cambia**.
 2. Scrivi almeno 3 caratteri del nome, dell'utente o della mail e premi **Cerca**. Compaiono al massimo 20 persone, solo con l'account attivo.
 3. Premi **Assegna** accanto alla persona giusta.
 
@@ -226,16 +232,16 @@ Le mail partono solo dopo che l'Amministratore le ha accese. Il programma prepar
 
 ## Esportare in Excel, PDF o CSV
 
-**Da un elenco.** In **Strumenti** o in **Scadenziario** filtra come ti serve, poi scegli **Excel**, **PDF** o **CSV**. Il file contiene le stesse righe, nello stesso ordine. Da **Strumenti** puoi avere anche l'elenco per responsabile e lo storico delle tarature.
+**Da un elenco.** In **Strumenti** o in **Scadenziario** filtra come ti serve, poi scegli **Excel**, **PDF** o **CSV**. Il file contiene le stesse righe, nello stesso ordine. Mentre lo prepara, la pagina lo dice: non serve premere di nuovo. Da **Strumenti** puoi avere anche l'elenco per responsabile e lo storico delle tarature.
 
 **Scegliendo tutto.** Apri **Export**.
-1. In **Nuova condizione su** scegli un campo e premi **Aggiungi**. Completa la condizione e premi **Aggiorna l'anteprima**. Finché è da completare non conta.
+1. In **Nuova condizione su** scegli un campo e premi **Aggiungi**. Completa la condizione, per un elenco spuntando una o più voci, e premi **Aggiorna l'anteprima**. Finché è da completare non conta.
 2. Spunta le colonne e ordinale con **Su** e **Giù**.
-3. Scegli titolo, contenuto, pagina e ordine, poi scarica il file.
+3. Scegli titolo, contenuto, pagina e ordine. I pulsanti per scaricare il file sono in alto a destra, in **3. Il file**.
 
 Per esportare solo alcune righe, spuntale nell'anteprima: la scelta resta anche cambiando pagina.
 
-**Modelli.** Scrivi un nome e premi **Salva il modello**: conserva condizioni, colonne, ordine e titolo, e ogni volta ricalcola i dati. Li ritrovi in **Modelli**. Solo un Gestore può condividerne uno con tutti.
+**Modelli.** Scrivi un nome e premi **Salva il modello**: conserva condizioni, colonne, ordine e titolo, e ogni volta ricalcola i dati. I primi cinque sono in cima a **Export**, tutti in **Modelli**: da lì **Excel** e **PDF** danno subito il file. Solo un Gestore può condividerne uno con tutti.
 
 **Scheda di uno strumento.** Nella scheda premi **Scheda in PDF**: contiene tutto lo storico, anche le tarature annullate.
 

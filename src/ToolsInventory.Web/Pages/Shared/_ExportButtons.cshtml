@@ -1,6 +1,6 @@
 @using ToolsInventory.Application.Export
 @model (ExportDefinition Definition, bool WithOthers)
-<form method="post" asp-page="/Export/Genera" class="d-flex flex-wrap align-items-center gap-2 mb-3" aria-label="Esporta questo elenco">
+<form method="post" asp-page="/Export/Genera" class="d-flex flex-wrap align-items-center gap-2" aria-label="Esporta questo elenco">
     @foreach (var (name, value) in ExportQuery.Write(Model.Definition))
     {
         <input type="hidden" name="@name" value="@value" />
@@ -12,7 +12,7 @@
     else
     {
         <label for="documento">Esporta</label>
-        <select class="form-select w-auto" id="documento" name="documento">
+        <select class="form-select form-select-sm w-auto" id="documento" name="documento">
             <option value="">questo elenco</option>
             <option value="@ExportPresets.ByResponsible">l'elenco per responsabile</option>
             <option value="@ExportPresets.History">lo storico delle tarature</option>
@@ -22,5 +22,6 @@
     <button class="btn btn-outline-primary btn-sm" type="submit" name="formato" value="Xlsx">Excel</button>
     <button class="btn btn-outline-primary btn-sm" type="submit" name="formato" value="Pdf">PDF</button>
     <button class="btn btn-outline-primary btn-sm" type="submit" name="formato" value="Csv">CSV</button>
-    <a href="@ExportQuery.Link(Model.Definition)">Scegli colonne e condizioni</a>
+    <a href="@ExportQuery.Link(Model.Definition)">Scegli le colonne</a>
+    <div class="ti-download" data-download-status></div>
 </form>
