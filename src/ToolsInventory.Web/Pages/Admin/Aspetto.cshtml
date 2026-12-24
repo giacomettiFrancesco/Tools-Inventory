@@ -26,9 +26,10 @@
 <form method="post" enctype="multipart/form-data" class="row g-4" novalidate>
     <div class="col-lg-6">
         <h2 class="fs-4">Testi</h2>
-        <partial name="_AspettoText" model="@((nameof(AppearanceValues.AppName), "Nome dell'applicativo", Model.Values.AppName, AppearanceValues.AppNameMaximumLength))" />
-        <partial name="_AspettoText" model="@((nameof(AppearanceValues.CompanyName), "Ragione sociale", Model.Values.CompanyName, AppearanceValues.CompanyNameMaximumLength))" />
-        <partial name="_AspettoText" model="@((nameof(AppearanceValues.FooterText), "Testo a piè di pagina", Model.Values.FooterText, AppearanceValues.FooterMaximumLength))" />
+        @foreach (var field in Model.TextFields)
+        {
+            <partial name="_Field" model="field" />
+        }
         <h2 class="fs-4 mt-4">Carattere e tema</h2>
         <div class="mb-3">
             <label class="form-label" for="Font">Carattere</label>
