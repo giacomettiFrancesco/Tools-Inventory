@@ -57,7 +57,9 @@ public sealed class InventoryDatabase : IAsyncDisposable
     {
         await using var db = NewContext();
         await db.Database.EnsureDeletedAsync();
-        SqlConnection.ClearAllPools();
+        // Only its own: other tests are running, and one of them counts the connections of its pool.
+        await using var connection = new SqlConnection(ConnectionString);
+        SqlConnection.ClearPool(connection);
     }
 
     private async Task PrepareAsync(SyntheticInventory? data, CancellationToken cancellationToken)

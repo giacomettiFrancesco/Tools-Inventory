@@ -329,7 +329,7 @@ public sealed class EventSourceStep(SetupContext context) : ISetupStep
 
 /// <summary>
 /// The jobs, every 15 minutes (brief §4), the two commands of the import, started only by hand (DEC-008), and the control that
-/// the site answers, every five minutes.
+/// the site answers, every minute.
 /// </summary>
 public sealed class ScheduledTaskStep(SetupContext context) : ISetupStep
 {
