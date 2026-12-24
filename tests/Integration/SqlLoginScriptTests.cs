@@ -63,6 +63,17 @@ public sealed partial class SqlLoginScriptTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Nobody_can_lock_the_logins_made_by_setup_with_wrong_attempts()
+    {
+        var script = InstallationScript.LoginsScript(_options.WebLogin, _options.JobsLogin, LoginPasswords.Replaced);
+        for (var run = 0; run < 2; run++) // Just made, and with a new password.
+        {
+            await InstallationScript.RunAsync(_connection, script, Token, ("aA1-prima-di-setup", "aA1-seconda-di-setup"));
+            Assert.Equal(2, await ScalarAsync($"SELECT COUNT(*) FROM sys.sql_logins WHERE name IN (N'{_options.WebLogin}', N'{_options.JobsLogin}') AND is_policy_checked = 0 AND is_expiration_checked = 0"));
+        }
+    }
+
+    [Fact]
     [Trait("Req", "FR-070")]
     public async Task A_script_without_its_passwords_creates_nothing_even_in_a_tool_that_goes_on()
     {
