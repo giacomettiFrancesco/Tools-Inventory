@@ -107,10 +107,10 @@ public sealed record LastChange(string Actor, DateTime At);
 public interface IAuditReader
 {
     /// <param name="entity">Kind of object.</param>
-    /// <param name="entityId">Which one, or null for any of that kind.</param>
+    /// <param name="entityIds">All of them: without, a log that has none would be read from one end to the other.</param>
     /// <param name="cancellationToken">Cancellation.</param>
     /// <returns>Null when it has never been changed, or when the database does not answer.</returns>
-    Task<LastChange?> LastChangeAsync(string entity, string? entityId, CancellationToken cancellationToken);
+    Task<LastChange?> LastChangeAsync(string entity, IReadOnlyList<string> entityIds, CancellationToken cancellationToken);
 
     Task<AuditPage> SearchAsync(AuditFilter filter, int page, CancellationToken cancellationToken);
 }
@@ -118,11 +118,20 @@ public interface IAuditReader
 /// <summary>Every section of the panel says who has changed it last (brief §9).</summary>
 public sealed class ReadLastChange(ICaller caller, IAuditReader audit, IInstallationMonitor monitor)
 {
-    /// <returns>Null when it has never been changed. Also without the database, whose pages must work all the same.</returns>
-    public async Task<LastChange?> ExecuteAsync(string entity, string? entityId, CancellationToken cancellationToken)
+    /// <param name="entity">Kind of object.</param>
+    /// <param name="entityIds">All of them.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>
+    /// Null when it has never been changed. Also without the database, whose pages must work all the same, and during a maintenance
+    /// started by a program, which leaves nothing in the log: the last person there has nothing to do with it.
+    /// </returns>
+    public async Task<LastChange?> ExecuteAsync(string entity, IReadOnlyList<string> entityIds, CancellationToken cancellationToken)
     {
         caller.Demand(Operation.Administer);
-        return (await monitor.GetAsync(cancellationToken)).DatabaseAvailable ? await audit.LastChangeAsync(entity, entityId, cancellationToken) : null;
+        var status = await monitor.GetAsync(cancellationToken);
+        return !status.DatabaseAvailable || (entity == "Installation" && status.MaintenanceOn && SetMaintenance.AutomaticStart(status.MaintenanceMessage) is not null)
+            ? null
+            : await audit.LastChangeAsync(entity, entityIds, cancellationToken);
     }
 }
 

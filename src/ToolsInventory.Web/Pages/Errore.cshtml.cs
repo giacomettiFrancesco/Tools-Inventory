@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using ToolsInventory.Web.Errors;
@@ -18,9 +19,19 @@ public sealed class ErroreModel : PageModel
 
     public string Text => Description.Text;
 
-    public string Reference => HttpContext.TraceIdentifier;
+    /// <summary>Null when there is nothing to report.</summary>
+    public string? Reference => ErrorMapping.NeedsReference(StatusCodeToShow, Error) ? HttpContext.TraceIdentifier : null;
 
-    private (string Title, string Text) Description => ErrorMapping.Describe(StatusCodeToShow, HttpContext.Features.Get<IExceptionHandlerFeature>()?.Error);
+    public bool IsMaintenance => ErrorMapping.IsMaintenance(Error);
+
+    /// <summary>Where to go when the site opens again: the page that was asked for, or the home page after a form, which must not be sent again.</summary>
+    public string Address => HttpMethods.IsGet(Request.Method) && HttpContext.Features.Get<IExceptionHandlerPathFeature>()?.Path is { } path
+        ? UriHelper.BuildRelative(Request.PathBase, path, Request.QueryString)
+        : "/";
+
+    private Exception? Error => HttpContext.Features.Get<IExceptionHandlerFeature>()?.Error;
+
+    private (string Title, string Text) Description => ErrorMapping.Describe(StatusCodeToShow, Error);
 
     // Opened directly, the page is not an error of any request.
     private int StatusCodeToShow => Response.StatusCode == StatusCodes.Status200OK ? StatusCodes.Status404NotFound : Response.StatusCode;

@@ -30,6 +30,17 @@ public static class Labels
         _ => "Valido",
     };
 
+    /// <summary>Beside a number: 18 scaduti.</summary>
+    public static string Of(InstrumentStatus status, int count) => count == 1 ? Of(status) : status switch
+    {
+        InstrumentStatus.Retired => "Dismessi",
+        InstrumentStatus.NotSubject => "Non soggetti",
+        InstrumentStatus.NotSuitable => "Non idonei",
+        InstrumentStatus.Expired => "Scaduti",
+        InstrumentStatus.Valid => "Validi",
+        _ => Of(status),
+    };
+
     public static Tone ToneOf(InstrumentStatus status) => status switch
     {
         InstrumentStatus.Valid => Tone.Good,
@@ -61,6 +72,7 @@ public static class Labels
         InstrumentSort.Location => "Ubicazione",
         InstrumentSort.DueDate => "Scadenza",
         InstrumentSort.Responsible => "Responsabile",
+        InstrumentSort.Urgency => "Urgenza",
         _ => "Stato",
     };
 

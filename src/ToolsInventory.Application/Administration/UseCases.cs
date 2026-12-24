@@ -18,6 +18,17 @@ public sealed class SetMaintenance(
 {
     public const int MessageMaximumLength = 500;
 
+    /// <summary>Written by Setup, also by its scripts, while it works. Setup recognises its own maintenance by it, and ends it.</summary>
+    public const string SetupMessage = "Intervento sul server in corso. Riprova tra qualche minuto.";
+
+    /// <returns>The procedure that has started the maintenance and will end it by itself, or null when a person has.</returns>
+    public static string? AutomaticStart(string? message) => message switch
+    {
+        SetupMessage => "Setup",
+        ChangeConnection.MaintenanceMessage => "il cambio del database",
+        _ => null,
+    };
+
     public async Task ExecuteAsync(bool on, string? message, CancellationToken cancellationToken)
     {
         caller.Demand(Operation.Administer);

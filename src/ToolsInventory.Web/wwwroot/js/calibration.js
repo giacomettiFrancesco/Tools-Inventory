@@ -9,6 +9,8 @@
     return;
   }
 
+  const confirmation = box.querySelector("[data-when-shown]");
+  confirmation.textContent = confirmation.dataset.whenShown;
   const answer = (name) => form.querySelector(`input[name="${name}"]:checked`)?.value;
   const update = () => {
     const [result, decision] = [answer("InTolerance"), answer("Suitable")];
@@ -240,7 +242,7 @@
             : response.status === 413
               ? "I PDF sono troppo grandi per il server: non è stato salvato nulla. Togline qualcuno e riprova."
               : title && text
-                ? `${title}. ${text} I dati e i PDF scelti sono ancora qui. Codice di riferimento: ${reference ?? "nessuno"}`
+                ? `${title}. ${text} I dati e i PDF scelti sono ancora qui.${reference ? ` Codice di riferimento: ${reference}` : ""}`
                 : "Invio non riuscito. I dati e i PDF scelti sono ancora qui: riprova tra poco.",
         );
       }

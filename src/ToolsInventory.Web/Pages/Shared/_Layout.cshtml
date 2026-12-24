@@ -6,6 +6,9 @@
     var stylesheet = ViewData["ThemeCss"] as string ?? ThemeCss.AddressOf(look);
     var path = Context.Request.Path.Value ?? "/";
     var installation = await Monitor.GetAsync(Context.RequestAborted);
+    // During maintenance every address leads to the same page: a menu would only look as if it worked.
+    var closed = ViewData["Closed"] is true;
+    var consults = !closed && User.HasClaim(c => c.Type == AppClaims.Role && c.Value != nameof(AppRole.Administrator));
 }
 <!DOCTYPE html>
 <html lang="it" data-theme="@theme" data-bs-theme="@(theme == "dark" ? "dark" : "light")">
@@ -25,42 +28,49 @@
     <link rel="stylesheet" href="~/lib/bootstrap/bootstrap.min.css" asp-append-version="true" />
     <link rel="stylesheet" href="@stylesheet" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    @await RenderSectionAsync("Head", required: false)
 </head>
 <body>
     <a class="visually-hidden-focusable" href="#contenuto">Vai al contenuto</a>
     <header class="ti-header">
         <div class="container-fluid d-flex flex-wrap align-items-center gap-2 py-2">
-            <a class="ti-brand" href="/">
+            <a class="ti-brand" href="@(closed ? null : "/")">
                 <partial name="_Logo" model="look" />
                 <span>@look.Values.AppName</span>
             </a>
-            <nav class="nav me-auto" aria-label="Menu principale">
-                @if (User.HasClaim(c => c.Type == AppClaims.Role && c.Value != nameof(AppRole.Administrator)))
-                {
-                    <a class="nav-link" href="/strumenti" aria-current="@(path.StartsWith("/strumenti", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Strumenti</a>
-                    <a class="nav-link" href="/scadenziario" aria-current="@(path.StartsWith("/scadenziario", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Scadenziario</a>
-                    <a class="nav-link" href="/export" aria-current="@(path.StartsWith("/export", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Export</a>
-                }
-                @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Manager)))
-                {
-                    <a class="nav-link" href="/elenchi/tipi" aria-current="@(path.StartsWith("/elenchi", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Elenchi</a>
-                }
-                @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Administrator)))
-                {
-                    <a class="nav-link" href="/admin" aria-current="@(path.StartsWith("/admin", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Amministrazione</a>
-                }
-            </nav>
-            @if (User.HasClaim(c => c.Type == AppClaims.Role && c.Value != nameof(AppRole.Administrator)))
+            @if (!closed)
             {
-                <form class="ti-quick me-2 d-print-none" action="/cerca" method="get" role="search" aria-label="Ricerca rapida">
-                    <input class="form-control form-control-sm" type="search" name="testo" maxlength="100" required aria-label="Codice dello strumento, o parole da cercare" placeholder="Codice o parole" title="Con il codice esatto si apre subito la scheda" autocomplete="off" />
-                    <button class="btn btn-sm" type="submit">Cerca</button>
-                </form>
+                <nav class="nav me-auto" aria-label="Menu principale">
+                    @if (consults)
+                    {
+                        <a class="nav-link" href="/strumenti" aria-current="@(path.StartsWith("/strumenti", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Strumenti</a>
+                        <a class="nav-link" href="/scadenziario" aria-current="@(path.StartsWith("/scadenziario", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Scadenziario</a>
+                        <a class="nav-link" href="/export" aria-current="@(path.StartsWith("/export", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Esporta</a>
+                    }
+                    @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Manager)))
+                    {
+                        <a class="nav-link" href="/elenchi/tipi" aria-current="@(path.StartsWith("/elenchi", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Tipi, reparti, ubicazioni</a>
+                    }
+                    @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Administrator)))
+                    {
+                        <a class="nav-link" href="/admin" aria-current="@(path.StartsWith("/admin", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Amministrazione</a>
+                    }
+                </nav>
             }
-            @if (User.HasClaim(c => c.Type == AppClaims.Role))
-            {
-                <a class="nav-link" href="/preferenze">@User.Identity?.Name</a>
-            }
+            @* Together: where the menu leaves no room, both go to the line below, on the right. *@
+            <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+                @if (consults)
+                {
+                    <form class="ti-quick d-print-none" action="/cerca" method="get" role="search" aria-label="Ricerca rapida">
+                        <input class="form-control form-control-sm" type="search" name="testo" maxlength="100" required aria-label="Codice dello strumento, o parole da cercare" placeholder="Codice o parole" title="Con il codice esatto si apre subito la scheda" autocomplete="off" />
+                        <button class="btn btn-sm" type="submit">Cerca</button>
+                    </form>
+                }
+                @if (!closed && User.HasClaim(c => c.Type == AppClaims.Role))
+                {
+                    <a class="nav-link" href="/preferenze">@User.Identity?.Name</a>
+                }
+            </div>
         </div>
     </header>
     @if (installation.IsTestCopy)

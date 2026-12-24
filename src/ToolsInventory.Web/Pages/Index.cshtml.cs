@@ -6,13 +6,14 @@ using ToolsInventory.Application.Security;
 
 namespace ToolsInventory.Web.Pages;
 
-public sealed class IndexModel(ICaller caller, ListOwnInstruments own, CountInstrumentsToFix count) : PageModel
+public sealed class IndexModel(ICaller caller, ListOwnInstruments own, SummariseInstruments summarise) : PageModel
 {
+    /// <summary>The first ones, so what concerns the whole company stays on the first screen. The others are in the list.</summary>
     public PageOf<InstrumentListItem> Own { get; private set; } = new([], 0, 1, 1);
 
-    public IReadOnlyList<StatusCount> ToFix { get; private set; } = [];
+    public InstrumentSummary Summary { get; private set; } = new(new StatusTotals(new Dictionary<Domain.Instruments.InstrumentStatus, int>()), []);
 
-    public async Task<IActionResult> OnGetAsync(int pagina, CancellationToken cancellationToken)
+    public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
         if (!Permissions.Allows(caller.Roles, Operation.ViewOwnInstruments))
         {
@@ -20,8 +21,8 @@ public sealed class IndexModel(ICaller caller, ListOwnInstruments own, CountInst
             return RedirectToPage("/Admin/Index");
         }
 
-        ToFix = await count.ExecuteAsync(cancellationToken);
-        Own = await own.ExecuteAsync(pagina, cancellationToken);
+        Summary = await summarise.ExecuteAsync(cancellationToken);
+        Own = await own.ExecuteAsync(cancellationToken);
         return Page();
     }
 }

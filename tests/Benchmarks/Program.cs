@@ -83,8 +83,6 @@ internal static class ListTrial
             await db.Database.ExecuteSqlRawAsync("EXEC sp_updatestats");
         }
 
-        var facts = (Expression<Func<InstrumentRow, CalibrationFacts>>)(r => r.Facts);
-        var status = ParameterSwap.Compose(facts, StatusRule.Status(SyntheticInventory.ReferenceDate, SyntheticInventory.WindowDays));
         (string Name, InstrumentFilter Filter, InstrumentSort Sort, int Page)[] pages =
         [
             ("page 1 by code", new(), InstrumentSort.Code, 1),
@@ -119,11 +117,11 @@ internal static class ListTrial
         {
             await using var db = database.NewContext();
             var watch = Stopwatch.StartNew();
-            var groups = await db.WithFacts().Select(status).GroupBy(s => s).Select(g => new { g.Key, Count = g.Count() }).ToListAsync();
-            Record(counters, i, watch, groups.Count == 8);
+            var groups = await new InstrumentStore(db).CountByDepartmentAsync(SyntheticInventory.ReferenceDate, default);
+            Record(counters, i, watch, groups.Sum(g => g.Count) == 5_000 && groups.Select(g => g.DepartmentId).Distinct().Count() == 12);
         }
 
-        results.Add(new Measure("home page counters, p95", Stats.Percentile95(counters), "ms"));
+        results.Add(new Measure("home page counters by department, p95", Stats.Percentile95(counters), "ms"));
         all.AddRange(counters);
         var months = new List<double>();
         for (var i = -2; i < Repetitions; i++)

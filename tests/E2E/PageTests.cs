@@ -257,7 +257,7 @@ public class PageTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         await name.FillAsync("Armadio 39 bis");
         await page.GetByLabel("Armadio 39 si può scegliere").UncheckAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Salva" }).ClickAsync();
-        await page.WaitForURLAsync("**/elenchi/ubicazioni?salvato=True");
+        await page.WaitForURLAsync("**/elenchi/ubicazioni?salvato=True&voce=39");
         var row = page.Locator("tr", new() { HasText = "Armadio 39 bis" });
         await Assertions.Expect(row).ToContainTextAsync("No");
         await row.GetByRole(AriaRole.Link).First.ClickAsync();
@@ -299,8 +299,30 @@ public class PageTests(RunningBrowser running) : IClassFixture<RunningBrowser>
             {
                 await page.GotoAsync(path);
                 Assert.Empty(await BrowserTests.ViolationsAsync(page));
-                Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= window.innerWidth"), $"{path} is wider than the window.");
+                Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= Math.round(document.documentElement.getBoundingClientRect().width)"), $"{path} is wider than the window.");
             }
+        }
+    }
+
+    [Theory]
+    [Trait("Req", "FR-068")]
+    [InlineData(ColorScheme.Light)]
+    [InlineData(ColorScheme.Dark)]
+    public async Task The_preview_shows_the_logo_of_each_theme_whatever_the_theme_of_the_page(ColorScheme scheme)
+    {
+        await using var context = await running.SignInAsync("amministratore", scheme);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/admin/aspetto");
+        var picture = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+        await page.SetInputFilesAsync("#Logo", new FilePayload { Name = "a.png", MimeType = "image/png", Buffer = picture });
+        await page.SetInputFilesAsync("#DarkLogo", new FilePayload { Name = "b.png", MimeType = "image/png", Buffer = picture });
+        await page.ClickAsync("text=Salva la bozza e mostra l'anteprima"); // A draft: only this person sees it.
+        await page.WaitForURLAsync("**/anteprima");
+        foreach (var (theme, shown, hidden) in new[] { ("light", ".ti-logo-light", ".ti-logo-dark"), ("dark", ".ti-logo-dark", ".ti-logo-light") })
+        {
+            var sample = page.Locator($".ti-preview[data-bs-theme={theme}]").First;
+            Assert.NotEqual("none", await sample.Locator(shown).First.EvaluateAsync<string>("e => getComputedStyle(e).display"));
+            Assert.Equal("none", await sample.Locator(hidden).First.EvaluateAsync<string>("e => getComputedStyle(e).display"));
         }
     }
 }

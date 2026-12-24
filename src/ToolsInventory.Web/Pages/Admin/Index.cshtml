@@ -15,7 +15,7 @@
         <ol class="mb-0">
             @foreach (var item in Model.Missing)
             {
-                <li><a href="@item.Page">@item.Text</a></li>
+                <li><a href="@item.Page">@item.Name</a>: @item.Reason</li>
             }
         </ol>
     </section>
@@ -34,6 +34,7 @@
         <span class="ti-status ti-status-good">Funziona tutto</span>
     }
 </h2>
+<div class="table-responsive">
 <table class="table">
     <caption>Stato dei componenti, controllato all'apertura della pagina</caption>
     <thead>
@@ -47,7 +48,8 @@
                 <td><span class="ti-status ti-status-@item.Level.ToString().ToLowerInvariant()">@IndexModel.Label(item.Level)</span></td>
                 <td>
                     @item.Detail
-                    @if (item.Advice is not null)
+                    @* What is still to be set is explained once, in the list above. *@
+                    @if (item.Advice is not null && !(item.Level == HealthLevel.Warning && Model.Missing.Any(m => m.Page == item.Page)))
                     {
                         <div class="small">
                             @item.Advice
@@ -62,3 +64,4 @@
         }
     </tbody>
 </table>
+</div>

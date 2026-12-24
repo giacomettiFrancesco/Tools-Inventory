@@ -86,9 +86,10 @@ public interface IOverview
     Task<IReadOnlyList<MissingSetting>> ListMissingAsync(CancellationToken cancellationToken);
 }
 
-/// <param name="Text">What is missing and what does not work without it.</param>
+/// <param name="Name">What is missing.</param>
+/// <param name="Reason">What does not work without it, or what it is needed for.</param>
 /// <param name="Page">Where it is set.</param>
-public sealed record MissingSetting(string Text, string Page);
+public sealed record MissingSetting(string Name, string Reason, string Page);
 
 public sealed record DatabaseTarget(string Server, string Database);
 

@@ -4,9 +4,13 @@
     ViewData["Title"] = "Riassegna in blocco";
 }
 <h1>Riassegna in blocco</h1>
-@if (Model.Done is { } done)
+@if (Model.Done is var (count, before, now))
 {
-    <p class="alert alert-success" role="status">@Display.Count(done.Count, "strumento riassegnato", "strumenti riassegnati")@(done.Name is null ? "." : $" a {done.Name}.")</p>
+    <p class="alert alert-success" role="status">
+        @Display.Count(count, "strumento passato", "strumenti passati") da @before a @now.Name.
+        @* Together with those that this person already had: they can no longer be told apart. *@
+        <a href="/strumenti?responsabile=@now.PersonId">Vedi tutti gli strumenti di @now.Name</a>
+    </p>
 }
 @if ((Model.From is null || Model.To is not null) && Model.Search.Problem is { } refused)
 {
@@ -49,7 +53,8 @@ else if (Model.People.Count == 0)
 else
 {
     <h2 class="fs-4">Di chi sono adesso?</h2>
-    <table class="table">
+    <div class="table-responsive">
+    <table class="table align-middle">
         <thead><tr><th scope="col">Responsabile attuale</th><th scope="col">Strumenti</th><th scope="col"><span class="visually-hidden">Azioni</span></th></tr></thead>
         <tbody>
             @* Who has left the company first: they are the usual reason to be here. *@
@@ -64,9 +69,10 @@ else
                         }
                     </td>
                     <td><a href="/strumenti?responsabile=@person.PersonId">@person.Instruments</a></td>
-                    <td><a class="btn btn-outline-primary btn-sm" href="/riassegna?da=@person.PersonId" aria-label="Riassegna gli strumenti di @person.Name">Riassegna</a></td>
+                    <td class="text-end"><a class="btn btn-outline-primary btn-sm" href="/riassegna?da=@person.PersonId" aria-label="Riassegna gli strumenti di @person.Name">Riassegna</a></td>
                 </tr>
             }
         </tbody>
     </table>
+    </div>
 }

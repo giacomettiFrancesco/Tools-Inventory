@@ -15,6 +15,9 @@ public sealed class BusinessRuleException(string message) : Exception(message);
 public sealed class InvalidFieldsException(IReadOnlyDictionary<string, string> problems) : Exception("Some fields are not valid.")
 {
     public IReadOnlyDictionary<string, string> Problems { get; } = problems;
+
+    /// <summary>The instrument that already has the code, when that is the problem.</summary>
+    public int? SameCode { get; init; }
 }
 
 /// <summary>Somebody else has changed the same data meanwhile: nothing has been saved.</summary>

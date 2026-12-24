@@ -69,7 +69,7 @@
       : status === 400
         ? "La pagina è rimasta aperta troppo a lungo. Ricaricala e riprova."
         : title && text
-          ? `${title}. ${text} Codice di riferimento: ${reference ?? "nessuno"}`
+          ? `${title}. ${text}${reference ? ` Codice di riferimento: ${reference}` : ""}`
           : "Il file non è stato creato: riprova tra poco.";
   };
 

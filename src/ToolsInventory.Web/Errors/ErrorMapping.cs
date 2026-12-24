@@ -51,10 +51,17 @@ public static class ErrorMapping
         return false;
     }
 
+    /// <summary>The site is closed on purpose, and will open again: nothing is wrong and there is nobody to call.</summary>
+    public static bool IsMaintenance(Exception? error) => error is WriteRefusedException { Reason: WriteRefusal.Maintenance };
+
+    /// <summary>A code to report is only for what somebody has to look into: not for a wrong address, a missing permission, a closed site.</summary>
+    public static bool NeedsReference(int statusCode, Exception? error) =>
+        statusCode is not (StatusCodes.Status403Forbidden or StatusCodes.Status404NotFound) && !IsMaintenance(error);
+
     public static (string Title, string Text) Describe(int statusCode, Exception? error) => error switch
     {
         WriteRefusedException { Reason: WriteRefusal.Maintenance } refused =>
-            ("Manutenzione in corso", refused.UserMessage ?? "In questo momento non si possono salvare modifiche. Riprova più tardi."),
+            ("Manutenzione in corso", refused.UserMessage ?? "Il sito è chiuso per un intervento. I dati già salvati non cambiano."),
         WriteRefusedException { Reason: WriteRefusal.WrongDatabase } =>
             ("Database non valido", "Il database collegato non è più quello di questo sito, oppure è stato dismesso. Avvisa chi amministra l'applicativo."),
         WriteRefusedException =>

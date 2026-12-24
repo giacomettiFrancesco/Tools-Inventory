@@ -84,9 +84,9 @@ public class PeopleHttpTests
         Assert.Equal(3, await db.Assignments.CountAsync(a => a.PersonId == from && a.EndedAt == null, Token));
         Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", "/riassegna", ("da", $"{from}"), ("sid", Operator), ("attesi", "3"))).Status);
         var to = await db.People.Where(p => p.Sid == Operator).Select(p => p.Id).SingleAsync(Token);
-        Assert.Contains("3 strumenti riassegnati a Operatore Di Prova", (await site.GetAsync("gestore", $"/riassegna?fatti=3&nuovo={to}")).Body, StringComparison.Ordinal);
+        Assert.Contains("3 strumenti passati da Lettore Di Prova a Operatore Di Prova", (await site.GetAsync("gestore", $"/riassegna?fatti=3&prima={from}&nuovo={to}")).Body, StringComparison.Ordinal);
 
-        Assert.Contains("3 strumenti, i più urgenti", (await site.GetAsync("operatore", "/")).Body, StringComparison.Ordinal);
+        Assert.Contains("I miei strumenti: 3", (await site.GetAsync("operatore", "/")).Body, StringComparison.Ordinal);
         Assert.Contains("non ha strumenti", (await site.PostAsync("gestore", "/riassegna", ("da", $"{from}"), ("sid", Operator))).Body, StringComparison.Ordinal);
     }
 
