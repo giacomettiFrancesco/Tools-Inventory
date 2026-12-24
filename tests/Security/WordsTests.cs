@@ -460,14 +460,37 @@ public class WordsTests
             AllowUnencryptedMail = clearMail,
         };
         var overview = new Overview(
-            new OverviewOptions("1", site.Database.ConnectionString, host), services.GetRequiredService<IGroupDirectory>(), services.GetRequiredService<IInstallationMonitor>(),
+            new OverviewOptions("1", site.Database.ConnectionString, host, Path.Combine(Path.GetTempPath(), "ti-test-not-there")), services.GetRequiredService<IGroupDirectory>(), services.GetRequiredService<IInstallationMonitor>(),
             services.GetRequiredService<IPanelSettings>(), services.GetRequiredService<IMailTransport>(), TimeProvider.System);
         var all = await overview.ExamineAsync(Token);
         var exceptions = all.Single(c => c.Name == "Eccezioni di sicurezza").Advice;
         Assert.Contains(advice, exceptions, StringComparison.Ordinal);
         Assert.DoesNotContain(other, exceptions, StringComparison.Ordinal);
+        Assert.Equal(HealthLevel.Error, all.Single(c => c.Name == "File di log").Level); // The folder is not there: nothing can be written.
         // Not in the store: there is nothing to renew.
         Assert.Contains("importalo di nuovo", all.Single(c => c.Name == "Certificato del sito").Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-063")]
+    public async Task The_trial_of_the_log_files_leaves_nothing_behind()
+    {
+        await using var site = await Site.StartAsync();
+        await using var scope = site.App.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var folder = Directory.CreateTempSubdirectory("TI-Test-");
+        try
+        {
+            var overview = new Overview(
+                new OverviewOptions("1", site.Database.ConnectionString, null, folder.FullName), services.GetRequiredService<IGroupDirectory>(), services.GetRequiredService<IInstallationMonitor>(),
+                services.GetRequiredService<IPanelSettings>(), services.GetRequiredService<IMailTransport>(), TimeProvider.System);
+            Assert.Equal(HealthLevel.Good, (await overview.ExamineAsync(Token)).Single(c => c.Name == "File di log").Level);
+            Assert.Empty(folder.GetFileSystemInfos());
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     [Theory]

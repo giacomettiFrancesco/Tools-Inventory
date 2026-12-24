@@ -406,7 +406,7 @@ public static class WebApp
         var version = typeof(WebApp).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "?";
         var files = configuration["DataDirectory"] is { Length: > 0 } directory ? new InstallationFiles(directory) : null;
         var host = files?.ReadHost();
-        services.AddSingleton(new OverviewOptions(version, connection, host));
+        services.AddSingleton(new OverviewOptions(version, connection, host, files?.LogsDirectory));
         services.AddMail(
             host is null ? MailOptions.ForDevelopment(configuration["Mail:SiteUrl"] ?? "http://localhost") : MailOptions.For(host),
             host is null ? new KeyProtection(null, ThisMachine: true) : KeyProtection.For(host));

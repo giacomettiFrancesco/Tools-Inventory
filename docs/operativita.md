@@ -348,11 +348,12 @@ Controlla i componenti ogni volta che la apri.
 |---|---|---|
 | **Database** | Edizione Express oltre il 70% del limite (7 GB, o 35 dalla versione 2025) | Non risponde |
 | **Server attivo** | Manutenzione attiva | Questo server non può scrivere |
-| **Processi pianificati** | Nessuna esecuzione riuscita da 35 minuti | Da 2 ore |
+| **Processi pianificati** | Nessuna esecuzione riuscita da 35 minuti, oppure manutenzione attiva | Da 2 ore |
 | **Active Directory** | | Non risponde |
 | **Server di posta** | Non configurato | Non risponde o rifiuta |
-| **Coda delle mail** | Mail non inviate, oppure mail spente | Mail in attesa da più di 2 ore |
+| **Coda delle mail** | Mail non inviate, mail spente, oppure manutenzione attiva | Mail in attesa da più di 2 ore |
 | **Certificato del sito** | Scade entro 30 giorni | Scaduto o assente |
+| **File di log** | | Il sito non riesce a scriverli: disco pieno, o permessi cambiati |
 | **Eccezioni di sicurezza** | Una o più attive | |
 
 ### Indirizzi per il monitoraggio
@@ -741,7 +742,7 @@ Parti da **Panoramica**. Se il sito non si apre, esegui `verify` sul server.
 | "Servizio non disponibile" | Il database non risponde | Controlla SQL Server, rete e certificato. Il pannello resta aperto agli amministratori |
 | "Modifiche sospese" | Il database è in sola lettura | Chi gestisce SQL Server lo rimette in lettura e scrittura. Il sito riprende da solo |
 | "Spazio esaurito" | Il database, il suo log o il disco di SQL Server sono pieni. Con Express il limite è 10 GB, o 50 dalla versione 2025 | Si può ancora consultare. Libera il disco, oppure sposta il database su un'altra edizione (§11) |
-| "Manutenzione in corso" inattesa | Manutenzione dimenticata, o cambio di database appena fatto | Apri `/admin/manutenzione` e terminala |
+| "Manutenzione in corso" inattesa | Manutenzione dimenticata, o cambio di database appena fatto | Se l'ha avviata Setup o il cambio del database, prima aspetta che finisca. Altrimenti apri `/admin/manutenzione` e terminala |
 | "Server non attivo" | Il computer ha cambiato nome, oppure il database appartiene a un altro server | Ripristina il nome del computer. Se non basta, controlla **Panoramica** e `connection\connection.json` |
 | **Processi pianificati** in errore | Attività disattivata, gMSA senza diritti, database non raggiungibile, una parte che fallisce sempre | Controlla la manutenzione, poi `Get-ScheduledTaskInfo` e la tabella `ops.JobRun` (§8) |
 | **Active Directory** non risponde | Rete, DNS o server fuori dal dominio | Il resto del sito funziona. Mancano ricerche e allineamento |
