@@ -38,6 +38,9 @@ public static class DemoHistory
     private static readonly string[] Operators = ["S. Galli", "L. Moretti", "D. Costa"];
     private static readonly string[] Notes = ["Conservare all'asciutto", "Usare solo in sala metrologica", "Custodia da sostituire"];
 
+    /// <summary>The usual interval of a type, for the lists of values. Null: it is not calibrated.</summary>
+    public static int? IntervalOf(string type) => Kinds.FirstOrDefault(k => k.Type == type)?.Interval;
+
     /// <param name="folder">Created if it is not there. Only the files of the demonstration are written again.</param>
     /// <param name="today">The day of the demonstration: due dates are around it.</param>
     /// <param name="withPeople">Without a directory that knows these people the import would stop.</param>

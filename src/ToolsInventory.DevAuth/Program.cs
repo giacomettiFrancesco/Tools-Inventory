@@ -26,6 +26,7 @@ if (app.Configuration.GetConnectionString(WebApp.ConnectionName) is { } connecti
     if (demo)
     {
         await DemoData.LoadAsync(connection, CancellationToken.None);
+        _ = DemoData.WorkAsync(connection, app.Lifetime.ApplicationStopping);
     }
 }
 
