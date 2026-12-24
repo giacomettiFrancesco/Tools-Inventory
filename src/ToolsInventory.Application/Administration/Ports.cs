@@ -3,7 +3,10 @@ using ToolsInventory.Application.Security;
 namespace ToolsInventory.Application.Administration;
 
 /// <summary>A group of the directory, for the role mapping (FR-066).</summary>
-public sealed record DirectoryGroup(string Sid, string Name);
+public sealed record DirectoryGroup(string Sid, string Name)
+{
+    public string Name { get; init; } = DirectorySearch.Shorten(Name);
+}
 
 public interface IGroupDirectory
 {

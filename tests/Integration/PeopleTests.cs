@@ -145,6 +145,25 @@ public sealed class PeopleTests : IAsyncLifetime
         Assert.Equal(3, await db.AuditEntries.CountAsync(e => e.Operation == nameof(Operation.AlignPeople), Token));
     }
 
+    /// <summary>Active Directory allows 256 characters, the database 200: one such name would stop the alignment of everybody, every day.</summary>
+    [Fact]
+    [Trait("Req", "FR-014")]
+    public async Task A_name_longer_than_the_database_allows_is_shortened_and_stops_nobody()
+    {
+        await AssignAsync(1, Sid(1));
+        await AssignAsync(2, Sid(2));
+        var one = _directory.People[1];
+        _directory.People[1] = new DirectoryPerson(one.ObjectGuid, one.Sid, new string('x', 256), one.Mail, new string('y', 256), one.Enabled);
+        _directory.People[2] = _directory.People[2] with { Enabled = false };
+
+        Assert.Equal(new AlignmentResult(2, 2), await AlignAsJobsAsync());
+
+        await using var db = _database.NewContext();
+        var people = await db.People.OrderBy(p => p.Sid).ToListAsync(Token);
+        Assert.Equal((new string('x', 200), new string('y', 200)), (people[0].DisplayName, people[0].Department));
+        Assert.Equal(AccountState.Disabled, people[1].AccountState);
+    }
+
     [Fact]
     [Trait("Req", "FR-014")]
     public async Task When_the_directory_knows_nobody_any_more_nothing_is_touched()
