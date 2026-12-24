@@ -493,12 +493,16 @@ public sealed class SqlLoginTests(SqlLoginInstallation installation) : IClassFix
         var source = new InstallationDatabase(Current, true, _context.SetupLogin);
         var file = "";
         // The site of the test is this process: the file of the site has only its account, the system and the administrators.
-        var manager = new ConnectionManager(_context.Files, _context.Files.ReadHost(), TimeProvider.System, () => { }, NullLogger<ConnectionManager>.Instance);
         using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
         listener.Start();
+        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        // With Windows accounts this other server would be allowed.
+        var host = _context.Files.ReadHost() with { AllowedDnsSuffixes = ["localhost"], AllowedSqlPorts = [port] };
+        var manager = new ConnectionManager(_context.Files, host, TimeProvider.System, () => { }, NullLogger<ConnectionManager>.Instance);
+        Assert.True(ConnectionManager.IsAllowed($"sql.localhost,{port}", host with { SqlLogins = null }));
         try
         {
-            var elsewhere = await manager.TestAsync(new DatabaseTarget($"localhost,{((System.Net.IPEndPoint)listener.LocalEndpoint).Port}", "X"), Token);
+            var elsewhere = await manager.TestAsync(new DatabaseTarget($"sql.localhost,{port}", "X"), Token);
             Assert.Contains("riceverebbe la password", Assert.Single(elsewhere.Problems), StringComparison.Ordinal);
             Assert.False(listener.Pending());
 
@@ -513,7 +517,10 @@ public sealed class SqlLoginTests(SqlLoginInstallation installation) : IClassFix
         {
             SqlConnection.ClearAllPools();
             await Installation.ExecuteAsync("master", $"IF DB_ID(N'{copy.Target.Database}') IS NOT NULL BEGIN ALTER DATABASE [{copy.Target.Database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{copy.Target.Database}]; END;");
-            File.Delete(file);
+            if (file.Length > 0)
+            {
+                File.Delete(file);
+            }
         }
     }
 
