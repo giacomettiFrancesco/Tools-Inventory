@@ -96,7 +96,7 @@ public class ResilienceHttpTests
             """
             DECLARE @kill nvarchar(max) = N'';
             -- 6106: it has ended by itself in the meantime.
-            SELECT @kill += N'BEGIN TRY KILL ' + CAST(session_id AS nvarchar(10)) + N'; END TRY BEGIN CATCH IF ERROR_NUMBER() <> 6106 THROW; END CATCH; ' FROM sys.dm_exec_sessions WHERE database_id = DB_ID(@database) AND session_id <> @@SPID;
+            SELECT @kill += N'BEGIN TRY KILL ' + CAST(session_id AS nvarchar(10)) + N'; END TRY BEGIN CATCH IF ERROR_NUMBER() <> 6106 THROW; END CATCH; ' FROM sys.dm_exec_sessions WHERE database_id = DB_ID(@database) AND session_id <> @@SPID AND is_user_process = 1;
             EXEC (@kill);
             """;
         command.Parameters.AddWithValue("@database", NameOf(site));
