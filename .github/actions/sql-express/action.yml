@@ -28,7 +28,7 @@ runs:
         $connection = [Data.SqlClient.SqlConnection]::new('Server=.\TIDEV1;Integrated Security=true;TrustServerCertificate=true;Connect Timeout=60')
         $connection.Open()
         $command = $connection.CreateCommand()
-        $command.CommandText = "SELECT CONCAT(SERVERPROPERTY('IsIntegratedSecurityOnly'), ' ', (SELECT is_disabled FROM sys.sql_logins WHERE sid = 0x01))"
+        $command.CommandText = "SELECT CONCAT(CONVERT(int, SERVERPROPERTY('IsIntegratedSecurityOnly')), ' ', (SELECT is_disabled FROM sys.sql_logins WHERE sid = 0x01))"
         $state = $command.ExecuteScalar()
         $connection.Dispose()
         if ($state -ne '0 1') { throw "SQL Server must accept logins of its own, with sa disabled: $state." }
