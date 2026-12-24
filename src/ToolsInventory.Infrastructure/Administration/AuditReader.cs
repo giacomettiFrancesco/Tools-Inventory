@@ -51,6 +51,7 @@ public sealed class AuditReader(InventoryDbContext db) : IAuditReader
 
         if (Clean(filter.Actor) is { } actor)
         {
+            // Also for one instrument, whose changes are few: with a LIKE, SQL Server reads the whole index by author (measured: 1,000 ms against 13).
             var names = await ActorsAsync(actor, cancellationToken);
             query = query.Where(e => names.Contains(e.ActorName));
         }
