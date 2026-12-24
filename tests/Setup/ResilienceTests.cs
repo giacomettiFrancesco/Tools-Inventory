@@ -29,7 +29,7 @@ public sealed class ResilienceTests(Installation installation) : IClassFixture<I
             await process.WaitForExitAsync(Token);
         }
 
-        await AnswersAsync("/", HttpStatusCode.OK, "after 8 deaths");
+        await AnswersAsync("/admin", HttpStatusCode.OK, "after 8 deaths");
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public sealed class ResilienceTests(Installation installation) : IClassFixture<I
         await RestartWebServerAsync();
         // Nobody asks for a page: the application must have been loaded all the same.
         await UntilAsync(() => Task.FromResult(IsLoaded()), "The application has not been loaded by itself.");
-        await AnswersAsync("/", HttpStatusCode.OK, "after the restart");
+        await AnswersAsync("/admin", HttpStatusCode.OK, "after the restart");
     }
 
     [Fact]
