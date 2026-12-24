@@ -9,17 +9,17 @@
         ("Interventi", [("/admin/manutenzione", "Manutenzione"), ("/admin/connessione", "Database")]),
     ];
     // How each section is called in the audit log. The appearance shows its published versions, with their authors.
-    (string Entity, string? Id)? topic = here.ToLowerInvariant() switch
+    (string Entity, string[] Ids)? topic = here.ToLowerInvariant() switch
     {
-        "/admin/ruoli" => ("RoleMapping", null),
-        "/admin/regole" => ("Setting", "rules"),
-        "/admin/posta" => ("Setting", "mail"),
-        "/admin/documenti" => ("Setting", "documents"),
-        "/admin/connessione" => ("Setting", "connection"),
-        "/admin/manutenzione" => ("Installation", null),
+        "/admin/ruoli" => ("RoleMapping", ["1", "2", "3"]),
+        "/admin/regole" => ("Setting", ["rules"]),
+        "/admin/posta" => ("Setting", ["mail"]),
+        "/admin/documenti" => ("Setting", ["documents"]),
+        "/admin/connessione" => ("Setting", ["connection"]),
+        "/admin/manutenzione" => ("Installation", ["1"]),
         _ => null,
     };
-    var last = topic is var (entity, id) ? await Last.ExecuteAsync(entity, id, Context.RequestAborted) : null;
+    var last = topic is var (entity, ids) ? await Last.ExecuteAsync(entity, ids, Context.RequestAborted) : null;
 }
 <nav class="ti-panel-menu" aria-label="Amministrazione">
     @for (var i = 0; i < groups.Length; i++)
@@ -42,6 +42,6 @@
 {
     <p class="small text-body-secondary" data-last-change>
         Ultima modifica: @Display.Time(last.At), @last.Actor.
-        <a href="/admin/audit?entity=@topic!.Value.Entity&entityId=@topic.Value.Id">Vedi tutte</a>
+        <a href="/admin/audit?entity=@topic!.Value.Entity@(topic.Value.Ids is [var only] ? $"&entityId={only}" : null)">Vedi tutte</a>
     </p>
 }

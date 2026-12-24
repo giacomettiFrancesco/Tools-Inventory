@@ -5,7 +5,20 @@
 }
 <h1>Manutenzione</h1>
 <partial name="_AdminMenu" />
+@if (Model.IsUnknown)
+{
+    <p class="alert alert-warning">Il database non risponde: non si può sapere se la manutenzione è attiva, né cambiarla. <a href="/admin/connessione">Apri la pagina Database</a></p>
+    return;
+}
+@if (Model.HasEnded)
+{
+    <p class="alert alert-success" role="status">Il sito è di nuovo aperto.</p>
+}
 <p class="fs-5">Ora è <span class="ti-status ti-status-@(Model.IsOn ? "warning" : "good")">@(Model.IsOn ? "attiva" : "spenta")</span></p>
+@if (Model.StartedBy is { } program)
+{
+    <p class="alert alert-warning">L'ha avviata @program e finisce da sola: aspetta. Terminala tu solo se l'intervento è finito e il sito è rimasto chiuso.</p>
+}
 @if (Model.IsOn)
 {
     <p>Nessuno può leggere o scrivere, nessuna mail parte e resta aperto solo questo pannello. @(Model.Message is { Length: > 0 } text ? $"Gli utenti leggono: \"{text}\"" : "Gli utenti leggono un messaggio generico.")</p>
@@ -25,5 +38,5 @@ else
         </div>
     }
     <input type="hidden" name="on" value="@((!Model.IsOn).ToString().ToLowerInvariant())" />
-    <button class="btn @(Model.IsOn ? "btn-primary" : "btn-danger")" type="submit">@(Model.IsOn ? "Termina la manutenzione" : "Attiva la manutenzione")</button>
+    <button class="btn @(!Model.IsOn ? "btn-danger" : Model.StartedBy is null ? "btn-primary" : "btn-outline-danger")" type="submit">@(Model.IsOn ? "Termina la manutenzione" : "Attiva la manutenzione")</button>
 </form>

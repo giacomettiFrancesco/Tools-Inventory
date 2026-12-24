@@ -79,7 +79,7 @@ Per partire da un archivio già pieno, con 320 strumenti inventati e i loro cert
 
 | Prova | Risultato atteso |
 |---|---|
-| **Elenchi**: aggiungi un tipo, un reparto, un'ubicazione | Compaiono nelle scelte |
+| **Tipi, reparti, ubicazioni**: aggiungi un tipo, un reparto, un'ubicazione | Compaiono nelle scelte |
 | **Nuovo strumento** | La scheda dice "Da tarare" |
 | **Registra taratura** con un PDF | Lo stato diventa "Valido", il PDF si riapre |
 | La stessa cosa in due finestre, su due strumenti | Numeri diversi, nessun rifiuto |

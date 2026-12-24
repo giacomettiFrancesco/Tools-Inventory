@@ -78,7 +78,7 @@ public class CardTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         await page.SetInputFilesAsync("#Document", new FilePayload { Name = "c.pdf", MimeType = "application/pdf", Buffer = "%PDF-1.4\n%%EOF"u8.ToArray() });
         await page.GetByRole(AriaRole.Button, new() { Name = "Registra", Exact = true }).ClickAsync();
         await page.WaitForURLAsync("**?salvato=Taratura");
-        await Assertions.Expect(page.Locator("main > .alert-success")).ToContainTextAsync($"prossima scadenza {foreseen}.");
+        await Assertions.Expect(page.Locator("main > .alert-success")).ToContainTextAsync($"scade il {foreseen}.");
         await page.GetByRole(AriaRole.Link, new() { Name = "Registra taratura" }).ClickAsync();
         await page.WaitForURLAsync("**/taratura");
 
@@ -149,7 +149,7 @@ public class CardTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         var page = await context.NewPageAsync();
         await page.SetViewportSizeAsync(320, 640);
         await page.GotoAsync("/strumenti/21");
-        Assert.Equal(320, await page.EvaluateAsync<int>("document.documentElement.scrollWidth"));
+        Assert.Equal(0, await page.EvaluateAsync<int>("document.documentElement.scrollWidth - Math.round(document.documentElement.getBoundingClientRect().width)")); // Without the room kept for the scroll bar.
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public class CardTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         await page.WaitForURLAsync("**/strumenti/9?salvato=Dati");
         await page.GotoAsync("/strumenti/9/modifica");
         await page.FillAsync("#Description", "Da buttare");
-        await page.GetByRole(AriaRole.Link, new() { Name = "Annulla", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Esci senza salvare", Exact = true }).ClickAsync();
         await page.WaitForURLAsync("**/strumenti/9");
         Assert.DoesNotContain("Da buttare", await page.InnerTextAsync("main"), StringComparison.Ordinal);
         Assert.Equal(3, asked);

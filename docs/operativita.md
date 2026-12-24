@@ -1,6 +1,6 @@
 # Tools Inventory, manuale operativo
 
-Per il reparto ICT. Versione 0.17 del programma. Tutti i nomi sono inventati: sostituiscili con i tuoi, ma non scriverli nel repository, che è pubblico.
+Per il reparto ICT. Versione 0.19 del programma. Tutti i nomi sono inventati: sostituiscili con i tuoi, ma non scriverli nel repository, che è pubblico.
 
 `[DA VERIFICARE]` indica ciò che è stato letto nel codice ma si può confermare solo sull'ambiente reale: dominio, gMSA, relay di posta, istanza SQL.
 
@@ -12,7 +12,7 @@ Per il reparto ICT. Versione 0.17 del programma. Tutti i nomi sono inventati: so
 | Reindirizzamento | IIS, sito `ToolsInventory-http` | Manda dalla porta 80 a HTTPS |
 | Processi | Utilità di pianificazione, `\ToolsInventory\run` | Ogni 15 minuti |
 | Import dello storico | Utilità di pianificazione, `\ToolsInventory\import-trial` e `\ToolsInventory\import` | Solo a richiesta (§17) |
-| Sorveglianza del sito | Utilità di pianificazione, `\ToolsInventory\watch` | Ogni 5 minuti, con l'account di sistema (§8) |
+| Sorveglianza del sito | Utilità di pianificazione, `\ToolsInventory\watch` | Ogni minuto, con l'account di sistema (§8) |
 | Programma | `C:\Program Files\ToolsInventory\releases\<versione>` | Sola lettura per gli account di servizio |
 | Impostazioni e log | `C:\ProgramData\ToolsInventory` | Vedi sotto |
 | Dati | Database su un'istanza SQL Server esistente | Strumenti, tarature, PDF, ruoli, impostazioni, registro modifiche, coda delle mail |
@@ -354,7 +354,7 @@ Accedi da un PC con un utente del gruppo degli amministratori e apri **Amministr
 3. **Aspetto**: nome, logo e colori. Facoltativo.
 4. **Posta**: server e mail di prova.
 5. **Regole**: indirizzi dei gestori e soglie. Lascia spento **Invia le mail**.
-6. Un Gestore compila **Elenchi**, poi inserisce strumenti e responsabili.
+6. Un Gestore compila **Tipi, reparti, ubicazioni**, poi inserisce strumenti e responsabili.
 7. Quando i dati sono completi, in **Regole** spunta **Invia le mail** e premi **Salva**.
 
 Accendere le mail all'ultimo evita promemoria su dati parziali. I promemoria non partono subito: arrivano dalle 7:00 successive, con la situazione del giorno. Il primo riepilogo arriva il lunedì dopo.
@@ -419,11 +419,12 @@ Controlla i componenti ogni volta che la apri.
 |---|---|---|
 | **Database** | Edizione Express oltre il 70% del limite (7 GB, o 35 dalla versione 2025) | Non risponde |
 | **Server attivo** | Manutenzione attiva | Questo server non può scrivere |
-| **Processi pianificati** | Nessuna esecuzione riuscita da 35 minuti | Da 2 ore |
+| **Processi pianificati** | Nessuna esecuzione riuscita da 35 minuti, oppure manutenzione attiva | Da 2 ore |
 | **Active Directory** | | Non risponde |
 | **Server di posta** | Non configurato | Non risponde o rifiuta |
-| **Coda delle mail** | Mail non inviate, oppure mail spente | Mail in attesa da più di 2 ore |
+| **Coda delle mail** | Mail non inviate, mail spente, oppure manutenzione attiva | Mail in attesa da più di 2 ore |
 | **Certificato del sito** | Scade entro 30 giorni | Scaduto o assente |
+| **File di log** | | Il sito non riesce a scriverli: disco pieno, o permessi cambiati |
 | **Eccezioni di sicurezza** | Una o più attive | |
 
 ### Indirizzi per il monitoraggio
@@ -466,8 +467,8 @@ Gli orari sono in UTC. `run` è l'esecuzione intera, `sync-people` l'allineament
 |---|---|
 | Il server si riavvia | Il sito parte con Windows, prima del primo utente. L'attività pianificata recupera l'esecuzione saltata |
 | Il processo del sito si arresta | Riparte subito, anche se succede molte volte di seguito |
-| Il sito è attivo ma non risponde | L'attività `watch` lo prova ogni 5 minuti. Dopo tre tentativi a vuoto termina il processo, Windows ne avvia uno nuovo e resta l'evento 4011 |
-| All'avvio l'account del sito non riesce ad accedere, per esempio perché il server parte prima dei domain controller | Windows spegne il pool e lo lascia spento. L'attività `watch` lo riaccende, al più tardi dopo 5 minuti, e riprova finché ci riesce. Ogni volta resta l'evento 4012 |
+| Il sito è attivo ma non risponde | L'attività `watch` lo prova ogni minuto. Dopo tre tentativi a vuoto termina il processo, se è partito da almeno due minuti, Windows ne avvia uno nuovo e resta l'evento 4011 |
+| All'avvio l'account del sito non riesce ad accedere, per esempio perché il server parte prima dei domain controller | Windows spegne il pool e lo lascia spento. L'attività `watch` lo riaccende, di solito entro un minuto, e riprova finché ci riesce. Ogni volta resta l'evento 4012 |
 | Il servizio web di Windows si arresta | Windows lo riavvia, con le impostazioni di ripristino che Setup aggiunge se mancano |
 | SQL Server si ferma | Le pagine dicono subito "Servizio non disponibile", il pannello resta aperto. Entro qualche secondo dal ritorno di SQL Server riprende tutto, senza riavvii |
 | Il database è in sola lettura, per esempio durante un ripristino | Si consulta tutto. Chi salva legge "Modifiche sospese" |
@@ -677,7 +678,7 @@ La pagina funziona anche con il database fermo. In quel caso non può confrontar
 2. Premi **Attiva la manutenzione**.
 3. Alla fine premi **Termina la manutenzione**.
 
-Mentre è attiva gli utenti vedono solo il messaggio, entro 10 secondi. Resta aperto il pannello, all'indirizzo `/admin`. Nessuna mail parte e i processi non lavorano: dopo 35 minuti la **Panoramica** segnala i processi, dopo 2 ore li mette in errore. È normale. La pagina **Manutenzione** mostra che cosa leggono gli utenti. Le mail in coda partono dopo la fine.
+Mentre è attiva gli utenti vedono solo il messaggio, entro 10 secondi. Resta aperto il pannello, all'indirizzo `/admin`. Nessuna mail parte e i processi non lavorano: la **Panoramica** li dà fermi per la manutenzione: è un avviso, non un errore. La pagina degli utenti si riapre da sola. La pagina **Manutenzione** mostra che cosa leggono gli utenti. Le mail in coda partono dopo la fine.
 
 La manutenzione si scrive nel database. Se il database è fermo non si può attivare.
 
@@ -848,7 +849,7 @@ Parti da **Panoramica**. Se il sito non si apre, esegui `verify` sul server.
 | Setup: "indica il server …, che questa installazione non ammette" | `connection\connection.json` è stato cambiato, e lo può scrivere solo il sito | Setup non ha contattato quel server. **Trattalo come un incidente**: scopri chi l'ha cambiato, poi riscrivi il server giusto |
 | "Modifiche sospese" | Il database è in sola lettura | Chi gestisce SQL Server lo rimette in lettura e scrittura. Il sito riprende da solo |
 | "Spazio esaurito" | Il database, il suo log o il disco di SQL Server sono pieni. Con Express il limite è 10 GB, o 50 dalla versione 2025 | Si può ancora consultare. Libera il disco, oppure sposta il database su un'altra edizione (§11) |
-| "Manutenzione in corso" inattesa | Manutenzione dimenticata, o cambio di database appena fatto | Apri `/admin/manutenzione` e terminala |
+| "Manutenzione in corso" inattesa | Manutenzione dimenticata, o cambio di database appena fatto | Se l'ha avviata Setup o il cambio del database, prima aspetta che finisca. Altrimenti apri `/admin/manutenzione` e terminala |
 | "Server non attivo" | Il computer ha cambiato nome, oppure il database appartiene a un altro server | Ripristina il nome del computer. Se non basta, controlla **Panoramica** e `connection\connection.json` |
 | **Processi pianificati** in errore | Attività disattivata, gMSA senza diritti, database non raggiungibile, una parte che fallisce sempre | Controlla la manutenzione, poi `Get-ScheduledTaskInfo` e la tabella `ops.JobRun` (§8) |
 | **Active Directory** non risponde | Rete, DNS o server fuori dal dominio | Il resto del sito funziona. Mancano ricerche e allineamento |

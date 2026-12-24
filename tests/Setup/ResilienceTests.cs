@@ -72,13 +72,24 @@ public sealed class ResilienceTests(Installation installation) : IClassFixture<I
     public async Task A_process_that_no_longer_answers_is_replaced_and_a_site_stopped_on_purpose_is_left_alone()
     {
         RequireInstallation();
+        // Within two minutes IIS itself replaces a process that is all still. Without its control it is like one whose pages are
+        // blocked while the rest goes on: only the watchdog notices.
+        Run("inetsrv\\appcmd.exe", "set", "apppool", Pool, "/processModel.pingingEnabled:false");
+        Run("inetsrv\\appcmd.exe", "stop", "apppool", $"/apppool.name:{Pool}");
+        await UntilAsync(() => Task.FromResult(Worker() is null), "The old process has not ended.");
+        Run("inetsrv\\appcmd.exe", "start", "apppool", $"/apppool.name:{Pool}");
         await AnswersAsync("/health/live", HttpStatusCode.OK, "at the beginning");
         using var frozen = Worker() ?? throw new InvalidOperationException("The pool has no process.");
         Assert.Equal(0, NtSuspendProcess(frozen.Handle));
         try
         {
-            Run("schtasks.exe", "/Run", "/TN", _context.TaskNameOf(SetupContext.WatchCommand));
-            await UntilAsync(() => Task.FromResult(Worker() is { } other && other.Id != frozen.Id), "The process has not been replaced.", seconds: 90);
+            // One that has just started may only be slow: it is given two minutes.
+            Assert.Equal(1, await WatchAsync());
+            Assert.Equal((frozen.Id, 0), (Worker()?.Id, Replacements()));
+
+            // Then the task does it by itself, at one of its runs.
+            await UntilAsync(() => Task.FromResult(Worker() is { } other && other.Id != frozen.Id), "The process has not been replaced.", seconds: 260);
+            Assert.True(DateTime.Now - frozen.StartTime > TimeSpan.FromMinutes(2));
             await AnswersAsync("/health/live", HttpStatusCode.OK, "with the new process");
         }
         finally
@@ -98,9 +109,7 @@ public sealed class ResilienceTests(Installation installation) : IClassFixture<I
             Run("inetsrv\\appcmd.exe", "stop", kind, $"/{kind}.name:{Pool}");
             try
             {
-                using var watch = Process.Start(new ProcessStartInfo(_context.JobsExecutable, [SetupContext.WatchCommand, "--site", Pool, "--url", _context.SiteUrl, "--server", "127.0.0.1"]) { CreateNoWindow = true })!;
-                await watch.WaitForExitAsync(Token);
-                Assert.Equal((kind, 0, 1), (kind, watch.ExitCode, Replacements()));
+                Assert.Equal((kind, 0, 1), (kind, await WatchAsync(), Replacements()));
             }
             finally
             {
@@ -108,6 +117,7 @@ public sealed class ResilienceTests(Installation installation) : IClassFixture<I
             }
         }
 
+        Run("inetsrv\\appcmd.exe", "set", "apppool", Pool, "/processModel.pingingEnabled:true");
         await AnswersAsync("/health/live", HttpStatusCode.OK, "at the end");
     }
 
@@ -118,6 +128,7 @@ public sealed class ResilienceTests(Installation installation) : IClassFixture<I
         // As when the server starts before the domain controllers: IIS says "stopped", as if somebody had done it.
         RequireInstallation();
         await AnswersAsync("/health/live", HttpStatusCode.OK, "at the beginning");
+        Run("schtasks.exe", "/Change", "/TN", _context.TaskNameOf(SetupContext.WatchCommand), "/DISABLE"); // It runs every minute: here it is run by hand.
         Run("inetsrv\\appcmd.exe", "set", "apppool", Pool, "/processModel.identityType:SpecificUser", "/processModel.userName:ti-test-nobody", "/processModel.password:x");
         try
         {
@@ -130,8 +141,17 @@ public sealed class ResilienceTests(Installation installation) : IClassFixture<I
         }
 
         Assert.Equal("Stopped", PoolState()); // The account is right again, and nothing happens by itself.
+        Run("schtasks.exe", "/Change", "/TN", _context.TaskNameOf(SetupContext.WatchCommand), "/ENABLE");
         Run("schtasks.exe", "/Run", "/TN", _context.TaskNameOf(SetupContext.WatchCommand));
         await AnswersAsync("/health/live", HttpStatusCode.OK, "after the control");
+    }
+
+    /// <summary>The control, run to its end as the task does.</summary>
+    private async Task<int> WatchAsync()
+    {
+        using var watch = Process.Start(new ProcessStartInfo(_context.JobsExecutable, [SetupContext.WatchCommand, "--site", Pool, "--url", _context.SiteUrl, "--server", "127.0.0.1"]) { CreateNoWindow = true })!;
+        await watch.WaitForExitAsync(Token);
+        return watch.ExitCode;
     }
 
     private string PoolState() => Run("inetsrv\\appcmd.exe", "list", "apppool", $"/name:{Pool}", "/text:state").Trim();

@@ -12,7 +12,7 @@
     <h1 class="me-auto mb-0">Strumenti</h1>
     @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Manager)))
     {
-        <a class="btn btn-outline-primary" href="/riassegna">Riassegna in blocco</a>
+        <a class="btn btn-outline-primary" href="/riassegna@(Model.Form.Filter.Responsible is [> 0 and var person] ? $"?da={person}" : null)">Riassegna in blocco</a>
         <a class="btn btn-primary" href="/strumenti/nuovo">Nuovo strumento</a>
     }
 </div>

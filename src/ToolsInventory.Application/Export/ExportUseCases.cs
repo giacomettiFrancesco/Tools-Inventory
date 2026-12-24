@@ -80,7 +80,7 @@ public sealed class ReadExportChoices(ICaller caller, ILookupStore lookups, IPeo
             [FieldCatalog.Location] = await LookupAsync(LookupKind.Location),
             [FieldCatalog.Responsible] =
             [
-                new(Text(InstrumentFilter.Nobody), "Nessuno"), new(Text(InstrumentFilter.NobodyActive), "Nessuno attivo"),
+                new(Text(InstrumentFilter.Nobody), Labels.Nobody), new(Text(InstrumentFilter.NobodyActive), "Nessuno attivo"),
                 .. (await people.ListResponsibleAsync(cancellationToken)).Select(p => new ChoiceOption(Text(p.PersonId), p.Name)),
             ],
             [FieldCatalog.Status] = [.. Enum.GetValues<InstrumentStatus>().Reverse().Select(s => new ChoiceOption(s.ToString(), Labels.Of(s)))],
@@ -181,10 +181,13 @@ public sealed class GenerateExport(ICaller caller, IExportStore store, ReadExpor
 
     private static readonly TableColumn[] HistoryColumns =
     [
-        new("Codice", ColumnKind.Text, 13), new("Descrizione", ColumnKind.Text, 30), new("Numero", ColumnKind.Number, 11), new("Data", ColumnKind.Date, 12), new("Esito", ColumnKind.Text, 15),
+        new("Codice", ColumnKind.Text, 13, IsWhole: true), new("Descrizione", ColumnKind.Text, 30), new("Numero", ColumnKind.Number, 11), new("Data", ColumnKind.Date, 12), new("Esito", ColumnKind.Text, 15),
         new("Decisione", ColumnKind.Text, 15), new("Operatore", ColumnKind.Text, 20), new("Note", ColumnKind.Text, 30), new("Certificati", ColumnKind.Text, 24),
         new("Annullata, motivo", ColumnKind.Text, 24),
     ];
+
+    /// <summary>The history has always these, whatever has been chosen for the instruments.</summary>
+    public static IReadOnlyList<string> HistoryColumnNames { get; } = [.. HistoryColumns.Select(c => c.Header)];
 
     /// <param name="definition">What to export.</param>
     /// <param name="only">Rows chosen by hand, or null for all of them.</param>
@@ -233,7 +236,7 @@ public sealed class GenerateExport(ICaller caller, IExportStore store, ReadExpor
             sections.Add(new TableSection
             {
                 Name = "Strumenti",
-                Columns = [.. fields.Select(f => new TableColumn(f.Label, KindOf(f), f.Width))],
+                Columns = [.. fields.Select(f => new TableColumn(f.Label, KindOf(f), f.Width, f.Key is FieldCatalog.Code or FieldCatalog.Serial))],
                 Rows = instruments.Select(i => (IReadOnlyList<object?>)[.. fields.Select(f => f.Value!(i))]).ToAsyncEnumerable(),
                 ShowsName = withHistory,
             });
@@ -260,7 +263,7 @@ public sealed class GenerateExport(ICaller caller, IExportStore store, ReadExpor
         details.Add(withHistory ? $"Strumenti: {instruments.Count}. Tarature: {history}" : $"Strumenti: {instruments.Count}");
         var record = new ExportRecord(
             "list", valid.Title, format.ToString(), only is null ? filters : $"{filters}; righe scelte a mano",
-            valid.Content == ExportContent.History ? [.. HistoryColumns.Select(c => c.Header)] : [.. fields.Select(f => f.Label)], listed + history);
+            valid.Content == ExportContent.History ? HistoryColumnNames : [.. fields.Select(f => f.Label)], listed + history);
         return await maker.MakeAsync(record, details, sections, valid.Landscape, format, output, cancellationToken);
     }
 
@@ -305,7 +308,7 @@ public sealed class ExportInstrumentCard(
                 ["Descrizione", item.Description], ["Stato", new ToneText(Labels.Of(item.Status), Labels.ToneOf(item.Status))], ["Prossima scadenza", item.DueDate],
                 ["Tipo", item.Type], ["Costruttore", instrument.Manufacturer], ["Modello", instrument.Model], ["Matricola", instrument.Serial],
                 ["Campo di misura", instrument.Range], ["Risoluzione", instrument.Resolution], ["Reparto", item.Department], ["Ubicazione", item.Location],
-                ["Responsabile", item.Responsible ?? "Nessuno"], ["Condizione", instrument.ConditionSince is { } since ? $"{Labels.Of(instrument.Condition)} dal {since.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}" : Labels.Of(instrument.Condition)],
+                ["Responsabile", item.Responsible ?? Labels.Nobody], ["Condizione", instrument.ConditionSince is { } since ? $"{Labels.Of(instrument.Condition)} dal {since.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}" : Labels.Of(instrument.Condition)],
                 ["Nota sulla condizione", instrument.ConditionNote],
                 ["Soggetto a taratura", instrument.SubjectToCalibration ? "Sì" : "No"],
                 ["Intervallo", instrument.IntervalMonths is { } months ? $"{months} mesi" : null], ["Note", instrument.Notes],

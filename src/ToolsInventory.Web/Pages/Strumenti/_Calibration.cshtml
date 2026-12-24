@@ -18,7 +18,7 @@
             @Display.Date(item.Date)
             @if (Model.IsCurrent)
             {
-                <strong>Ultima valida</strong>
+                <strong>Ultima</strong>
             }
         }
     </td>
@@ -33,23 +33,12 @@
         }
     </td>
     <td>
-        @foreach (var document in item.Documents)
-        {
-            <div>
-                <a href="/tarature/@item.Id/documenti/@document.Number" target="_blank" rel="noopener">@document.FileName</a>
-                <small class="text-body-secondary">@Display.Size(document.Size)</small>
-                <a href="/tarature/@item.Id/documenti/@document.Number?scarica=true" aria-label="Scarica @document.FileName">Scarica</a>
-            </div>
-        }
-        @if (item.Documents.Count == 0)
-        {
-            @:Non registrato
-        }
+        <partial name="_Certificates" model="item" />
     </td>
     <td>
         @if (Model.CanVoid && !voided)
         {
-            <a href="/tarature/@item.Id/annulla" aria-label="Annulla la taratura del @Display.Date(item.Date)">Annulla</a>
+            <a href="/tarature/@item.Id/annulla">Annulla taratura<span class="visually-hidden"> del @Display.Date(item.Date)</span></a>
         }
     </td>
 </tr>

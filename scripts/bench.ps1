@@ -17,7 +17,7 @@ dotnet build tests/Benchmarks -c Release -v q
 if ($LASTEXITCODE) { exit 1 }
 $folder = 'artifacts/benchmark'; $recorded = 'docs/benchmark'
 $slower = @()
-$failed = foreach ($trial in 'list', 'export', 'document', 'import') {
+$failed = foreach ($trial in 'list', 'export', 'document', 'import', 'audit') {
   dotnet tests/Benchmarks/bin/Release/net10.0/ToolsInventory.Benchmarks.dll $trial $folder | Out-Host
   if ($LASTEXITCODE) { $trial; continue }
   if (Test-Path "$recorded/$trial.json") { $slower += Test-Benchmark (Get-Content "$recorded/$trial.json" -Raw | ConvertFrom-Json) (Get-Content "$folder/$trial.json" -Raw | ConvertFrom-Json) }

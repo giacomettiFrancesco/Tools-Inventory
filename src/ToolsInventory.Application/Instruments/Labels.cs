@@ -15,6 +15,9 @@ public enum Tone
 /// <summary>Italian words for the values of the domain, the same in pages, messages and documents.</summary>
 public static class Labels
 {
+    /// <summary>Instead of the name of the responsible person: a blank would look like something forgotten.</summary>
+    public const string Nobody = "Nessuno";
+
     public static string Of(InstrumentStatus status) => status switch
     {
         InstrumentStatus.Retired => "Dismesso",
@@ -25,6 +28,17 @@ public static class Labels
         InstrumentStatus.Expired => "Scaduto",
         InstrumentStatus.DueSoon => "In scadenza",
         _ => "Valido",
+    };
+
+    /// <summary>Beside a number: 18 scaduti.</summary>
+    public static string Of(InstrumentStatus status, int count) => count == 1 ? Of(status) : status switch
+    {
+        InstrumentStatus.Retired => "Dismessi",
+        InstrumentStatus.NotSubject => "Non soggetti",
+        InstrumentStatus.NotSuitable => "Non idonei",
+        InstrumentStatus.Expired => "Scaduti",
+        InstrumentStatus.Valid => "Validi",
+        _ => Of(status),
     };
 
     public static Tone ToneOf(InstrumentStatus status) => status switch
@@ -58,6 +72,7 @@ public static class Labels
         InstrumentSort.Location => "Ubicazione",
         InstrumentSort.DueDate => "Scadenza",
         InstrumentSort.Responsible => "Responsabile",
+        InstrumentSort.Urgency => "Urgenza",
         _ => "Stato",
     };
 

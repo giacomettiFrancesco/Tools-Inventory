@@ -63,7 +63,11 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 
 **Sicurezza verso il dominio:** scritta sul branch `fix/domain-security` (DEC-101, DEC-102). Analisi dal punto di vista di chi attacca, guida per l'IT in [SICUREZZA-DOMINIO.md](SICUREZZA-DOMINIO.md), sei prove in più da fare in un dominio vero (HW-12…HW-17).
 
-**SQL Server con utente e password:** scritta sul branch `feat/sql-login`, versione 0.17.0 (DEC-103…107). Per un'istanza fuori dal dominio. Provata su IIS con un'istanza locale; resta da provare con un server remoto e un certificato verificato.
+**Rifinitura dopo la prova d'uso:** scritta sul branch `feat/ux-4`, versione 0.17.0 (DEC-108…114). Quattro ruoli hanno provato il sito senza manuale. Pagina iniziale con tutta l'azienda, stampe e PDF da consegnare, registro modifiche che risponde per codice, messaggi che dicono che cosa è successo.
+
+**Robustezza, seconda parte:** scritta sul branch `test/robustness`, versione 0.18.0 (DEC-115…117). Guasti di ogni tipo su processo, database, IIS, orologio, file e posta, con persone finte al lavoro: 3.321 tarature confermate in 25 minuti e 375 durante 21 arresti forzati, tutte presenti una volta sola con i loro PDF. Nove difetti corretti. La prova si ripete con `scripts/soak.ps1`.
+
+**SQL Server con utente e password:** scritta sul branch `feat/sql-login`, versione 0.19.0 (DEC-103…107). Per un'istanza fuori dal dominio. Provata su IIS con un'istanza locale; resta da provare con un server remoto e un certificato verificato.
 
 **Prova su un server:** la guida è in [PROVA-SERVER.md](PROVA-SERVER.md), con e senza dominio.
 

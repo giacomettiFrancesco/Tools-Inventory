@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using ToolsInventory.Application;
+using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Export;
 using ToolsInventory.Application.Import;
 using ToolsInventory.Application.Instruments;
@@ -13,6 +14,7 @@ using ToolsInventory.Domain.Appearance;
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Domain.Instruments;
 using ToolsInventory.Infrastructure;
+using ToolsInventory.Infrastructure.Administration;
 using ToolsInventory.Infrastructure.Appearance;
 using ToolsInventory.Infrastructure.Export;
 using ToolsInventory.Infrastructure.Import;
@@ -21,7 +23,7 @@ using ToolsInventory.Infrastructure.Persistence;
 using ToolsInventory.TestData;
 using ToolsInventory.Tests.Integration;
 
-// Usage: ToolsInventory.Benchmarks list|export|document|import [result folder]
+// Usage: ToolsInventory.Benchmarks list|export|document|import|audit [result folder]
 // Each trial runs in its own process, so memory figures do not influence each other.
 var measures = args.FirstOrDefault() switch
 {
@@ -29,11 +31,12 @@ var measures = args.FirstOrDefault() switch
     "export" => await ExportTrial.RunAsync(args.ElementAtOrDefault(1)),
     "document" => await DocumentTrial.RunAsync(),
     "import" => await ImportTrial.RunAsync(),
+    "audit" => await AuditTrial.RunAsync(),
     _ => null,
 };
 if (measures is null)
 {
-    await Console.Error.WriteLineAsync("Usage: ToolsInventory.Benchmarks list|export|document|import [result folder]");
+    await Console.Error.WriteLineAsync("Usage: ToolsInventory.Benchmarks list|export|document|import|audit [result folder]");
     return 2;
 }
 
@@ -80,8 +83,6 @@ internal static class ListTrial
             await db.Database.ExecuteSqlRawAsync("EXEC sp_updatestats");
         }
 
-        var facts = (Expression<Func<InstrumentRow, CalibrationFacts>>)(r => r.Facts);
-        var status = ParameterSwap.Compose(facts, StatusRule.Status(SyntheticInventory.ReferenceDate, SyntheticInventory.WindowDays));
         (string Name, InstrumentFilter Filter, InstrumentSort Sort, int Page)[] pages =
         [
             ("page 1 by code", new(), InstrumentSort.Code, 1),
@@ -116,11 +117,11 @@ internal static class ListTrial
         {
             await using var db = database.NewContext();
             var watch = Stopwatch.StartNew();
-            var groups = await db.WithFacts().Select(status).GroupBy(s => s).Select(g => new { g.Key, Count = g.Count() }).ToListAsync();
-            Record(counters, i, watch, groups.Count == 8);
+            var groups = await new InstrumentStore(db).CountByDepartmentAsync(SyntheticInventory.ReferenceDate, default);
+            Record(counters, i, watch, groups.Sum(g => g.Count) == 5_000 && groups.Select(g => g.DepartmentId).Distinct().Count() == 12);
         }
 
-        results.Add(new Measure("home page counters, p95", Stats.Percentile95(counters), "ms"));
+        results.Add(new Measure("home page counters by department, p95", Stats.Percentile95(counters), "ms"));
         all.AddRange(counters);
         var months = new List<double>();
         for (var i = -2; i < Repetitions; i++)
@@ -151,6 +152,92 @@ internal static class ListTrial
         {
             times.Add(watch.Elapsed.TotalMilliseconds);
         }
+    }
+}
+
+/// <summary>FR-061 with a log of many years: every search of the page, from the filter to the rows with their names.</summary>
+internal static class AuditTrial
+{
+    private const int Entries = 400_000;
+    private const int Repetitions = 20;
+
+    public static async Task<List<Measure>> RunAsync()
+    {
+        var data = SyntheticInventory.Create();
+        await using var database = await InventoryDatabase.CreateAsync(data, default);
+        await database.AddResponsibleAsync(200, default);
+        await FillAsync(database);
+        var busiest = data.Calibrations.GroupBy(c => c.InstrumentId).MaxBy(g => g.Count())!.Key;
+        var code = data.Instruments[busiest - 1].Code;
+        var day = new DateOnly(2027, 1, 15);
+        var results = new List<Measure>();
+        var byCode = new List<double>();
+        foreach (var (name, filter, page) in ((string, AuditFilter, int)[])
+        [
+            ("everything, page 1", new(null, null, null, null, null), 1), ("everything, last page", new(null, null, null, null, null), Entries),
+            ("by code", new(null, null, null, null, null, code), 1), ("by code, in three months", new(day, day.AddDays(90), null, null, null, code), 1),
+            ("by code, only calibrations", new(null, null, null, "Calibration", null, code), 1), ("by code and author", new(null, null, "utente 7", null, null, code), 1),
+            ("by internal number", new(null, null, null, null, "1234"), 1), ("by kind and internal number", new(null, null, null, "Calibration", "1234"), 1),
+            ("by kind", new(null, null, null, "Assignment", null), 1), ("by author", new(null, null, "utente 7", null, null), 1), ("a month", new(day, day.AddDays(30), null, null, null), 1),
+        ])
+        {
+            var times = new List<double>();
+            for (var i = -2; i < Repetitions; i++)
+            {
+                await using var db = database.NewContext();
+                var watch = Stopwatch.StartNew();
+                var found = await new SearchAudit(new TestCaller(AppRole.Administrator), new AuditReader(db)).ExecuteAsync(filter, page, default);
+                if (found.Rows.Items.Count == 0)
+                {
+                    throw new InvalidOperationException($"{name} found nothing: the measure would be meaningless.");
+                }
+
+                if (i >= 0)
+                {
+                    times.Add(watch.Elapsed.TotalMilliseconds);
+                }
+            }
+
+            results.Add(new Measure($"{name}, p95", Stats.Percentile95(times), "ms"));
+            byCode.AddRange(filter.Instrument is null ? [] : times);
+        }
+
+        // The others are only recorded: the name of the author has no index, and is looked for in the whole log.
+        results.Add(new Measure("who has changed an instrument, p95 of its searches", Stats.Percentile95(byCode), "ms", 500));
+        return results;
+    }
+
+    /// <summary>What the application would have written for these data, and then changes of instruments up to the wanted number.</summary>
+    private static async Task FillAsync(InventoryDatabase database)
+    {
+        await using var db = database.NewContext();
+        db.Database.SetCommandTimeout(300);
+        await db.Database.ExecuteSqlAsync(
+            $$$"""
+            INSERT INTO audit.Entry (Id, At, ActorSid, ActorName, Operation, Entity, EntityId, Before, After, RequestId)
+            SELECT Id, '2020-01-01', '', N'import', 'ImportHistory', 'Instrument', CAST(Id AS nvarchar(20)), NULL,
+                (SELECT i.Code, i.Description, i.TypeId, i.DepartmentId, i.LocationId, i.Manufacturer, i.Model, i.Serial, i.Range, i.Resolution, i.Notes, i.IntervalMonths FOR JSON PATH, WITHOUT_ARRAY_WRAPPER), N'import'
+            FROM app.Instrument i;
+            INSERT INTO audit.Entry (Id, At, ActorSid, ActorName, Operation, Entity, EntityId, Before, After, RequestId)
+            SELECT 10000 + Id, DATEADD(minute, Id, '2020-01-02'), 'S-1', CONCAT(N'SIM\utente ', Id % 40), 'RecordCalibration', 'Calibration', CAST(Id AS nvarchar(20)), NULL,
+                (SELECT c.InstrumentId, c.Number, c.Date, c.InTolerance, c.Suitable, c.Notes FOR JSON PATH, WITHOUT_ARRAY_WRAPPER), CONCAT(N'c', Id)
+            FROM app.Calibration c;
+            INSERT INTO audit.Entry (Id, At, ActorSid, ActorName, Operation, Entity, EntityId, Before, After, RequestId)
+            SELECT 100000 + CalibrationId, DATEADD(minute, CalibrationId, '2020-01-03'), 'S-1', N'SIM\utente 1', 'VoidCalibration', 'CalibrationVoid', CAST(CalibrationId AS nvarchar(20)), NULL, N'{"Reason":"Prova"}', CONCAT(N'v', CalibrationId)
+            FROM app.CalibrationVoid;
+            -- All together, as when a person leaves.
+            INSERT INTO audit.Entry (Id, At, ActorSid, ActorName, Operation, Entity, EntityId, Before, After, RequestId)
+            SELECT 200000 + Id, '2027-06-01', 'S-1', N'SIM\utente 1', 'ManageInstruments', 'Assignment', CAST(Id AS nvarchar(20)), NULL,
+                (SELECT a.InstrumentId, a.PersonId, a.PersonNameSnapshot FOR JSON PATH, WITHOUT_ARRAY_WRAPPER), N'bulk'
+            FROM app.Assignment a;
+            DECLARE @missing int = {{{Entries}}} - (SELECT COUNT(*) FROM audit.Entry);
+            WITH numbers AS (SELECT TOP (@missing) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n FROM sys.all_objects a CROSS JOIN sys.all_objects b)
+            INSERT INTO audit.Entry (Id, At, ActorSid, ActorName, Operation, Entity, EntityId, Before, After, RequestId)
+            SELECT 300000 + n, DATEADD(minute, n * 12, '2020-06-01'), 'S-1', CONCAT(N'SIM\utente ', n % 40), 'ManageInstruments', 'Instrument', CAST(1 + n % 5000 AS nvarchar(20)),
+                CONCAT(N'{"DepartmentId":', 1 + n % 12, N',"Notes":"', REPLICATE(N'Nota di prima. ', 12), N'"}'), CONCAT(N'{"DepartmentId":', 1 + n % 11, N',"Notes":"', REPLICATE(N'Nota di dopo. ', 12), N'"}'), CONCAT(N'm', n)
+            FROM numbers;
+            EXEC sp_updatestats;
+            """);
     }
 }
 

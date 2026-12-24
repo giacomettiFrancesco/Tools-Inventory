@@ -50,7 +50,7 @@ public class ExportHttpTests
         Assert.Equal(["Strumenti", "Storico tarature"], sheets.Select(s => s.Name!.Value));
         var rows = Rows(package, sheets[0]);
         var text = string.Join('\n', rows.Select(r => string.Join('|', r)));
-        Assert.Contains("Filtri: Reparto uno di Collaudo", text, StringComparison.Ordinal);
+        Assert.Contains("Filtri: Reparto: Collaudo", text, StringComparison.Ordinal);
         Assert.Contains("da SIM\\lettore", text, StringComparison.Ordinal);
         Assert.Contains("Strumenti: 2. Tarature: 2", text, StringComparison.Ordinal);
         Assert.Equal(["Codice", "Prossima scadenza", "Intervallo (mesi)", "Stato", "Note"], rows[^3]);
@@ -149,7 +149,7 @@ public class ExportHttpTests
         Assert.All(entries, e => Assert.Equal(("SIM\\operatore", "Export"), (e.ActorName, e.Operation)));
         var after = JsonDocument.Parse(entries[0].After!).RootElement;
         Assert.Equal(("Prova", "Xlsx", 2), (after.GetProperty("Title").GetString(), after.GetProperty("Format").GetString(), after.GetProperty("Rows").GetInt32()));
-        Assert.Contains("Note non vuoto", after.GetProperty("Filters").GetString(), StringComparison.Ordinal);
+        Assert.Contains("Note: campo compilato", after.GetProperty("Filters").GetString(), StringComparison.Ordinal);
         Assert.DoesNotContain("1+1", entries[0].After, StringComparison.Ordinal);
     }
 
@@ -202,11 +202,48 @@ public class ExportHttpTests
         await using var site = await StartAsync();
         (string, string)[] fields = [("f0", field), ("o0", chosen), (name, value)];
         var page = await site.GetAsync("lettore", $"/export?f0={field}&o0={chosen}&{name}={Uri.EscapeDataString(value)}");
-        Assert.Contains("Da completare o correggere", page.Body, StringComparison.Ordinal);
+        // Nothing at all is not a mistake yet, but the page says that it does not count. It is one after a try.
+        Assert.Contains(value.Length == 0 ? "Non conta ancora: spunta almeno una voce." : "Da completare o correggere", page.Body, StringComparison.Ordinal);
+        Assert.Contains("Da completare o correggere", (await site.GetAsync("lettore", $"/export?f0={field}&o0={chosen}&{name}={Uri.EscapeDataString(value)}&provato=true")).Body, StringComparison.Ordinal);
         Assert.Contains("C'è una condizione da completare", (await site.PostAsync("lettore", Generate, [.. fields, ("formato", "Csv")])).Body, StringComparison.Ordinal);
         await site.PostAsync("lettore", "/export", [.. fields, ("azione", "salva"), ("modello", "x")]);
         await using var db = site.Database.NewContext();
         Assert.False(await db.ExportTemplates.AnyAsync(Token));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-043")]
+    public async Task Own_templates_come_first_and_a_shared_one_with_the_same_name_can_be_told_apart()
+    {
+        await using var site = await StartAsync();
+        foreach (var name in (string[])["A1", "A2", "A3", "A4", "A5", "Mensile"])
+        {
+            Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", "/export", ("azione", "salva"), ("modello", name), ("condiviso", "true"))).Status);
+        }
+
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("lettore", "/export", ("azione", "salva"), ("modello", "Mensile"))).Status);
+        var page = (await site.GetAsync("lettore", "/export?salvato=true")).Body;
+        Assert.Matches("(?s)<ul class=\"list-group ti-form\">\\s*<li[^>]*>\\s*<span class=\"me-auto\"><a[^>]*>Mensile</a></span>.*>A1</a> <small[^>]*>condiviso</small>", page);
+        Assert.Contains("aria-label=\"Scarica \"Mensile\" in Excel\"", page, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Scarica \"A1\" condiviso in PDF\"", page, StringComparison.Ordinal);
+        // True also for a sixth template of the same person, that is not among the five.
+        Assert.Contains("Modello salvato. Lo trovi nella pagina <a href=\"/export/modelli\">Modelli</a>.", page, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Scarica \"Mensile\" condiviso in Excel\"", (await site.GetAsync("lettore", "/export/modelli")).Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-044")]
+    public async Task The_history_alone_does_not_count_the_columns_of_the_instruments()
+    {
+        await using var site = await StartAsync();
+        var history = (await site.GetAsync("lettore", "/export?contenuto=History&col=code&col=notes")).Body;
+        Assert.Matches("<span data-content=\"Instruments InstrumentsAndHistory\" hidden=\"hidden\">, 2 colonne</span><span data-content=\"History\">. Il file ha una riga per ogni taratura, con colonne fisse</span>", history);
+        Assert.Matches("<ol [^>]*data-columns[^>]*hidden", history);
+        Assert.Contains("<th scope=\"col\">Ultima taratura</th>", history, StringComparison.Ordinal);
+        Assert.DoesNotContain("<th scope=\"col\">Note</th>", history, StringComparison.Ordinal);
+        var instruments = (await site.GetAsync("lettore", "/export?col=code&col=notes")).Body;
+        Assert.Contains("<span data-content=\"Instruments InstrumentsAndHistory\">, 2 colonne</span>", instruments, StringComparison.Ordinal);
+        Assert.Contains("<th scope=\"col\">Note</th>", instruments, StringComparison.Ordinal);
     }
 
     [Fact]

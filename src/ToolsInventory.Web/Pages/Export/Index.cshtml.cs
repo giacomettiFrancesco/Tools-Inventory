@@ -30,6 +30,24 @@ public sealed class IndexModel(PreviewExport preview, ReadExportChoices choices,
 
     public bool Saved { get; private set; }
 
+    /// <summary>The preview, or the template, has been asked for with these conditions: what is missing is now a mistake.</summary>
+    public bool Tried { get; private set; }
+
+    /// <summary>The columns do not count in the history alone, that has its own.</summary>
+    public bool OnlyHistory => Definition.Content == ExportContent.History;
+
+    /// <summary>What the preview shows of each instrument.</summary>
+    public IReadOnlyList<ExportField> PreviewFields => [.. (OnlyHistory ? HistoryPreview : Definition.Columns).Select(c => FieldCatalog.Find(c)!)];
+
+    private static readonly string[] HistoryPreview = [FieldCatalog.Code, FieldCatalog.Description, FieldCatalog.LastCalibration];
+
+    /// <summary>A condition just added has nothing yet, and that is no mistake. A value that is refused always is.</summary>
+    public bool IsWrong(FilterCondition condition)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        return Tried || condition.Values.Any(v => v.Length > 0);
+    }
+
     /// <summary>The chosen columns in their order, then the others.</summary>
     public IEnumerable<(ExportField Field, bool Chosen)> Columns =>
         Definition.Columns.Select(c => (FieldCatalog.Find(c)!, true)).Concat(FieldCatalog.Exportable.Where(f => !Definition.Columns.Contains(f.Key)).Select(f => (f, false)));
@@ -46,12 +64,12 @@ public sealed class IndexModel(PreviewExport preview, ReadExportChoices choices,
     /// <summary>Changes with the conditions: rows chosen by hand among other results do not count any more.</summary>
     public string SelectionKey => string.Join('&', ExportQuery.Write(new ExportDefinition { Conditions = Definition.Conditions }).Where(f => f.Key != "titolo").Select(f => $"{f.Key}={f.Value}"));
 
-    public async Task<IActionResult> OnGetAsync(int pagina, bool salvato, CancellationToken cancellationToken)
+    public async Task<IActionResult> OnGetAsync(int pagina, bool salvato, bool provato, CancellationToken cancellationToken)
     {
         try
         {
             Definition = ExportQuery.Read(Request.Query);
-            Saved = salvato;
+            (Saved, Tried) = (salvato, provato);
             await LoadAsync(pagina, cancellationToken);
             return Page();
         }
@@ -67,7 +85,8 @@ public sealed class IndexModel(PreviewExport preview, ReadExportChoices choices,
         {
             Definition = Change(ExportQuery.Read(Request.Form), azione ?? "", aggiungi);
             var saving = azione == "salva";
-            var address = ExportQuery.Address(Definition, saving ? "salvato" : null); // First: a template without an address could not be opened.
+            Tried = saving || (azione == "aggiorna" && !Definition.Conditions.All(ExportRules.IsComplete));
+            var address = ExportQuery.Address(Definition, saving ? "salvato" : Tried ? "provato" : null); // First: a template without an address could not be opened.
             if (saving)
             {
                 await save.ExecuteAsync(modello, condiviso, Definition, cancellationToken);
@@ -123,7 +142,8 @@ public sealed class IndexModel(PreviewExport preview, ReadExportChoices choices,
     private async Task LoadAsync(int page, CancellationToken cancellationToken)
     {
         Choices = await choices.ExecuteAsync(cancellationToken);
-        Templates = await templates.ExecuteAsync(cancellationToken);
+        // Those of the person first: they are the ones they look for.
+        Templates = [.. (await templates.ExecuteAsync(cancellationToken)).OrderBy(t => t.IsShared || !t.IsOwn)];
         try
         {
             Preview = await preview.ExecuteAsync(Definition, page, cancellationToken);

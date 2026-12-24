@@ -13,6 +13,13 @@ namespace ToolsInventory.Web.Pages.Admin;
 /// <param name="Dark">What is used in the dark theme.</param>
 public sealed record ColorChoice(string Field, string Label, string? Chosen, string? Light, string? Dark);
 
+/// <summary>The names are those of the address.</summary>
+public enum AppearanceChange
+{
+    Pubblicato,
+    Ripristinato,
+}
+
 [RequestSizeLimit(MaximumRequest)]
 [RequestFormLimits(MultipartBodyLengthLimit = MaximumRequest)]
 public sealed class AspettoModel(
@@ -40,19 +47,42 @@ public sealed class AspettoModel(
     {
         get
         {
-            // With a wrong colour there is nothing to show: its field already says so.
-            var valid = Values.Problems().Keys.All(k => !k.EndsWith("Color", StringComparison.Ordinal));
-            var (light, dark) = valid ? (Values.LightPalette(), Values.DarkPalette()) : (null, null);
+            // Each one is corrected by itself. For a wrong one there is nothing to show, and its field already says so.
+            var problems = Values.Problems();
+            var original = new AppearanceValues();
+            var usable = Values with
+            {
+                PrimaryColor = IsWrong(nameof(Values.PrimaryColor)) ? original.PrimaryColor : Values.PrimaryColor,
+                AccentColor = IsWrong(nameof(Values.AccentColor)) ? original.AccentColor : Values.AccentColor,
+                HeaderColor = IsWrong(nameof(Values.HeaderColor)) ? original.HeaderColor : Values.HeaderColor,
+            };
+            var (light, dark) = (usable.LightPalette(), usable.DarkPalette());
             return
             [
-                new(nameof(Values.PrimaryColor), "Colore principale", Values.PrimaryColor, light?.Link.ToString(), dark?.Link.ToString()),
-                new(nameof(Values.AccentColor), "Colore d'accento", Values.AccentColor, light?.Accent.ToString(), dark?.Accent.ToString()),
-                new(nameof(Values.HeaderColor), "Colore della testata", Values.HeaderColor, light?.Header.ToString(), dark?.Header.ToString()),
+                Choice(nameof(Values.PrimaryColor), "Colore principale", Values.PrimaryColor, light.Link, dark.Link),
+                Choice(nameof(Values.AccentColor), "Colore d'accento", Values.AccentColor, light.Accent, dark.Accent),
+                Choice(nameof(Values.HeaderColor), "Colore della testata", Values.HeaderColor, light.Header, dark.Header),
             ];
+
+            bool IsWrong(string name) => problems.ContainsKey(name);
+            ColorChoice Choice(string name, string label, string chosen, RgbColor onLight, RgbColor onDark) =>
+                IsWrong(name) ? new(name, label, chosen, null, null) : new(name, label, chosen, onLight.ToString(), onDark.ToString());
         }
     }
 
-    public Task OnGetAsync(CancellationToken cancellationToken) => LoadAsync(null, cancellationToken);
+    /// <summary>What has just changed for everybody. Null when the page is simply opened.</summary>
+    public string? Done { get; private set; }
+
+    public Task OnGetAsync(AppearanceChange? fatto, CancellationToken cancellationToken)
+    {
+        Done = fatto switch
+        {
+            AppearanceChange.Pubblicato => "Aspetto pubblicato: lo vedono tutti.",
+            AppearanceChange.Ripristinato => "Aspetto ripristinato: lo vedono tutti.",
+            _ => null,
+        };
+        return LoadAsync(null, cancellationToken);
+    }
 
     public async Task<IActionResult> OnPostSaveAsync([FromForm] AppearanceValues values, [FromForm] ImageSlot[] remove, CancellationToken cancellationToken)
     {
@@ -88,17 +118,17 @@ public sealed class AspettoModel(
     }
 
     public Task<IActionResult> OnPostPublishAsync(CancellationToken cancellationToken) =>
-        TryAsync(() => publish.ExecuteAsync(cancellationToken), cancellationToken);
+        TryAsync(() => publish.ExecuteAsync(cancellationToken), AppearanceChange.Pubblicato, cancellationToken);
 
     public Task<IActionResult> OnPostRestoreAsync(int version, CancellationToken cancellationToken) =>
-        TryAsync(() => restore.ExecuteAsync(version, cancellationToken), cancellationToken);
+        TryAsync(() => restore.ExecuteAsync(version, cancellationToken), AppearanceChange.Ripristinato, cancellationToken);
 
-    private async Task<IActionResult> TryAsync(Func<Task> action, CancellationToken cancellationToken)
+    private async Task<IActionResult> TryAsync(Func<Task> action, AppearanceChange change, CancellationToken cancellationToken)
     {
         try
         {
             await action();
-            return RedirectToPage();
+            return RedirectToPage(null, null, new { fatto = change });
         }
         catch (BusinessRuleException error)
         {

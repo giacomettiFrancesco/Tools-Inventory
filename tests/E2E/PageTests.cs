@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 using Xunit;
 
@@ -24,7 +25,7 @@ public class PageTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         });
         await page.GotoAsync("/export");
         var excel = page.GetByRole(AriaRole.Button, new() { Name = "Scarica in Excel", Exact = true });
-        var status = page.Locator("[data-download-status]");
+        var status = page.Locator("#export [data-download-status]");
         await excel.FocusAsync();
         await page.Keyboard.PressAsync("Enter");
         await Assertions.Expect(status).ToContainTextAsync("Preparo il file");
@@ -39,7 +40,7 @@ public class PageTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         });
         Assert.Matches("^Elenco-strumenti_.*\\.xlsx$", download.SuggestedFilename);
         Assert.True(new FileInfo(await download.PathAsync()).Length > 1_000);
-        await Assertions.Expect(status).ToHaveTextAsync($"File pronto: {download.SuggestedFilename}");
+        await Assertions.Expect(status).ToHaveTextAsync($"File scaricato: {download.SuggestedFilename}");
         Assert.Equal(1, requests);
         Assert.Null(await excel.GetAttributeAsync("aria-disabled"));
     }
@@ -51,7 +52,7 @@ public class PageTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         await using var context = await running.SignInAsync("lettore");
         var page = await context.NewPageAsync();
         await page.GotoAsync("/export");
-        var alert = page.Locator("[data-download-status] [role=alert]");
+        var alert = page.Locator("#export [data-download-status] [role=alert]");
         var csv = page.Locator("button[value=Csv]");
         await page.FillAsync("#titolo", "Da non perdere");
         await page.SelectOptionAsync("#contenuto-file", "InstrumentsAndHistory");
@@ -72,6 +73,22 @@ public class PageTests(RunningBrowser running) : IClassFixture<RunningBrowser>
             await page.UnrouteAsync(Generate);
         }
 
+        // The pages that the site really shows: another structure would leave their reason and their reference unread. Only a real
+        // error has a reference. The first one comes with another status, because the script has words of its own for a 400.
+        foreach (var (path, status, shown, expected) in ((string, int, int, string)[])
+        [
+            ("/strumenti?tipo=abc", 400, 500, @"^\S.+\. \S.+\. Codice di riferimento: (?!nessuno)\S+$"),
+            ("/inesistente", 404, 404, @"^Pagina non trovata\. L'indirizzo non esiste o non è più valido\.$"),
+        ])
+        {
+            var real = await context.APIRequest.GetAsync(path);
+            Assert.Equal(status, real.Status);
+            await page.RouteAsync(Generate, async route => await route.FulfillAsync(new() { Status = shown, ContentType = "text/html", Body = await real.TextAsync() }));
+            await csv.ClickAsync();
+            await Assertions.Expect(alert).ToHaveTextAsync(new Regex(expected));
+            await page.UnrouteAsync(Generate);
+        }
+
         await context.SetOfflineAsync(true);
         await csv.ClickAsync();
         await Assertions.Expect(alert).ToContainTextAsync("controlla la connessione");
@@ -81,7 +98,7 @@ public class PageTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         await page.SelectOptionAsync("#contenuto-file", "Instruments");
         var download = await page.RunAndWaitForDownloadAsync(() => csv.ClickAsync());
         Assert.StartsWith("Da-non-perdere_", download.SuggestedFilename, StringComparison.Ordinal);
-        await Assertions.Expect(alert).ToHaveCountAsync(0);
+        await Assertions.Expect(alert).ToBeEmptyAsync();
     }
 
     [Fact]
@@ -111,7 +128,9 @@ public class PageTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         {
             await page.GotoAsync(path);
             await page.RunAndWaitForDownloadAsync(() => page.GetByRole(AriaRole.Button, new() { Name = "CSV", Exact = true }).ClickAsync());
-            await Assertions.Expect(page.Locator(".ti-download")).ToContainTextAsync("File pronto:");
+            await Assertions.Expect(page.Locator(".ti-download")).ToContainTextAsync("File scaricato:");
+            // The bar has not moved: the button is again under the mouse, and its colours are the ones to look at.
+            await page.WaitForFunctionAsync("() => document.querySelector('button[value=Csv]').matches(':hover')");
             Assert.Empty(await BrowserTests.ViolationsAsync(page));
         }
 
@@ -120,8 +139,111 @@ public class PageTests(RunningBrowser running) : IClassFixture<RunningBrowser>
             await page.GotoAsync(path);
             var download = await page.RunAndWaitForDownloadAsync(() => page.GetByRole(AriaRole.Button, new() { Name = "Scarica \"Due reparti\" in Excel" }).ClickAsync());
             Assert.EndsWith(".xlsx", download.SuggestedFilename, StringComparison.Ordinal);
-            await Assertions.Expect(page.Locator("main")).ToContainTextAsync("File pronto:");
+            await Assertions.Expect(page.Locator("main")).ToContainTextAsync("File scaricato:");
         }
+    }
+
+    [Theory]
+    [Trait("Req", "FR-041")]
+    [Trait("Req", "NFR-08")]
+    [InlineData("/strumenti?testo=metro")]
+    [InlineData("/scadenziario")]
+    public async Task The_export_bar_stays_where_it_is_and_the_message_has_a_line_of_its_own(string path)
+    {
+        await using var context = await running.SignInAsync("lettore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(path);
+        var bar = page.GetByRole(AriaRole.Form, new() { Name = "Esporta questo elenco" });
+        var before = await BoxAsync(bar);
+        // A screen reader says what changes in a place that it already knows: the two are there before there is anything to say.
+        var status = await page.Locator("[data-download-status] [role=status]").ElementHandleAsync();
+        Assert.Equal(1, await page.Locator("[data-download-status] [role=alert]").CountAsync());
+        var download = await page.RunAndWaitForDownloadAsync(() => bar.GetByRole(AriaRole.Button, new() { Name = "CSV" }).ClickAsync());
+        await Assertions.Expect(page.Locator("[data-download-status]")).ToHaveTextAsync($"File scaricato: {download.SuggestedFilename}");
+        Assert.Equal($"File scaricato: {download.SuggestedFilename}", await status.TextContentAsync()); // The same element.
+        Assert.Equal(before, await BoxAsync(bar));
+        var message = await BoxAsync(page.Locator("[data-download-status]"));
+        Assert.True(message.Y >= before.Y + before.Height, "The message is beside the buttons.");
+        const string look = "e => getComputedStyle(e).fontSize + getComputedStyle(e).color";
+        Assert.Equal(await page.Locator("body").EvaluateAsync<string>(look), await page.Locator("[data-download-status] [role=status]").EvaluateAsync<string>(look));
+
+        static async Task<(float X, float Y, float Width, float Height)> BoxAsync(ILocator locator) => await locator.BoundingBoxAsync() is { } box ? (box.X, box.Y, box.Width, box.Height) : default;
+    }
+
+    [Fact]
+    [Trait("Req", "FR-044")]
+    public async Task A_condition_just_added_is_not_a_mistake_until_the_preview_is_asked_for()
+    {
+        await using var context = await running.SignInAsync("lettore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/export");
+        await page.SelectOptionAsync("#aggiungi", "department");
+        await page.ClickAsync("button[value=aggiungi]");
+        var condition = page.Locator("[data-condition]");
+        await Assertions.Expect(condition).ToContainTextAsync("Non conta ancora: spunta almeno una voce.");
+        await Assertions.Expect(condition.Locator(".ti-status-warning")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator("main")).ToContainTextAsync("200 strumenti"); // It is ignored, as it says.
+        await page.ClickAsync("text=Aggiorna l'anteprima");
+        await Assertions.Expect(condition.Locator(".ti-status-warning")).ToContainTextAsync("Da completare o correggere");
+    }
+
+    [Fact]
+    [Trait("Req", "FR-044")]
+    public async Task Rows_chosen_by_hand_do_not_outlive_the_conditions_they_were_found_with()
+    {
+        await using var context = await running.SignInAsync("lettore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/export?f0=status&o0=AnyOf&v0=Valid");
+        var said = page.Locator("[data-chosen-text]");
+        var boxes = page.Locator("[data-selection] tbody input[type=checkbox]");
+        await boxes.Nth(0).CheckAsync();
+        await boxes.Nth(1).CheckAsync();
+        await Assertions.Expect(said).ToHaveTextAsync("Solo le 2 righe scelte");
+        await page.SelectOptionAsync("#ordine", "Description"); // Not a condition: the same rows, in another order.
+        await Assertions.Expect(said).ToHaveTextAsync("Solo le 2 righe scelte");
+
+        await page.GetByLabel("Valido", new() { Exact = true }).UncheckAsync();
+        await page.GetByLabel("Scaduto", new() { Exact = true }).CheckAsync();
+        await Assertions.Expect(said).ToContainTextAsync("le righe scelte a mano non valgono più");
+        Assert.Equal(0, await page.Locator("[data-selection] tbody input:checked").CountAsync());
+        Assert.Equal("", await page.InputValueAsync("[data-chosen-rows]"));
+        Assert.False(await page.IsVisibleAsync("[data-chosen-clear]"));
+        // The file has all of them, and there is one.
+        var download = await page.RunAndWaitForDownloadAsync(() => page.ClickAsync("button[value=Csv]"));
+        Assert.True((await File.ReadAllLinesAsync(await download.PathAsync(), TestContext.Current.CancellationToken)).Count(l => l.StartsWith("STR-", StringComparison.Ordinal)) > 2);
+
+        // With a button that changes them too, after the page has come back.
+        await page.GotoAsync("/export?f0=status&o0=AnyOf&v0=Valid");
+        await boxes.Nth(0).CheckAsync();
+        await page.ClickAsync("button[value=togli-0]");
+        await Assertions.Expect(said).ToContainTextAsync("non valgono più");
+        await page.ReloadAsync();
+        await Assertions.Expect(said).ToHaveTextAsync(""); // Said once.
+    }
+
+    [Fact]
+    [Trait("Req", "FR-044")]
+    [Trait("Req", "NFR-08")]
+    public async Task The_page_says_once_that_it_is_old_and_hides_the_columns_when_they_do_not_count()
+    {
+        await using var context = await running.SignInAsync("lettore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/export");
+        await page.EvaluateAsync("window.said = 0; new MutationObserver(() => window.said++).observe(document.querySelector('[data-stale]'), { childList: true, characterData: true, subtree: true });");
+        await page.UncheckAsync("#col-serial");
+        await page.UncheckAsync("#col-type");
+        await page.CheckAsync("#inverso");
+        await Assertions.Expect(page.Locator("[data-stale]")).ToContainTextAsync("Hai cambiato qualcosa");
+        Assert.Equal(1, await page.EvaluateAsync<int>("window.said"));
+
+        await page.SelectOptionAsync("#contenuto-file", "History");
+        Assert.False(await page.IsVisibleAsync("[data-columns]"));
+        await Assertions.Expect(page.GetByText("Lo storico ha sempre le stesse colonne: Codice; Descrizione; Numero")).ToBeVisibleAsync();
+        await Assertions.Expect(page.GetByText("Il file ha una riga per ogni taratura, con colonne fisse")).ToBeVisibleAsync();
+        await page.SelectOptionAsync("#contenuto-file", "InstrumentsAndHistory");
+        Assert.True(await page.IsVisibleAsync("[data-columns]"));
+        Assert.False(await page.IsCheckedAsync("#col-serial")); // The choice is still the one that was made.
+        Assert.Empty(await BrowserTests.ViolationsAsync(page));
     }
 
     [Fact]
@@ -143,7 +265,7 @@ public class PageTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         await name.FillAsync("Armadio 39 bis");
         await page.GetByLabel("Armadio 39 si può scegliere").UncheckAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Salva" }).ClickAsync();
-        await page.WaitForURLAsync("**/elenchi/ubicazioni?salvato=True");
+        await page.WaitForURLAsync("**/elenchi/ubicazioni?salvato=True&voce=39");
         var row = page.Locator("tr", new() { HasText = "Armadio 39 bis" });
         await Assertions.Expect(row).ToContainTextAsync("No");
         await row.GetByRole(AriaRole.Link).First.ClickAsync();
@@ -185,8 +307,30 @@ public class PageTests(RunningBrowser running) : IClassFixture<RunningBrowser>
             {
                 await page.GotoAsync(path);
                 Assert.Empty(await BrowserTests.ViolationsAsync(page));
-                Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= window.innerWidth"), $"{path} is wider than the window.");
+                Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= Math.round(document.documentElement.getBoundingClientRect().width)"), $"{path} is wider than the window.");
             }
+        }
+    }
+
+    [Theory]
+    [Trait("Req", "FR-068")]
+    [InlineData(ColorScheme.Light)]
+    [InlineData(ColorScheme.Dark)]
+    public async Task The_preview_shows_the_logo_of_each_theme_whatever_the_theme_of_the_page(ColorScheme scheme)
+    {
+        await using var context = await running.SignInAsync("amministratore", scheme);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/admin/aspetto");
+        var picture = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+        await page.SetInputFilesAsync("#Logo", new FilePayload { Name = "a.png", MimeType = "image/png", Buffer = picture });
+        await page.SetInputFilesAsync("#DarkLogo", new FilePayload { Name = "b.png", MimeType = "image/png", Buffer = picture });
+        await page.ClickAsync("text=Salva la bozza e mostra l'anteprima"); // A draft: only this person sees it.
+        await page.WaitForURLAsync("**/anteprima");
+        foreach (var (theme, shown, hidden) in new[] { ("light", ".ti-logo-light", ".ti-logo-dark"), ("dark", ".ti-logo-dark", ".ti-logo-light") })
+        {
+            var sample = page.Locator($".ti-preview[data-bs-theme={theme}]").First;
+            Assert.NotEqual("none", await sample.Locator(shown).First.EvaluateAsync<string>("e => getComputedStyle(e).display"));
+            Assert.Equal("none", await sample.Locator(hidden).First.EvaluateAsync<string>("e => getComputedStyle(e).display"));
         }
     }
 }

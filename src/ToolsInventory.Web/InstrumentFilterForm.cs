@@ -53,7 +53,7 @@ public sealed record InstrumentFilterForm(
             var name = id switch
             {
                 InstrumentFilter.Nobody => "nessuno",
-                InstrumentFilter.NobodyActive => "nessuno attivo",
+                InstrumentFilter.NobodyActive => "nessuno, o persona non più attiva",
                 _ => People.FirstOrDefault(p => p.PersonId == id)?.Name ?? $"persona {Text(id)}, senza strumenti",
             };
             yield return ($"Responsabile: {name}", "responsabile", Text(id));

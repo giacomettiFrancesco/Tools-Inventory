@@ -53,13 +53,32 @@ public sealed class InventoryDatabase : IAsyncDisposable
             cancellationToken);
     }
 
+    /// <summary>
+    /// Not with Entity Framework, which first empties the pools of the whole program: other tests are running, and one of them counts
+    /// the connections of its own.
+    /// </summary>
     public async ValueTask DisposeAsync()
     {
-        await using var db = NewContext();
-        await db.Database.EnsureDeletedAsync();
-        SqlConnection.ClearAllPools();
-    }
+        var settings = new SqlConnectionStringBuilder(ConnectionString);
+        await using (var master = new SqlConnection(new SqlConnectionStringBuilder(ConnectionString) { InitialCatalog = "master", Pooling = false }.ConnectionString))
+        {
+            await master.OpenAsync();
+            await using var command = new SqlCommand(
+                """
+                IF DB_ID(@name) IS NOT NULL
+                BEGIN
+                    DECLARE @drop nvarchar(max) = N'ALTER DATABASE ' + QUOTENAME(@name) + N' SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE ' + QUOTENAME(@name) + N';';
+                    EXEC (@drop);
+                END;
+                """,
+                master);
+            command.Parameters.AddWithValue("@name", settings.InitialCatalog);
+            await command.ExecuteNonQueryAsync();
+        }
 
+        await using var own = new SqlConnection(ConnectionString);
+        SqlConnection.ClearPool(own);
+    }
     private async Task PrepareAsync(SyntheticInventory? data, CancellationToken cancellationToken)
     {
         await using var db = NewContext();

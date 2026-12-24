@@ -12,10 +12,20 @@ public sealed class ManutenzioneModel(SetMaintenance maintenance, IInstallationM
 
     public bool IsOn { get; private set; }
 
-    public async Task OnGetAsync(CancellationToken cancellationToken)
+    /// <summary>It has just been ended from this page.</summary>
+    public bool HasEnded { get; private set; }
+
+    /// <summary>Without the database only the last known value is left, and it may be old.</summary>
+    public bool IsUnknown { get; private set; }
+
+    /// <summary>The program that has started it and will end it. Null when a person has.</summary>
+    public string? StartedBy { get; private set; }
+
+    public async Task OnGetAsync(bool terminata, CancellationToken cancellationToken)
     {
         var status = await monitor.GetAsync(cancellationToken);
         (IsOn, Message) = (status.MaintenanceOn, status.MaintenanceOn ? status.MaintenanceMessage : null);
+        (IsUnknown, HasEnded, StartedBy) = (!status.DatabaseAvailable, terminata && !IsOn, IsOn ? SetMaintenance.AutomaticStart(Message) : null);
     }
 
     public async Task<IActionResult> OnPostAsync(bool? on, CancellationToken cancellationToken)
@@ -28,7 +38,7 @@ public sealed class ManutenzioneModel(SetMaintenance maintenance, IInstallationM
         try
         {
             await maintenance.ExecuteAsync(wanted, Message, cancellationToken);
-            return RedirectToPage();
+            return RedirectToPage(wanted ? null : new { terminata = true });
         }
         catch (BusinessRuleException error)
         {

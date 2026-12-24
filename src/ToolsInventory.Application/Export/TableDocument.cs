@@ -13,7 +13,8 @@ public enum ColumnKind
 /// <param name="Header">Text of the heading cell.</param>
 /// <param name="Kind">Type of the values.</param>
 /// <param name="Width">Relative width: characters in XLSX, share of the page in PDF.</param>
-public sealed record TableColumn(string Header, ColumnKind Kind, double Width);
+/// <param name="IsWhole">A code: on paper it stays on one line, spaces included.</param>
+public sealed record TableColumn(string Header, ColumnKind Kind, double Width, bool IsWhole = false);
 
 /// <summary>A text with a meaning: written in full, and also coloured.</summary>
 public sealed record ToneText(string Text, Tone Tone);

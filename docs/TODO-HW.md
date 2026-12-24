@@ -21,6 +21,7 @@ Le esegue il committente, oppure l'agente dopo conferma (DEC-014). Non bloccano 
 | HW-15 | Dal server si raggiungono solo domain controller, SQL Server e posta: una connessione verso qualsiasi altro indirizzo, tentata con l'account dei processi, viene bloccata e registrata | Sicurezza dominio | Con la VM in dominio | Il firewall aziendale c'è solo lì |
 | HW-16 | Account come in [SICUREZZA-DOMINIO.md](SICUREZZA-DOMINIO.md): gMSA senza privilegi e senza delega, un solo SPN, utilizzabili solo da questo server | Sicurezza dominio | Come HW-2 | Servono gli account veri |
 | HW-17 | **Segreti (DPAPI-NG)**: salvata la password SMTP, un membro del gruppo `secretsGroup` (i due gMSA) riesce a usarla, un account fuori dal gruppo no | Sicurezza dominio | Come HW-4 | Il legame al SID del gruppo si verifica solo in dominio |
+| HW-18 | Con un utente di SQL Server: istanza su un altro computer, certificato di un'autorità attendibile per il server applicativo, connessione solo cifrata | SQL Server | Con un'istanza remota | Qui le istanze sono locali e il certificato non è verificabile |
 
 **File per HW-1:** `tests/Benchmarks/bin/Release/net10.0/samples/*.xlsx`, creati da `ToolsInventory.Benchmarks export docs/benchmark`.
 

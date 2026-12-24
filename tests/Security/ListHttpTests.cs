@@ -62,7 +62,7 @@ public class ListHttpTests
         var active = Active(await site.GetAsync(
             "lettore", "/strumenti?testo=a%26b&tipo=1&reparto=1&reparto=2&reparto=99&responsabile=0&responsabile=-1&responsabile=1&stato=Expired&condizione=OnLoan&ordine=DueDate&inverso=true&pagina=3"));
         Assert.Equal(
-            ["Cerca: a&b", "Tipo: Tipo A", "Reparto: Collaudo", "Reparto: Officina", "Reparto: voce 99, non più in elenco", "Responsabile: nessuno", "Responsabile: nessuno attivo", "Responsabile: Rossi",
+            ["Cerca: a&b", "Tipo: Tipo A", "Reparto: Collaudo", "Reparto: Officina", "Reparto: voce 99, non più in elenco", "Responsabile: nessuno", "Responsabile: nessuno, o persona non più attiva", "Responsabile: Rossi",
                 "Stato: scaduto", "Condizione: in prestito"],
             active.Select(a => a.Label));
         string[] all = ["testo=a%26b", "tipo=1", "reparto=1", "reparto=2", "reparto=99", "responsabile=0", "responsabile=-1", "responsabile=1", "stato=Expired", "condizione=OnLoan"];

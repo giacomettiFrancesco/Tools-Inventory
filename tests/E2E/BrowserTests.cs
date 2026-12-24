@@ -164,7 +164,7 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
                 }
 
                 // No horizontal scrolling at the smallest supported size (brief §7).
-                Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= window.innerWidth"), $"{path} is wider than the window.");
+                Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= Math.round(document.documentElement.getBoundingClientRect().width)"), $"{path} is wider than the window.");
             }
 
             if (Environment.GetEnvironmentVariable("TI_SCREENSHOTS") is { Length: > 0 } folder && group.Key is "gestore" or "amministratore")
@@ -234,12 +234,12 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await page.ClickAsync("text=Aggiorna l'anteprima");
         await page.WaitForURLAsync("**v0=999*");
         await page.ClickAsync("button[value=Csv]");
-        await Assertions.Expect(page.Locator("[data-download-status] [role=alert]")).ToContainTextAsync("non c'è nulla da esportare");
+        await Assertions.Expect(page.Locator("#export [data-download-status] [role=alert]")).ToContainTextAsync("non c'è nulla da esportare");
 
         // With a condition to be completed nothing is exported either: it would be more than what the page announces.
         await page.GotoAsync("/export?f0=code&o0=Is");
         await page.ClickAsync("button[value=Csv]");
-        await Assertions.Expect(page.Locator("[data-download-status] [role=alert]")).ToContainTextAsync("C'è una condizione da completare");
+        await Assertions.Expect(page.Locator("#export [data-download-status] [role=alert]")).ToContainTextAsync("C'è una condizione da completare");
         await page.GotoAsync("/export");
         Assert.NotNull(await page.GetByLabel("Contenuto").GetAttributeAsync("name"));
     }
@@ -254,7 +254,7 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await page.GotoAsync("/export");
         await page.SelectOptionAsync("#aggiungi", "interval");
         await page.ClickAsync("button[value=aggiungi]");
-        Assert.True(await page.IsVisibleAsync("text=Da completare"));
+        Assert.True(await page.IsVisibleAsync("text=Non conta ancora: scrivi un valore")); // Not a mistake yet.
         await page.SelectOptionAsync("#o0", "Greater");
         Assert.False(await page.IsVisibleAsync("#w0")); // Only "between" has a second value.
         await page.FillAsync("#v0", "3");
@@ -387,12 +387,12 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         Assert.Empty(await ViolationsAsync(page));
         await page.ClickAsync("main button[type=submit]");
         await page.WaitForURLAsync("**/strumenti/11?salvato=Taratura");
-        Assert.Matches("^Taratura n\\. \\d+ registrata\\. Ora lo stato è", await page.InnerTextAsync("main [role=status]"));
+        Assert.Matches("^Taratura n\\. \\d+ registrata\\. Lo strumento è", await page.InnerTextAsync("main [role=status]"));
         var row = page.Locator("tr", new() { HasText = "Usato solo oltre 10 mm" });
         Assert.Contains("Fuori tolleranza", await row.InnerTextAsync(), StringComparison.Ordinal);
         Assert.Equal(2, await row.GetByRole(AriaRole.Link, new() { Name = "Scarica" }).CountAsync());
 
-        await row.GetByRole(AriaRole.Link, new() { Name = "Annulla la taratura" }).ClickAsync();
+        await row.GetByRole(AriaRole.Link, new() { Name = "Annulla taratura" }).ClickAsync();
         await page.FillAsync("#reason", "Prova");
         await page.ClickAsync("main button[type=submit]");
         await page.WaitForURLAsync("**/strumenti/11?salvato=Annullo");

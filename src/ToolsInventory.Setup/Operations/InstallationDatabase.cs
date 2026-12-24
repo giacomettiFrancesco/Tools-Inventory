@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
+using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Mail;
 using ToolsInventory.Infrastructure;
 using ToolsInventory.Infrastructure.Administration;
@@ -81,7 +82,7 @@ public sealed class InstallationDatabase
     internal InstallationDatabase As(SqlLogin login) => new(Target, _trustCertificate, login);
 
     /// <summary>Shown to the users. It also tells the maintenance started by Setup from that of an administrator.</summary>
-    public const string MaintenanceMessage = "Intervento sul server in corso. Riprova tra qualche minuto.";
+    public const string MaintenanceMessage = SetMaintenance.SetupMessage;
     private const int LongTimeoutSeconds = 3 * 60 * 60;
 
     public SqlTarget Target { get; }
