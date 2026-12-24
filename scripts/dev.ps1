@@ -6,6 +6,8 @@
   Simulated user: lettore, operatore, gestore, amministratore, esterno, disabilitato.
 .PARAMETER Demo
   Another database, filled the first time with an invented archive. Every role has its own address. See docs/DEMO.md.
+.PARAMETER Fresh
+  Deletes the database of the demonstration first, to start again after a rehearsal.
 .PARAMETER DemoFiles
   Only writes that archive in a folder, in the format of the import, for a trial server.
 #>
@@ -16,6 +18,7 @@ param(
   [Parameter(ParameterSetName = 'Site')][Parameter(ParameterSetName = 'Demo')][ValidateRange(1024, 65535)][int]$Port = 5080,
   [Parameter(ParameterSetName = 'Site')][Parameter(ParameterSetName = 'Demo')][string]$Server = '.\TIDEV1',
   [Parameter(ParameterSetName = 'Demo', Mandatory)][switch]$Demo,
+  [Parameter(ParameterSetName = 'Demo')][switch]$Fresh,
   [Parameter(ParameterSetName = 'Files', Mandatory)][string]$DemoFiles
 )
 $root = Split-Path $PSScriptRoot
@@ -32,6 +35,6 @@ if ($Demo) {
 
 $database = $Demo ? 'ToolsInventory_Demo' : 'ToolsInventory_Dev'
 dotnet run --project $project -- --environment Development --urls "http://127.0.0.1:$Port" `
-  --contentRoot "$root/src/ToolsInventory.Web" --DevUser $User --Demo $Demo.ToString() `
+  --contentRoot "$root/src/ToolsInventory.Web" --DevUser $User --Demo $Demo.ToString() --Fresh $Fresh.ToString() `
   --ConnectionStrings:Inventory "Server=$Server;Database=$database;Integrated Security=true;Encrypt=Mandatory;TrustServerCertificate=true"
 exit $LASTEXITCODE

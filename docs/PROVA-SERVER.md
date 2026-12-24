@@ -71,6 +71,8 @@ VALUES (1, 'S-1-5-32-545', N'Users'), (2, 'S-1-5-32-545', N'Users'), (3, 'S-1-5-
 
 Aspetta dieci secondi e apri `https://NOME-DEL-SERVER` dal server stesso. Se il browser chiede le credenziali, usa quelle di Windows.
 
+Per partire da un archivio già pieno, con 320 strumenti inventati e i loro certificati, vedi [DEMO.md](DEMO.md).
+
 ### 5. Che cosa provare
 
 | Prova | Risultato atteso |

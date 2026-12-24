@@ -27,6 +27,7 @@ public class DemoTests
         Assert.Empty(report.Problems);
         Assert.All(report.Reconciliation, r => Assert.True(r.Matches, r.ToString()));
         Assert.Null(await DemoData.LoadAsync(database.ConnectionString, Token));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => DemoData.DeleteAsync(database.ConnectionString, Token)); // It is not the one of the demonstration.
 
         // Something to see on every page: both the good and the bad news, and somebody who answers for them.
         await using var db = database.NewContext();

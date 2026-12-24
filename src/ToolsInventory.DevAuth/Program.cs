@@ -16,8 +16,14 @@ if (args is ["demo-files", { Length: > 0 } folder])
 var app = DevHost.Build(args);
 if (app.Configuration.GetConnectionString(WebApp.ConnectionName) is { } connection)
 {
+    var demo = app.Configuration.GetValue<bool>("Demo");
+    if (demo && app.Configuration.GetValue<bool>("Fresh"))
+    {
+        await DemoData.DeleteAsync(connection, CancellationToken.None);
+    }
+
     await DevDatabase.PrepareAsync(connection, CancellationToken.None);
-    if (app.Configuration.GetValue<bool>("Demo"))
+    if (demo)
     {
         await DemoData.LoadAsync(connection, CancellationToken.None);
     }
