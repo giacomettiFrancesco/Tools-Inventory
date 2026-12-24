@@ -31,7 +31,7 @@ La fase è ampia: si divide in sei blocchi. Il primo contiene le basi che FR-064
 | 1a. Basi. **Fatto il 23/12/2026** | Schema, `ops.Installation` con guardia, intercettore di audit, casi d'uso con permessi, pagine di errore, intestazioni di sicurezza, health check | FR-060 e FR-061 (motore), SEC-02, SEC-04, SEC-05, SEC-06, SEC-10, SEC-13 |
 | 1b. Setup. **Fatto il 23/12/2026** | Sorgente e scrittura nel Registro eventi (SEC-10, SEC-15), cartelle di chiavi e log, binding dedicato per `/health`, motore a passi, `install`, `verify`, script per il DBA, permessi SQL, integrità del pacchetto | FR-070, FR-075, SEC-01, SEC-03, SEC-11, SEC-12, SEC-18 |
 | 1c. Pannello. **Fatto il 23/12/2026** | Connessione SQL, ruoli, manutenzione, panoramica, pagina di audit | FR-064, FR-066, FR-067, FR-063, FR-061, SEC-15, SEC-16 |
-| 1d. Aspetto. **Fatto il 23/12/2026**, resta il confronto visivo con immagini di riferimento | Generatore di palette, versioni, anteprima, tema personale | FR-068, FR-069, SEC-09, SEC-19 |
+| 1d. Aspetto. **Fatto il 23/12/2026**. Confronto visivo con immagini di riferimento: fatto il 24/12/2026 (DEC-141) | Generatore di palette, versioni, anteprima, tema personale | FR-068, FR-069, SEC-09, SEC-19 |
 | 1e. Strumenti. **Fatto il 23/12/2026** | Catalogo dei campi, elenco, moduli, condizione, elenchi gestiti, scheda | FR-001, FR-002, FR-003, FR-004, FR-005 |
 | 1f. Responsabili. **Fatto il 23/12/2026** | Escape dei valori LDAP (SEC-05), persone, ricerca AD, assegnazioni, blocco, "I miei strumenti", allineamento giornaliero | FR-010, FR-011, FR-012, FR-013, FR-014 |
 
@@ -43,7 +43,7 @@ Quattro analisi sulle Fasi 1-3 (codice, interfaccia, sicurezza, manuali). I dife
 
 I punti su Setup sono stati chiusi con la Fase 6 (DEC-062…DEC-069).
 
-**Robustezza**, chiesta dal committente il 23/12/2026: fatta (DEC-079…081). Hanno una prova automatica: arresti ripetuti, avvio senza visitatori, processo bloccato, SQL Server chiuso, spento o interrotto, avvio prima del database. Restano il riavvio vero della macchina (HW-11) e il disco pieno, che qui non si può provocare senza rischi per il resto. Seconda serie di prove il 24/12/2026 (DEC-115…117). Da fare: `/health/ready` che nota uno schema più vecchio.
+**Robustezza**, chiesta dal committente il 23/12/2026: fatta (DEC-079…081). Hanno una prova automatica: arresti ripetuti, avvio senza visitatori, processo bloccato, SQL Server chiuso, spento o interrotto, avvio prima del database. Restano il riavvio vero della macchina (HW-11) e il disco pieno, che qui non si può provocare senza rischi per il resto. Seconda serie di prove il 24/12/2026 (DEC-115…117). `/health/ready` nota uno schema più vecchio dal 24/12/2026 (DEC-140).
 
 **Seconda prova di sicurezza e analisi del codice**, su tutto l'applicativo: fatte il 23/12/2026 (DEC-084…086). I due test di integrazione più lenti ora lavorano in parallelo.
 

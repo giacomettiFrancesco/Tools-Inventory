@@ -5,6 +5,7 @@ using DocumentFormat.OpenXml.Spreadsheet;
 using DocumentFormat.OpenXml.Validation;
 using SkiaSharp;
 using ToolsInventory.Application.Export;
+using ToolsInventory.Application.Instruments;
 using ToolsInventory.Domain.Appearance;
 using ToolsInventory.Infrastructure.Export;
 using Xunit;
@@ -167,6 +168,122 @@ public class ExportTests
             [FieldCatalog.Status] = [new("Valid", "Valido"), new("Expired", "Scaduto"), new("DueSoon", "In scadenza")],
         };
         Assert.Equal(expected, ExportWords.Describe([new FilterCondition(field, filter, values)], choices));
+    }
+
+    /// <summary>The instructions that make the PDF draw here on a picture: nothing on the server can open a PDF.</summary>
+    [Theory]
+    [Trait("Req", "FR-040")]
+    [Trait("Req", "FR-041")]
+    [InlineData(true, FontChoice.SourceSans, "paper-landscape")]
+    [InlineData(false, FontChoice.PlexSans, "paper-portrait")]
+    public async Task Pdf_looks_like_its_reference(bool landscape, FontChoice font, string name)
+    {
+        var problems = new List<string?>();
+        var pictures = await PicturesAsync(Look(landscape, font));
+        Assert.Equal(2, pictures.Count); // The second page has the heading again, and no title.
+        for (var p = 0; p < pictures.Count; p++)
+        {
+            using var picture = pictures[p];
+            problems.Add(await References.CompareAsync($"{name}-{p + 1}", picture, References.AllowedOnPaper));
+        }
+
+        Assert.Empty(problems.OfType<string>());
+    }
+
+    [Fact]
+    [Trait("Req", "FR-040")]
+    public async Task A_change_of_the_paper_is_noticed()
+    {
+        var before = await PicturesAsync(Look(true, FontChoice.SourceSans));
+        foreach (var other in (TableDocument[])[Look(true, FontChoice.PlexSans), Look(true, FontChoice.SourceSans, primary: "#A0522D"), Look(true, FontChoice.SourceSans, details: 2)])
+        {
+            var different = References.Difference(before[0], (await PicturesAsync(other))[0]);
+            Assert.True(different > References.AllowedOnPaper, $"Only {different:P2} is different.");
+        }
+    }
+
+    private static async Task<IReadOnlyList<SKBitmap>> PicturesAsync(TableDocument document)
+    {
+        const float scale = 2;
+        var pictures = new List<SKBitmap>();
+        await PdfTableWriter.DrawAsync(document, (size, pages) =>
+        {
+            foreach (var draw in pages)
+            {
+                using var whole = new SKBitmap((int)(size.Width * scale), (int)(size.Height * scale), SKColorType.Rgba8888, SKAlphaType.Opaque);
+                using var canvas = new SKCanvas(whole);
+                canvas.Clear(SKColors.White);
+                canvas.Scale(scale);
+                draw(canvas);
+                canvas.Flush();
+                pictures.Add(References.Reduce(whole));
+            }
+        }, Token);
+        return pictures;
+    }
+
+    private static TableDocument Look(bool landscape, FontChoice font, string primary = "#2F5D8C", int details = 1)
+    {
+        ToneText[] tones = [new("Valido", Tone.Good), new("In scadenza", Tone.Warning), new("Scaduto", Tone.Error), new("Dismesso", Tone.Neutral)];
+        return new()
+        {
+            Look = new AppearanceValues { CompanyName = "Officine Esempio", Font = font, PrimaryColor = primary },
+            Title = "Elenco strumenti",
+            Details = [.. Enumerable.Repeat("15/03/2027, Gestore Di Prova. Filtri: nessuno", details)],
+            Footer = "Documento di prova",
+            Sections =
+            [
+                new()
+                {
+                    Name = "Elenco",
+                    ShowsName = true,
+                    Columns =
+                    [
+                        new("Codice", ColumnKind.Text, 14, IsWhole: true), new("Descrizione", ColumnKind.Text, 40), new("Stato", ColumnKind.Text, 14),
+                        new("Scadenza", ColumnKind.Date, 12), new("Intervallo", ColumnKind.Number, 10),
+                    ],
+                    Rows = Enumerable.Range(1, landscape ? 40 : 60).Select(i => (IReadOnlyList<object?>)
+                        [$"STR-{i:00000}", i % 5 == 0 ? string.Join(' ', Enumerable.Repeat("Calibro a corsoio con una descrizione lunga", 4)) : "Micrometro", tones[i % 4], new DateOnly(2027, 1, 1).AddDays(i), 12]).ToAsyncEnumerable(),
+                },
+            ],
+            Logo = LogoImage.TryRead(Logo),
+            Landscape = landscape,
+        };
+    }
+
+    /// <summary>Only signature and header are checked when it is uploaded: the rest is read here, by a library that is not .NET.</summary>
+    [Theory]
+    [Trait("Req", "SEC-09")]
+    [InlineData(SKEncodedImageFormat.Png)]
+    [InlineData(SKEncodedImageFormat.Jpeg)]
+    public async Task A_logo_damaged_on_purpose_after_its_header_does_not_stop_the_documents(SKEncodedImageFormat format)
+    {
+        using var bitmap = SKBitmap.Decode(Logo);
+        var good = bitmap.Encode(format, 90).ToArray();
+#pragma warning disable CA5394 // Reproducible on purpose.
+        var random = new Random(2027);
+        var accepted = 0;
+        for (var i = 0; i < 100; i++)
+        {
+            var bad = good.ToArray();
+            for (var n = random.Next(1, 30); n > 0; n--)
+            {
+                bad[random.Next(33, bad.Length)] = (byte)random.Next(256);
+            }
+
+            if (LogoImage.TryRead(i % 4 == 0 ? bad[..random.Next(34, bad.Length)] : bad) is not { } logo)
+            {
+                continue;
+            }
+
+            accepted++;
+            using var pdf = new MemoryStream();
+            await new TableWriter().WriteAsync(Sample([["x", "y", null, null]], logo: logo), ExportFormat.Pdf, pdf, Token);
+            Assert.True(pdf.Length > 1_000);
+        }
+#pragma warning restore CA5394
+
+        Assert.True(accepted > 40, $"Only {accepted} have been tried.");
     }
 
     [Fact]

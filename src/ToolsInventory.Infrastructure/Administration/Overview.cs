@@ -147,10 +147,12 @@ public sealed class Overview(
     {
         await using var db = Open();
         DatabaseSpace space;
+        SchemaFit schema;
         string? excess = null;
         try
         {
             space = await DatabaseSpace.ReadAsync(db, cancellationToken);
+            schema = InstallationScript.Fit([.. await db.Database.GetAppliedMigrationsAsync(cancellationToken)]);
             if (options.Host?.SqlLogins is not null)
             {
                 // Rights can also be given after the installation, when nobody runs its checks any more.
@@ -165,6 +167,13 @@ public sealed class Overview(
         }
 
         var text = string.Create(CultureInfo.GetCultureInfo("it-IT"), $"Risponde, {space.UsedMb:N0} MB.{(options.Host?.SqlLogins is null ? "" : " Accesso con utente e password di SQL Server.")}");
+        if (schema != SchemaFit.Good)
+        {
+            return schema == SchemaFit.Older
+                ? new Finding(HealthLevel.Error, "Lo schema è più vecchio del programma: succede quando si ripristina una copia fatta prima di un aggiornamento.") { Advice = "Sul server esegui Setup, comando update." }
+                : new Finding(HealthLevel.Error, "Una versione più recente del programma ha cambiato lo schema, e questa non può usarlo.") { Advice = "Installa quella versione anche su questo server, con Setup." };
+        }
+
         if (excess is not null)
         {
             return (HealthLevel.Error, $"{text} L'utente ha troppi diritti, e potrebbe cambiare tarature e registro delle modifiche: {excess}. Li toglie chi gestisce SQL Server.");

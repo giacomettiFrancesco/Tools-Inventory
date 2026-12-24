@@ -422,7 +422,7 @@ Controlla i componenti ogni volta che la apri.
 
 | Componente | Attenzione | Errore |
 |---|---|---|
-| **Database** | Edizione Express oltre il 70% del limite (7 GB, o 35 dalla versione 2025) | Non risponde |
+| **Database** | Edizione Express oltre il 70% del limite (7 GB, o 35 dalla versione 2025) | Non risponde, oppure il suo schema non va bene per questa versione: di solito è stata ripristinata una copia fatta prima di un aggiornamento |
 | **Server attivo** | Manutenzione attiva | Questo server non può scrivere |
 | **Processi pianificati** | Nessuna esecuzione riuscita da 35 minuti, oppure manutenzione attiva | Da 2 ore |
 | **Active Directory** | | Non risponde |
@@ -443,7 +443,7 @@ curl.exe --resolve strumenti.example.invalid:443:127.0.0.1 https://strumenti.exa
 | Indirizzo | Che cosa controlla |
 |---|---|
 | `/health/live` | Il sito risponde |
-| `/health/ready` | Il database risponde e appartiene a questa installazione |
+| `/health/ready` | Il database risponde, appartiene a questa installazione e ha uno schema che questa versione può usare |
 | `/health/mail` | Il server di posta risponde e nessuna mail aspetta da più di 2 ore. Va bene anche se la posta non è configurata |
 | `/health/jobs` | L'attività pianificata ha completato un'esecuzione nelle ultime 2 ore |
 | `/health/space` | Con SQL Server Express, i dati sono sotto il 70% del limite: 10 GB, o 50 dalla versione 2025. Raggiunto il limite nessuno può più salvare. Con le altre edizioni va sempre bene |

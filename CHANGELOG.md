@@ -2,6 +2,10 @@
 
 Le versioni sotto la 1.0 servono per le prove. La 1.0 arriva dopo quelle nel dominio, elencate in [docs/TODO-HW.md](docs/TODO-HW.md).
 
+## 0.24.1
+
+- Se si ripristina una copia del database fatta prima di un aggiornamento, la **Panoramica** e il monitoraggio lo segnalano e dicono come rimediare. Prima il sito risultava a posto e alcune pagine non si aprivano.
+
 ## 0.24.0
 
 - Il sito ha una grafica nuova, nello stile delle finestre di Setup: riquadri, icone, stati come etichette, menu laterale nell'amministrazione. Pagine, indirizzi e passaggi sono gli stessi. Negli elenchi si vedono più righe.

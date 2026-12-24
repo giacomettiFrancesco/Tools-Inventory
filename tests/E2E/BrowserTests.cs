@@ -41,7 +41,7 @@ public sealed class RunningBrowser : IAsyncLifetime
         }
 
         _app = DevHost.Build(
-            ["--environment", "Development", "--urls", "http://127.0.0.1:0", "--contentRoot", Path.Combine(RepositoryRoot(), "src", "ToolsInventory.Web"),
+            ["--environment", "Development", "--urls", "http://127.0.0.1:0", "--contentRoot", Path.Combine(References.RepositoryRoot(), "src", "ToolsInventory.Web"),
                 "--ConnectionStrings:Inventory", Database.ConnectionString],
             b => b.Logging.ClearProviders());
         await _app.StartAsync();
@@ -80,17 +80,6 @@ public sealed class RunningBrowser : IAsyncLifetime
         ViewportSize = new() { Width = 1366, Height = 768 },
         ExtraHTTPHeaders = [KeyValuePair.Create(SimulatedAuthenticationHandler.HeaderName, user)],
     });
-
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(directory!.FullName, "ToolsInventory.slnx")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory.FullName;
-    }
 }
 
 public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser>

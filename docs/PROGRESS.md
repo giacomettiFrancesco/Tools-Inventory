@@ -81,7 +81,9 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 
 **Rilascio su GitHub:** unito con la pull request n. 29, versione 0.23.1 (DEC-138), pubblicata. Licenze dentro il pacchetto, SBOM esatto, nessun percorso della macchina di sviluppo. Provato anche l'aggiornamento diretto dalla 0.15.0 alla 0.23.0.
 
-**Grafica del sito:** rifatta sul branch `feat/web-look`, versione 0.24.0 (DEC-139). Approvata dal committente sulle immagini e su una copia dal vivo.
+**Grafica del sito:** unita con la pull request n. 30, versione 0.24.0 (DEC-139), pubblicata. Approvata dal committente sulle immagini e su una copia dal vivo.
+
+**Lavori rimasti nei documenti:** chiusi sul branch `fix/leftovers`, versione 0.24.1. Schema non adatto segnalato (DEC-140), confronto visivo di pagine e PDF (DEC-141), logo danneggiato provato. Ciò che resta dipende dal dominio ([TODO-HW.md](TODO-HW.md)) o da risposte del committente ([DOMANDE.md](DOMANDE.md)).
 
 **Prova su un server:** la guida è in [PROVA-SERVER.md](PROVA-SERVER.md), con e senza dominio.
 
@@ -95,8 +97,10 @@ Windows Server 2025, **non in dominio**. IIS (sito predefinito spento), SQL Serv
 
 ## Da rivedere (sicurezza)
 
-- `SkiaSharp` decodifica il logo caricato (ADR 0003): da valutare con SEC-09 in Fase 1.
-- I gruppi dei ruoli si leggono dalla configurazione: con FR-066 passano al database, tranne gli amministratori.
+Nulla in sospeso. Le due note della Fase 0 sono chiuse il 24/12/2026:
+
+- **Logo decodificato da `SkiaSharp`:** lo carica solo un amministratore, e prima se ne controllano firma, peso e dimensioni. Una prova lo danneggia dopo l'intestazione in centinaia di modi: i documenti si creano sempre.
+- **Gruppi dei ruoli:** sono nel database da FR-066, tranne quello degli amministratori, che si cambia solo con Setup.
 
 ## Sessioni
 
