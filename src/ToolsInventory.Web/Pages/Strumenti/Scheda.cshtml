@@ -66,6 +66,10 @@
                 @if (Display.Problem(item.ResponsibleState) is { } account)
                 {
                     <span class="ti-status ti-status-warning small d-block">@account</span>
+                    if (manager)
+                    {
+                        <small class="d-block">Assegna lo strumento a un'altra persona.</small>
+                    }
                 }
             </dd>
         </div>

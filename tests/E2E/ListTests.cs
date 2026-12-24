@@ -71,13 +71,24 @@ public class ListTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         {
             // The longest code and texts there can be, without a space where to break them.
             await db.Database.ExecuteSqlRawAsync(
-                "UPDATE app.Instrument SET Code = REPLICATE(N'W', 50), Description = REPLICATE(N'x', 200), Serial = REPLICATE(N'9', 100), Condition = 6, ConditionSince = '2026-10-05' WHERE Id = 200;", Token);
+                """
+                IF NOT EXISTS (SELECT 1 FROM app.Location WHERE Id = 900)
+                BEGIN
+                    INSERT INTO app.Location (Id, Name, IsActive) VALUES (900, REPLICATE(N'L', 100), 1);
+                    INSERT INTO app.Department (Id, Name, IsActive) VALUES (900, REPLICATE(N'D', 100), 1);
+                    INSERT INTO app.InstrumentType (Id, Name, IsActive) VALUES (900, REPLICATE(N'T', 100), 1);
+                    -- Last in the list and never in the schedule: one row like these makes the columns of all the others narrower.
+                    INSERT INTO app.Instrument (Id, Code, Description, Serial, TypeId, DepartmentId, LocationId, SubjectToCalibration, Condition, ConditionSince)
+                    VALUES (901, REPLICATE(N'W', 50), REPLICATE(N'x', 200), REPLICATE(N'9', 100), 1, 1, 1, 0, 6, '2026-10-05'),
+                           (902, N'WLUNGO-1', N'Calibro', NULL, 900, 900, 900, 0, 1, NULL);
+                END;
+                """, Token);
         }
 
         await using var context = await running.SignInAsync("gestore");
         var page = await context.NewPageAsync();
         await page.SetViewportSizeAsync(width, 768);
-        foreach (var path in (string[])["/strumenti?testo=WWWW", "/strumenti?testo=" + new string('w', 90)])
+        foreach (var path in (string[])["/strumenti?testo=WWWW", "/strumenti?testo=" + new string('w', 90), "/strumenti?testo=WLUNGO"])
         {
             await page.GotoAsync(path);
             Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= window.innerWidth"), $"{path} at {width} is wider than the window.");

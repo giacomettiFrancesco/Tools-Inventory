@@ -59,11 +59,11 @@ public class CardHttpTests
         await using var site = await StartAsync();
         const string page = "/strumenti/1/taratura";
         var form = (await site.GetAsync("operatore", page)).Body;
-        Assert.Contains($"data-new-due>{Italian(Today.AddMonths(12))}, con data {Italian(Today)} e decisione Idoneo<", form, StringComparison.Ordinal);
+        Assert.Contains($"data-new-due>{Italian(Today.AddMonths(12))}, con data {Italian(Today)} e decisione Idoneo. Nessuna, se è Non idoneo<", form, StringComparison.Ordinal);
         Assert.Contains("<dt>Ultima taratura valida</dt><dd>Nessuna</dd>", form, StringComparison.Ordinal);
 
         // The last day of a shorter month, as in the rule. The most recent one decides, voided ones excluded.
-        Assert.Equal("28/02/2026, con data 28/02/2025 e decisione Idoneo", await DueAsync("2025-02-28"));
+        Assert.Equal("28/02/2026, con data 28/02/2025 e decisione Idoneo. Nessuna, se è Non idoneo", await DueAsync("2025-02-28"));
         await site.ExecuteAsync(
             """
             UPDATE app.Instrument SET IntervalMonths = 6 WHERE Id = 1;
@@ -71,8 +71,8 @@ public class CardHttpTests
             INSERT INTO app.CalibrationVoid (CalibrationId, Reason, VoidedBy, VoidedAt) VALUES (2, N'Prova', N'x', '2025-06-11');
             """);
         Assert.Contains("10/03/2025: in tolleranza, non idoneo", (await site.GetAsync("operatore", page)).Body, StringComparison.Ordinal);
-        Assert.Equal("28/02/2026, con data 31/08/2025 e decisione Idoneo", await DueAsync("2025-08-31"));
-        Assert.Equal("10/09/2025, con data 10/03/2025 e decisione Idoneo", await DueAsync("2025-03-10")); // Same day: the last one recorded decides.
+        Assert.Equal("28/02/2026, con data 31/08/2025 e decisione Idoneo. Nessuna, se è Non idoneo", await DueAsync("2025-08-31"));
+        Assert.Equal("10/09/2025, con data 10/03/2025 e decisione Idoneo. Nessuna, se è Non idoneo", await DueAsync("2025-03-10")); // Same day: the last one recorded decides.
         Assert.Equal("Non cambia: decide quella del 10/03/2025, più recente", await DueAsync("2025-03-09"));
         foreach (var unusable in (string[])["", "ieri", "0002-01-01", Today.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)])
         {
@@ -82,7 +82,7 @@ public class CardHttpTests
         await site.ExecuteAsync("UPDATE app.Instrument SET SubjectToCalibration = 0, IntervalMonths = NULL WHERE Id = 1;");
         Assert.Equal("Nessuna: lo strumento non è soggetto a taratura", await DueAsync("2025-08-31"));
         Assert.Equal(HttpStatusCode.NotFound, (await site.GetAsync("operatore", "/strumenti/99/taratura?handler=Scadenza&data=2025-08-31")).Status);
-        Assert.Equal(HttpStatusCode.Forbidden, (await site.GetAsync("amministratore", $"{page}?handler=Scadenza&data=2025-08-31")).Status);
+        Assert.All(["amministratore", "lettore"], user => Assert.Equal(HttpStatusCode.Forbidden, site.GetAsync(user, $"{page}?handler=Scadenza&data=2025-08-31").GetAwaiter().GetResult().Status));
 
         async Task<string> DueAsync(string date) => (await site.GetAsync("operatore", $"{page}?handler=Scadenza&data={date}")).Body;
     }

@@ -1,15 +1,18 @@
 @using ToolsInventory.Application.Instruments
 @using ToolsInventory.Domain.Instruments
 @model (IReadOnlyList<InstrumentListItem> Items, bool WithResponsible)
+@{
+    static string? Long(string? text) => text?.Split(' ').Any(word => word.Length > 20) == true ? "ti-code-long" : null;
+}
 @foreach (var item in Model.Items)
 {
     @* What list.js remembers, to go from one calibration to the next. A retired instrument is not calibrated. *@
     <tr data-instrument="@(item.Condition == InstrumentCondition.Retired ? null : item.Id)" data-code="@item.Code">
-        <td class="@(item.Code.Length > 20 ? "ti-code-long" : "ti-code")"><a href="/strumenti/@item.Id">@item.Code</a></td>
+        <td class="@(Long(item.Code) ?? "ti-code")"><a href="/strumenti/@item.Id">@item.Code</a></td>
         <td>@item.Description @if (item.Serial is not null) { <small class="text-body-secondary">@item.Serial</small> }</td>
-        <td>@item.Type</td>
-        <td>@item.Department</td>
-        <td>@item.Location</td>
+        <td class="@Long(item.Type)">@item.Type</td>
+        <td class="@Long(item.Department)">@item.Department</td>
+        <td class="@Long(item.Location)">@item.Location</td>
         <td>@Display.Date(item.DueDate)</td>
         <td>
             <partial name="_Status" model="item.Status" />
@@ -20,7 +23,7 @@
         </td>
         @if (Model.WithResponsible)
         {
-            <td>
+            <td class="@Long(item.Responsible)">
                 @(item.Responsible ?? "Nessuno")
                 @if (Display.Problem(item.ResponsibleState) is { } problem)
                 {

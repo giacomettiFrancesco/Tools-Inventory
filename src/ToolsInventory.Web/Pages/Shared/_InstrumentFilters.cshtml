@@ -15,7 +15,7 @@
         <div>
             <label class="form-label" for="@name">@label</label>
             <select class="form-select" id="@name" name="@name">
-                <option value="">Tutti</option>
+                <option value="">@(name == "ubicazione" ? "Tutte" : "Tutti")</option>
                 @foreach (var option in options)
                 {
                     <option value="@option.Id" selected="@selected.Contains(option.Id)">@option.Name@(option.IsActive ? "" : " (non più in uso)")</option>

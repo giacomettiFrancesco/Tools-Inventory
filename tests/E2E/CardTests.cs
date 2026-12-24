@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Playwright;
 using ToolsInventory.DevAuth;
 using Xunit;
@@ -47,6 +48,40 @@ public class CardTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         await page.FillAsync("#Date", "2026-12-01");
         await Assertions.Expect(due).ToContainTextAsync("con data 01/12/2026 e decisione Idoneo");
 
+        // The first answer comes late and badly: the second one stays.
+        var late = new TaskCompletionSource();
+        await page.RouteAsync("**/*data=2026-12-03", async route =>
+        {
+            await late.Task;
+            await route.AbortAsync();
+        });
+        await page.FillAsync("#Date", "2026-12-03");
+        await page.FillAsync("#Date", "2026-12-04");
+        await Assertions.Expect(due).ToContainTextAsync("con data 04/12/2026");
+        var ended = new TaskCompletionSource();
+        page.RequestFailed += (_, request) =>
+        {
+            if (request.Url.EndsWith("data=2026-12-03", StringComparison.Ordinal))
+            {
+                ended.TrySetResult();
+            }
+        };
+        late.SetResult();
+        await ended.Task;
+        await Assertions.Expect(due).ToContainTextAsync("con data 04/12/2026");
+        Assert.True(await page.EvaluateAsync<bool>("!!document.querySelector('[data-new-due]').closest('[aria-live=polite]') && !!(document.querySelector('[data-new-due]').compareDocumentPosition(document.querySelector('main button[type=submit]')) & Node.DOCUMENT_POSITION_FOLLOWING)"));
+
+        // What was foreseen is what happens.
+        var foreseen = (await due.InnerTextAsync())[..10];
+        await page.CheckAsync("#InTolerance-True");
+        await page.CheckAsync("#Suitable-True");
+        await page.SetInputFilesAsync("#Document", new FilePayload { Name = "c.pdf", MimeType = "application/pdf", Buffer = "%PDF-1.4\n%%EOF"u8.ToArray() });
+        await page.GetByRole(AriaRole.Button, new() { Name = "Registra", Exact = true }).ClickAsync();
+        await page.WaitForURLAsync("**?salvato=Taratura");
+        await Assertions.Expect(page.Locator("main > .alert-success")).ToContainTextAsync($"prossima scadenza {foreseen}.");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Registra taratura" }).ClickAsync();
+        await page.WaitForURLAsync("**/taratura");
+
         // Without an answer the page does not keep the due date of another day.
         await context.SetOfflineAsync(true);
         await page.FillAsync("#Date", "2026-12-02");
@@ -79,11 +114,42 @@ public class CardTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         await Assertions.Expect(page.Locator("#reason")).ToHaveValueAsync("Non si trova");
         await Assertions.Expect(page.Locator("#reason")).ToBeFocusedAsync();
 
+        // And one that is accepted, with the date proposed.
+        await using (var db = running.Database.NewContext())
+        {
+            await db.Database.ExecuteSqlRawAsync("UPDATE app.Instrument SET Condition = 1, ConditionSince = NULL, ConditionNote = NULL WHERE Id = 8;", TestContext.Current.CancellationToken);
+        }
+
+        await page.GotoAsync("/strumenti/8#to");
+        await page.SelectOptionAsync("#to", "Untraceable");
+        await page.FillAsync("#reason", "Non si trova");
+        await page.ClickAsync("text=Salva la condizione");
+        await page.WaitForURLAsync("**/strumenti/8?salvato=Condizione");
+        await Assertions.Expect(page.Locator("main")).ToContainTextAsync("Non rintracciabile dal");
+        Assert.False(await page.IsVisibleAsync("#reason"));
+
         await using var checking = await running.SignInAsync("gestore", ColorScheme.Dark);
         var open = await checking.NewPageAsync();
         await open.GotoAsync("/strumenti/7#to");
         await Assertions.Expect(open.Locator("#to")).ToBeVisibleAsync();
         Assert.Empty(await BrowserTests.ViolationsAsync(open));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-005")]
+    [Trait("Req", "NFR-08")]
+    public async Task At_four_times_the_size_the_card_does_not_scroll_sideways()
+    {
+        await using (var db = running.Database.NewContext())
+        {
+            await db.Database.ExecuteSqlRawAsync("UPDATE app.Instrument SET Condition = 6, ConditionSince = '2026-10-05' WHERE Id = 21;", TestContext.Current.CancellationToken);
+        }
+
+        await using var context = await running.SignInAsync("gestore");
+        var page = await context.NewPageAsync();
+        await page.SetViewportSizeAsync(320, 640);
+        await page.GotoAsync("/strumenti/21");
+        Assert.Equal(320, await page.EvaluateAsync<int>("document.documentElement.scrollWidth"));
     }
 
     [Fact]
@@ -126,6 +192,14 @@ public class CardTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         await elsewhere.ClickAsync();
         await WaitForQuestionAsync(2);
 
+        // A save that is stopped has saved nothing.
+        await page.RouteAsync("**/strumenti/9/modifica", route => route.Request.Method == "POST" ? route.FulfillAsync(new() { Status = 204 }) : route.ContinueAsync()); // The page stays, as when it is stopped.
+        await page.ClickAsync("main button[type=submit]");
+        await page.Keyboard.PressAsync("Escape");
+        await elsewhere.ClickAsync();
+        await WaitForQuestionAsync(3);
+        await page.UnrouteAsync("**/strumenti/9/modifica");
+
         // These two say by themselves what they do.
         await page.FillAsync("#Code", "STR-00009");
         await page.ClickAsync("main button[type=submit]");
@@ -135,7 +209,7 @@ public class CardTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         await page.GetByRole(AriaRole.Link, new() { Name = "Annulla", Exact = true }).ClickAsync();
         await page.WaitForURLAsync("**/strumenti/9");
         Assert.DoesNotContain("Da buttare", await page.InnerTextAsync("main"), StringComparison.Ordinal);
-        Assert.Equal(2, asked);
+        Assert.Equal(3, asked);
 
         async Task WaitForQuestionAsync(int count)
         {

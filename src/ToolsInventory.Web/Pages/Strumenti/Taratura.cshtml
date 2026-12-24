@@ -46,6 +46,10 @@ else if (Model.Errors.Count > 0)
                 </div>
             }
             <div class="col-sm-6"><partial name="_Field" model="Model.DateField" /></div>
+            @if (item.Condition != InstrumentCondition.Retired)
+            {
+                <p class="col-12 small mb-2" aria-live="polite">Nuova scadenza: <strong data-new-due>@Model.NewDueDate(Model.Input.Date)</strong></p>
+            }
             @foreach (var (name, legend, options, value) in Model.Choices)
             {
                 var error = Model.Errors.GetValueOrDefault(name);
@@ -79,7 +83,7 @@ else if (Model.Errors.Count > 0)
             <div id="Document-error" class="text-danger small" role="alert">@wrong</div>
             <ul class="list-group mt-2" aria-label="Certificati scelti" data-chosen hidden></ul>
         </div>
-        <p class="small mb-2">Controlla che i certificati ci siano tutti. Una taratura salvata non si modifica: se è sbagliata, il Gestore la annulla e se ne registra una nuova.</p>
+        <p class="small mb-2">Controlla che i certificati ci siano tutti: una taratura salvata non si modifica, si annulla e si rifà.</p>
         <input type="hidden" name="prossimo" autocomplete="off" />
         <button class="btn btn-primary" type="submit">Registra</button>
         <button class="btn btn-outline-primary" type="submit" data-next hidden></button>
@@ -96,10 +100,6 @@ else if (Model.Errors.Count > 0)
                 <div><dt>Scadenza attuale</dt><dd>@(item.DueDate is null ? "Nessuna" : Display.Date(item.DueDate))</dd></div>
                 <div><dt>Intervallo di taratura</dt><dd>@(!Model.Instrument!.SubjectToCalibration ? "Non soggetto a taratura" : Model.Instrument.IntervalMonths is { } months ? Display.Count(months, "mese", "mesi") : "Non indicato")</dd></div>
                 <div><dt>Ultima taratura valida</dt><dd>@(Model.Last is { } last ? $"{Display.Date(last.Date)}: {Display.Result(last.InTolerance).ToLowerInvariant()}, {Display.Decision(last.Suitable).ToLowerInvariant()}" : "Nessuna")</dd></div>
-                @if (item.Condition != InstrumentCondition.Retired)
-                {
-                    <div class="ti-facts-wide"><dt>Scadenza dopo questa taratura</dt><dd data-new-due>@Model.NewDueDate(Model.Input.Date)</dd></div>
-                }
             </dl>
         </div>
     </aside>

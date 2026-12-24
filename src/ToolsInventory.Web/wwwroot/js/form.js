@@ -13,6 +13,13 @@
   form.addEventListener("submit", () => (leaving = true));
   form.querySelector("[data-leave]").addEventListener("click", (event) => (leaving = !event.ctrlKey && !event.shiftKey && !event.metaKey));
   window.addEventListener("pageshow", () => (leaving = false));
+  // A save stopped by hand, or typing again while it goes: what is here has not been saved.
+  form.addEventListener("input", () => (leaving = false));
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      leaving = false;
+    }
+  });
   window.addEventListener("beforeunload", (event) => {
     if (!leaving && (form.dataset.unsaved === "yes" || content() !== first)) {
       event.preventDefault();
