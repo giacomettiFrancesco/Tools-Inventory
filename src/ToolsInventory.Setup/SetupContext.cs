@@ -78,7 +78,33 @@ internal static class SystemTool
     public static readonly string Services = Path.Combine(Environment.SystemDirectory, "sc.exe");
     public static readonly string Dism = Path.Combine(Environment.SystemDirectory, "dism.exe");
 
-    public static (int ExitCode, string Output) Try(string tool, params string[] arguments)
+    private const int AttemptsWhenBusy = 15;
+
+    public static (int ExitCode, string Output) Try(string tool, params string[] arguments) =>
+        tool == AppCmd ? WhenFree(() => Start(tool, arguments), () => Thread.Sleep(TimeSpan.FromSeconds(1))) : Start(tool, arguments);
+
+    /// <summary>
+    /// IIS has one configuration file for the whole server: while its console, a monitoring tool or another installation has it
+    /// open, a command is refused and has changed nothing. Waiting a moment is better than undoing an installation.
+    /// </summary>
+    internal static (int ExitCode, string Output) WhenFree(Func<(int ExitCode, string Output)> run, Action wait)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var result = run();
+            if (result.ExitCode == 0 || attempt == AttemptsWhenBusy || !IsBusy(result.Output))
+            {
+                return result;
+            }
+
+            wait();
+        }
+
+        // Shared or locked by somebody else, in the form in which appcmd writes the codes of Windows.
+        static bool IsBusy(string output) => output.Contains("80070020", StringComparison.Ordinal) || output.Contains("80070021", StringComparison.Ordinal);
+    }
+
+    private static (int ExitCode, string Output) Start(string tool, string[] arguments)
     {
         var start = new ProcessStartInfo(tool)
         {
