@@ -1,5 +1,6 @@
 @page "/strumenti/{id:int}/taratura"
 @using ToolsInventory.Application.Calibrations
+@using ToolsInventory.Domain.Instruments
 @model ToolsInventory.Web.Pages.Strumenti.TaraturaModel
 @{
     var item = Model.Item!;
@@ -32,31 +33,37 @@ else if (Model.Errors.Count > 0)
     <p class="alert alert-danger" role="alert">Non è stato salvato nulla. Correggi i campi segnalati<span data-without-script> e <strong>scegli di nuovo i PDF</strong></span>.</p>
 }
 @* Without scripts, after an answer of the server the PDFs must be chosen again. With them they stay, unless the number is another one: it may be written inside. *@
-<form method="post" enctype="multipart/form-data" class="row" data-calibration-form="@item.Id" data-keep-files="@(Model.Problem is null ? "yes" : null)">
+<form method="post" enctype="multipart/form-data" class="row g-4" data-calibration-form="@item.Id" data-keep-files="@(Model.Problem is null ? "yes" : null)">
     <div class="col-lg-7">
         <input type="hidden" name="RequestId" value="@Model.Input.RequestId" autocomplete="off" />
         <input type="hidden" name="Number" value="@Model.Input.Number" autocomplete="off" />
-        @if (Model.Input.Number is { } mine)
-        {
-            <p class="fs-5 mb-0">Numero della taratura: <strong data-number>@mine</strong></p>
-            <p class="form-text mt-0">È riservato a te per @RecordCalibration.Reservation.TotalHours ore: puoi scriverlo nel PDF.</p>
-        }
-        <partial name="_Field" model="Model.DateField" />
-        @foreach (var (name, legend, options, value) in Model.Choices)
-        {
-            var error = Model.Errors.GetValueOrDefault(name);
-            <fieldset class="mb-3" aria-describedby="@name-error">
-                <legend class="fs-6">@legend (obbligatorio)</legend>
-                @foreach (var (option, label) in options)
-                {
-                    <div class="form-check form-check-inline">
-                        <input class="form-check-input" type="radio" name="@name" id="@name-@option" value="@(option ? "true" : "false")" required checked="@(value == option)" />
-                        <label class="form-check-label" for="@name-@option">@label</label>
-                    </div>
-                }
-                <div id="@name-error" class="text-danger small">@error</div>
-            </fieldset>
-        }
+        <div class="row gx-4">
+            @if (Model.Input.Number is { } mine)
+            {
+                <div class="col-sm-6 mb-3">
+                    <p class="mb-0">Numero della taratura: <strong class="fs-4" data-number>@mine</strong></p>
+                    <p class="form-text mt-0 mb-0">È riservato a te per @RecordCalibration.Reservation.TotalHours ore: puoi scriverlo nel PDF.</p>
+                </div>
+            }
+            <div class="col-sm-6"><partial name="_Field" model="Model.DateField" /></div>
+            @foreach (var (name, legend, options, value) in Model.Choices)
+            {
+                var error = Model.Errors.GetValueOrDefault(name);
+                <div class="col-sm-6">
+                    <fieldset class="mb-3" aria-describedby="@name-error">
+                        <legend class="fs-6 mb-1">@legend (obbligatorio)</legend>
+                        @foreach (var (option, label) in options)
+                        {
+                            <div class="form-check form-check-inline mb-0">
+                                <input class="form-check-input" type="radio" name="@name" id="@name-@option" value="@(option ? "true" : "false")" required checked="@(value == option)" />
+                                <label class="form-check-label" for="@name-@option">@label</label>
+                            </div>
+                        }
+                        <div id="@name-error" class="text-danger small">@error</div>
+                    </fieldset>
+                </div>
+            }
+        </div>
         <div class="alert alert-warning" data-contradiction>
             <div class="form-check">
                 <input class="form-check-input" type="checkbox" id="Confirmed" name="Confirmed" value="true" checked="@Model.Input.Confirmed" aria-describedby="Confirmed-error" />
@@ -72,12 +79,30 @@ else if (Model.Errors.Count > 0)
             <div id="Document-error" class="text-danger small" role="alert">@wrong</div>
             <ul class="list-group mt-2" aria-label="Certificati scelti" data-chosen hidden></ul>
         </div>
-        <p>Controlla che i certificati ci siano tutti. Una taratura salvata non si modifica: se è sbagliata, il Gestore la annulla e se ne registra una nuova.</p>
+        <p class="small mb-2">Controlla che i certificati ci siano tutti. Una taratura salvata non si modifica: se è sbagliata, il Gestore la annulla e se ne registra una nuova.</p>
         <input type="hidden" name="prossimo" autocomplete="off" />
         <button class="btn btn-primary" type="submit">Registra</button>
         <button class="btn btn-outline-primary" type="submit" data-next hidden></button>
         <a class="btn btn-outline-secondary" href="/strumenti/@item.Id">Torna alla scheda</a>
+        <span class="ms-2" role="status" data-progress></span>
     </div>
+    <aside class="col-lg-5" aria-labelledby="strumento">
+        <div class="ti-recap">
+            <h2 class="fs-5" id="strumento">Lo strumento</h2>
+            <dl class="ti-facts">
+                <div><dt>Matricola</dt><dd>@(item.Serial ?? "Non indicata")</dd></div>
+                <div><dt>Ubicazione</dt><dd>@item.Location</dd></div>
+                <div><dt>Stato</dt><dd><partial name="_Status" model="item.Status" /></dd></div>
+                <div><dt>Scadenza attuale</dt><dd>@(item.DueDate is null ? "Nessuna" : Display.Date(item.DueDate))</dd></div>
+                <div><dt>Intervallo di taratura</dt><dd>@(!Model.Instrument!.SubjectToCalibration ? "Non soggetto a taratura" : Model.Instrument.IntervalMonths is { } months ? Display.Count(months, "mese", "mesi") : "Non indicato")</dd></div>
+                <div><dt>Ultima taratura valida</dt><dd>@(Model.Last is { } last ? $"{Display.Date(last.Date)}: {Display.Result(last.InTolerance).ToLowerInvariant()}, {Display.Decision(last.Suitable).ToLowerInvariant()}" : "Nessuna")</dd></div>
+                @if (item.Condition != InstrumentCondition.Retired)
+                {
+                    <div class="ti-facts-wide"><dt>Scadenza dopo questa taratura</dt><dd data-new-due>@Model.NewDueDate(Model.Input.Date)</dd></div>
+                }
+            </dl>
+        </div>
+    </aside>
 </form>
 @section Scripts {
     <script src="~/js/calibration.js" asp-append-version="true"></script>

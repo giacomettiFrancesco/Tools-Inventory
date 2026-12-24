@@ -329,14 +329,14 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await using var context = await running.SignInAsync("gestore");
         var page = await context.NewPageAsync();
         await page.GotoAsync("/strumenti/9/modifica");
-        foreach (var (ticked, expected) in new[] { (true, "Sì"), (false, "No"), (true, "Sì") })
+        foreach (var (ticked, expected) in new[] { (true, "12 mesi"), (false, "Non soggetto a taratura"), (true, "12 mesi") })
         {
             await page.GotoAsync("/strumenti/9/modifica");
             await page.SetCheckedAsync("#SubjectToCalibration", ticked);
             await page.FillAsync("#IntervalMonths", "12");
             await page.ClickAsync("main button[type=submit]");
             await page.WaitForURLAsync("**/strumenti/9?salvato=Dati");
-            Assert.Equal(expected, await page.Locator("tr", new() { HasText = "Soggetto a taratura" }).Locator("td").InnerTextAsync());
+            Assert.Equal(expected, await page.Locator(".ti-facts div", new() { HasText = "Intervallo di taratura" }).Locator("dd").InnerTextAsync());
         }
     }
 
