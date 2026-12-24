@@ -165,11 +165,12 @@ public sealed partial class SqlLoginScriptTests : IAsyncLifetime
     [Trait("Req", "SEC-18")]
     public async Task What_the_instance_can_record_does_not_contain_the_passwords()
     {
+        // Only of this connection: what the other tests do in the meantime would push it out of the memory of the session.
         var session = TestDatabase.NewName();
         await RunAsync(
             $"""
-            CREATE EVENT SESSION [{session}] ON SERVER ADD EVENT sqlserver.rpc_starting(SET collect_statement=(1)), ADD EVENT sqlserver.rpc_completed(SET collect_statement=(1)), ADD EVENT sqlserver.sql_batch_starting(SET collect_batch_text=(1)),
-                ADD EVENT sqlserver.sql_batch_completed(SET collect_batch_text=(1)), ADD EVENT sqlserver.sql_statement_starting(SET collect_statement=(1)), ADD EVENT sqlserver.sp_statement_starting(SET collect_statement=(1))
+            CREATE EVENT SESSION [{session}] ON SERVER ADD EVENT sqlserver.rpc_starting(SET collect_statement=(1) WHERE sqlserver.session_id = {_connection.ServerProcessId}), ADD EVENT sqlserver.rpc_completed(SET collect_statement=(1) WHERE sqlserver.session_id = {_connection.ServerProcessId}), ADD EVENT sqlserver.sql_batch_starting(SET collect_batch_text=(1) WHERE sqlserver.session_id = {_connection.ServerProcessId}),
+                ADD EVENT sqlserver.sql_batch_completed(SET collect_batch_text=(1) WHERE sqlserver.session_id = {_connection.ServerProcessId}), ADD EVENT sqlserver.sql_statement_starting(SET collect_statement=(1) WHERE sqlserver.session_id = {_connection.ServerProcessId}), ADD EVENT sqlserver.sp_statement_starting(SET collect_statement=(1) WHERE sqlserver.session_id = {_connection.ServerProcessId})
                 ADD TARGET package0.ring_buffer(SET max_memory=(8192)) WITH (MAX_DISPATCH_LATENCY=1 SECONDS);
             ALTER EVENT SESSION [{session}] ON SERVER STATE = START;
             """);
