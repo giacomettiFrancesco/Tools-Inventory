@@ -8,7 +8,8 @@ using Microsoft.Extensions.Options;
 namespace ToolsInventory.DevAuth;
 
 /// <summary>
-/// Signs in the user named by the X-Dev-User header or, for a browser, by the DevUser setting. It issues the same
+/// Signs in the user named by the X-Dev-User header or, for a browser, by the address (gestore.localhost) or by the DevUser
+/// setting. With the address a demonstration shows several roles side by side, in one browser. It issues the same
 /// claims a Windows ticket carries (SIDs, not roles), so the role mapping under test is the real one.
 /// </summary>
 public sealed class SimulatedAuthenticationHandler(
@@ -21,7 +22,7 @@ public sealed class SimulatedAuthenticationHandler(
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        var login = Request.Headers[HeaderName].FirstOrDefault() ?? configuration["DevUser"];
+        var login = Request.Headers[HeaderName].FirstOrDefault() ?? FromAddress(Request.Host.Host) ?? configuration["DevUser"];
         if (string.IsNullOrEmpty(login))
         {
             return Task.FromResult(AuthenticateResult.NoResult());
@@ -42,4 +43,8 @@ public sealed class SimulatedAuthenticationHandler(
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, SchemeName));
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, SchemeName)));
     }
+
+    /// <summary>Browsers take every name under "localhost" to this machine by themselves.</summary>
+    private static string? FromAddress(string host) =>
+        host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase) ? host[..^".localhost".Length].ToLowerInvariant() : null;
 }

@@ -57,6 +57,8 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 
 **Interfaccia, seconda parte:** chiusa (tag `v0.15.0`), pull request n. 15 (DEC-089…091). PDF conservati dopo un errore, registro modifiche in italiano, elenchi leggibili in finestre strette.
 
+**Dimostrazione:** dati inventati e percorso per mostrare l'applicativo (DEC-092), in [DEMO.md](DEMO.md).
+
 **Prova su un server:** la guida è in [PROVA-SERVER.md](PROVA-SERVER.md), con e senza dominio.
 
 **Prossimo passo:** le risposte del committente a D16, D19 e D20 in [DOMANDE.md](DOMANDE.md), prima dell'import definitivo.
