@@ -25,7 +25,7 @@ public class PageTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         });
         await page.GotoAsync("/export");
         var excel = page.GetByRole(AriaRole.Button, new() { Name = "Scarica in Excel", Exact = true });
-        var status = page.Locator("[data-download-status]");
+        var status = page.Locator("#export [data-download-status]");
         await excel.FocusAsync();
         await page.Keyboard.PressAsync("Enter");
         await Assertions.Expect(status).ToContainTextAsync("Preparo il file");
@@ -52,7 +52,7 @@ public class PageTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         await using var context = await running.SignInAsync("lettore");
         var page = await context.NewPageAsync();
         await page.GotoAsync("/export");
-        var alert = page.Locator("[data-download-status] [role=alert]");
+        var alert = page.Locator("#export [data-download-status] [role=alert]");
         var csv = page.Locator("button[value=Csv]");
         await page.FillAsync("#titolo", "Da non perdere");
         await page.SelectOptionAsync("#contenuto-file", "InstrumentsAndHistory");

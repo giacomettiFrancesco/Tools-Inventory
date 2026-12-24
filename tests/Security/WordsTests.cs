@@ -444,6 +444,7 @@ public class WordsTests
     [InlineData(false, true, "comando configure", "rimuovi l'installazione")]
     public async Task What_to_do_about_certificate_and_exceptions_is_what_setup_can_do(bool isTest, bool clearMail, string advice, string other)
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The certificate is in the store of Windows.");
         await using var site = await Site.StartAsync();
         await using var scope = site.App.Services.CreateAsyncScope();
         var services = scope.ServiceProvider;
