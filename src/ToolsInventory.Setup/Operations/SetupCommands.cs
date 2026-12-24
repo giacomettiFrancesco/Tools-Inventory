@@ -3,7 +3,6 @@ using System.Net.Sockets;
 using System.Security.Principal;
 using Microsoft.Data.SqlClient;
 using ToolsInventory.Infrastructure;
-using ToolsInventory.Infrastructure.Administration;
 using ToolsInventory.Infrastructure.Persistence;
 using ToolsInventory.Setup.Steps;
 

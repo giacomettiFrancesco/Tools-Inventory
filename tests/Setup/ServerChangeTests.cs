@@ -1,12 +1,9 @@
 using System.Diagnostics;
 using System.IO.Compression;
-using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Data.SqlClient;
-using ToolsInventory.Infrastructure;
-using ToolsInventory.Infrastructure.Persistence;
 using ToolsInventory.Setup;
 using ToolsInventory.Setup.Operations;
 using ToolsInventory.Setup.Steps;

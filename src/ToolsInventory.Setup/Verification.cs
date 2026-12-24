@@ -7,7 +7,6 @@ using System.Text;
 using System.Xml.Linq;
 using Microsoft.Data.SqlClient;
 using ToolsInventory.Infrastructure;
-using ToolsInventory.Infrastructure.Persistence;
 using ToolsInventory.Setup.Operations;
 using ToolsInventory.Setup.Steps;
 

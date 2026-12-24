@@ -12,7 +12,6 @@ namespace ToolsInventory.Setup.Operations;
 
 /// <summary>What the database says about the installation it belongs to.</summary>
 /// <param name="InstallationId">Identifier.</param>
-/// <param name="IsTestCopy">A test environment.</param>
 /// <param name="ActiveHost">The server that may write.</param>
 /// <param name="Epoch">Grows at every activation.</param>
 /// <param name="MaintenanceOn">Nobody writes.</param>
@@ -21,7 +20,7 @@ namespace ToolsInventory.Setup.Operations;
 /// <param name="Settings">The answers of the server that was installed last, to propose them to another one.</param>
 /// <param name="Applied">Migrations of the schema.</param>
 public sealed record InstallationFacts(
-    Guid InstallationId, bool IsTestCopy, string ActiveHost, int Epoch, bool MaintenanceOn, string? MaintenanceMessage, DateTime? RetiredAt, SetupAnswers? Settings,
+    Guid InstallationId, string ActiveHost, int Epoch, bool MaintenanceOn, string? MaintenanceMessage, DateTime? RetiredAt, SetupAnswers? Settings,
     IReadOnlyList<string> Applied);
 
 /// <param name="Owner">May change the schema and read everything.</param>
@@ -173,14 +172,14 @@ public sealed class InstallationDatabase
 #pragma warning disable CA2100 // One of two constants.
         await using var command = new SqlCommand(
             $"""
-            SELECT InstallationId, IsTestCopy, ActiveHost, ActivationEpoch, MaintenanceOn, MaintenanceMessage, RetiredAt, {settings},
+            SELECT InstallationId, ActiveHost, ActivationEpoch, MaintenanceOn, MaintenanceMessage, RetiredAt, {settings},
                 (SELECT STRING_AGG(CAST(MigrationId AS nvarchar(max)), ',') FROM ops.MigrationHistory) FROM ops.Installation
             """, connection);
 #pragma warning restore CA2100
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return !await reader.ReadAsync(cancellationToken) ? null : new InstallationFacts(
-            reader.GetGuid(0), reader.GetBoolean(1), reader.GetString(2), reader.GetInt32(3), reader.GetBoolean(4), reader.IsDBNull(5) ? null : reader.GetString(5),
-            reader.IsDBNull(6) ? null : reader.GetDateTime(6), reader.IsDBNull(7) ? null : SettingsOf(reader.GetString(7)), reader.IsDBNull(8) ? [] : reader.GetString(8).Split(','));
+            reader.GetGuid(0), reader.GetString(1), reader.GetInt32(2), reader.GetBoolean(3), reader.IsDBNull(4) ? null : reader.GetString(4),
+            reader.IsDBNull(5) ? null : reader.GetDateTime(5), reader.IsDBNull(6) ? null : SettingsOf(reader.GetString(6)), reader.IsDBNull(7) ? [] : reader.GetString(7).Split(','));
     }
 
     /// <summary>

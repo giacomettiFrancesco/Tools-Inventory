@@ -10,7 +10,6 @@ using ToolsInventory.Application.Mail;
 using ToolsInventory.DevAuth;
 using ToolsInventory.Infrastructure;
 using ToolsInventory.Infrastructure.Administration;
-using ToolsInventory.Tests.Integration;
 using Xunit;
 
 namespace ToolsInventory.Tests.Security;

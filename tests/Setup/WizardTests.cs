@@ -1,6 +1,4 @@
-using System.Drawing;
 using System.Drawing.Imaging;
-using System.Windows.Forms;
 using ToolsInventory.Setup;
 using ToolsInventory.Setup.Wizard;
 using Xunit;
