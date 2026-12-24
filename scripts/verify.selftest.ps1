@@ -4,7 +4,7 @@
   Shows that each custom check of verify.ps1 reports bad data and accepts good data. Called by verify.ps1 -SelfTest.
 #>
 $ErrorActionPreference = 'Stop'
-Import-Module "$PSScriptRoot/checks.psm1" -Force
+Import-Module "$PSScriptRoot/checks.psm1", "$PSScriptRoot/release.psm1" -Force
 $root = Split-Path $PSScriptRoot
 $work = Join-Path ([IO.Path]::GetTempPath()) "ti-verify-$([guid]::NewGuid().ToString('N'))"
 $script:failures = 0
@@ -44,6 +44,16 @@ try {
   Expect 'the development host in the package fails' 'DevAuth' @(Test-PackageContent "$work/bad")
   New-Item -ItemType Directory "$work/empty" | Out-Null
   Expect 'an empty package fails' 'does not contain' @(Test-PackageContent "$work/empty")
+
+  Put 'clean/a.dll' '/_/src/A.cs'; Put 'dirty/a.dll' 'C:\Somebody\repo\src\A.cs'
+  Expect 'a release without folders of this computer passes' '' @(Test-LocalPaths "$work/clean" 'C:\Somebody')
+  Expect 'a folder of this computer in the release fails' 'Somebody' @(Test-LocalPaths "$work/dirty" 'C:\Somebody')
+  Put 'a.deps.json' '{ "libraries": { "ToolsInventory.Web/1.0.0": { "type": "project" }, "MailKit/4.18.2": { "type": "package" }, "runtimepack.Some.Runtime/10.0.1": { "type": "runtimepack" } } }'
+  $shipped = Get-ShippedComponents "$work/a.deps.json"
+  Expect 'what is shipped is read from the program' '^MailKit 4.18.2, Some.Runtime 10.0.1$' @(($shipped | ForEach-Object { "$($_.Id) $($_.Version)" }) -join ', ')
+  Put 'sbom.json' '{ "metadata": { "component": { "bom-ref": "all" } }, "components": [ { "name": "MailKit", "version": "4.18.2", "bom-ref": "m" }, { "name": "xunit.v3", "version": "4.0.4", "bom-ref": "x" } ], "dependencies": [ { "ref": "all", "dependsOn": [ "m", "x" ] }, { "ref": "x" } ] }'
+  Limit-Sbom "$work/sbom.json" $shipped
+  Expect 'the SBOM of the release has only what is shipped' '^MailKit$' @(@(Get-SbomPackages "$work/sbom.json").Id -join ',')
 
   Put 'brief.md' "| FR-001 | Elenco | 1 | Criterio |`n| FR-050 | Import | 5 | Criterio |"
   Put 'tests/A.cs' '[Trait("Req", "FR-050")]'

@@ -1,0 +1,19 @@
+TOOLS INVENTORY: COMPONENTI DI TERZI / THIRD-PARTY COMPONENTS
+
+Tools Inventory contiene i componenti elencati qui sotto, ognuno con la sua licenza. I testi sono in fondo.
+
+Alcuni file di Microsoft non hanno una licenza libera. Si distribuiscono solo come parte di questo programma, alle condizioni di
+Microsoft riportate qui sotto. Chi riceve e usa questo programma accetta quelle condizioni: tra l'altro, non può estrarre quei file per
+distribuirli da soli, né decompilarli. Sono:
+- Microsoft.Data.SqlClient.SNI.dll: licenza MICROSOFT.DATA.SQLCLIENT.SNI LIBRARY;
+- il runtime .NET dentro ToolsInventory.Setup.exe, PresentationNative_cor3.dll, wpfgfx_cor3.dll, vcruntime140_cor3.dll: licenza
+  MICROSOFT .NET LIBRARY;
+- D3DCompiler_47_cor3.dll: licenza di Windows SDK, https://learn.microsoft.com/legal/windows-sdk/license
+Tools Inventory non è un prodotto Microsoft, né è approvato da Microsoft.
+
+Tools Inventory contains the components listed below, each under its own licence. The texts are at the end.
+
+Some files of Microsoft are not under an open source licence. They are distributed only as part of this program, under the terms of
+Microsoft reproduced below. Whoever receives and uses this program agrees to those terms: among other things, those files may not be
+taken out and distributed on their own, nor decompiled. They are the ones named in the list above.
+Tools Inventory is not a product of Microsoft and is not endorsed by Microsoft.

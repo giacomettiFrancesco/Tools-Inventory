@@ -77,7 +77,9 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 
 **Accesso senza credenziali:** `scripts/test-signin.ps1` prova a entrare nel pacchetto vero installato su IIS, a ogni richiesta verso `main`. Nessuno entra.
 
-**Finestre di Setup:** rifatte in WPF sul branch `feat/setup-windows`, versione 0.23.0 (DEC-137). Il motore non cambia. Una prova preme i pulsanti e installa davvero su IIS; un'altra controlla su ogni pagina contrasto, tastiera, nomi per i lettori di schermo e testi tagliati. Da provare in una vera sessione di Desktop remoto.
+**Finestre di Setup:** rifatte in WPF, unite con la pull request n. 28, versione 0.23.0 (DEC-137). Il motore non cambia. Una prova preme i pulsanti e installa davvero su IIS; un'altra controlla su ogni pagina contrasto, tastiera, nomi per i lettori di schermo e testi tagliati. Da provare in una vera sessione di Desktop remoto.
+
+**Rilascio su GitHub:** scritto sul branch `feat/release`, versione 0.23.1 (DEC-138). Licenze dentro il pacchetto, SBOM esatto, nessun percorso della macchina di sviluppo. Provato anche l'aggiornamento diretto dalla 0.15.0 alla 0.23.0.
 
 **Prova su un server:** la guida è in [PROVA-SERVER.md](PROVA-SERVER.md), con e senza dominio.
 
