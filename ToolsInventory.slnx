@@ -12,6 +12,9 @@
   <Folder Name="/tests/Benchmarks/">
     <Project Path="tests/Benchmarks/ToolsInventory.Benchmarks.csproj" />
   </Folder>
+  <Folder Name="/tests/Directory/">
+    <Project Path="tests/Directory/ToolsInventory.Tests.Directory.csproj" />
+  </Folder>
   <Folder Name="/tests/E2E/">
     <Project Path="tests/E2E/ToolsInventory.Tests.E2E.csproj" />
   </Folder>
