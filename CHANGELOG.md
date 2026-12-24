@@ -4,13 +4,13 @@ Le versioni sotto la 1.0 servono per le prove. La 1.0 arriva dopo quelle nel dom
 
 ## 0.23.1
 
+- Quando la connessione a SQL Server cade durante una lettura, il sito ne apre davvero un'altra. Prima a volte riusava quella caduta, e la pagina diceva che il servizio non era disponibile.
 - Il pacchetto contiene i testi delle licenze di tutti i componenti, e un SBOM con solo ciò che viene distribuito.
 
 ## 0.23.0
 
 - Setup ha finestre nuove: un argomento per pagina, errori accanto ai campi, prova della connessione a SQL Server, un esito per ogni passo.
 - La verifica finale non segnala più un errore inesistente quando l'attività pianificata si sta ancora chiudendo.
-- Se la connessione a SQL Server cade durante una lettura, la pagina si apre lo stesso anche quando il server è sotto sforzo.
 
 ## 0.22.0
 

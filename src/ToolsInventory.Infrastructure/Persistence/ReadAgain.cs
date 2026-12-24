@@ -43,7 +43,9 @@ internal sealed class ReadAgain(ExecutionStrategyDependencies dependencies) : IE
             }
             catch (Exception error) when (alone && MayBegin(attempt, error, seen.HasHappened))
             {
-                // Another connection.
+                var broken = _context.GetService<IRelationalConnection>();
+                broken.Close();
+                Replace(broken);
             }
         }
     }
@@ -62,10 +64,19 @@ internal sealed class ReadAgain(ExecutionStrategyDependencies dependencies) : IE
             }
             catch (Exception error) when (alone && MayBegin(attempt, error, seen.HasHappened) && !cancellationToken.IsCancellationRequested)
             {
-                // Another connection.
+                var broken = _context.GetService<IRelationalConnection>();
+                await broken.CloseAsync();
+                Replace(broken);
             }
         }
     }
+
+    /// <summary>
+    /// The driver ends a connection that has died a moment later, on another thread. The same object opened again in the meantime would
+    /// be closed by that late end, or taken for one still open: measured on Linux, one time out of seventy. A new object has no past.
+    /// </summary>
+    private static void Replace(IRelationalConnection connection) =>
+        connection.SetDbConnection((DbConnection)((ICloneable)connection.DbConnection).Clone(), contextOwnsConnection: true); // With its password, that its text no longer has.
 
     /// <summary>Only a connection that had been established: with SQL Server stopped, trying again would make everybody wait for longer.</summary>
     private static bool MayBegin(int attempt, Exception error, bool wasOpen) => attempt < Attempts && (error as SqlException ?? error.InnerException as SqlException) switch

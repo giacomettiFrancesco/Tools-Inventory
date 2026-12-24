@@ -94,6 +94,37 @@ public class ReadAgainTests
         Assert.Equal((7, 2), (read, attempts));
     }
 
+    /// <summary>
+    /// The driver ends it a moment later, on another thread: the same object, opened again, would be closed by that late end. Seen on
+    /// Linux, one time out of seventy.
+    /// </summary>
+    [Fact]
+    public async Task The_next_attempt_never_uses_the_connection_that_has_died()
+    {
+        await using var database = await InventoryDatabase.CreateAsync(null, Token);
+        await using var db = Site(database);
+        var used = new List<System.Data.Common.DbConnection>();
+        var read = await db.Database.CreateExecutionStrategy().ExecuteAsync(
+            async token =>
+            {
+                used.Add(db.Database.GetDbConnection());
+                await db.Database.OpenConnectionAsync(token);
+                if (used.Count == 1)
+                {
+                    await using var closed = new SqlConnection(database.ConnectionString);
+                    await using var command = new SqlCommand("SELECT 1", closed);
+                    await command.ExecuteReaderAsync(token); // Nobody has closed the other one.
+                }
+
+                await used[0].CloseAsync(); // The late end.
+                return await db.Installations.CountAsync(token);
+            },
+            Token);
+        Assert.Equal((1, 2), (read, used.Count));
+        Assert.NotSame(used[0], used[1]);
+        await db.Database.CloseConnectionAsync();
+        Assert.Equal(1, await db.Installations.CountAsync(Token)); // The context goes on as before.
+    }
     /// <summary>The driver uses the same exception: with everything busy, asking again would only make it worse.</summary>
     [Fact]
     public async Task Who_has_waited_for_a_free_connection_does_not_wait_again()
