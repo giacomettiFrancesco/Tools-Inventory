@@ -36,7 +36,7 @@
         @foreach (var document in item.Documents)
         {
             <div>
-                <a href="/tarature/@item.Id/documenti/@document.Number" target="_blank" rel="noopener">@document.FileName</a>
+                <a class="@(document.FileName.Length <= 40 ? "ti-file" : null)" href="/tarature/@item.Id/documenti/@document.Number" target="_blank" rel="noopener">@document.FileName</a>
                 <small class="text-body-secondary">@Display.Size(document.Size)</small>
                 <a href="/tarature/@item.Id/documenti/@document.Number?scarica=true" aria-label="Scarica @document.FileName">Scarica</a>
             </div>

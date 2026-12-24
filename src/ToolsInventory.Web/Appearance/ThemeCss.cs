@@ -33,9 +33,10 @@ public static class ThemeCss
         AppendFonts(css, values.Font);
         css.Append(":root,[data-bs-theme=light]{color-scheme:light;");
         Append(css, values.LightPalette());
-        css.Append("}\n[data-bs-theme=dark]{color-scheme:dark;");
+        // Only on the screen: paper is white, whatever the theme of who prints.
+        css.Append("}\n@media screen{[data-bs-theme=dark]{color-scheme:dark;");
         Append(css, values.DarkPalette());
-        css.Append("}\n");
+        css.Append("}}\n");
         return css.ToString();
     }
 
