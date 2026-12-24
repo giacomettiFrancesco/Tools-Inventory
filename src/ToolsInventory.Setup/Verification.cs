@@ -37,7 +37,9 @@ public sealed class Verification(SetupContext context)
     private readonly SetupAnswers _answers = context.Answers;
 
     /// <summary>How long a site may take to start.</summary>
-    public TimeSpan StartTimeout { get; init; } = TimeSpan.FromSeconds(30);
+    public TimeSpan StartTimeout { get; init; } = DefaultStartTimeout;
+
+    public static TimeSpan DefaultStartTimeout { get; } = TimeSpan.FromSeconds(30);
 
     /// <param name="cancellationToken">Cancellation.</param>
     /// <param name="except">Checks left out. For the tests: a run of the jobs takes seconds and most faults have nothing to do with it.</param>

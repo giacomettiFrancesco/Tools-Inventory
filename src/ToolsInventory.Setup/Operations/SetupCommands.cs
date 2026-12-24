@@ -45,6 +45,9 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
     /// <summary>False only in the tests: leaves the server as a power failure would.</summary>
     public bool UndoOnFailure { get; init; } = true;
 
+    /// <summary>How long the site may take to start. Shorter only in the tests of a version that never starts.</summary>
+    public TimeSpan StartTimeout { get; init; } = Verification.DefaultStartTimeout;
+
     /// <summary>FR-071: maintenance, copy of the database, new version beside the old one, schema, switch, verification.</summary>
     public async Task<SetupOutcome> UpdateAsync(CancellationToken cancellationToken)
     {
@@ -1101,13 +1104,13 @@ public sealed class SetupCommands(SetupContext requested, SetupJournal journal, 
         }
     }
 
-    private static async Task<IReadOnlyList<string>> FaultsAsync(SetupContext context, CancellationToken cancellationToken) =>
-        [.. (await new Verification(context).RunAsync(cancellationToken, NotDuringChange)).Where(r => r.Status == CheckStatus.Failed).Select(r => r.Id)];
+    private async Task<IReadOnlyList<string>> FaultsAsync(SetupContext context, CancellationToken cancellationToken) =>
+        [.. (await new Verification(context) { StartTimeout = StartTimeout }.RunAsync(cancellationToken, NotDuringChange)).Where(r => r.Status == CheckStatus.Failed).Select(r => r.Id)];
 
     /// <summary>A fault that was there before does not prevent a change, which may be made to repair it.</summary>
     private async Task RequireNoNewFaultAsync(SetupContext to, IReadOnlyList<string> before, CancellationToken cancellationToken)
     {
-        var failed = (await new Verification(to).RunAsync(cancellationToken, NotDuringChange)).Where(r => r.Status == CheckStatus.Failed && !before.Contains(r.Id)).ToList();
+        var failed = (await new Verification(to) { StartTimeout = StartTimeout }.RunAsync(cancellationToken, NotDuringChange)).Where(r => r.Status == CheckStatus.Failed && !before.Contains(r.Id)).ToList();
         if (failed.Count > 0)
         {
             throw new InvalidOperationException($"la verifica non è riuscita: {string.Join("; ", failed.Select(r => $"{r.Name}: {r.Detail}"))}");
