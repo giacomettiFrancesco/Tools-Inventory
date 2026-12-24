@@ -106,10 +106,13 @@ try {
   $out = & $setup install --answers $file
   Assert 'the installation completes by itself and passes its verification' ($LASTEXITCODE -eq 0) $out
   Copy-Item "$Data\*" "$work\data\import" -Recurse
+  # Without Active Directory nobody can be recognised, and the import rightly refuses to guess.
+  $rows = Import-Csv "$Data\instruments.csv" -Delimiter ';'; $rows | ForEach-Object { $_.responsible_login = '' }
+  $rows | Export-Csv "$work\data\import\instruments.csv" -Delimiter ';' -UseQuotes AsNeeded -Encoding utf8
   Invoke-Task 'import'
   $report = Wait-Until { Test-Path "$work\data\import-report\import-*.xlsx" } 300
   $documents = Invoke-Sql 'SELECT COUNT(*) FROM app.CalibrationDocument'
-  Assert "the history is imported: $(Invoke-Sql 'SELECT COUNT(*) FROM app.Instrument') instruments, $(Invoke-Sql 'SELECT COUNT(*) FROM app.Calibration') calibrations, $documents documents" ($report -and $documents -gt 0) (Get-Content "$work\data\logs\jobs-*.log" -Tail 10)
+  Assert "the history is imported: $(Invoke-Sql 'SELECT COUNT(*) FROM app.Instrument') instruments, $(Invoke-Sql 'SELECT COUNT(*) FROM app.Calibration') calibrations, $documents documents" ($report -and [int]$documents -gt 0) (Get-Content "$work\data\logs\jobs-*.log" -Tail 10)
   # What the panel would do by looking for groups and people in Active Directory, that is not here.
   Invoke-Sql @"
 INSERT INTO app.RoleMapping (Role, GroupSid, GroupName) VALUES (1, 'S-1-5-32-544', N'Prova'), (3, 'S-1-5-32-544', N'Prova');

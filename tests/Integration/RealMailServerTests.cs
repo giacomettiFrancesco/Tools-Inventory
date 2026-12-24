@@ -35,7 +35,7 @@ public class RealMailServerTests
         var reminder = await ArrivedAsync(person);
         var summary = await ArrivedAsync(manager);
         Assert.Contains("CAL-001", reminder.TextBody, StringComparison.Ordinal);
-        Assert.Contains("Calibro à 150 mm &lt;prova&gt;", reminder.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains(System.Net.WebUtility.HtmlEncode("Calibro à 150 mm <prova>"), reminder.HtmlBody, StringComparison.Ordinal);
         Assert.Contains("CAL-001", summary.TextBody, StringComparison.Ordinal);
         Assert.Equal("strumenti@example.invalid", ((MailboxAddress)Assert.Single(reminder.From)).Address);
         // Written by the server: how the message has reached it.

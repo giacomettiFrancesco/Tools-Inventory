@@ -1,0 +1,66 @@
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace ToolsInventory.Infrastructure.Persistence;
+
+/// <summary>
+/// The driver replaces a broken connection by itself when it notices in time. If it breaks in the very moment in which it is used,
+/// for example while SQL Server restarts, whoever opens a page would be told that the service is not available. Here what was only
+/// reading is done again at once, on another connection. Never inside a transaction, nor on a connection that somebody holds open:
+/// there the first part would be lost.
+/// </summary>
+internal sealed class ReadAgain(ExecutionStrategyDependencies dependencies) : IExecutionStrategy
+{
+    private const int Attempts = 3;
+
+    /// <summary>From this class on, SQL Server or the driver has closed the connection.</summary>
+    private const byte Closed = 20;
+    private readonly DbContext _context = dependencies.CurrentContext.Context;
+
+    /// <summary>
+    /// Entity Framework also reads a whole result at once when it may have to begin again. It asks while it prepares its services: the
+    /// connection is taken alone, because <see cref="DbContext.Database"/> needs those same services, and the two would wait for each
+    /// other for ever.
+    /// </summary>
+    public bool RetriesOnFailure => _context.GetService<IRelationalConnection>() is { CurrentTransaction: null } connection
+        && connection.DbConnection.State == System.Data.ConnectionState.Closed;
+    public TResult Execute<TState, TResult>(TState state, Func<DbContext, TState, TResult> operation, Func<DbContext, TState, ExecutionResult<TResult>>? verifySucceeded)
+    {
+        var alone = RetriesOnFailure; // Before the operation opens the connection.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return operation(_context, state);
+            }
+            catch (Exception error) when (alone && MayBegin(attempt, error))
+            {
+                // Another connection.
+            }
+        }
+    }
+
+    public async Task<TResult> ExecuteAsync<TState, TResult>(
+        TState state, Func<DbContext, TState, CancellationToken, Task<TResult>> operation, Func<DbContext, TState, CancellationToken, Task<ExecutionResult<TResult>>>? verifySucceeded,
+        CancellationToken cancellationToken = default)
+    {
+        var alone = RetriesOnFailure; // Before the operation opens the connection.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await operation(_context, state, cancellationToken);
+            }
+            catch (Exception error) when (alone && MayBegin(attempt, error) && !cancellationToken.IsCancellationRequested)
+            {
+                // Another connection.
+            }
+        }
+    }
+
+    /// <summary>Only a connection that had been established: with SQL Server stopped, trying again would make everybody wait for longer.</summary>
+    private static bool MayBegin(int attempt, Exception error) => attempt < Attempts
+        && (error as SqlException ?? error.InnerException as SqlException) is { Class: >= Closed } cut && cut.ClientConnectionId != Guid.Empty;
+}
