@@ -185,6 +185,9 @@ public sealed class GenerateExport(ICaller caller, IExportStore store, ReadExpor
         new("Annullata, motivo", ColumnKind.Text, 24),
     ];
 
+    /// <summary>The history has always these, whatever has been chosen for the instruments.</summary>
+    public static IReadOnlyList<string> HistoryColumnNames { get; } = [.. HistoryColumns.Select(c => c.Header)];
+
     /// <param name="definition">What to export.</param>
     /// <param name="only">Rows chosen by hand, or null for all of them.</param>
     /// <param name="format">Format.</param>
@@ -259,7 +262,7 @@ public sealed class GenerateExport(ICaller caller, IExportStore store, ReadExpor
         details.Add(withHistory ? $"Strumenti: {instruments.Count}. Tarature: {history}" : $"Strumenti: {instruments.Count}");
         var record = new ExportRecord(
             "list", valid.Title, format.ToString(), only is null ? filters : $"{filters}; righe scelte a mano",
-            valid.Content == ExportContent.History ? [.. HistoryColumns.Select(c => c.Header)] : [.. fields.Select(f => f.Label)], listed + history);
+            valid.Content == ExportContent.History ? HistoryColumnNames : [.. fields.Select(f => f.Label)], listed + history);
         return await maker.MakeAsync(record, details, sections, valid.Landscape, format, output, cancellationToken);
     }
 

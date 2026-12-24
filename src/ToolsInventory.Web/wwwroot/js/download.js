@@ -16,19 +16,39 @@
       }
     });
   };
-  const say = (form, text, kind) => {
-    let place = form.querySelector("[data-download-status]");
-    if (!place) {
-      place = document.createElement("div");
-      place.dataset.downloadStatus = "";
-      form.append(place);
+  // Where each form speaks. Made at once and then only filled: a screen reader says what changes in a place that it knows
+  // already, and may not notice one that arrives with its text. Below the line of the buttons, that so stays where it is.
+  const places = new Map();
+  for (const form of new Set([...buttons()].map((button) => button.form))) {
+    const place = form.querySelector("[data-download-status]") ?? document.createElement("div");
+    place.dataset.downloadStatus = "";
+    place.classList.add("ti-download");
+    const [status, alert] = ["status", "alert"].map((role) => {
+      const part = document.createElement("div");
+      part.setAttribute("role", role);
+      return part;
+    });
+    place.replaceChildren(status, alert);
+    if (!place.isConnected) {
+      (form.closest(".ti-bar") ?? form).after(place);
     }
 
-    const message = document.createElement("p");
-    message.className = kind ? `alert alert-${kind}` : "form-text";
-    message.setAttribute("role", kind === "danger" ? "alert" : "status");
-    message.textContent = text;
-    place.replaceChildren(message);
+    places.set(form, { status, alert });
+  }
+
+  const say = (form, text, isProblem) => {
+    for (const { status, alert } of places.values()) {
+      status.textContent = "";
+      alert.textContent = "";
+      alert.className = "";
+    }
+
+    const { status, alert } = places.get(form);
+    if (isProblem) {
+      alert.className = "alert alert-danger";
+    }
+
+    (isProblem ? alert : status).textContent = text;
   };
   // The name decided by the server, in the form with every character when there is one.
   const nameOf = (disposition) => {
@@ -66,7 +86,7 @@
 
     const form = event.target;
     const body = new FormData(form, button);
-    document.querySelectorAll("[data-download-status]").forEach((old) => old.replaceChildren());
+
     hold(true);
     say(form, "Preparo il file: con molti dati serve circa mezzo minuto.");
     try {
@@ -75,12 +95,12 @@
       if (response.ok && disposition.startsWith("attachment")) {
         const name = nameOf(disposition);
         save(await response.blob(), name);
-        say(form, `File pronto: ${name}`);
+        say(form, `File scaricato: ${name}`);
       } else {
-        say(form, reasonOf(new DOMParser().parseFromString(await response.text(), "text/html"), response.status), "danger");
+        say(form, reasonOf(new DOMParser().parseFromString(await response.text(), "text/html"), response.status), true);
       }
     } catch {
-      say(form, "Il file non è arrivato: controlla la connessione e riprova.", "danger");
+      say(form, "Il file non è arrivato: controlla la connessione e riprova.", true);
     }
 
     hold(false);
