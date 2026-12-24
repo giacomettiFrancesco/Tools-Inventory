@@ -121,6 +121,9 @@ jobs:
       - name: The same with logins of SQL Server
         if: matrix.part == 'rest'
         run: pwsh -NoProfile -File scripts/test-release.ps1 -SqlLogins
+      - name: Nobody gets in without credentials
+        if: matrix.part == 'rest'
+        run: pwsh -NoProfile -File scripts/test-signin.ps1
 
   # The other job prepares IIS and the Hosting Bundle by itself, because its tests need them before Setup. Here Setup does it.
   clean-server:
