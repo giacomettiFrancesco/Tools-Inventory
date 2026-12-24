@@ -1,5 +1,6 @@
 using Microsoft.Data.SqlClient;
 using ToolsInventory.Infrastructure.Persistence;
+using ToolsInventory.Setup;
 using ToolsInventory.Setup.Operations;
 using ToolsInventory.TestData;
 using Xunit;
@@ -81,6 +82,42 @@ public sealed class SqlRightsTests
             {
                 File.Delete(file); // The instance of the tests is on this machine.
             }
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "FR-071")]
+    public async Task A_copy_that_cannot_be_put_back_says_why_also_when_the_database_does_not_open_again()
+    {
+        var name = TestDatabase.NewName();
+        var context = new SetupContext(new SetupAnswers
+        {
+            SiteHost = "",
+            CertificateThumbprint = "",
+            WebAccount = "",
+            JobsAccount = "",
+            AdministratorsGroup = "",
+            SqlServer = new SqlConnectionStringBuilder(TestDatabase.ServerConnectionString).DataSource,
+            Database = name,
+            AllowUntrustedSqlCertificate = true,
+        }, Payload.Named("0"));
+        await Installation.ExecuteAsync("master", $"CREATE DATABASE [{name}];");
+        var data = await Installation.SqlAsync<string>("master", $"SELECT physical_name FROM sys.master_files WHERE database_id = DB_ID(N'{name}') AND type = 0");
+        try
+        {
+            var database = InstallationDatabase.Chosen(context);
+            var copy = await database.BackupAsync(null, Token);
+            var error = await Assert.ThrowsAsync<SqlException>(() => database.RestoreAsync(copy, () =>
+            {
+                File.Delete(copy);
+                File.Move(data, data + ".x"); // The disk, for example, is no longer there.
+            }, Token));
+            Assert.Contains(Path.GetFileName(copy), error.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Move(data + ".x", data);
+            await Installation.ExecuteAsync("master", $"ALTER DATABASE [{name}] SET ONLINE; DROP DATABASE [{name}];");
         }
     }
 

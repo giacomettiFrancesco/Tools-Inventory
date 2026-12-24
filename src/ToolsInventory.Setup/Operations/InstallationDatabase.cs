@@ -294,7 +294,15 @@ public sealed class InstallationDatabase
         }
         catch (SqlException)
         {
-            await ExecuteAsync(connection, $"IF DATABASEPROPERTYEX(N'{name}', 'Status') = 'OFFLINE' ALTER DATABASE [{name}] SET ONLINE;", CancellationToken.None);
+            try
+            {
+                await ExecuteAsync(connection, $"IF DATABASEPROPERTYEX(N'{name}', 'Status') = 'OFFLINE' ALTER DATABASE [{name}] SET ONLINE;", CancellationToken.None);
+            }
+            catch (Exception error) when (error is SqlException or InvalidOperationException)
+            {
+                // What counts is why the copy has not come back.
+            }
+
             throw;
         }
     }
