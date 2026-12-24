@@ -783,3 +783,17 @@ td.ti-now {
 .input-group > .form-control-color {
   flex: 0 0 3.5rem;
 }
+
+/* On a line of its own below the buttons of a list, only when there is something to say */
+.ti-download {
+  flex-basis: 100%;
+}
+
+.ti-download:empty {
+  display: none;
+}
+
+.ti-download > p {
+  margin: 0;
+  text-align: end;
+}

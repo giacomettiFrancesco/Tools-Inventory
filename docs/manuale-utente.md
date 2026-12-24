@@ -1,6 +1,6 @@
 # Tools Inventory, manuale utente
 
-Versione 0.15 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail, export e pannello di amministrazione.
+Versione 0.16 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail, export e pannello di amministrazione.
 
 `[DA VERIFICARE]` indica ciò che si può confermare solo sull'ambiente reale.
 
@@ -152,7 +152,7 @@ Tipi, reparti e ubicazioni servono prima di creare uno strumento.
 1. Apri **Elenchi** e scegli **Tipi di strumento**, **Reparti** o **Ubicazioni**.
 2. Scrivi il nome in **Nuova voce** e premi **Aggiungi**. Per un tipo puoi indicare l'**Intervallo predefinito, in mesi**.
 
-Per correggere una voce, modificala nella sua riga e premi **Salva** in quella riga. Le voci non si eliminano: togli la spunta da **Utilizzabile** e non si potranno più scegliere. Gli strumenti che le usano le conservano.
+Per correggere una voce premi **Modifica** nella sua riga, correggi e premi **Salva**. Si modifica una voce alla volta. Il numero accanto alla voce apre gli strumenti che la usano. Le voci non si eliminano: togli la spunta da **Utilizzabile** e non si potranno più scegliere. Gli strumenti che le usano le conservano.
 
 Cambiare l'intervallo di un tipo non modifica gli strumenti esistenti.
 
@@ -232,16 +232,16 @@ Le mail partono solo dopo che l'Amministratore le ha accese. Il programma prepar
 
 ## Esportare in Excel, PDF o CSV
 
-**Da un elenco.** In **Strumenti** o in **Scadenziario** filtra come ti serve, poi scegli **Excel**, **PDF** o **CSV**. Il file contiene le stesse righe, nello stesso ordine. Da **Strumenti** puoi avere anche l'elenco per responsabile e lo storico delle tarature.
+**Da un elenco.** In **Strumenti** o in **Scadenziario** filtra come ti serve, poi scegli **Excel**, **PDF** o **CSV**. Il file contiene le stesse righe, nello stesso ordine. Mentre lo prepara, la pagina lo dice: non serve premere di nuovo. Da **Strumenti** puoi avere anche l'elenco per responsabile e lo storico delle tarature.
 
 **Scegliendo tutto.** Apri **Export**.
-1. In **Nuova condizione su** scegli un campo e premi **Aggiungi**. Completa la condizione e premi **Aggiorna l'anteprima**. Finché è da completare non conta.
+1. In **Nuova condizione su** scegli un campo e premi **Aggiungi**. Completa la condizione, per un elenco spuntando una o più voci, e premi **Aggiorna l'anteprima**. Finché è da completare non conta.
 2. Spunta le colonne e ordinale con **Su** e **Giù**.
-3. Scegli titolo, contenuto, pagina e ordine, poi scarica il file.
+3. Scegli titolo, contenuto, pagina e ordine. I pulsanti per scaricare il file sono in alto a destra, in **3. Il file**.
 
 Per esportare solo alcune righe, spuntale nell'anteprima: la scelta resta anche cambiando pagina.
 
-**Modelli.** Scrivi un nome e premi **Salva il modello**: conserva condizioni, colonne, ordine e titolo, e ogni volta ricalcola i dati. Li ritrovi in **Modelli**. Solo un Gestore può condividerne uno con tutti.
+**Modelli.** Scrivi un nome e premi **Salva il modello**: conserva condizioni, colonne, ordine e titolo, e ogni volta ricalcola i dati. I primi cinque sono in cima a **Export**, tutti in **Modelli**: da lì **Excel** e **PDF** danno subito il file. Solo un Gestore può condividerne uno con tutti.
 
 **Scheda di uno strumento.** Nella scheda premi **Scheda in PDF**: contiene tutto lo storico, anche le tarature annullate.
 

@@ -106,6 +106,15 @@ public class PageTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         await page.WaitForURLAsync("**salvato=true*");
         Assert.Empty(await BrowserTests.ViolationsAsync(page));
 
+        // The same words below the buttons of the lists.
+        foreach (var path in (string[])["/strumenti", "/scadenziario"])
+        {
+            await page.GotoAsync(path);
+            await page.RunAndWaitForDownloadAsync(() => page.GetByRole(AriaRole.Button, new() { Name = "CSV", Exact = true }).ClickAsync());
+            await Assertions.Expect(page.Locator(".ti-download")).ToContainTextAsync("File pronto:");
+            Assert.Empty(await BrowserTests.ViolationsAsync(page));
+        }
+
         foreach (var path in (string[])["/export", "/export/modelli"])
         {
             await page.GotoAsync(path);

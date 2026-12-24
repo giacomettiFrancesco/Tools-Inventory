@@ -38,6 +38,7 @@ Dopo circa un minuto gli strumenti sono nel sito, e in `C:\ProgramData\ToolsInve
 ### Un quarto d'ora prima
 
 - Apri le quattro schede e tieni pronto un PDF qualunque da allegare.
+- Usa un browser **in italiano**: il formato delle date e "Scegli file" seguono la sua lingua. Se è in inglese, chiudi Edge e aprilo con `Start-Process msedge '--lang=it'`.
 - Ingrandisci il browser al 125% se si proietta.
 - Prova una volta il percorso, poi riparti con `-Fresh`.
 

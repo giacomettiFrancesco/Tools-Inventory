@@ -59,6 +59,8 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 
 **Dimostrazione:** dati inventati e percorso per mostrare l'applicativo (DEC-092), in [DEMO.md](DEMO.md).
 
+**Interfaccia, terza parte:** scritta sul branch `feat/ux-3`, versione 0.16.0 (DEC-093…100). Tutte le pagine riviste dal vivo a 1366×768: ricerca rapida, elenchi compatti, scheda con le tarature in vista, registrazione in una schermata, export più diretto, pannello che dice che cosa fare.
+
 **Prova su un server:** la guida è in [PROVA-SERVER.md](PROVA-SERVER.md), con e senza dominio.
 
 **Prossimo passo:** le risposte del committente a D16, D19 e D20 in [DOMANDE.md](DOMANDE.md), prima dell'import definitivo.
