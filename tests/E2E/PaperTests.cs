@@ -43,6 +43,11 @@ public class PaperTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         Assert.True(found > 0 || path is "/elenchi/tipi" or "/admin", $"{path} has neither codes nor dates.");
         Assert.Equal("", broken);
 
+        // Also with a font much wider than the usual one.
+        await page.EvaluateAsync("document.documentElement.style.setProperty('--ti-font', 'Verdana, sans-serif')");
+        Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= window.innerWidth"), $"{path} is wider than the sheet with a wide font.");
+        Assert.Equal("", (await WholeAsync(page)).Broken);
+
         // The colours of the light theme, although this person has the dark one.
         Assert.Equal("rgb(255, 255, 255)", await page.EvaluateAsync<string>("getComputedStyle(document.body).backgroundColor"));
         await using var light = await running.SignInAsync(user);
