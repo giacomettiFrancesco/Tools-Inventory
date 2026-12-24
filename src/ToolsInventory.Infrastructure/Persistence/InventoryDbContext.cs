@@ -37,6 +37,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<Installation> Installations => Set<Installation>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<RoleMapping> RoleMappings => Set<RoleMapping>();
+    public DbSet<CalibrationNumber> CalibrationNumbers => Set<CalibrationNumber>();
     public DbSet<JobRun> JobRuns => Set<JobRun>();
     public DbSet<Setting> Settings => Set<Setting>();
     public DbSet<ExportTemplateRow> ExportTemplates => Set<ExportTemplateRow>();
@@ -251,6 +252,15 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
 
     private static void ConfigureSystem(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<CalibrationNumber>(e =>
+        {
+            e.ToTable("CalibrationNumber");
+            e.HasKey(x => x.Number);
+            e.Property(x => x.Number).ValueGeneratedNever();
+            e.Property(x => x.PersonSid).HasMaxLength(SidLength).IsUnicode(false);
+            e.Property(x => x.ReservedUntil).HasPrecision(0);
+            e.HasOne<Instrument>().WithMany().HasForeignKey(x => x.InstrumentId).OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<Setting>(e =>
         {
             e.ToTable("Setting", t => t.HasCheckConstraint("CK_Setting_Json", "ISJSON([Value]) = 1"));

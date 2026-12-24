@@ -161,24 +161,29 @@ public class CalibrationHttpTests
         // The history of the previous application goes on from its last number.
         await using var site = await StartAsync(
             "INSERT INTO app.Calibration (Id, InstrumentId, Number, Date, Origin, CreatedAt) VALUES (1, 1, 22031, '2020-01-01', 2, '2020-01-01'), (2, 1, NULL, '2020-01-02', 2, '2020-01-02'), (3, 1, NULL, '2020-01-03', 2, '2020-01-03');");
-        Assert.Contains("data-number>22032<", (await site.GetAsync("operatore", Page)).RawBody, StringComparison.Ordinal);
+        Assert.Equal("22032", await OpenAsync(site, "operatore", Page));
+        // Whoever opens the form keeps the number, for one instrument: also after a mistake, and if they open it again.
+        Assert.Equal("22033", await OpenAsync(site, "gestore", Page));
+        Assert.Equal("22034", await OpenAsync(site, "operatore", "/strumenti/2/taratura"));
+        Assert.Contains("data-number>22032<", (await RecordAsync(site, "operatore", ("Date", ""))).RawBody, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.Redirect, (await RecordAsync(site, "operatore")).Status);
         Assert.Contains("Taratura n. 22032 registrata", (await site.GetAsync("operatore", "/strumenti/1?salvato=Taratura")).Body, StringComparison.Ordinal);
 
-        // Somebody else had the page open with the same number: the PDF may carry it, so nothing is changed in silence.
+        // A number of somebody else: the PDF may carry it, so nothing is changed in silence.
         var refused = await RecordAsync(site, "gestore", ("Number", "22032"));
-        Assert.Contains("il numero 22032 è stato usato", refused.Body, StringComparison.Ordinal);
+        Assert.Contains("il numero 22032 è stato assegnato", refused.Body, StringComparison.Ordinal);
         Assert.Contains("data-number>22033<", refused.RawBody, StringComparison.Ordinal);
         // Said also when the form comes back for another reason: at the second sending nobody would notice the new number.
         var corrected = await RecordAsync(site, "gestore", ("Number", "22032"), ("Date", ""));
-        Assert.All(["il numero 22032 è stato usato", "Obbligatoria"], text => Assert.Contains(text, corrected.Body, StringComparison.Ordinal));
+        Assert.All(["il numero 22032 è stato assegnato", "Obbligatoria"], text => Assert.Contains(text, corrected.Body, StringComparison.Ordinal));
         Assert.Contains("La pagina non è valida", (await RecordAsync(site, "gestore", ("Number", ""))).Body, StringComparison.Ordinal);
+        Assert.Contains("il numero 22034 è stato assegnato", (await RecordAsync(site, "operatore", ("Number", "22034"))).Body, StringComparison.Ordinal); // Kept for another instrument.
 
         // A voided one keeps its number.
         await using var db = site.Database.NewContext();
         var id = await db.Calibrations.Where(c => c.Number == 22032).Select(c => c.Id).SingleAsync(Token);
         await site.PostAsync("gestore", $"/tarature/{id}/annulla", ("reason", "Prova"));
-        Assert.Equal(HttpStatusCode.Redirect, (await RecordAsync(site, "operatore")).Status);
+        Assert.Equal(HttpStatusCode.Redirect, (await RecordAsync(site, "gestore")).Status);
         Assert.Equal([22031, 22032, 22033], await db.Calibrations.Where(c => c.Number != null).Select(c => c.Number!.Value).Order().ToListAsync(Token));
     }
 
@@ -198,22 +203,102 @@ public class CalibrationHttpTests
         Assert.Contains("già tarato, con la n. 2", back.Body, StringComparison.Ordinal);
         Assert.DoesNotContain("Ora tocca a questo", back.Body, StringComparison.Ordinal);
 
+        // "After" means later, although a number that was left over is lower.
+        await site.ExecuteAsync("INSERT INTO app.Calibration (Id, InstrumentId, Number, Date, InTolerance, Suitable, Origin, OperatorSid, CreatedAt) VALUES (50, 1, 9, '2020-01-01', 1, 1, 1, 'S', '2020-01-01');");
+        Assert.Contains("già tarato, con la n. 2", (await site.GetAsync("operatore", "/strumenti/2/taratura?dopo=1&numero=9")).Body, StringComparison.Ordinal);
+
         await site.ExecuteAsync("UPDATE app.Instrument SET Condition = 3 WHERE Id = 2;");
         Assert.Contains("è dismesso", (await site.GetAsync("operatore", "/strumenti/2/taratura")).Body, StringComparison.Ordinal); // Before choosing the PDFs.
+        Assert.Contains("è dismesso", (await SendAsync(site, "operatore", "/strumenti/2/taratura", Fields(("Number", "")), "certificato.pdf", Pdf)).Body, StringComparison.Ordinal);
     }
 
     [Theory]
     [Trait("Req", "FR-020")]
     [InlineData("ON")] // As in the databases made by Setup.
     [InlineData("OFF")]
-    public async Task Two_people_who_save_together_never_get_the_same_number(string snapshot)
+    public async Task People_who_record_together_all_succeed_each_with_its_own_number(string snapshot)
     {
-        await using var site = await StartAsync($"ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT {snapshot} WITH ROLLBACK IMMEDIATE;");
-        var together = await Task.WhenAll(((string[])["operatore", "gestore", "operatore", "gestore"]).Select(user => RecordAsync(site, user, ("Number", "1"))));
-        Assert.Single(together, r => r.Status == HttpStatusCode.Redirect);
-        Assert.All(together.Where(r => r.Status != HttpStatusCode.Redirect), r => Assert.Contains("il numero 1 è stato usato", r.Body, StringComparison.Ordinal));
+        await using var site = await StartAsync(
+            $"""
+            INSERT INTO app.Instrument (Id, Code, Description, TypeId, DepartmentId, LocationId, SubjectToCalibration, IntervalMonths, Condition)
+            SELECT n, CONCAT(N'ALTRO-', n), N'Calibro', 1, 1, 1, 1, 12, 1 FROM (VALUES (3), (4), (5), (6), (7), (8)) v(n);
+            ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT {snapshot} WITH ROLLBACK IMMEDIATE;
+            """);
+        var pages = Enumerable.Range(1, 8).SelectMany(i => ((string[])["operatore", "gestore"]).Select(user => (User: user, Page: $"/strumenti/{i}/taratura"))).ToList();
+        // All of them open the form, and only then all of them save.
+        var open = await Task.WhenAll(pages.Select(async p => (p.User, p.Page, Number: await OpenAsync(site, p.User, p.Page))));
+        Assert.Equal(Enumerable.Range(1, 16), open.Select(o => int.Parse(o.Number, CultureInfo.InvariantCulture)).Order());
+        var saved = await Task.WhenAll(open.Select(o => SendAsync(site, o.User, o.Page, Fields(("Number", o.Number)), "certificato.pdf", Pdf)));
+        Assert.All(saved, r => Assert.Equal(HttpStatusCode.Redirect, r.Status));
+
         await using var db = site.Database.NewContext();
-        Assert.Equal(1, await db.Calibrations.CountAsync(Token));
+        Assert.Equal(Enumerable.Range(1, 16), await db.Calibrations.Select(c => c.Number!.Value).Order().ToListAsync(Token));
+        Assert.Equal("17", await OpenAsync(site, "operatore", Page));
+        Assert.Equal(1, await db.CalibrationNumbers.CountAsync(Token)); // The used ones are not kept twice.
+    }
+
+    [Fact]
+    [Trait("Req", "FR-020")]
+    public async Task A_number_that_nobody_used_goes_to_the_next_one()
+    {
+        await using var site = await StartAsync();
+        Assert.Equal(("1", "2"), (await OpenAsync(site, "operatore", Page), await OpenAsync(site, "gestore", Page)));
+        await site.ExecuteAsync("UPDATE app.CalibrationNumber SET ReservedUntil = DATEADD(minute, -1, SYSUTCDATETIME()) WHERE Number = 1;");
+
+        // Late, but nobody has taken it meanwhile: it is still good.
+        Assert.Contains("Obbligatoria", (await RecordAsync(site, "operatore", ("Number", "1"), ("Date", ""))).Body, StringComparison.Ordinal);
+        await site.ExecuteAsync("UPDATE app.CalibrationNumber SET ReservedUntil = DATEADD(minute, -1, SYSUTCDATETIME()) WHERE Number = 1;");
+        Assert.Equal("1", await OpenAsync(site, "gestore", "/strumenti/2/taratura"));
+        Assert.Contains("il numero 1 è stato assegnato", (await RecordAsync(site, "operatore", ("Number", "1"))).Body, StringComparison.Ordinal);
+
+        // After an import the numbers go on from there: one left over from before would look like one of the old application.
+        await site.ExecuteAsync(
+            """
+            UPDATE app.CalibrationNumber SET ReservedUntil = DATEADD(minute, -1, SYSUTCDATETIME());
+            INSERT INTO app.Calibration (Id, InstrumentId, Number, Date, Origin, CreatedAt) VALUES (1, 1, 500, '2020-01-01', 2, '2020-01-01');
+            """);
+        Assert.Equal("501", await OpenAsync(site, "operatore", Page));
+
+        // Also for whoever has the form open while the import runs: the files may have that very number.
+        await site.ExecuteAsync("INSERT INTO app.Calibration (Id, InstrumentId, Number, Date, Origin, CreatedAt) VALUES (2, 1, 600, '2020-01-02', 2, '2020-01-02');");
+        var refused = await RecordAsync(site, "operatore", ("Number", "501"));
+        Assert.Contains("il numero 501 è stato assegnato", refused.Body, StringComparison.Ordinal);
+        Assert.Contains("data-number>601<", refused.RawBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-020")]
+    public async Task A_number_belongs_to_one_person_and_stays_theirs_while_they_save()
+    {
+        await using var site = await StartAsync("ALTER TABLE app.CalibrationDocument ADD CONSTRAINT CK_Provoked CHECK (FileName <> N'certificato.pdf');");
+        Assert.Equal("1", await OpenAsync(site, "operatore", Page));
+        Assert.Contains("il numero 1 è stato assegnato", (await RecordAsync(site, "gestore", ("Number", "1"))).Body, StringComparison.Ordinal); // Not used yet, and already not theirs.
+        Assert.Contains("il numero 5000 è stato assegnato", (await RecordAsync(site, "gestore", ("Number", "5000"))).Body, StringComparison.Ordinal); // Invented.
+
+        // Kept again when the form is opened again, and when the saving begins: from then on nobody else can be shown it.
+        const string late = "UPDATE app.CalibrationNumber SET ReservedUntil = DATEADD(minute, -1, SYSUTCDATETIME()) WHERE Number = 1;";
+        await using var db = site.Database.NewContext();
+        foreach (var act in (Func<Task>[])[() => OpenAsync(site, "operatore", Page), () => RecordAsync(site, "operatore", ("Number", "1"))])
+        {
+            await site.ExecuteAsync(late);
+            await act();
+            Assert.InRange(await db.CalibrationNumbers.Where(n => n.Number == 1).Select(n => n.ReservedUntil).SingleAsync(Token), DateTime.UtcNow.AddHours(11), DateTime.UtcNow.AddHours(13));
+        }
+
+        // A page from before the update, or left open for days: nobody has the number, so it is still good.
+        await site.ExecuteAsync("ALTER TABLE app.CalibrationDocument DROP CONSTRAINT CK_Provoked; DELETE FROM app.CalibrationNumber;");
+        Assert.Equal(HttpStatusCode.Redirect, (await RecordAsync(site, "operatore", ("Number", "1"))).Status);
+    }
+    [Fact]
+    [Trait("Req", "FR-020")]
+    public async Task No_number_is_kept_for_what_cannot_be_recorded()
+    {
+        await using var site = await StartAsync("UPDATE app.Instrument SET Condition = 3 WHERE Id = 2;");
+        Assert.Equal(HttpStatusCode.NotFound, (await site.GetAsync("operatore", "/strumenti/99/taratura")).Status);
+        Assert.DoesNotContain("data-number", (await site.GetAsync("operatore", "/strumenti/2/taratura")).RawBody, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Forbidden, (await site.GetAsync("lettore", Page)).Status);
+        await using var db = site.Database.NewContext();
+        Assert.False(await db.CalibrationNumbers.AnyAsync(Token));
     }
 
     [Fact]
@@ -246,7 +331,7 @@ public class CalibrationHttpTests
     public async Task The_same_form_sent_twice_makes_one_calibration()
     {
         await using var site = await StartAsync();
-        var fields = Fields(("Number", "1"));
+        var fields = Fields(("Number", await OpenAsync(site, "operatore", Page)));
         var together = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => SendAsync(site, "operatore", Page, fields, "certificato.pdf", Pdf)));
         Assert.All(together, r => Assert.Equal(HttpStatusCode.Redirect, r.Status));
         Assert.Equal(HttpStatusCode.Redirect, (await SendAsync(site, "operatore", Page, fields, "certificato.pdf", Pdf)).Status);
@@ -495,6 +580,10 @@ public class CalibrationHttpTests
         return fields;
     }
 
+    /// <summary>Opens the form, as a browser does, and returns the number that it shows. One that nobody has if there is no form.</summary>
+    internal static async Task<string> OpenAsync(Site site, string user, string page) =>
+        System.Text.RegularExpressions.Regex.Match((await site.GetAsync(user, page)).RawBody, "data-number>([0-9]+)<") is { Success: true } shown ? shown.Groups[1].Value : "9999999";
+
     private static Task<Reply> RecordAsync(Site site, string user, params (string Name, string Value)[] changes) =>
         SendAsync(site, user, Page, Fields(changes), "certificato.pdf", Pdf);
 
@@ -505,9 +594,7 @@ public class CalibrationHttpTests
     {
         if (!fields.ContainsKey("Number"))
         {
-            // The one that the page would propose now.
-            await using var db = site.Database.NewContext();
-            fields["Number"] = $"{(await db.Calibrations.MaxAsync(c => c.Number, Token) ?? 0) + 1}";
+            fields["Number"] = await OpenAsync(site, user, page);
         }
 
         var form = new MultipartFormDataContent();

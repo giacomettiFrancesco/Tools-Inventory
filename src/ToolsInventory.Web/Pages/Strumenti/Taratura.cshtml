@@ -36,7 +36,11 @@ else if (Model.Errors.Count > 0)
     <div class="col-lg-7">
         <input type="hidden" name="RequestId" value="@Model.Input.RequestId" autocomplete="off" />
         <input type="hidden" name="Number" value="@Model.Input.Number" autocomplete="off" />
-        <p class="fs-5">Numero della taratura: <strong data-number>@Model.Input.Number</strong></p>
+        @if (Model.Input.Number is { } mine)
+        {
+            <p class="fs-5 mb-0">Numero della taratura: <strong data-number>@mine</strong></p>
+            <p class="form-text mt-0">È riservato a te per @RecordCalibration.Reservation.TotalHours ore: puoi scriverlo nel PDF.</p>
+        }
         <partial name="_Field" model="Model.DateField" />
         @foreach (var (name, legend, options, value) in Model.Choices)
         {

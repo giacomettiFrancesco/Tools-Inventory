@@ -68,8 +68,20 @@ public interface ICalibrationStore
     /// <summary>What a form already received has recorded, or null.</summary>
     Task<SentCalibration?> FindRequestAsync(Guid requestId, CancellationToken cancellationToken);
 
-    /// <summary>One more than the highest, voided and imported ones included.</summary>
-    Task<int> NextNumberAsync(CancellationToken cancellationToken);
+    /// <summary>
+    /// Keeps a number for whoever is filling in the form of an instrument, and gives back the same one if they open it again.
+    /// It is one that somebody has let expire without using it, or one more than the highest, voided and imported ones included.
+    /// </summary>
+    /// <param name="instrumentId">Instrument.</param>
+    /// <param name="wanted">The one that the form already shows: kept again if nobody else has it.</param>
+    /// <param name="personSid">Person.</param>
+    /// <param name="now">Now, in UTC.</param>
+    /// <param name="until">After this, and if it has not been used, it may go to somebody else.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    Task<int> ReserveNumberAsync(int instrumentId, int? wanted, string personSid, DateTime now, DateTime until, CancellationToken cancellationToken);
+
+    /// <summary>The number is kept for this person and this instrument, and nobody has used it.</summary>
+    Task<bool> HoldsNumberAsync(int number, int instrumentId, string personSid, CancellationToken cancellationToken);
 
     Task<InstrumentCondition?> ConditionOfAsync(int instrumentId, CancellationToken cancellationToken);
 
@@ -102,15 +114,43 @@ public sealed class RecordCalibration(
 {
     public const string DocumentField = "Document";
     public const int MaximumDocuments = 10;
+
+    /// <summary>A working day. Then whoever opens a form may get the number, if it has not been used.</summary>
+    public static readonly TimeSpan Reservation = TimeSpan.FromHours(12);
     public const string Retired = "Lo strumento è dismesso: per registrare una taratura cambia prima la sua condizione.";
     private static readonly DateOnly Oldest = new(1970, 1, 1);
     private static readonly byte[] PdfSignature = "%PDF-"u8.ToArray();
 
-    /// <summary>For the page that shows the form: the number that the next calibration will have.</summary>
-    public Task<int> ProposeNumberAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// For the page that shows the form: the number that this calibration will have. It is kept for the person, who may write it
+    /// in the PDF and take their time, while others record theirs (DEC-087).
+    /// </summary>
+    /// <param name="instrumentId">Instrument.</param>
+    /// <param name="shown">The number that the form already shows. Another one comes back only if somebody else has it.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    public async Task<int> ReserveNumberAsync(int instrumentId, int? shown, CancellationToken cancellationToken)
     {
         caller.Demand(Operation.RecordCalibration);
-        return store.NextNumberAsync(cancellationToken);
+        var number = 0;
+        var now = time.GetUtcNow().UtcDateTime;
+        await unitOfWork.RunAsync(
+            Operation.RecordCalibration,
+            async token =>
+            {
+                await EnsureMayBeCalibratedAsync(instrumentId, token);
+                number = await store.ReserveNumberAsync(instrumentId, shown, caller.Sid, now, now + Reservation, token);
+            },
+            cancellationToken);
+        return number;
+    }
+
+    private async Task EnsureMayBeCalibratedAsync(int instrumentId, CancellationToken cancellationToken)
+    {
+        var condition = await store.ConditionOfAsync(instrumentId, cancellationToken) ?? throw new BusinessRuleException("Lo strumento non esiste.");
+        if (condition == InstrumentCondition.Retired)
+        {
+            throw new BusinessRuleException(Retired);
+        }
     }
 
     /// <summary>Returns the identifier of the calibration. The same form sent twice returns the same one.</summary>
@@ -147,6 +187,13 @@ public sealed class RecordCalibration(
             return already;
         }
 
+        // Kept again before the documents start, which may take long: meanwhile nobody else must be shown this number.
+        if (await ReserveNumberAsync(instrumentId, input.Number, cancellationToken) != input.Number)
+        {
+            // It may have been used a moment ago by this same form.
+            return await AlreadyRecordedAsync(input.RequestId, content, cancellationToken) ?? throw new BusinessRuleException(NumberTaken(input.Number.Value));
+        }
+
         var id = 0;
         try
         {
@@ -154,16 +201,10 @@ public sealed class RecordCalibration(
                 Operation.RecordCalibration,
                 async token =>
                 {
-                    var condition = await store.ConditionOfAsync(instrumentId, token) ?? throw new BusinessRuleException("Lo strumento non esiste.");
-                    if (condition == InstrumentCondition.Retired)
+                    await EnsureMayBeCalibratedAsync(instrumentId, token);
+                    if (!await store.HoldsNumberAsync(input.Number.Value, instrumentId, caller.Sid, token))
                     {
-                        throw new BusinessRuleException(Retired);
-                    }
-
-                    var number = await store.NextNumberAsync(token);
-                    if (number != input.Number)
-                    {
-                        // Reading the number waits for whoever is saving, and that may have been this same form.
+                        // It may have been used a moment ago by this same form.
                         if (await AlreadyRecordedAsync(input.RequestId, content, token) is { } same)
                         {
                             id = same;
@@ -177,7 +218,7 @@ public sealed class RecordCalibration(
                         new Calibration
                         {
                             InstrumentId = instrumentId,
-                            Number = number,
+                            Number = input.Number,
                             Date = content.Date,
                             InTolerance = input.InTolerance,
                             Suitable = input.Suitable,
@@ -234,7 +275,7 @@ public sealed class RecordCalibration(
 
     /// <summary>Never changed in silence: the number may already be printed in the PDF.</summary>
     public static string NumberTaken(int number) =>
-        $"Questi dati NON sono stati salvati: nel frattempo il numero {number} è stato usato per un'altra taratura. Il nuovo numero è qui sotto: se compare nei PDF correggili, poi sceglili di nuovo e premi Registra.";
+        $"Questi dati NON sono stati salvati: nel frattempo il numero {number} è stato assegnato a un'altra taratura. Il nuovo numero è qui sotto: se compare nei PDF correggili, poi sceglili di nuovo e premi Registra.";
 
     private Dictionary<string, string> Problems(CalibrationInput input, string? notes)
     {

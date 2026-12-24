@@ -69,3 +69,12 @@ public sealed class AuditEntry
     public string? After { get; init; }
     public required string RequestId { get; init; }
 }
+
+/// <summary>A number kept for a calibration that somebody is recording. It goes away once the calibration has it.</summary>
+public sealed class CalibrationNumber
+{
+    public int Number { get; init; }
+    public required string PersonSid { get; init; }
+    public int InstrumentId { get; init; }
+    public DateTime ReservedUntil { get; init; }
+}
