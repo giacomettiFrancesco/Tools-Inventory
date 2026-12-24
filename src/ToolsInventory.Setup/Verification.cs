@@ -34,6 +34,7 @@ public sealed class Verification(SetupContext context)
     private static readonly TimeSpan SiteTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan JobTimeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan JobPatience = TimeSpan.FromSeconds(5);
     private readonly SetupAnswers _answers = context.Answers;
 
     /// <summary>How long a site may take to start.</summary>
@@ -464,13 +465,20 @@ public sealed class Verification(SetupContext context)
             return (CheckStatus.Failed, $"l'attività {context.TaskName} non si avvia: {output}");
         }
 
-        var limit = Stopwatch.StartNew();
+        var (limit, asked) = (Stopwatch.StartNew(), Stopwatch.StartNew());
         while (limit.Elapsed < JobTimeout)
         {
             var last = await LastRunAsync(connection, cancellationToken);
             if (last > before)
             {
                 return (CheckStatus.Passed, $"con l'account {context.JobsLogin}.");
+            }
+
+            if (asked.Elapsed > JobPatience)
+            {
+                // Windows ignores a start, and does not say so, while the run before is still ending. If ours is at work it ignores this one.
+                SystemTool.Try(SystemTool.TaskScheduler, "/Run", "/TN", context.TaskName);
+                asked.Restart();
             }
 
             await Task.Delay(200, cancellationToken);

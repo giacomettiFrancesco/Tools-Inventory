@@ -700,6 +700,31 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         }
     }
 
+    /// <summary>Windows ignores a start while the run before is still there, and says that all is well.</summary>
+    [Fact]
+    [Trait("Req", "FR-075")]
+    public async Task A_run_that_is_still_ending_is_not_taken_for_a_fault()
+    {
+        RequirePackage();
+        await using var holder = new SqlConnection(new SqlConnectionStringBuilder(TestData.TestDatabase.ServerConnectionString) { InitialCatalog = _context.Answers.Database, Pooling = false }.ConnectionString);
+        await holder.OpenAsync(Token);
+        await using var hold = (SqlTransaction)await holder.BeginTransactionAsync(Token);
+        await using (var command = new SqlCommand("SELECT COUNT(*) FROM ops.JobRun WITH (TABLOCKX, HOLDLOCK)", holder, hold))
+        {
+            await command.ExecuteScalarAsync(Token); // Nobody can write here: the run cannot end.
+        }
+
+        Run("schtasks.exe", "/Run", "/TN", _context.TaskName);
+        await Task.Delay(TimeSpan.FromSeconds(1), Token);
+        var everythingElse = (await new Verification(_context).RunAsync(Token, "jobs", "sqlsignin")).Select(r => r.Id).Append("sqlsignin").ToArray();
+        var verification = new Verification(_context).RunAsync(Token, everythingElse);
+        await Task.Delay(TimeSpan.FromSeconds(3), Token);
+        Run("schtasks.exe", "/End", "/TN", _context.TaskName);
+        await hold.RollbackAsync(Token);
+
+        Assert.Equal(("jobs", CheckStatus.Passed), Assert.Single(await verification) is var jobs ? (jobs.Id, jobs.Status) : default);
+    }
+
     // IIS applies a change of configuration after a moment.
     private async Task<List<string>> FailedUntilAsync(Predicate<List<string>> expected, params string[] except)
     {
