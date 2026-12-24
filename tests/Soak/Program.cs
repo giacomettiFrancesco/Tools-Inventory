@@ -310,7 +310,7 @@ async Task WatchAsync(CancellationToken token)
             var speed = timings.Of(null, before, now);
             before = now;
             await measures.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
-                $"{now:hh\\:mm\\:ss};{site.Id};{site.WorkingSet64 / 1048576.0:0};{site.PrivateMemorySize64 / 1048576.0:0};{site.HandleCount};{site.Threads.Count};{connections};{Directory.GetFiles(Path.Combine(folder, "temp"), "*", SearchOption.AllDirectories).Length};{new DirectoryInfo(files.LogsDirectory).EnumerateFiles().Sum(f => f.Length) / 1048576.0:0.0};{speed.Median:0.0};{speed.Percentile95:0.0};{account.All.Count(s => s.Outcome == Outcome.Confirmed)};{faults.Busy}"));
+                $"{now:hh\\:mm\\:ss};{site.Id};{site.WorkingSet64 / 1048576.0:0};{site.PrivateMemorySize64 / 1048576.0:0};{site.HandleCount};{site.Threads.Count};{connections};{Directory.GetFiles(Path.Combine(folder, "temp"), "*", SearchOption.AllDirectories).Length};{Directory.GetFiles(files.LogsDirectory).Sum(LengthOf) / 1048576.0:0.0};{speed.Median:0.0};{speed.Percentile95:0.0};{account.All.Count(s => s.Outcome == Outcome.Confirmed)};{faults.Busy}"));
         }
         catch (Exception error) when (error is SqlException or InvalidOperationException or IOException or OperationCanceledException)
         {
@@ -355,6 +355,13 @@ async Task<(List<string> Differences, List<string> Figures)> CompareMailAsync()
         [
             $"mail: {rows.Count} prepared, {string.Join(", ", rows.GroupBy(r => r.State).Select(g => $"{g.Key} {g.Count()}"))}; arrived {arrived.Count}, of which more than once {arrived.Values.Count(n => n > 1)}",
         ]);
+}
+
+// Of a file that is open the folder shows an old length.
+static long LengthOf(string path)
+{
+    using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+    return file.Length;
 }
 
 static int FreePort()
