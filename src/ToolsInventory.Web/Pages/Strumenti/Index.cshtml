@@ -8,7 +8,7 @@
     var result = Model.Result;
     var export = ExportDefinition.From("Elenco strumenti", Model.Form.Filter, Model.Sort, Model.Descending);
 }
-<div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+<div class="d-flex flex-wrap align-items-center gap-3 mb-2">
     <h1 class="me-auto mb-0">Strumenti</h1>
     @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Manager)))
     {
@@ -23,10 +23,12 @@
 }
 else
 {
-    <partial name="_ExportButtons" model="(export, true)" />
-    <p role="status">@Display.Count(result.Total, "strumento", "strumenti"), pagina @result.Number di @result.Count, in ordine di @Display.Label(Model.Sort).ToLowerInvariant()</p>
-    <partial name="_Pager" model="new Pager(result.Number, result.Count, n => Model.LinkTo(n, Model.Sort, Model.Descending))" />
-    <div class="table-responsive">
+    <div class="ti-bar">
+        <p role="status">@Display.Count(result.Total, "strumento", "strumenti"), pagina @result.Number di @result.Count, in ordine di @Display.Label(Model.Sort).ToLowerInvariant()</p>
+        <partial name="_Pager" model="new Pager(result.Number, result.Count, n => Model.LinkTo(n, Model.Sort, Model.Descending))" />
+        <partial name="_ExportButtons" model="(export, true)" />
+    </div>
+    <div class="table-responsive ti-list">
         <table class="table table-hover ti-instruments">
             <thead>
                 <tr>
@@ -40,7 +42,7 @@ else
                 </tr>
             </thead>
             <tbody>
-                <partial name="_InstrumentTable" model="result.Items" />
+                <partial name="_InstrumentTable" model="(result.Items, true)" />
             </tbody>
         </table>
     </div>
@@ -48,4 +50,5 @@ else
 }
 @section Scripts {
     <script src="~/js/list.js" asp-append-version="true"></script>
+    <script src="~/js/download.js" asp-append-version="true"></script>
 }

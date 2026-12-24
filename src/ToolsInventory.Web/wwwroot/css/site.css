@@ -41,12 +41,17 @@ body {
 
 .ti-main {
   flex: 1 0 auto;
-  padding-top: 1.5rem;
+  padding-top: 1rem;
   padding-bottom: 3rem;
 }
 
+/* The lists are the work: the title takes little room from them. */
+h1 {
+  font-size: 1.75rem;
+}
+
 .ti-main > h1 {
-  margin-bottom: 1rem;
+  margin-bottom: 0.75rem;
 }
 
 /* Header */
@@ -83,6 +88,37 @@ body {
   width: auto;
   max-width: 14rem;
   object-fit: contain;
+}
+
+/* Search on every page */
+.ti-quick {
+  display: flex;
+  gap: 0.375rem;
+}
+
+.ti-quick .form-control,
+.ti-quick .btn {
+  border-color: var(--ti-on-header);
+}
+
+.ti-quick .form-control {
+  width: 9rem;
+}
+
+@media (min-width: 1200px) {
+  .ti-quick .form-control {
+    width: 12rem;
+  }
+}
+
+.ti-quick .btn {
+  --bs-btn-color: var(--ti-on-header);
+  --bs-btn-hover-color: var(--ti-on-header);
+  --bs-btn-active-color: var(--ti-on-header);
+}
+
+.ti-quick .btn:hover {
+  text-decoration: underline;
 }
 
 /* The main logo on a dark page: a light frame keeps it readable. */
@@ -242,6 +278,124 @@ body {
   }
 }
 
+/* A code or a name chosen by the office may be long and without spaces: only those are cut, not ordinary words. */
+.ti-code-long {
+  overflow-wrap: anywhere;
+  min-width: 8rem;
+}
+
+/* Lists of instruments: filters, what is in use, then one line with count, pages and export */
+.ti-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+/* A list is as wide as its longest name, unless it is told not to be. */
+.ti-filters > * {
+  min-width: 0;
+}
+
+.ti-filters .form-label {
+  margin-bottom: 0.125rem;
+}
+
+.ti-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0;
+  margin-bottom: 0.75rem;
+  list-style: none;
+}
+
+.ti-chips a {
+  display: block;
+  padding: 0.125rem 0.625rem;
+  color: var(--ti-on-primary-subtle);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  background-color: var(--ti-primary-subtle);
+  border: 1px solid var(--ti-border);
+  border-radius: 1rem;
+}
+
+.ti-chips a::after {
+  margin-left: 0.5rem;
+  content: "\2715" / "";
+}
+
+.ti-chips a:hover {
+  text-decoration: line-through;
+}
+
+.ti-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+  font-size: 0.9375rem;
+}
+
+.ti-bar > p {
+  margin: 0 auto 0 0;
+}
+
+.ti-pages {
+  margin-bottom: 1rem;
+}
+
+.ti-bar .ti-pages {
+  margin: 0;
+}
+
+.ti-instruments {
+  font-size: 0.9375rem;
+}
+
+.ti-instruments > :not(caption) > * > * {
+  padding: 0.375rem 0.5rem;
+}
+
+.ti-instruments td:nth-child(2) {
+  overflow-wrap: anywhere;
+  min-width: 14rem;
+}
+
+/* What is there only for screen readers stays inside the box that scrolls. */
+.table-responsive {
+  position: relative;
+}
+
+/* Where the instrument is, or what is wrong with an account: below, so the column stays as wide as the statuses.
+   With a wide font it breaks, or every other row of the list would. */
+.ti-status.ti-away {
+  display: block;
+  font-size: 0.8125rem;
+  white-space: normal;
+}
+
+/* The names of the columns stay in sight. A box that scrolls sideways would keep them inside itself, so only where nothing has to.
+   What gets the focus stops below them. */
+@media screen and (min-width: 1200px) {
+  .ti-list {
+    overflow: visible;
+  }
+
+  .ti-list thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    box-shadow: inset 0 -1px var(--ti-border);
+  }
+
+  :root:has(.ti-list) {
+    scroll-padding-top: 3.5rem;
+  }
+}
+
 /* In a narrow window the due date, the status and the responsible person stay: type, department and location are in the card.
    On paper all of them stay. */
 @media screen and (max-width: 1199.98px) {
@@ -253,6 +407,10 @@ body {
 @media screen and (max-width: 991.98px) {
   .ti-instruments :is(th, td):is(:nth-child(4), :nth-child(5)) {
     display: none;
+  }
+
+  .ti-instruments td:nth-child(2) {
+    min-width: 10rem;
   }
 }
 
@@ -336,6 +494,12 @@ body {
   content: "\25CB" / "";
 }
 
+@media (max-width: 575.98px) {
+  .ti-status {
+    white-space: normal;
+  }
+}
+
 .ti-status-good {
   color: var(--ti-good);
 }
@@ -362,8 +526,11 @@ body {
 
 /* Counters of the home page */
 .ti-counter {
-  display: block;
-  padding: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  align-items: baseline;
+  padding: 0.5rem 1rem;
   color: var(--ti-text);
   text-decoration: none;
   background-color: var(--ti-surface);
@@ -376,10 +543,27 @@ body {
 }
 
 .ti-counter-number {
-  display: block;
-  font-size: 2rem;
+  font-size: 1.75rem;
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1.2;
+}
+
+.ti-counters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  justify-content: center;
+}
+
+/* Beside each other where they do not stand beside the months. */
+@media (max-width: 1199.98px) {
+  .ti-counters {
+    flex-direction: row;
+  }
+
+  .ti-counters > * {
+    flex: 1;
+  }
 }
 
 /* Export page */
@@ -434,8 +618,79 @@ body {
   font-weight: 700;
 }
 
+.ti-months a[aria-current]::after {
+  content: " \25C0" / "";
+}
+
+/* Months gone by have the sign of what is expired, because everything in them is. */
+.ti-past::before {
+  margin-right: 0.25em;
+  font-size: 0.75em;
+  color: var(--ti-danger);
+  content: "\2715" / "";
+}
+
+td.ti-now {
+  outline: 2px solid var(--ti-primary);
+  outline-offset: -2px;
+}
+
+.ti-now::before {
+  margin-right: 0.25em;
+  font-size: 0.75em;
+  color: var(--ti-link);
+  content: "\25B6" / "";
+}
+
+.ti-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  margin-bottom: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--ti-text-secondary);
+}
+
 .ti-counter[aria-current] {
   border-color: var(--ti-primary);
+}
+
+/* Card, calibration and instrument forms: labels above their values, as many beside each other as there is room for */
+.ti-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.5rem 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.ti-facts dt {
+  font-size: 0.875em;
+  font-weight: 400;
+  color: var(--ti-text-secondary);
+}
+
+.ti-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ti-facts-wide {
+  grid-column: 1 / -1;
+}
+
+.ti-lines {
+  white-space: pre-line;
+}
+
+.ti-recap {
+  padding: 1rem;
+  background-color: var(--ti-surface);
+  border: 1px solid var(--ti-border);
+  border-radius: 0.5rem;
+}
+
+.ti-recap .ti-facts {
+  margin-bottom: 0;
 }
 
 /* Appearance page */
@@ -477,4 +732,83 @@ body {
   font-weight: 600;
   padding: 0.5rem 1rem;
   text-align: center;
+}
+
+/* Export, lists and administration pages */
+/* A field a metre wide is hard to read and says nothing about what goes in it. */
+.ti-form {
+  max-width: 42rem;
+}
+
+.ti-settings .form-control,
+.ti-settings .form-select {
+  max-width: 34rem;
+}
+
+.ti-settings input[type="number"] {
+  max-width: 9rem;
+}
+
+.ti-choices {
+  max-height: 11rem;
+  padding: 0.5rem 0.75rem;
+  overflow-y: auto;
+  background-color: var(--ti-background);
+  border: 1px solid var(--ti-field-border);
+  border-radius: 0.375rem;
+}
+
+.ti-panel-menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.75rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 1px solid var(--ti-border);
+}
+
+.ti-panel-menu .nav-tabs {
+  --bs-nav-link-padding-x: 0.75rem;
+  border-bottom: 0;
+}
+
+.ti-panel-group {
+  display: block;
+  padding-left: 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--ti-text-secondary);
+}
+
+.ti-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 2.5rem;
+  padding-left: 1.25rem;
+  color: var(--ti-text-secondary);
+}
+
+.ti-steps [aria-current] {
+  font-weight: 700;
+  color: var(--ti-text);
+}
+
+.ti-editing > td {
+  background-color: var(--ti-surface);
+}
+
+.input-group > .form-control-color {
+  flex: 0 0 3.5rem;
+}
+
+/* On a line of its own below the buttons of a list, only when there is something to say */
+.ti-download {
+  flex-basis: 100%;
+}
+
+.ti-download:empty {
+  display: none;
+}
+
+.ti-download > p {
+  margin: 0;
+  text-align: end;
 }

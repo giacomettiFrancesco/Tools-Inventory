@@ -15,6 +15,9 @@ namespace ToolsInventory.Web.Pages.Export;
 /// </summary>
 public sealed class IndexModel(PreviewExport preview, ReadExportChoices choices, ListTemplates templates, SaveTemplate save) : PageModel
 {
+    /// <summary>Templates offered above the form. The others are in their own page.</summary>
+    public const int TemplatesShown = 5;
+
     public ExportDefinition Definition { get; private set; } = new();
 
     public IReadOnlyDictionary<string, IReadOnlyList<ChoiceOption>> Choices { get; private set; } = new Dictionary<string, IReadOnlyList<ChoiceOption>>();
@@ -30,6 +33,15 @@ public sealed class IndexModel(PreviewExport preview, ReadExportChoices choices,
     /// <summary>The chosen columns in their order, then the others.</summary>
     public IEnumerable<(ExportField Field, bool Chosen)> Columns =>
         Definition.Columns.Select(c => (FieldCatalog.Find(c)!, true)).Concat(FieldCatalog.Exportable.Where(f => !Definition.Columns.Contains(f.Key)).Select(f => (f, false)));
+
+    /// <summary>The values of a list, the chosen ones first. One that is no longer in the list stays, or the condition would vanish.</summary>
+    public IEnumerable<(string Value, string Label)> OptionsOf(FilterCondition condition)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        var options = Choices[condition.Field];
+        return condition.Values.Where(v => options.All(o => o.Value != v)).Select(v => (v, $"Voce {v}, non più in elenco"))
+            .Concat(options.OrderBy(o => !condition.Values.Contains(o.Value)).Select(o => (o.Value, o.Label)));
+    }
 
     /// <summary>Changes with the conditions: rows chosen by hand among other results do not count any more.</summary>
     public string SelectionKey => string.Join('&', ExportQuery.Write(new ExportDefinition { Conditions = Definition.Conditions }).Where(f => f.Key != "titolo").Select(f => $"{f.Key}={f.Value}"));

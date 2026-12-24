@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using ToolsInventory.Application;
 using ToolsInventory.Application.Administration;
@@ -48,6 +49,19 @@ public sealed class SettingsStore(InventoryDbContext db) : ISettingsStore
 public sealed class AuditReader(InventoryDbContext db) : IAuditReader
 {
     public const int PageSize = 50;
+
+    public async Task<LastChange?> LastChangeAsync(string entity, string? entityId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await db.AuditEntries.Where(e => e.Entity == entity && (entityId == null || e.EntityId == entityId))
+                .OrderByDescending(e => e.At).ThenByDescending(e => e.Id).Select(e => new LastChange(e.ActorName, e.At)).FirstOrDefaultAsync(cancellationToken);
+        }
+        catch (Exception error) when (error is SqlException or InvalidOperationException && !cancellationToken.IsCancellationRequested)
+        {
+            return null; // It stopped answering a moment ago: the page is still useful without this line.
+        }
+    }
 
     public async Task<PageOf<AuditRow>> SearchAsync(AuditFilter filter, int page, CancellationToken cancellationToken)
     {

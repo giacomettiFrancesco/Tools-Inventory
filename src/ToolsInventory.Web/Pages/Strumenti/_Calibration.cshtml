@@ -49,7 +49,7 @@
     <td>
         @if (Model.CanVoid && !voided)
         {
-            <a class="btn btn-outline-secondary btn-sm" href="/tarature/@item.Id/annulla" aria-label="Annulla la taratura del @Display.Date(item.Date)">Annulla</a>
+            <a href="/tarature/@item.Id/annulla" aria-label="Annulla la taratura del @Display.Date(item.Date)">Annulla</a>
         }
     </td>
 </tr>

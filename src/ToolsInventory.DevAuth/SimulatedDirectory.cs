@@ -21,16 +21,29 @@ public sealed class SimulatedDirectory : IPeopleDirectory, IGroupDirectory
             User(4, "amministratore", "Amministratore Di Prova", AppRole.Administrator),
             User(5, "esterno", "Senza Gruppi"),
             User(6, "disabilitato", "Account Disabilitato", enabled: false),
+            .. DemoPeople.Select((p, i) => User(100 + i, p.Login, p.Name)),
         ];
     }
 
+    /// <summary>Invented as well: a demonstration where everybody is called "di prova" is hard to follow.</summary>
+    private static readonly (string Login, string Name)[] DemoPeople =
+    [
+        ("g.ferri", "Giulia Ferri"), ("m.testa", "Marco Testa"), ("e.riva", "Elena Riva"), ("p.conti", "Paolo Conti"),
+        ("s.galli", "Sara Galli"), ("l.moretti", "Luca Moretti"), ("a.serra", "Anna Serra"), ("d.costa", "Davide Costa"),
+    ];
+
+    public static IReadOnlyList<string> DemoLogins { get; } = [.. DemoPeople.Select(p => p.Login)];
+
     public IReadOnlyList<SimulatedUser> Users { get; }
+
+    /// <summary>For tests: a primary domain group (RID 513) that holds every member of the domain.</summary>
+    public static string EveryoneGroupSid { get; } = $"{Domain}-513";
 
     private static readonly DirectoryGroup[] Groups =
     [
         new(GroupSid(AppRole.Reader), "TI-Lettori"), new(GroupSid(AppRole.Operator), "TI-Operatori"),
         new(GroupSid(AppRole.Manager), "TI-Gestori"), new(GroupSid(AppRole.Administrator), "TI-Amministratori"),
-        new($"{Domain}-2999", "Magazzino"),
+        new($"{Domain}-2999", "Magazzino"), new(EveryoneGroupSid, "Utenti del dominio"),
     ];
 
     /// <summary>For tests: the directory stops answering.</summary>

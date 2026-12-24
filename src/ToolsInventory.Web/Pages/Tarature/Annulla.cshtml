@@ -7,24 +7,38 @@
 }
 <h1>Annulla taratura</h1>
 <p class="fs-5">Strumento <a href="/strumenti/@instrument.Id">@instrument.Code</a>, @instrument.Description</p>
-<p>Taratura @(item.Number is { } number ? $"n. {number} " : "")del @Display.Date(item.Date): @Display.Result(item.InTolerance).ToLowerInvariant(), @Display.Decision(item.Suitable).ToLowerInvariant().
-    Operatore: @(item.Operator ?? "non registrato"). Certificati: @(item.Documents.Count == 0 ? "non registrati" : string.Join("; ", item.Documents.Select(d => d.FileName))).</p>
-@if (item.Void is { } done)
-{
-    <p class="alert alert-warning">Questa taratura è già annullata: @done.Reason (@Display.Time(done.VoidedAt), @done.VoidedBy).</p>
-    <a class="btn btn-outline-secondary" href="/strumenti/@item.InstrumentId">Torna alla scheda</a>
-    return;
-}
-<p>La taratura resta visibile, barrata, con i suoi certificati. Scadenza e stato si ricalcolano. <strong>L'annullo non si può togliere.</strong></p>
-@if (Model.Problem is { } problem)
-{
-    <p class="alert alert-danger" role="alert">@problem</p>
-}
-<form method="post">
-    <div class="mb-3">
-        <label class="form-label" for="reason">Motivo (obbligatorio)</label>
-        <input class="form-control" id="reason" name="reason" maxlength="500" required value="@Model.Reason" />
+<div class="row">
+    <div class="col-lg-7">
+        <div class="ti-recap mb-3">
+            <dl class="ti-facts">
+                <div><dt>Numero</dt><dd>@(item.Number?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "Non registrato")</dd></div>
+                <div><dt>Data</dt><dd>@Display.Date(item.Date)</dd></div>
+                <div><dt>Operatore</dt><dd>@(item.Operator ?? "Non registrato")</dd></div>
+                <div><dt>Esito</dt><dd>@Display.Result(item.InTolerance)</dd></div>
+                <div><dt>Decisione</dt><dd>@Display.Decision(item.Suitable)</dd></div>
+                <div class="ti-facts-wide"><dt>Certificati</dt><dd>@(item.Documents.Count == 0 ? "Non registrati" : string.Join("; ", item.Documents.Select(d => d.FileName)))</dd></div>
+            </dl>
+        </div>
+        @if (item.Void is { } done)
+        {
+            <p class="alert alert-warning">Questa taratura è già annullata: @done.Reason (@Display.Time(done.VoidedAt), @done.VoidedBy).</p>
+            <a class="btn btn-outline-secondary" href="/strumenti/@item.InstrumentId">Torna alla scheda</a>
+        }
+        else
+        {
+            <p>La taratura resta visibile, barrata, con i suoi certificati. Scadenza e stato si ricalcolano. <strong>L'annullo non si può togliere.</strong></p>
+            @if (Model.Problem is { } problem)
+            {
+                <p class="alert alert-danger" role="alert">@problem</p>
+            }
+            <form method="post">
+                <div class="mb-3">
+                    <label class="form-label" for="reason">Motivo (obbligatorio)</label>
+                    <input class="form-control" id="reason" name="reason" maxlength="500" required value="@Model.Reason" />
+                </div>
+                <button class="btn btn-danger" type="submit">Annulla la taratura</button>
+                <a class="btn btn-outline-secondary" href="/strumenti/@item.InstrumentId">Torna alla scheda</a>
+            </form>
+        }
     </div>
-    <button class="btn btn-danger" type="submit">Annulla la taratura</button>
-    <a class="btn btn-outline-secondary" href="/strumenti/@item.InstrumentId">Torna alla scheda</a>
-</form>
+</div>
