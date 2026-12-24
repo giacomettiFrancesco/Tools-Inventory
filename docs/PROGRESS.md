@@ -49,13 +49,13 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 
 **Interfaccia: chiusa** (tag `v0.11.0`), unita in `main` con la pull request n. 11 (DEC-082, DEC-083). Conferma della riassegnazione in blocco, tarature una dopo l'altra, pagine degli elenchi, intervallo dei tipi.
 
-**Seconda verifica su tutto l'applicativo:** scritta sul branch `fix/audit-0.11`, versione 0.12.0 (DEC-084…086). Tre analisi indipendenti: attacco al sito, sicurezza di installazione e processi, qualità ed efficienza del codice. Nessun difetto grave, nessun risultato sbagliato e nessun dato perso. Corretti i difetti confermati; ogni comportamento importante che non aveva un test ora ce l'ha. Documentati i permessi su SQL Server.
+**Seconda verifica su tutto l'applicativo:** chiusa (tag `v0.12.0`), pull request n. 12 (DEC-084…086). Tre analisi indipendenti: attacco al sito, sicurezza di installazione e processi, qualità ed efficienza del codice. Nessun difetto grave, nessun risultato sbagliato e nessun dato perso. Corretti i difetti confermati; ogni comportamento importante che non aveva un test ora ce l'ha. Documentati i permessi su SQL Server.
 
-**Numero riservato:** scritta sul branch `feat/number-reservation`, versione 0.13.0 (DEC-087). Più persone registrano tarature insieme senza rifiutarsi a vicenda.
+**Numero riservato:** chiusa (tag `v0.13.0`), pull request n. 13 (DEC-087). Più persone registrano tarature insieme senza rifiutarsi a vicenda.
 
-**Hosting Bundle:** scritta sul branch `feat/download-bundle`, versione 0.14.0 (DEC-088). Se manca, Setup propone di scaricarlo da Microsoft. La CI prova un server vuoto nei due modi: con il file accanto e scaricandolo.
+**Hosting Bundle:** chiusa (tag `v0.14.0`), pull request n. 14 (DEC-088). Se manca, Setup propone di scaricarlo da Microsoft. La CI prova un server vuoto nei due modi: con il file accanto e scaricandolo.
 
-**Interfaccia, seconda parte:** scritta sul branch `feat/ux-2`, versione 0.15.0 (DEC-089…091). PDF conservati dopo un errore, registro modifiche in italiano, elenchi leggibili in finestre strette.
+**Interfaccia, seconda parte:** chiusa (tag `v0.15.0`), pull request n. 15 (DEC-089…091). PDF conservati dopo un errore, registro modifiche in italiano, elenchi leggibili in finestre strette.
 
 **Prova su un server:** la guida è in [PROVA-SERVER.md](PROVA-SERVER.md), con e senza dominio.
 
