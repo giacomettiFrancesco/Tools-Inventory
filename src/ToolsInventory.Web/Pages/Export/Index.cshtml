@@ -3,11 +3,11 @@
 @using ToolsInventory.Application.Instruments
 @model ToolsInventory.Web.Pages.Export.IndexModel
 @{
-    ViewData["Title"] = "Export";
+    ViewData["Title"] = "Esporta";
     var definition = Model.Definition;
     var fields = Model.PreviewFields;
 }
-<h1>Export</h1>
+<h1>Esporta</h1>
 @if (Model.Problem is { } problem)
 {
     <p class="alert alert-danger" role="alert">@problem</p>
