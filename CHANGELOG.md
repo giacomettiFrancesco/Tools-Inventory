@@ -1,19 +1,38 @@
 # Changelog
 
-## Non rilasciato
+Le versioni sotto la 1.0 servono per le prove. La 1.0 arriva dopo quelle nel dominio, elencate in [docs/TODO-HW.md](docs/TODO-HW.md).
 
-- Manuale utente e manuale operativo, prima bozza.
-- Interfaccia: conferme dopo ogni salvataggio, ritorno all'elenco con i suoi filtri, pulsanti principali in testa alla scheda.
-- Export in Excel, PDF e CSV di elenco, scadenziario, storico ed elenco per responsabile; scheda dello strumento in PDF.
-- Export massivo con condizioni libere, scelta di righe e colonne, modelli personali e condivisi.
-- Mail: promemoria ai responsabili, riepilogo settimanale ai gestori, avviso di strumento non idoneo, coda con nuovi tentativi, mail di prova.
-- Scadenziario con scaduti, in scadenza e calendario per mese.
-- Regole modificabili dal pannello: soglie, destinatari, dimensione dei certificati, interruttore delle mail.
-- Tarature: registrazione con certificato PDF, consultazione, annullo con motivo, contatori in pagina iniziale.
-- Responsabili: ricerca in Active Directory, storico, riassegnazione in blocco, "I miei strumenti", allineamento giornaliero.
-- Strumenti ed elenchi gestiti, con filtri, ordinamenti e cambi di condizione.
-- Pannello di amministrazione: panoramica, database, ruoli, aspetto, manutenzione, registro modifiche.
-- Setup con procedura guidata.
-- Setup in modalità silenziosa: installazione, verifica con rapporto, rimozione.
-- Basi dell'applicativo: schema del database, permessi, registro di audit, pagine di errore, elenco dei reparti.
-- Fondamenta: soluzione, regola di stato e scadenza, accesso simulato per lo sviluppo, prove tecniche, controlli automatici.
+## 0.23.1
+
+- Il pacchetto contiene i testi delle licenze di tutti i componenti, e un SBOM con solo ciò che viene distribuito.
+
+## 0.23.0
+
+- Setup ha finestre nuove: un argomento per pagina, errori accanto ai campi, prova della connessione a SQL Server, un esito per ogni passo.
+- La verifica finale non segnala più un errore inesistente quando l'attività pianificata si sta ancora chiudendo.
+- Se la connessione a SQL Server cade durante una lettura, la pagina si apre lo stesso anche quando il server è sotto sforzo.
+
+## 0.22.0
+
+- Registro modifiche molto più veloce nelle ricerche per autore, prima visita più leggera.
+- Chi non può entrare legge con quale utente è stato riconosciuto e chi chiamare.
+- Setup rifiuta un secondo comando mentre uno è al lavoro.
+
+## Da 0.16.0 a 0.21.0
+
+- Pagine riviste: ricerca rapida, elenchi compatti, registrazione di una taratura in una schermata, stampe da consegnare.
+- Ruoli solo a gruppi specifici, con una guida per l'IT. Un domain controller che non risponde non blocca più il sito.
+- SQL Server anche con utenti e password, per un'istanza fuori dal dominio.
+- Il sito riparte da solo dopo più tipi di guasto. Un server perso si ricostruisce dal database.
+- La posta cifrata funziona anche su un server senza Internet.
+
+## Da 0.9.0 a 0.15.0
+
+- Ricerca libera, prestiti, numero progressivo delle tarature, più documenti per ogni taratura.
+- Più persone registrano tarature insieme senza rifiutarsi a vicenda.
+- Setup può scaricare da Microsoft il componente che serve al sito.
+
+## Fino a 0.8.0
+
+- Strumenti, tarature con certificato PDF, scadenziario, responsabili da Active Directory, mail di promemoria, export in Excel, PDF e CSV, import dello storico, pannello di amministrazione, registro modifiche.
+- Setup: installazione, aggiornamento, ritorno alla versione precedente, passaggio a un altro server, spostamento del database, rimozione.

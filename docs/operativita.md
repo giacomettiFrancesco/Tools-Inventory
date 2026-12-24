@@ -199,7 +199,7 @@ ORDER BY r.name;
 
 ### Controllare il pacchetto
 
-Il pacchetto contiene `ToolsInventory.Setup.exe`, `answers.example.json`, `sbom.json` e `SHA256SUMS`. Confronta l'impronta con quella nel file `SHA256SUMS`:
+Il pacchetto contiene `ToolsInventory.Setup.exe`, `answers.example.json`, `THIRD-PARTY-NOTICES.txt` con le licenze dei componenti, `sbom.json` e `SHA256SUMS`. Confronta l'impronta con quella nel file `SHA256SUMS`:
 
 ```powershell
 Get-FileHash .\ToolsInventory.Setup.exe -Algorithm SHA256

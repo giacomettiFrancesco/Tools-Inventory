@@ -27,7 +27,8 @@ EF Core Design con le sue dipendenze (MIT), xUnit v3 e CycloneDX (Apache-2.0), c
 
 ## Termini Microsoft da rispettare
 
-`Microsoft.Data.SqlClient.SNI.runtime`, ammesso da §13.8 del brief:
-- si distribuisce solo dentro l'applicativo, non da solo, senza modificarlo;
-- chi lo riceve all'esterno deve accettare termini equivalenti. L'uso previsto è interno;
-- non si usano marchi Microsoft nel nome dell'applicativo.
+Non hanno una licenza libera `Microsoft.Data.SqlClient.SNI.runtime`, ammesso da §13.8 del brief, il runtime .NET dentro `ToolsInventory.Setup.exe` e quattro librerie native di WPF. L'elenco è in [deploy/licences/introduction.txt](deploy/licences/introduction.txt).
+- Si distribuiscono solo dentro l'applicativo, non da soli, senza modificarli.
+- Chi li riceve all'esterno deve accettare termini equivalenti. Ogni rilascio li riporta in `THIRD-PARTY-NOTICES.txt`, insieme a tutte le altre licenze.
+- Chi distribuisce risponde verso Microsoft delle pretese di terzi legate al suo programma.
+- Non si usano marchi Microsoft nel nome dell'applicativo.
