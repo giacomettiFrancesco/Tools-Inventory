@@ -4,6 +4,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Windows.Controls;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging.Abstractions;
 using ToolsInventory.Application.Administration;
@@ -249,46 +250,34 @@ public sealed class SqlLoginRulesTests : IDisposable
     [Trait("Req", "FR-070")]
     public void The_window_offers_the_choice_and_keeps_the_passwords_out_of_the_answers()
     {
-        Exception? failure = null;
-        var thread = new Thread(() =>
+        WizardTests.OnWindowsThread(() =>
         {
-            try
-            {
-                var given = Sql with { SqlWebLogin = "ti_sito", SqlJobsLogin = "ti_processi" };
-                using var dialog = new SqlSignInDialog(given, new SqlPasswords { Setup = "uno", Application = ("due", "tre") }, onlySetup: false);
-                Assert.Equal(given, dialog.ApplyTo(Windows));
-                Assert.Equal(("uno", ("due", "tre")), (dialog.Passwords().Setup, dialog.Passwords().Application!.Value));
-                var fields = Descendants(dialog).OfType<TextBox>().ToList();
-                Assert.Equal(6, fields.Count);
-                Assert.All(fields, f => Assert.True(f.Enabled && f.AccessibleName!.Contains("assword", StringComparison.Ordinal) == f.UseSystemPasswordChar));
+            var given = Sql with { SqlWebLogin = "ti_sito", SqlJobsLogin = "ti_processi" };
+            var dialog = new SqlSignInDialog(given, new SqlPasswords { Setup = "uno", Application = ("due", "tre") }, onlySetup: false);
+            Assert.Equal(given, dialog.ApplyTo(Windows));
+            Assert.Equal(("uno", ("due", "tre")), (dialog.Passwords().Setup, dialog.Passwords().Application!.Value));
+            var fields = Fields(dialog);
+            Assert.Equal((3, 3), (fields.OfType<TextBox>().Count(), fields.OfType<PasswordBox>().Count()));
+            Assert.All(fields, f => Assert.True(f.IsEnabled && WizardTests.NameOf(f).Contains("assword", StringComparison.Ordinal) == f is PasswordBox));
 
-                using var untouched = new SqlSignInDialog(Windows, new SqlPasswords(), onlySetup: false);
-                Assert.Equal(Windows, untouched.ApplyTo(Windows));
-                Assert.All(Descendants(untouched).OfType<TextBox>(), f => Assert.False(f.Enabled));
+            var untouched = new SqlSignInDialog(Windows, new SqlPasswords(), onlySetup: false);
+            Assert.Equal(Windows, untouched.ApplyTo(Windows));
+            Assert.All(Fields(untouched), f => Assert.False(f.IsEnabled));
 
-                // Where the application is installed only who runs Setup, and new passwords, can be written.
-                using var installed = new SqlSignInDialog(given, new SqlPasswords(), onlySetup: true);
-                Assert.Equal(4, Descendants(installed).OfType<TextBox>().Count(f => f.Enabled));
+            // Where the application is installed only who runs Setup, and new passwords, can be written.
+            Assert.Equal(4, Fields(new SqlSignInDialog(given, new SqlPasswords(), onlySetup: true)).Count(f => f.IsEnabled));
 
-                using var form = new WizardForm(null);
-                form.Fill(given);
-                Assert.Equal(given.ToJson(), form.Answers() is var typed ? (typed with { CertificateThumbprint = given.CertificateThumbprint }).ToJson() : "");
-            }
-#pragma warning disable CA1031 // Carried to the test thread below.
-            catch (Exception error)
-#pragma warning restore CA1031
-            {
-                failure = error;
-            }
+            var window = new WizardWindow(null);
+            window.Fill(given);
+            Assert.Equal(given.ToJson(), (window.Answers() with { CertificateThumbprint = given.CertificateThumbprint }).ToJson());
         });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-        Assert.True(failure is null, failure?.ToString());
 
-        static IEnumerable<Control> Descendants(Control parent) => parent.Controls.Cast<Control>().SelectMany(c => Descendants(c).Prepend(c));
+        static List<Control> Fields(SqlSignInDialog dialog)
+        {
+            WizardTests.Open(new System.Windows.Window { Content = dialog });
+            return [.. WizardTests.All<Control>(dialog).Where(c => c is TextBox or PasswordBox)];
+        }
     }
-
     private static HostSettings ConnectionHost() => new()
     {
         InstallationId = Guid.NewGuid(),
@@ -630,6 +619,7 @@ public sealed class SqlLoginTests(SqlLoginInstallation installation) : IClassFix
         RequireInstallation();
         using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
         listener.Start();
+        await new Verification(_context).WaitForSiteAsync(Token); // It reads the file when it starts, and would refuse to work with the wrong one.
         var used = _context.Files.ReadConnection();
         try
         {

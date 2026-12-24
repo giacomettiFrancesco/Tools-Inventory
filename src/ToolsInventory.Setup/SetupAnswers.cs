@@ -138,8 +138,6 @@ public sealed partial record SetupAnswers
 
     public bool IsSameAs(SetupAnswers other) => DifferencesFrom(other).Count == 0;
 
-    public void Write(string path) => File.WriteAllText(path, ToJson());
-
     /// <summary>
     /// These values end up in IIS configuration paths, command lines and SQL: only harmless characters are accepted.
     /// </summary>
