@@ -53,18 +53,27 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     /// <summary>Set by <see cref="UnitOfWork"/> while a guarded transaction is open.</summary>
     internal WriteScope? Scope { get; set; }
 
-    public static DbContextOptions<InventoryDbContext> OptionsFor(string connectionString)
+    /// <param name="connectionString">Connection.</param>
+    /// <param name="readsAgain">See <see cref="ReadAgain"/>. For the site: whoever writes without a transaction must not have it.</param>
+    public static DbContextOptions<InventoryDbContext> OptionsFor(string connectionString, bool readsAgain = false)
     {
         var builder = new DbContextOptionsBuilder<InventoryDbContext>();
-        Configure(builder, connectionString);
+        Configure(builder, connectionString, readsAgain);
         return builder.Options;
     }
 
-    public static void Configure(DbContextOptionsBuilder builder, string connectionString)
+    public static void Configure(DbContextOptionsBuilder builder, string connectionString, bool readsAgain = false)
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder
-            .UseSqlServer(Patient(connectionString), sql => sql.UseCompatibilityLevel(150).MigrationsHistoryTable(MigrationsTable, "ops"))
+            .UseSqlServer(Patient(connectionString), sql =>
+            {
+                sql.UseCompatibilityLevel(150).MigrationsHistoryTable(MigrationsTable, "ops");
+                if (readsAgain)
+                {
+                    sql.ExecutionStrategy(d => new ReadAgain(d));
+                }
+            })
             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking);
     }
 

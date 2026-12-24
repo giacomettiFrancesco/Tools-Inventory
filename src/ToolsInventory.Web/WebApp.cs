@@ -349,7 +349,7 @@ public static class WebApp
         {
             var connection = services.GetRequiredService<IConfiguration>().GetConnectionString(ConnectionName);
             InventoryDbContext.Configure(
-                options, connection ?? throw new DatabaseUnavailableException("The database connection is not configured."));
+                options, connection ?? throw new DatabaseUnavailableException("The database connection is not configured."), readsAgain: true);
         });
         builder.Services.AddSingleton(services =>
         {

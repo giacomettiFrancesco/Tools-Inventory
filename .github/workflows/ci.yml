@@ -57,6 +57,8 @@ jobs:
           done
           docker logs sql
           exit 1
+      - name: Start a real mail server
+        run: bash scripts/ci-mail-server.sh
       - name: Verify the checks themselves
         run: pwsh -NoProfile -File scripts/verify.ps1 -SelfTest
       - name: Verify
@@ -71,7 +73,7 @@ jobs:
   windows:
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
     runs-on: windows-2025
-    timeout-minutes: 35
+    timeout-minutes: 50
     defaults:
       run:
         shell: pwsh
@@ -169,6 +171,8 @@ jobs:
           Invoke-WebRequest 'https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/10.0.16/dotnet-hosting-10.0.16-win.exe' -OutFile artifacts/release/dotnet-hosting-10.0.16-win.exe
       - name: Install, verify and remove the release file
         run: pwsh -NoProfile -File scripts/test-release.ps1 ${{ matrix.bundle == 'downloaded' && '-Download' || '' }}
+      - name: The server is lost and is built again from the database
+        run: pwsh -NoProfile -File scripts/test-recovery.ps1
       - name: What the Hosting Bundle wrote
         if: failure()
         run: |
