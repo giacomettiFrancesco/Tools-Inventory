@@ -21,8 +21,18 @@ public sealed class SimulatedDirectory : IPeopleDirectory, IGroupDirectory
             User(4, "amministratore", "Amministratore Di Prova", AppRole.Administrator),
             User(5, "esterno", "Senza Gruppi"),
             User(6, "disabilitato", "Account Disabilitato", enabled: false),
+            .. DemoPeople.Select((p, i) => User(100 + i, p.Login, p.Name)),
         ];
     }
+
+    /// <summary>Invented as well: a demonstration where everybody is called "di prova" is hard to follow.</summary>
+    private static readonly (string Login, string Name)[] DemoPeople =
+    [
+        ("g.ferri", "Giulia Ferri"), ("m.testa", "Marco Testa"), ("e.riva", "Elena Riva"), ("p.conti", "Paolo Conti"),
+        ("s.galli", "Sara Galli"), ("l.moretti", "Luca Moretti"), ("a.serra", "Anna Serra"), ("d.costa", "Davide Costa"),
+    ];
+
+    public static IReadOnlyList<string> DemoLogins { get; } = [.. DemoPeople.Select(p => p.Login)];
 
     public IReadOnlyList<SimulatedUser> Users { get; }
 
