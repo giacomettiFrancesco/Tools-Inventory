@@ -83,19 +83,29 @@ public sealed class SetRoleGroup(
         DirectoryGroup? group = null;
         if (sid is not null)
         {
-            if (WellKnownGroups.IsTooBroad(sid))
-            {
-                throw new BusinessRuleException("Questo gruppo contiene tutti gli utenti del dominio: scegli un gruppo specifico.");
-            }
-
-            // The name comes from the directory, never from the browser.
+            RefuseUnsuitable(sid);
+            // Name and SID come from the directory, never from the browser: Windows reads more than one way of writing a SID.
             group = await directory.FindGroupAsync(sid, cancellationToken)
                 ?? throw new BusinessRuleException("Il gruppo non esiste più in Active Directory. Cercalo di nuovo.");
+            RefuseUnsuitable(group.Sid);
         }
 
         events.SettingChanged($"Role {role}", group is null ? "none" : $"{group.Name} ({group.Sid})");
         await unitOfWork.RunAsync(Operation.Administer, token => settings.SetRoleAsync(role, group, token), cancellationToken);
         monitor.Invalidate();
+    }
+
+    private static void RefuseUnsuitable(string sid)
+    {
+        if (WellKnownGroups.IsTooBroad(sid))
+        {
+            throw new BusinessRuleException("Questo gruppo contiene tutti gli utenti del dominio: scegli un gruppo specifico.");
+        }
+
+        if (WellKnownGroups.IsBuiltIn(sid))
+        {
+            throw new BusinessRuleException("È un gruppo predefinito di Windows: ogni computer ha il suo, con altri membri. Scegli un gruppo creato per l'applicativo.");
+        }
     }
 }
 

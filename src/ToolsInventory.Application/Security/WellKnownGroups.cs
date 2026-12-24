@@ -23,6 +23,16 @@ public static partial class WellKnownGroups
         return Universal.Contains(sid) || PrimaryDomainGroup().IsMatch(sid);
     }
 
+    /// <summary>
+    /// True for the groups that every Windows computer has, such as Administrators. Those found in the directory are of the domain
+    /// controllers, while a sign-in to this server carries those of this server: the role would go to other people.
+    /// </summary>
+    public static bool IsBuiltIn(string sid)
+    {
+        ArgumentNullException.ThrowIfNull(sid);
+        return sid.StartsWith("S-1-5-32-", StringComparison.OrdinalIgnoreCase);
+    }
+
     // Domain Users (513), Domain Guests (514), Domain Computers (515): the primary group of every domain member.
     [GeneratedRegex(@"^S-1-5-21(-[0-9]{1,10}){3}-51[345]$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex PrimaryDomainGroup();
