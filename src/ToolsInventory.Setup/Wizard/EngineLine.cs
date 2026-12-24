@@ -19,6 +19,12 @@ internal sealed record EngineLine(LineKind Kind, string Text)
     public static EngineLine Parse(string line)
     {
         ArgumentNullException.ThrowIfNull(line);
+        const string download = "[scarico]";
+        if (line.StartsWith(download, StringComparison.Ordinal))
+        {
+            return new EngineLine(LineKind.Text, "Download: " + line[download.Length..].Trim());
+        }
+
         if (line.StartsWith('[') && line.IndexOf(']', StringComparison.Ordinal) is > 0 and var end && KindOf(line[1..end].Trim()) is { } kind)
         {
             return new EngineLine(kind, Sentence(line[(end + 1)..]));

@@ -292,7 +292,7 @@ interface ISetupStep { Check(); Plan(); Apply(); Undo(); }
 - `Check` di tutti i passi prima di qualsiasi `Apply`. `--plan` si ferma dopo `Plan`.
 - Un giornale su disco registra i passi fatti: serve ad annullare e a riprendere dopo l'intervento del DBA.
 - Lo schema è uno script SQL idempotente generato dalle migrazioni e incluso nel pacchetto: Setup e DBA eseguono **lo stesso file**.
-- Le finestre WinForms si caricano solo in modalità guidata, così l'eseguibile funziona su Server Core.
+- Le finestre WPF si caricano solo in modalità guidata, così l'eseguibile funziona su Server Core.
 - Su un server già installato lavora `SetupCommands`: controlla, scrive l'intervento nel diario, chiama `ServerMover` per passare da uno stato all'altro, verifica, conclude. Un errore nuovo rispetto alla verifica fatta prima annulla tutto (DEC-062).
 - Le risposte del server sono anche in `ops.Installation.ServerSettings`: `attach` le propone al nuovo server.
 - Il pacchetto dichiara le migrazioni che il programma si aspetta. Così una versione diversa da quella di Setup si può verificare e si può tornare indietro.

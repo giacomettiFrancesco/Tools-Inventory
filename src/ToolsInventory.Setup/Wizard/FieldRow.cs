@@ -1,101 +1,161 @@
-using System.ComponentModel;
-using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
 
 namespace ToolsInventory.Setup.Wizard;
 
-/// <summary>A value to write: its name, where to write it and, below, an example or what is wrong with it.</summary>
-internal sealed class FieldRow : TableLayoutPanel
+/// <summary>A value to write: on the left its name and an example, on the right where to write it and, below, what is wrong with it.</summary>
+internal sealed class FieldRow : Grid
 {
-    private const int NoteWidth = 600;
+    public const double LabelWidth = 228;
+
+    /// <summary>From the top of a box to that of the line written in it.</summary>
+    private const double LineOffset = 6;
     private readonly string _hint;
-    private readonly Label _note;
+    private readonly StackPanel _below = new();
+    private readonly TextBlock _note;
 
     /// <param name="key">As in the answers file.</param>
-    /// <param name="label">Empty when the control already says it.</param>
+    /// <param name="label">What it is.</param>
     /// <param name="input">Where to write.</param>
     /// <param name="hint">Example, or when it is needed.</param>
     /// <param name="extra">Button on the right.</param>
     /// <param name="isAdvanced">Rarely needed: shown only on request.</param>
-    public FieldRow(string key, string label, Control input, string hint, Control? extra = null, bool isAdvanced = false)
+    public FieldRow(string key, string label, FrameworkElement input, string hint, Button? extra = null, bool isAdvanced = false)
     {
         ArgumentNullException.ThrowIfNull(input);
         (Key, Input, _hint, IsAdvanced) = (key, input, hint, isAdvanced);
-        (AutoSize, ColumnCount, Margin) = (true, 2, new Padding(0, 0, 0, 12));
-        _note = WizardStyle.NewLabel(hint, WizardStyle.Muted, NoteWidth);
-        if (label.Length > 0)
+        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(LabelWidth) });
+        ColumnDefinitions.Add(new ColumnDefinition());
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        // The name is on the same line as what is written, whatever is below.
+        var name = new StackPanel { Margin = new Thickness(0, 12 + LineOffset, 20, 12) };
+        name.Children.Add(Theme.Text(label, "Ti.Strong"));
+        _note = Theme.Text("", "Ti.Note", margin: new Thickness(0, 1, 0, 0));
+        _note.Text = hint; // Examples to read, not values to copy.
+        _note.Visibility = hint.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        name.Children.Add(_note);
+        Children.Add(name);
+
+        var value = new Grid { MinHeight = 34 };
+        value.ColumnDefinitions.Add(new ColumnDefinition());
+        value.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        input.VerticalAlignment = VerticalAlignment.Top;
+        if (input is TextBlock or CheckBox)
         {
-            input.AccessibleName = label;
-            AddWide(new Label { Text = label, AutoSize = true, UseMnemonic = false, Margin = new Padding(0, 0, 0, 3) });
+            input.Margin = new Thickness(0, LineOffset, 0, 0);
         }
 
-        input.Margin = new Padding(0);
-        input.AccessibleDescription = hint;
-        Controls.Add(input);
-        if (extra is null)
+        value.Children.Add(input);
+        if (extra is not null)
         {
-            SetColumnSpan(input, 2);
-        }
-        else
-        {
-            extra.Anchor = AnchorStyles.Left;
-            Controls.Add(extra);
+            extra.Margin = new Thickness(8, 0, 0, 0);
+            extra.VerticalAlignment = VerticalAlignment.Top;
+            value.Children.Add(extra.At(column: 1));
         }
 
-        AddWide(_note);
-        _note.Visible = hint.Length > 0;
-
-        void AddWide(Control control)
+        AutomationProperties.SetHelpText(input, hint);
+        if (string.IsNullOrEmpty(AutomationProperties.GetName(input)))
         {
-            Controls.Add(control);
-            SetColumnSpan(control, 2);
+            input.Named(label);
         }
+
+        var right = new StackPanel { Margin = new Thickness(0, 12, 0, 12) };
+        right.Children.Add(value);
+        right.Children.Add(_below);
+        Children.Add(right.At(column: 1));
+        Children.Add(Theme.Rule().At(row: 1, columnSpan: 2));
     }
 
     public string Key { get; }
-    public Control Input { get; }
+    public FrameworkElement Input { get; }
     public bool IsAdvanced { get; }
 
     /// <summary>What is wrong, or null.</summary>
     public string? Problem { get; private set; }
 
-    /// <summary>Whether the command chosen can change it. <see cref="Control.Visible"/> also depends on the page.</summary>
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    /// <summary>Whether the command chosen can change it.</summary>
     public bool IsOffered { get; set; } = true;
 
     public void Mark(string? problem)
     {
         Problem = problem;
-        Tell(problem ?? _hint, problem is null ? WizardStyle.Muted : WizardStyle.Danger);
+        AutomationProperties.SetItemStatus(Input, problem is null ? "" : Theme.Wrong);
+        AutomationProperties.SetHelpText(Input, problem ?? _hint);
+        _below.Children.Clear();
+        if (problem is null)
+        {
+            return;
+        }
+
+        var line = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
+        line.Children.Add(new StepMark(StepState.Problem) { Width = 16, Height = 16, Margin = new Thickness(0, 1, 7, 0), VerticalAlignment = VerticalAlignment.Top });
+        line.Children.Add(Announced(Theme.Text(problem, "Ti.Note", "Ti.Danger")));
+        _below.Children.Add(line);
     }
 
-    /// <summary>Something about this value that is not an error.</summary>
-    public void Tell(string text, Color color)
+    /// <summary>Something about this value that is not wrong: how a trial went. An empty text takes it away.</summary>
+    /// <param name="text">What to say.</param>
+    /// <param name="tone">Null while it is still at work.</param>
+    public void Tell(string text, Tone? tone)
     {
-        (_note.Text, _note.ForeColor, _note.Visible, Input.AccessibleDescription) = (text, color, text.Length > 0, text);
+        Mark(null);
+        if (text.Length > 0 && tone is null)
+        {
+            var line = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+            line.Children.Add(new StepMark(StepState.Running) { Margin = new Thickness(0, 1, 8, 0), VerticalAlignment = VerticalAlignment.Top });
+            line.Children.Add(Announced(Theme.Text(text, "Ti.Note")));
+            _below.Children.Add(line);
+        }
+        else if (text.Length > 0)
+        {
+            _below.Children.Add(new Callout(text, tone!.Value) { Margin = new Thickness(0, 10, 0, 0) });
+        }
+    }
+
+    /// <summary>A screen reader says it at once.</summary>
+    internal static TextBlock Announced(TextBlock text)
+    {
+        AutomationProperties.SetLiveSetting(text, AutomationLiveSetting.Assertive);
+        text.Loaded += (_, _) => UIElementAutomationPeer.CreatePeerForElement(text)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        return text;
     }
 }
 
-/// <summary>The problems of the answers, each with the fields that it concerns. The silent mode writes their names, the window marks them.</summary>
-internal static partial class FieldProblems
+/// <summary>A framed text that must be read: how a trial went, what has gone wrong, what to be careful about.</summary>
+internal sealed class Callout : ContentControl
 {
-    /// <summary>What a window calls "how to sign in to SQL Server" is made of several fields.</summary>
-    public const string SignIn = "signIn";
-
-    public static IReadOnlyList<(IReadOnlyList<string> Keys, string Text)> Of(SetupAnswers answers)
+    /// <param name="text">What happened. Each line is a paragraph.</param>
+    /// <param name="tone">Colour and icon.</param>
+    /// <param name="heading">Where it happened, or null.</param>
+    public Callout(string text, Tone tone, string? heading = null)
     {
-        ArgumentNullException.ThrowIfNull(answers);
-        return [.. answers.Problems().Select(Split)];
+        ArgumentNullException.ThrowIfNull(text);
+        (Focusable, Message) = (false, heading is null ? text : $"{heading}: {text}");
+        var words = new StackPanel();
+        if (heading is not null)
+        {
+            words.Children.Add(Theme.Text(heading, "Ti.Heading", Theme.Brush(tone), new Thickness(0, -2, 0, 2)));
+        }
+
+        foreach (var line in text.Split(Environment.NewLine))
+        {
+            words.Children.Add(FieldRow.Announced(Theme.Text(line, "Ti.Body")));
+        }
+
+        var mark = new StepMark(tone switch { Tone.Good => StepState.Done, Tone.Warning => StepState.Warning, _ => StepState.Problem })
+        {
+            Margin = new Thickness(0, 2, 12, 0),
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        var row = new DockPanel();
+        row.Children.Add(mark);
+        row.Children.Add(words);
+        Content = new Border { Padding = new Thickness(14, 10, 16, 11), Child = row }.Styled($"Ti.Callout.{tone}");
     }
 
-    internal static (IReadOnlyList<string> Keys, string Text) Split(string problem)
-    {
-        var match = Names().Match(problem);
-        var keys = match.Groups["name"].Captures.Select(c => c.Value.StartsWith("sql", StringComparison.Ordinal) && c.Value != "sqlServer" ? SignIn : c.Value).Distinct().ToList();
-        return keys.Count == 0 ? ([], problem)
-            : keys.Contains("certificateThumbprint") ? (keys, "Scegli il certificato del sito, oppure importalo.")
-            : (keys, EngineLine.Sentence(problem[match.Length..]));
-    }
-
-    [GeneratedRegex("^(?<name>[a-z]+([A-Z][a-z]+)*)((, | e )(?<name>[a-z]+([A-Z][a-z]+)+))*:", RegexOptions.CultureInvariant)]
-    private static partial Regex Names();
+    public string Message { get; }
 }

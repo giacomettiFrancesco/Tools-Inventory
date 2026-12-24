@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using ToolsInventory.Setup;
 using ToolsInventory.Setup.Wizard;
 using Xunit;
@@ -22,7 +25,7 @@ public sealed class WizardRunTests(Installation installation) : IClassFixture<In
         {
             WizardTests.OnWindowsThread(() =>
             {
-                using var form = NewForm(other);
+                var form = NewWindow(other);
                 Choose(form, "Nuova installazione");
                 form.Fill(other.Answers); // Also ports and names that only the tests need.
                 Press(form, "Avanti");
@@ -36,20 +39,22 @@ public sealed class WizardRunTests(Installation installation) : IClassFixture<In
                 Assert.True(Reads(form, "Il database"));
                 Press(form, "Prova connessione");
                 WaitFor(form, () => Reads(form, $"Connesso a SQL Server. Il database {other.Answers.Database} non c'è ancora: lo crea Setup."));
-                var database = WizardTests.Descendants(form).OfType<TextBox>().Single(b => b.AccessibleName == "Database");
+                var database = WizardTests.All<TextBox>(form).Single(b => WizardTests.NameOf(b) == "Database");
                 database.Text += "x";
-                Assert.DoesNotContain("Connesso", Texts(form), StringComparison.Ordinal); // It was about another database.
+                WizardTests.Pump();
+                Assert.DoesNotContain("Connesso", WizardTests.Texts(form), StringComparison.Ordinal); // It was about another database.
                 database.Text = other.Answers.Database;
                 Press(form, "Avanti");
                 WaitFor(form, () => Has(form, "Installa"));
                 Assert.False(Directory.Exists(other.Answers.InstallDirectory)); // Up to here it has only looked.
-                Assert.Null(form.AcceptButton); // Enter pressed once too often does not install.
+                Assert.DoesNotContain(WizardTests.All<Button>(form), b => b.IsDefault); // Enter pressed once too often does not install.
 
                 Press(form, "Installa");
+                WaitFor(form, () => WizardTests.Texts(form).Contains("passi completati su", StringComparison.Ordinal));
                 WizardTests.Save(form, "avanzamento");
                 WaitFor(form, () => Has(form, "Torna all'inizio"));
                 WizardTests.Save(form, "fatto");
-                Assert.True(Reads(form, "Fatto"), Texts(form));
+                Assert.True(Reads(form, "Fatto"), WizardTests.Texts(form));
                 Assert.True(Has(form, "Apri il sito"));
                 Assert.True(new SetupJournal(other.JournalPath).IsComplete);
 
@@ -58,7 +63,7 @@ public sealed class WizardRunTests(Installation installation) : IClassFixture<In
                 Choose(form, "Verifica");
                 Press(form, "Avanti");
                 WaitFor(form, () => Has(form, "Torna all'inizio"));
-                Assert.True(Reads(form, "Tutto funziona"), Texts(form));
+                Assert.True(Reads(form, "Tutto funziona"), WizardTests.Texts(form));
             });
         }
         finally
@@ -76,7 +81,7 @@ public sealed class WizardRunTests(Installation installation) : IClassFixture<In
         var taken = installation.NewContext($"TI-Test-{Guid.NewGuid():N}"[..20], a => a with { InstallDirectory = installation.Context.Answers.InstallDirectory });
         WizardTests.OnWindowsThread(() =>
         {
-            using var form = NewForm(taken);
+            var form = NewWindow(taken);
             Choose(form, "Nuova installazione");
             form.Fill(taken.Answers);
             foreach (var _ in Enumerable.Range(0, 4))
@@ -85,8 +90,8 @@ public sealed class WizardRunTests(Installation installation) : IClassFixture<In
             }
 
             WaitFor(form, () => Has(form, "Riprova"));
-            Assert.True(Reads(form, "Ci sono punti da risolvere"), Texts(form));
-            Assert.Contains(taken.Answers.InstallDirectory, Texts(form), StringComparison.Ordinal);
+            Assert.True(Reads(form, "Ci sono punti da risolvere"), WizardTests.Texts(form));
+            Assert.Contains(taken.Answers.InstallDirectory, WizardTests.Texts(form), StringComparison.Ordinal);
             Press(form, "Riprova");
             WaitFor(form, () => Has(form, "Riprova"));
             Assert.Equal(taken.Answers.ToJson(), form.Answers().ToJson());
@@ -111,40 +116,33 @@ public sealed class WizardRunTests(Installation installation) : IClassFixture<In
 
     private static void RequirePackage() => Assert.SkipWhen(Installation.Package is null, "TI_PACKAGE is not set.");
 
-    private static WizardForm NewForm(SetupContext context)
+    private static WizardWindow NewWindow(SetupContext context) => WizardTests.Open(new WizardWindow(context.Payload));
+
+    private static void Choose(WizardWindow form, string title)
     {
-        var form = new WizardForm(context.Payload) { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(-5000, -5000) };
-        form.Show();
-        return form;
+        form.Select(title);
+        WizardTests.Pump();
     }
 
-    private static void Choose(Form form, string title)
+    private static void Press(Window form, string text)
     {
-        WizardTests.Descendants(form).OfType<RadioButton>().Single(b => b.Text == title).Checked = true;
-        System.Windows.Forms.Application.DoEvents();
+        var button = WizardTests.All<Button>(form).SingleOrDefault(b => WizardTests.NameOf(b) == text && b is { IsVisible: true, IsEnabled: true, Tag: null });
+        Assert.True(button is not null, $"There is no button {text} to press: {WizardTests.Texts(form)}");
+        button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        WizardTests.Pump();
     }
 
-    private static void Press(Form form, string text)
-    {
-        var button = WizardTests.Descendants(form).OfType<Button>().SingleOrDefault(b => b.Text == text && b is { Visible: true, Enabled: true });
-        Assert.True(button is not null, $"There is no button {text} to press: {Texts(form)}");
-        button.PerformClick();
-        System.Windows.Forms.Application.DoEvents();
-    }
+    private static bool Has(Window form, string button) => WizardTests.All<Button>(form).Any(b => WizardTests.NameOf(b) == button && b is { IsVisible: true, IsEnabled: true });
 
-    private static bool Has(Form form, string button) => WizardTests.Descendants(form).OfType<Button>().Any(b => b.Text == button && b is { Visible: true, Enabled: true });
+    private static bool Reads(Window form, string text) => WizardTests.Texts(form).Split(" | ").Contains(text);
 
-    private static bool Reads(Form form, string text) => WizardTests.Descendants(form).OfType<Label>().Any(l => l.Visible && l.Text == text);
-
-    private static string Texts(Form form) => string.Join(" | ", WizardTests.Descendants(form).OfType<Label>().Where(l => l.Visible).Select(l => l.Text));
-
-    private static void WaitFor(Form form, Func<bool> condition)
+    private static void WaitFor(Window form, Func<bool> condition)
     {
         var limit = Stopwatch.StartNew();
         while (!condition())
         {
-            Assert.True(limit.Elapsed < Patience, $"It has not happened: {Texts(form)}");
-            System.Windows.Forms.Application.DoEvents();
+            Assert.True(limit.Elapsed < Patience, $"It has not happened: {WizardTests.Texts(form)}");
+            WizardTests.Pump();
             Thread.Sleep(20);
         }
     }

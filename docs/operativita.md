@@ -213,7 +213,7 @@ Get-FileHash .\ToolsInventory.Setup.exe -Algorithm SHA256
    - **Importa...** carica un certificato da file PFX: la password serve solo in quel momento.
    - **Prova connessione** dice subito se SQL Server risponde e se il database c'è. Non modifica nulla.
    - Per gli utenti di SQL Server premi **Cambia...**, accanto ad **Accesso a SQL Server**.
-   - Le cartelle e le eccezioni alla sicurezza sono in **Opzioni avanzate...**.
+   - Le cartelle e le eccezioni alla sicurezza sono in **Opzioni avanzate**.
 4. **Riepilogo** elenca che cosa farà Setup, oppure i problemi, ciascuno con il rimedio. Finora non è stato modificato nulla. Dopo averli risolti premi **Riprova**; con **Indietro** correggi i valori.
 5. Premi **Installa**. In **Esito** segui i passi uno per uno e poi leggi la verifica finale (§5) e che cosa fare dopo.
 

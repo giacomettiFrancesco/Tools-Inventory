@@ -61,7 +61,7 @@ public static class Program
     {
         ArgumentNullException.ThrowIfNull(args);
         // The windows are loaded only here: on Server Core the silent mode never touches them.
-        return args.Length == 0 ? Wizard.WizardForm.RunGuided() : RunSilentAsync(args).GetAwaiter().GetResult();
+        return args.Length == 0 ? Wizard.WizardWindow.RunGuided() : RunSilentAsync(args).GetAwaiter().GetResult();
     }
 
     private static async Task<int> RunSilentAsync(string[] args)
