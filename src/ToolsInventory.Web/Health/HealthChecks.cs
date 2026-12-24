@@ -115,8 +115,12 @@ public sealed class DatabaseHealthCheck(IServiceScopeFactory scopes, ServerIdent
             return HealthCheckResult.Unhealthy("The database belongs to another installation.");
         }
 
-        return InstallationScript.Fit([.. await db.Database.GetAppliedMigrationsAsync(cancellationToken)]) == SchemaFit.Good
-            ? HealthCheckResult.Healthy()
-            : HealthCheckResult.Unhealthy("The schema of the database is not the one that this version of the program needs.");
+        return InstallationScript.Fit([.. await db.Database.GetAppliedMigrationsAsync(cancellationToken)]) switch
+        {
+            SchemaFit.Older => HealthCheckResult.Unhealthy("The schema of the database is older than the program: some pages cannot work."),
+            // Setup never leaves things like this: only a copy put back by hand can. What still works depends on the change.
+            SchemaFit.Newer => HealthCheckResult.Degraded("A later version of the program has changed the schema of the database."),
+            _ => HealthCheckResult.Healthy(),
+        };
     }
 }

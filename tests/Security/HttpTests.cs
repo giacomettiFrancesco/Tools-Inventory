@@ -206,10 +206,10 @@ public partial class HttpTests(RunningApp running) : IClassFixture<RunningApp>
 
     [Theory]
     [Trait("Req", "FR-063")]
-    [InlineData("INSERT INTO ops.MigrationHistory VALUES (N'29990101000000_Future', N'99')", 200, "Risponde, ", null)]
-    [InlineData("DELETE FROM ops.MigrationHistory WHERE MigrationId = (SELECT MAX(MigrationId) FROM ops.MigrationHistory)", 503, "Lo schema è più vecchio del programma", "comando update")]
-    [InlineData("INSERT INTO ops.MigrationHistory VALUES (N'29990101000000_Future_Breaking', N'99')", 503, "Una versione più recente del programma ha cambiato lo schema", "Installa quella versione")]
-    public async Task A_schema_that_is_not_the_one_of_the_program_is_noticed_with_what_to_do(string change, int status, string detail, string? advice)
+    [InlineData("INSERT INTO ops.MigrationHistory VALUES (N'29990101000000_Future', N'99')", 200, "Healthy", "Risponde, ", null)]
+    [InlineData("DELETE FROM ops.MigrationHistory WHERE MigrationId = (SELECT MAX(MigrationId) FROM ops.MigrationHistory)", 503, "Unhealthy", "Lo schema è più vecchio del programma", "comando update")]
+    [InlineData("INSERT INTO ops.MigrationHistory VALUES (N'29990101000000_Future_Breaking', N'99')", 200, "Degraded", "Una versione più recente del programma ha cambiato lo schema", "Installa quella versione")]
+    public async Task A_schema_that_is_not_the_one_of_the_program_is_noticed_with_what_to_do(string change, int status, string health, string detail, string? advice)
     {
         await using var database = await InventoryDatabase.CreateAsync(null, Token);
         await using var app = RunningApp.Build(database.ConnectionString);
@@ -218,7 +218,7 @@ public partial class HttpTests(RunningApp running) : IClassFixture<RunningApp>
         await using var db = database.NewContext();
         await db.Database.ExecuteSqlRawAsync(change, Token);
 
-        Assert.Equal(status, (await HealthAsync(app, "/health/ready", "127.0.0.1")).Status);
+        Assert.Equal((status, health), await HealthAsync(app, "/health/ready", "127.0.0.1"));
         using var request = Request(HttpMethod.Get, "amministratore", "/admin");
         using var response = await app.GetTestClient().SendAsync(request, Token);
         var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Token));
