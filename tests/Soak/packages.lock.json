@@ -205,7 +205,7 @@
       "toolsinventory.application": {
         "type": "Project",
         "dependencies": {
-          "ToolsInventory.Domain": "[0.15.0, )"
+          "ToolsInventory.Domain": "[0.17.0, )"
         }
       },
       "toolsinventory.devauth": {
@@ -213,7 +213,7 @@
         "dependencies": {
           "Microsoft.Identity.Client.Broker": "[4.84.2, )",
           "Microsoft.Identity.Client.NativeInterop": "[0.20.6, )",
-          "ToolsInventory.Web": "[0.15.0, )"
+          "ToolsInventory.Web": "[0.17.0, )"
         }
       },
       "toolsinventory.domain": {
@@ -230,7 +230,8 @@
           "Microsoft.Identity.Client.NativeInterop": "[0.20.6, )",
           "SkiaSharp": "[4.159.0, )",
           "System.DirectoryServices.Protocols": "[10.0.16, )",
-          "ToolsInventory.Application": "[0.15.0, )"
+          "System.Security.Cryptography.ProtectedData": "[10.0.16, )",
+          "ToolsInventory.Application": "[0.17.0, )"
         }
       },
       "toolsinventory.jobs": {
@@ -238,13 +239,13 @@
         "dependencies": {
           "Microsoft.Identity.Client.Broker": "[4.84.2, )",
           "Microsoft.Identity.Client.NativeInterop": "[0.20.6, )",
-          "ToolsInventory.Infrastructure": "[0.15.0, )"
+          "ToolsInventory.Infrastructure": "[0.17.0, )"
         }
       },
       "toolsinventory.testdata": {
         "type": "Project",
         "dependencies": {
-          "ToolsInventory.Domain": "[0.15.0, )"
+          "ToolsInventory.Domain": "[0.17.0, )"
         }
       },
       "toolsinventory.web": {
@@ -255,7 +256,7 @@
           "Serilog.Extensions.Logging": "[10.0.0, )",
           "Serilog.Formatting.Compact": "[3.1.0, )",
           "Serilog.Sinks.File": "[8.0.0, )",
-          "ToolsInventory.Infrastructure": "[0.15.0, )"
+          "ToolsInventory.Infrastructure": "[0.17.0, )"
         }
       },
       "DocumentFormat.OpenXml": {

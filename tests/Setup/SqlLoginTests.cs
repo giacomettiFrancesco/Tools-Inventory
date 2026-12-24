@@ -143,6 +143,37 @@ public sealed class SqlLoginRulesTests : IDisposable
     }
 
     [Fact]
+    [Trait("Req", "SEC-16")]
+    public void With_a_password_setup_only_goes_to_the_server_chosen_with_it()
+    {
+        // The site can write the file with the connection: whoever has taken the site would choose who receives the password.
+        var context = new SetupContext(Windows with { DataDirectory = _folder, SqlSetupLogin = "installatore" }, Payload.Named("0")) { Passwords = new SqlPasswords { Setup = "x" } };
+        Directory.CreateDirectory(context.Files.ConnectionDirectory);
+        context.Files.Write(ConnectionHost() with { SqlLogins = null });
+        var withWindows = new SetupContext(Windows with { DataDirectory = _folder }, Payload.Named("0"));
+
+        Use("sql01.example.invalid,1433");
+        Assert.Equal("sql01.example.invalid,1433", InstallationDatabase.InUse(context).Target.Server);
+        Use("sql02.example.invalid"); // The panel may choose it, and a Windows account gives nothing away.
+        Assert.Equal("sql02.example.invalid", InstallationDatabase.InUse(withWindows).Target.Server);
+        Assert.Contains("account di Windows", Assert.Throws<InvalidOperationException>(() => InstallationDatabase.InUse(context)).Message, StringComparison.Ordinal);
+        Use("altrove.invalid");
+        Assert.All([context, withWindows], c => Assert.Contains("non lo ha contattato", Assert.Throws<InvalidOperationException>(() => InstallationDatabase.InUse(c)).Message, StringComparison.Ordinal));
+
+        void Use(string server) => context.Files.Write(new ConnectionSettings(new SqlTarget(server, "X"), null, ConnectionState.Confirmed));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-071")]
+    public void The_logins_keep_their_names_when_the_computer_changes_its_own()
+    {
+        var context = new SetupContext(Sql with { DataDirectory = _folder }, Payload.Named("0"));
+        Assert.Equal($"ToolsInventory_{Environment.MachineName}_web", context.WebSqlLogin);
+        context.Files.Write(ConnectionHost() with { SqlLogins = new SqlLoginNames("ToolsInventory_PRIMA_web", "ToolsInventory_PRIMA_jobs") });
+        Assert.Equal(("ToolsInventory_PRIMA_web", "ToolsInventory_PRIMA_jobs"), (context.WebSqlLogin, context.JobsSqlLogin));
+    }
+
+    [Fact]
     [Trait("Req", "SEC-18")]
     public void Passwords_come_from_the_environment_and_are_not_left_there()
     {
@@ -179,6 +210,7 @@ public sealed class SqlLoginRulesTests : IDisposable
         Assert.Equal(["installatore"], Asked("install", Sql));
         Assert.Equal(["installatore", "ti_sito", "ti_processi"], Asked("install", given));
         Assert.Equal(["installatore"], Asked("update", given));
+        Assert.Equal(["installatore"], Asked("sql-passwords", given)); // It makes new ones, whoever has made the logins.
         Assert.Empty(Asked("uninstall", given));
         Assert.False(new SqlPasswords().Complete("update", Sql, (_, _) => null));
 
@@ -204,7 +236,8 @@ public sealed class SqlLoginRulesTests : IDisposable
         Assert.Contains("Scrivi qui due password", written, StringComparison.Ordinal);
         Assert.Contains("DECLARE @webPassword nvarchar(128) = N'', @jobsPassword nvarchar(128) = N'';", written, StringComparison.Ordinal);
         Assert.DoesNotContain("FROM WINDOWS", written, StringComparison.Ordinal);
-        Assert.DoesNotContain("DECLARE @webPassword", InstallationScript.Build(options with { Passwords = LoginPasswords.Replaced }), StringComparison.Ordinal);
+        Assert.True(written.IndexOf("@webPassword", StringComparison.Ordinal) < written.IndexOf("CREATE DATABASE", StringComparison.Ordinal)); // Without passwords not even an empty database.
+        Assert.DoesNotContain("@webPassword", InstallationScript.Build(options with { Passwords = LoginPasswords.Replaced }), StringComparison.Ordinal);
         Assert.DoesNotContain("Password", InstallationScript.Build(options), StringComparison.Ordinal); // An update has nothing to do with them.
 
         // With Windows accounts the script is the one of always.
@@ -402,24 +435,34 @@ public sealed class SqlLoginTests(SqlLoginInstallation installation) : IClassFix
     [InlineData("GRANT CONTROL ON DATABASE::[{1}] TO [{0}];", "REVOKE CONTROL ON DATABASE::[{1}] FROM [{0}];")]
     [InlineData("USE master; ALTER SERVER ROLE sysadmin ADD MEMBER [{0}];", "USE master; ALTER SERVER ROLE sysadmin DROP MEMBER [{0}];")]
     [InlineData("USE master; GRANT ALTER ANY LOGIN TO [{0}];", "USE master; REVOKE ALTER ANY LOGIN FROM [{0}];")]
+    [InlineData("ALTER ROLE ti_jobs ADD MEMBER [{0}];", "ALTER ROLE ti_jobs DROP MEMBER [{0}];")]
+    [InlineData("ALTER ROLE ti_setup ADD MEMBER [{0}];", "ALTER ROLE ti_setup DROP MEMBER [{0}];")]
     public async Task A_login_that_could_rewrite_the_history_is_reported(string give, string take)
     {
         RequireInstallation();
-        Assert.Null(await SqlAccounts.ProblemAsync(Current, true, new SqlLogin(_context.WebSqlLogin, Kept.Web), Token));
+        Assert.Null(await SqlAccounts.ProblemAsync(InstallationDatabase.InUse(_context), SqlAccount.Web, new SqlLogin(_context.WebSqlLogin, Kept.Web), Token));
         try
         {
             await Installation.ExecuteAsync(Current.Database, string.Format(CultureInfo.InvariantCulture, give, _context.WebSqlLogin, Current.Database));
-            var problem = await SqlAccounts.ProblemAsync(Current, true, new SqlLogin(_context.WebSqlLogin, Kept.Web), Token);
+            var problem = await SqlAccounts.ProblemAsync(InstallationDatabase.InUse(_context), SqlAccount.Web, new SqlLogin(_context.WebSqlLogin, Kept.Web), Token);
             Assert.Contains("troppi diritti", problem, StringComparison.Ordinal);
             var checks = await new Verification(_context).RunAsync(Token, "jobs", "mail", "files");
             Assert.Contains("troppi diritti", checks.Single(c => c is { Id: "sqlsignin", Status: CheckStatus.Failed }).Detail, StringComparison.Ordinal);
+            if (give.StartsWith("ALTER ROLE", StringComparison.Ordinal))
+            {
+                Assert.Contains("altri ruoli", checks.Single(c => c is { Id: "schema", Status: CheckStatus.Failed }).Detail, StringComparison.Ordinal);
+            }
+
+            // Nobody runs the checks of Setup every day: the site looks by itself.
+            using var client = InstallationTests.Client(_context, signIn: true);
+            Assert.Contains("troppi diritti", await client.GetStringAsync(new Uri(_context.SiteUrl + "/admin"), Token), StringComparison.Ordinal);
         }
         finally
         {
             await Installation.ExecuteAsync(Current.Database, string.Format(CultureInfo.InvariantCulture, take, _context.WebSqlLogin, Current.Database));
         }
 
-        Assert.Null(await SqlAccounts.ProblemAsync(Current, true, new SqlLogin(_context.WebSqlLogin, Kept.Web), Token));
+        Assert.Null(await SqlAccounts.ProblemAsync(InstallationDatabase.InUse(_context), SqlAccount.Web, new SqlLogin(_context.WebSqlLogin, Kept.Web), Token));
     }
 
     [Fact]
@@ -445,7 +488,7 @@ public sealed class SqlLoginTests(SqlLoginInstallation installation) : IClassFix
         }
 
         async Task<string> ProblemAsync(string password) =>
-            await SqlAccounts.ProblemAsync(Current with { Database = "master" }, true, new SqlLogin(login, password), Token) is { } problem ? problem.Replace(password, "PASSWORD", StringComparison.Ordinal) is var clean && clean == problem ? problem : throw new InvalidOperationException("The password is in the message.") : null!;
+            await SqlAccounts.ProblemAsync(InstallationDatabase.InUse(_context), SqlAccount.Web, new SqlLogin(login, password), Token, master: true) is { } problem ? problem.Replace(password, "PASSWORD", StringComparison.Ordinal) is var clean && clean == problem ? problem : throw new InvalidOperationException("The password is in the message.") : null!;
     }
 
     [Fact]
@@ -459,29 +502,171 @@ public sealed class SqlLoginTests(SqlLoginInstallation installation) : IClassFix
         Assert.Equal(SetupOutcome.Planned, await Commands(log, options: new SetupOptions(Plan: true)).ChangePasswordsAsync(Token));
         Assert.Equal(before, Kept);
 
-        // It stops after keeping the new ones and before setting them: neither the site nor the jobs get in, and it is enough to repeat.
+        // It stops after keeping the new ones and before setting them: it is enough to repeat.
         await Assert.ThrowsAsync<PowerFailureException>(() => Commands(log, crashAt: "kept").ChangePasswordsAsync(Token));
         Assert.True(await Commands(log).ChangePasswordsAsync(Token) == SetupOutcome.Completed, log.ToString());
         Assert.NotEqual(before, Kept);
-        Assert.Contains("rifiutato", await SqlAccounts.ProblemAsync(Current, true, new SqlLogin(_context.WebSqlLogin, before.Web), Token), StringComparison.Ordinal);
+        Assert.Null(new DataFolderStep(_context).ReadPasswords(SqlPasswordFile.NextOf(Current.Server)));
+        Assert.Contains("rifiutato", await SqlAccounts.ProblemAsync(InstallationDatabase.InUse(_context), SqlAccount.Web, new SqlLogin(_context.WebSqlLogin, before.Web), Token), StringComparison.Ordinal);
         await RequireWorkingAsync(_context);
 
-        // Chosen by the administrator of SQL Server: wrong ones are never kept.
+        // Already changed by the administrator of SQL Server.
         var now = Kept;
-        Assert.Equal(SetupOutcome.ChecksFailed, await Commands(log, new SqlPasswords { Setup = installation.InstallerPassword, Application = ("x", "y") }).ChangePasswordsAsync(Token));
-        Assert.Equal(now, Kept);
-        await SqlLoginInstallation.RunWithPasswordAsync($"DECLARE @change nvarchar(max) = N'ALTER LOGIN [{_context.WebSqlLogin}] WITH PASSWORD = N''' + @password + N''''; EXEC (@change);", "aA1-scelta");
-        Assert.True(await Commands(log, new SqlPasswords { Setup = installation.InstallerPassword, Application = ("aA1-scelta", now.Jobs) }).ChangePasswordsAsync(Token) == SetupOutcome.Completed, log.ToString());
-        Assert.Equal(("aA1-scelta", now.Jobs), Kept);
+        await SetPasswordAsync(_context.WebSqlLogin, "aA1-scelta-da-altri");
+        Assert.True(await Commands(log, Given("aA1-scelta-da-altri", now.Jobs)).ChangePasswordsAsync(Token) == SetupOutcome.Completed, log.ToString());
+        Assert.Equal(("aA1-scelta-da-altri", now.Jobs), Kept);
         await RequireWorkingAsync(_context);
 
-        // Without the right on the logins it says who can.
+        // SQL Server receives only what it keeps of a password, and could not say that it is too easy.
         using var refused = new StringWriter();
-        Assert.Equal(SetupOutcome.ChecksFailed, await Commands(refused, noRights: true).ChangePasswordsAsync(Token));
-        Assert.Contains(SqlPasswords.WebVariable, refused.ToString(), StringComparison.Ordinal);
-        Assert.DoesNotContain("aA1-scelta", log.ToString(), StringComparison.Ordinal);
+        Assert.Equal(SetupOutcome.ChecksFailed, await Commands(refused, Given("x", "y")).ChangePasswordsAsync(Token));
+        Assert.Contains("almeno 12", refused.ToString(), StringComparison.Ordinal);
+        Assert.Equal(("aA1-scelta-da-altri", now.Jobs), Kept);
+        Assert.DoesNotContain("aA1-scelta-da-altri", log.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    [Trait("Req", "SEC-11")]
+    [Trait("Req", "FR-071")]
+    public async Task Whatever_fails_while_the_passwords_change_the_site_keeps_those_that_work()
+    {
+        RequireInstallation();
+        using var log = new StringWriter();
+        // Nothing of the database is touched: also one that nobody can write lets the passwords change.
+        var before = Kept;
+        await Installation.ExecuteAsync("master", $"ALTER DATABASE [{Current.Database}] SET READ_ONLY WITH ROLLBACK IMMEDIATE;");
+        try
+        {
+            Assert.True(await Commands(log).ChangePasswordsAsync(Token) == SetupOutcome.Completed, log.ToString());
+        }
+        finally
+        {
+            await Installation.ExecuteAsync("master", $"ALTER DATABASE [{Current.Database}] SET READ_WRITE WITH ROLLBACK IMMEDIATE;");
+        }
+
+        Assert.NotEqual(before, Kept);
+        await RequireWorkingAsync(_context);
+
+        // The answer is lost after SQL Server has changed them, and before it has.
+        before = Kept;
+        Assert.True(await Commands(log, failAt: "set").ChangePasswordsAsync(Token) == SetupOutcome.Completed, log.ToString());
+        Assert.NotEqual(before, Kept);
+        await RequireWorkingAsync(_context);
+        before = Kept;
+        Assert.Equal(SetupOutcome.RolledBack, await Commands(log, failAt: "kept").ChangePasswordsAsync(Token));
+        Assert.Equal(before, Kept);
+        await RequireWorkingAsync(_context);
+
+        // Without the right on the logins each one changes its own. It stops between the two, and then it is repeated.
+        await Assert.ThrowsAsync<PowerFailureException>(() => Commands(log, crashAt: "half", noRights: true).ChangePasswordsAsync(Token));
+        Assert.True(await Commands(log, noRights: true).ChangePasswordsAsync(Token) == SetupOutcome.Completed, log.ToString());
+        Assert.NotEqual(before.Web, Kept.Web);
+        Assert.NotEqual(before.Jobs, Kept.Jobs);
+        await RequireWorkingAsync(_context);
+        before = Kept;
+        Assert.Equal(SetupOutcome.RolledBack, await Commands(log, failAt: "half", noRights: true).ChangePasswordsAsync(Token));
+        Assert.Equal((true, true), (before.Web != Kept.Web, before.Jobs == Kept.Jobs));
+        await RequireWorkingAsync(_context);
+
+        // Nobody knows them any more: only the administrator of SQL Server can help.
+        await SetPasswordAsync(_context.JobsSqlLogin, "aA1-di-nessuno");
+        using var refused = new StringWriter();
+        Assert.Equal(SetupOutcome.ChecksFailed, await Commands(refused, noRights: true).ChangePasswordsAsync(Token));
+        Assert.Contains(SqlPasswords.JobsVariable, refused.ToString(), StringComparison.Ordinal);
+        Assert.True(await Commands(log).ChangePasswordsAsync(Token) == SetupOutcome.Completed, log.ToString()); // With the right they are given again.
+        await RequireWorkingAsync(_context);
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-11")]
+    public async Task The_sessions_opened_with_the_old_passwords_end_if_the_installer_may_end_them()
+    {
+        RequireInstallation();
+        var login = _context.WebSqlLogin;
+        var before = Kept;
+        await using var old = new SqlConnection(InstallationFiles.ConnectionString(Current, true, new SqlLogin(login, before.Web)) + ";Pooling=false");
+        await old.OpenAsync(Token);
+        using var log = new StringWriter();
+        // The installer of these tests may not end the sessions of others, and it is said.
+        Assert.True(await Commands(log).ChangePasswordsAsync(Token) == SetupOutcome.Completed, log.ToString());
+        Assert.Contains("sessioni aperte", log.ToString(), StringComparison.Ordinal);
+        await Installation.ExecuteAsync("master", $"GRANT ALTER ANY CONNECTION TO [{SqlLoginInstallation.Installer}]; GRANT VIEW SERVER STATE TO [{SqlLoginInstallation.Installer}];");
+        try
+        {
+            using var second = new StringWriter();
+            Assert.True(await Commands(second).ChangePasswordsAsync(Token) == SetupOutcome.Completed, second.ToString());
+            Assert.DoesNotContain("sessioni aperte", second.ToString(), StringComparison.Ordinal);
+            await using var command = new SqlCommand("SELECT 1", old);
+            await Assert.ThrowsAsync<SqlException>(() => command.ExecuteScalarAsync(Token));
+        }
+        finally
+        {
+            await Installation.ExecuteAsync("master", $"REVOKE ALTER ANY CONNECTION FROM [{SqlLoginInstallation.Installer}]; REVOKE VIEW SERVER STATE FROM [{SqlLoginInstallation.Installer}];");
+        }
+
+        // Made by Setup it is not locked by wrong attempts, or anybody could stop the site.
+        Assert.False(await Installation.SqlAsync<bool>("master", $"SELECT is_policy_checked FROM sys.sql_logins WHERE name = N'{login}'"));
+        await RequireWorkingAsync(_context);
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-16")]
+    [Trait("Req", "FR-075")]
+    public async Task No_command_follows_the_site_to_another_server()
+    {
+        RequireInstallation();
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var used = _context.Files.ReadConnection();
+        try
+        {
+            _context.Files.Write(new ConnectionSettings(new SqlTarget($"localhost,{((System.Net.IPEndPoint)listener.LocalEndpoint).Port}", Current.Database), null, ConnectionState.Confirmed));
+            var checks = await new Verification(_context) { StartTimeout = TimeSpan.FromSeconds(1) }.RunAsync(Token);
+            Assert.All(["schema", "sqltls", "sqlsignin", "jobs"], id => Assert.Equal((id, id == "sqltls" ? CheckStatus.Warning : CheckStatus.Failed), (id, checks.Single(c => c.Id == id).Status)));
+            Assert.Contains("non lo ha contattato", checks.Single(c => c.Id == "schema").Detail, StringComparison.Ordinal);
+            foreach (var command in new[] { "update", "activate", "configure", "move-database", "sql-passwords" })
+            {
+                await Assert.ThrowsAsync<InvalidOperationException>(() => Program.RunAsync(command, _context, installation.Work, TextWriter.Null, new SetupOptions()));
+            }
+
+            Assert.False(listener.Pending());
+        }
+        finally
+        {
+            _context.Files.Write(used);
+        }
+
+        await RequireWorkingAsync(_context);
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-11")]
+    [Trait("Req", "FR-075")]
+    public async Task Who_can_read_a_password_that_is_not_theirs_is_reported()
+    {
+        RequireInstallation();
+        var file = new FileInfo(_context.Files.PasswordOf(SqlAccount.Web).Path);
+        var wrong = file.GetAccessControl();
+        wrong.AddAccessRule(new FileSystemAccessRule(SetupContext.SidOf(_context.JobsLogin), FileSystemRights.Read, AccessControlType.Allow));
+        try
+        {
+            file.SetAccessControl(wrong);
+            var checks = await new Verification(_context).RunAsync(Token, "jobs", "mail", "files", "sqlsignin");
+            Assert.Contains("password di SQL Server non loro", checks.Single(c => c is { Id: "permissions", Status: CheckStatus.Failed }).Detail, StringComparison.Ordinal);
+        }
+        finally
+        {
+            wrong.RemoveAccessRuleAll(new FileSystemAccessRule(SetupContext.SidOf(_context.JobsLogin), FileSystemRights.Read, AccessControlType.Allow));
+            file.SetAccessControl(wrong);
+        }
+
+        Assert.Equal(CheckStatus.Passed, (await new Verification(_context).RunAsync(Token, "jobs", "mail", "files", "sqlsignin")).Single(c => c.Id == "permissions").Status);
+    }
+
+    private SqlPasswords Given(string web, string jobs) => new() { Setup = installation.InstallerPassword, Application = (web, jobs) };
+
+    private static Task SetPasswordAsync(string login, string password) => SqlLoginInstallation.RunWithPasswordAsync(
+        $"DECLARE @change nvarchar(max) = N'ALTER LOGIN [{login}] WITH PASSWORD = N''' + @password + N''''; EXEC (@change);", password);
     [Fact]
     [Trait("Req", "FR-064")]
     [Trait("Req", "SEC-15")]
@@ -489,8 +674,8 @@ public sealed class SqlLoginTests(SqlLoginInstallation installation) : IClassFix
     public async Task The_panel_changes_the_database_and_never_the_server_that_receives_the_password()
     {
         RequireInstallation();
-        var copy = new InstallationDatabase(Current with { Database = TestDatabase.NewName() }, true, _context.SetupLogin);
-        var source = new InstallationDatabase(Current, true, _context.SetupLogin);
+        var copy = InstallationDatabase.Chosen(_context.With(_context.Answers with { Database = TestDatabase.NewName() }, _context.Payload));
+        var source = InstallationDatabase.InUse(_context);
         var file = "";
         // The site of the test is this process: the file of the site has only its account, the system and the administrators.
         using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
@@ -625,7 +810,7 @@ public sealed class SqlLoginTests(SqlLoginInstallation installation) : IClassFix
 
             await connection.CloseAsync();
             await connection.OpenAsync(Token);
-            Assert.Equal((0, 0), (await Installation.SqlAsync<int>(answers.Database, "SELECT COUNT(*) FROM sys.tables"), await Installation.SqlAsync<int>("master", $"SELECT COUNT(*) FROM sys.sql_logins WHERE name IN (N'{web}', N'{jobs}')")));
+            Assert.Equal((0, 0), (await Installation.SqlAsync<int>("master", $"SELECT COUNT(*) FROM sys.databases WHERE name = N'{answers.Database}'"), await Installation.SqlAsync<int>("master", $"SELECT COUNT(*) FROM sys.sql_logins WHERE name IN (N'{web}', N'{jobs}')")));
 
             var written = script.Replace("@webPassword nvarchar(128) = N''", "@webPassword nvarchar(128) = N'aA1-sito''lungo'", StringComparison.Ordinal)
                 .Replace("@jobsPassword nvarchar(128) = N''", "@jobsPassword nvarchar(128) = N'aA1-processi-lungo'", StringComparison.Ordinal);
@@ -653,14 +838,24 @@ public sealed class SqlLoginTests(SqlLoginInstallation installation) : IClassFix
         }
     }
 
-    private SetupCommands Commands(TextWriter log, SqlPasswords? passwords = null, string? crashAt = null, SetupOptions? options = null, bool noRights = false)
+    private SetupCommands Commands(TextWriter log, SqlPasswords? passwords = null, string? crashAt = null, SetupOptions? options = null, bool noRights = false, string? failAt = null)
     {
         var context = new SetupContext(_context.Answers, _context.Payload) { Passwords = passwords ?? new SqlPasswords { Setup = installation.InstallerPassword } };
         return new SetupCommands(context, new SetupJournal(context.JournalPath), installation.Work, log, options ?? new SetupOptions())
         {
             AssumeNoRights = noRights,
             UndoOnFailure = crashAt is null,
-            Mover = new ServerMover(log) { Stage = stage => Crash(stage, crashAt) },
+            Mover = new ServerMover(log)
+            {
+                Stage = stage =>
+                {
+                    Crash(stage, crashAt);
+                    if (stage == failAt)
+                    {
+                        throw new InvalidOperationException("Guasto della prova.");
+                    }
+                },
+            },
         };
     }
 

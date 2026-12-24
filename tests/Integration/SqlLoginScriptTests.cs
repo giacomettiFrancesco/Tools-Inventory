@@ -48,6 +48,13 @@ public sealed partial class SqlLoginScriptTests : IAsyncLifetime
         await BuildAndRunAsync(_options with { Passwords = LoginPasswords.Replaced }, ("aA1-altra", "aA1-altra-ancora"));
         Assert.True(await IsPasswordAsync(_options.WebLogin, "aA1-altra") && await IsPasswordAsync(_options.JobsLogin, "aA1-altra-ancora"));
 
+        // Those made by Setup are not locked by wrong attempts: anybody could stop the site. Those of a person follow the rules.
+        Assert.Equal(0, await ScalarAsync($"SELECT COUNT(*) FROM sys.sql_logins WHERE name IN (N'{_options.WebLogin}', N'{_options.JobsLogin}') AND is_policy_checked = 1"));
+        await RunAsync($"ALTER LOGIN [{_options.WebLogin}] WITH CHECK_POLICY = ON;");
+        await InstallationScript.RunAsync(_connection, InstallationScript.LoginsScript(_options.WebLogin, _options.JobsLogin, LoginPasswords.Changed), Token, ("aA1-ultima", "aA1-ultima-ancora"));
+        Assert.True(await IsPasswordAsync(_options.WebLogin, "aA1-ultima") && await IsPasswordAsync(_options.JobsLogin, "aA1-ultima-ancora"));
+        Assert.Equal(1, await ScalarAsync($"SELECT COUNT(*) FROM sys.sql_logins WHERE name = N'{_options.WebLogin}' AND is_policy_checked = 1"));
+
         // A copy brought from another instance: the user is there, and belongs to a login of that one.
         await RunAsync($"DROP LOGIN [{_options.WebLogin}];");
         await BuildAndRunAsync(_options with { Existing = true }, ("aA1-nuova", "aA1-x"));
@@ -67,52 +74,110 @@ public sealed partial class SqlLoginScriptTests : IAsyncLifetime
         await _connection.CloseAsync();
         await _connection.OpenAsync(Token);
         Assert.Equal(0, await ScalarAsync($"SELECT COUNT(*) FROM sys.sql_logins WHERE name IN (N'{_options.WebLogin}', N'{_options.JobsLogin}')"));
-        Assert.Equal(0, await ScalarAsync($"SELECT COUNT(*) FROM [{_options.Database}].sys.tables"));
+        Assert.Equal(0, await ScalarAsync($"SELECT COUNT(*) FROM sys.databases WHERE name = N'{_options.Database}'"));
     }
 
     [Fact]
     public async Task Only_the_logins_with_the_rights_they_need_are_accepted()
     {
         await BuildAndRunAsync(_options, ("aA1-sito", "aA1-processi"));
-        Assert.Equal((0, 0), (await TooPowerfulAsync(_options.WebLogin), await TooPowerfulAsync(_options.JobsLogin)));
+        Assert.Equal((null, null), (await ExcessAsync(_options.WebLogin, SqlAccount.Web), await ExcessAsync(_options.JobsLogin, SqlAccount.Jobs)));
+        // Each account has its own role, and would do harm with the one of the other.
+        Assert.Equal("ruolo ti_web", await ExcessAsync(_options.WebLogin, SqlAccount.Jobs));
         var (login, database) = (_options.WebLogin, _options.Database);
+        var wrong = new List<string>();
         foreach (var (give, take) in new[]
         {
-            ($"ALTER ROLE db_owner ADD MEMBER [{login}]", $"ALTER ROLE db_owner DROP MEMBER [{login}]"),
-            ($"ALTER ROLE db_ddladmin ADD MEMBER [{login}]", $"ALTER ROLE db_ddladmin DROP MEMBER [{login}]"),
-            ($"ALTER ROLE db_securityadmin ADD MEMBER [{login}]", $"ALTER ROLE db_securityadmin DROP MEMBER [{login}]"),
-            ($"ALTER ROLE db_accessadmin ADD MEMBER [{login}]", $"ALTER ROLE db_accessadmin DROP MEMBER [{login}]"),
-            ($"GRANT CONTROL ON DATABASE::[{database}] TO [{login}]", $"REVOKE CONTROL ON DATABASE::[{database}] FROM [{login}]"),
-            ($"GRANT CONTROL ON audit.Entry TO [{login}]", $"REVOKE CONTROL ON audit.Entry FROM [{login}]"),
+            Role("db_owner"), Role("db_ddladmin"), Role("db_securityadmin"), Role("db_accessadmin"), Role("db_backupoperator"), Role("db_datareader"), Role("db_datawriter"), Role("ti_jobs"), Role("ti_setup"),
+            Right($"CONTROL ON DATABASE::[{database}]"), Right($"TAKE OWNERSHIP ON DATABASE::[{database}]"), Right($"BACKUP DATABASE ON DATABASE::[{database}]"), Right("CONTROL ON audit.Entry"),
+            Right("ALTER ON app.Calibration"), Right("TAKE OWNERSHIP ON app.Calibration"), Right("ALTER ON ROLE::ti_setup"), Right("CONTROL ON ROLE::ti_jobs"), Right("ALTER ON SCHEMA::app"),
+            Right($"IMPERSONATE ON USER::[{_options.JobsLogin}]"), Right("EXECUTE ON SCHEMA::app"), Right("SELECT ON app.Calibration"),
+            ("ALTER AUTHORIZATION ON SCHEMA::ops TO [LOGIN]", "ALTER AUTHORIZATION ON SCHEMA::ops TO dbo"),
+            // To its role, and to everybody: the login itself has nothing.
+            ("GRANT ALTER ON SCHEMA::app TO ti_web", "REVOKE ALTER ON SCHEMA::app FROM ti_web"), ("GRANT ALTER ANY USER TO public", "REVOKE ALTER ANY USER FROM public"),
             // Outside the role that forbids it, a right given one by one is enough.
-            ($"ALTER ROLE ti_web DROP MEMBER [{login}]; GRANT UPDATE ON app.Calibration TO [{login}]", $"ALTER ROLE ti_web ADD MEMBER [{login}]; REVOKE UPDATE ON app.Calibration FROM [{login}]"),
+            ("ALTER ROLE ti_web DROP MEMBER [LOGIN]; GRANT UPDATE ON app.Calibration TO [LOGIN]", "ALTER ROLE ti_web ADD MEMBER [LOGIN]; REVOKE UPDATE ON app.Calibration FROM [LOGIN]"),
         })
         {
-            await RunAsync($"USE [{database}]; {give}; USE master;");
-            Assert.True(await TooPowerfulAsync(login) == 1, give);
-            await RunAsync($"USE [{database}]; {take}; USE master;");
-            Assert.True(await TooPowerfulAsync(login) == 0, take);
+            await TryAsync($"USE [{database}]; {give}; USE master;", $"USE [{database}]; {take}; USE master;");
         }
 
         foreach (var (give, take) in new[]
         {
-            ($"ALTER SERVER ROLE sysadmin ADD MEMBER [{login}]", $"ALTER SERVER ROLE sysadmin DROP MEMBER [{login}]"),
-            ($"ALTER SERVER ROLE dbcreator ADD MEMBER [{login}]", $"ALTER SERVER ROLE dbcreator DROP MEMBER [{login}]"),
-            ($"GRANT ALTER ANY LOGIN TO [{login}]", $"REVOKE ALTER ANY LOGIN FROM [{login}]"),
+            ServerRole("sysadmin"), ServerRole("dbcreator"), ServerRole("serveradmin"), ServerRole("securityadmin"), ServerRole("processadmin"), ServerRole("bulkadmin"),
+            Right("CONTROL SERVER"), Right("ALTER ANY LOGIN"), Right("ALTER ANY SERVER ROLE"), Right("IMPERSONATE ANY LOGIN"), Right("ALTER ANY CONNECTION"), Right("VIEW SERVER STATE"),
+            Right($"IMPERSONATE ON LOGIN::[{_options.JobsLogin}]"), Right($"CONTROL ON LOGIN::[{_options.JobsLogin}]"), Right($"ALTER ON LOGIN::[{_options.JobsLogin}]"),
         })
         {
-            await RunAsync(give);
-            Assert.True(await TooPowerfulAsync(login) == 1, give);
-            await RunAsync(take);
-            Assert.True(await TooPowerfulAsync(login) == 0, take);
+            await TryAsync(give, take);
         }
+
+        // Everybody may have been allowed to look at more: it says nothing about this login.
+        await RunAsync("GRANT VIEW ANY DEFINITION TO public;");
+        try
+        {
+            Assert.Null(await ExcessAsync(login, SqlAccount.Web));
+        }
+        finally
+        {
+            await RunAsync("REVOKE VIEW ANY DEFINITION FROM public;");
+        }
+
+        Assert.True(wrong.Count == 0, string.Join(Environment.NewLine, wrong));
 
         // The owner of the database is in no role.
         await RunAsync($"USE [{database}]; DROP USER [{login}]; ALTER AUTHORIZATION ON DATABASE::[{database}] TO [{login}]; USE master;");
-        Assert.Equal(1, await TooPowerfulAsync(login));
+        Assert.Contains("proprietario del database", await ExcessAsync(login, SqlAccount.Web), StringComparison.Ordinal);
         await RunAsync($"DECLARE @me sysname = SUSER_SNAME(), @back nvarchar(max); SET @back = N'ALTER AUTHORIZATION ON DATABASE::[{database}] TO ' + QUOTENAME(@me); EXEC (@back);");
+
+        static (string, string) Role(string name) => ($"ALTER ROLE {name} ADD MEMBER [LOGIN]", $"ALTER ROLE {name} DROP MEMBER [LOGIN]");
+        static (string, string) ServerRole(string name) => ($"ALTER SERVER ROLE {name} ADD MEMBER [LOGIN]", $"ALTER SERVER ROLE {name} DROP MEMBER [LOGIN]");
+        static (string, string) Right(string right) => ($"GRANT {right} TO [LOGIN]", $"REVOKE {right} FROM [LOGIN]");
+
+        async Task TryAsync(string give, string take)
+        {
+            await RunAsync(give.Replace("[LOGIN]", $"[{login}]", StringComparison.Ordinal));
+            if (await ExcessAsync(login, SqlAccount.Web) is null)
+            {
+                wrong.Add($"not noticed: {give}");
+            }
+
+            await RunAsync(take.Replace("[LOGIN]", $"[{login}]", StringComparison.Ordinal));
+            if (await ExcessAsync(login, SqlAccount.Web) is { } left)
+            {
+                wrong.Add($"left after {take}: {left}");
+            }
+        }
     }
 
+    [Fact]
+    [Trait("Req", "SEC-18")]
+    public async Task What_the_instance_can_record_does_not_contain_the_passwords()
+    {
+        var session = TestDatabase.NewName();
+        await RunAsync(
+            $"""
+            CREATE EVENT SESSION [{session}] ON SERVER ADD EVENT sqlserver.rpc_starting(SET collect_statement=(1)), ADD EVENT sqlserver.rpc_completed(SET collect_statement=(1)), ADD EVENT sqlserver.sql_batch_starting(SET collect_batch_text=(1)),
+                ADD EVENT sqlserver.sql_batch_completed(SET collect_batch_text=(1)), ADD EVENT sqlserver.sql_statement_starting(SET collect_statement=(1)), ADD EVENT sqlserver.sp_statement_starting(SET collect_statement=(1))
+                ADD TARGET package0.ring_buffer(SET max_memory=(8192)) WITH (MAX_DISPATCH_LATENCY=1 SECONDS);
+            ALTER EVENT SESSION [{session}] ON SERVER STATE = START;
+            """);
+        try
+        {
+            await InstallationScript.RunAsync(_connection, InstallationScript.LoginsScript(_options.WebLogin, _options.JobsLogin, LoginPasswords.Given), Token, ("aA1-segretissima-uno", "aA1-segretissima-due"));
+            await InstallationScript.RunAsync(_connection, InstallationScript.LoginsScript(_options.WebLogin, _options.JobsLogin, LoginPasswords.Replaced), Token, ("aA1-segretissima-tre", "aA1-segretissima-quattro"));
+            await RunAsync("SELECT 'testimone-della-prova';");
+            await Task.Delay(TimeSpan.FromSeconds(3), Token);
+            await using var command = new SqlCommand($"SELECT CAST(t.target_data AS nvarchar(max)) FROM sys.dm_xe_sessions s JOIN sys.dm_xe_session_targets t ON t.event_session_address = s.address WHERE s.name = N'{session}'", _connection);
+            var recorded = (string)(await command.ExecuteScalarAsync(Token))!;
+            Assert.Contains("testimone-della-prova", recorded, StringComparison.Ordinal);
+            Assert.DoesNotContain("segretissima", recorded, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await RunAsync($"DROP EVENT SESSION [{session}] ON SERVER;");
+        }
+    }
     [Fact]
     [Trait("Req", "SEC-12")]
     public async Task Where_passwords_are_accepted_the_connection_of_the_product_signs_in()
@@ -143,20 +208,19 @@ public sealed partial class SqlLoginScriptTests : IAsyncLifetime
         return (int)(await command.ExecuteScalarAsync(Token))! == 1;
     }
 
-    private async Task<int> TooPowerfulAsync(string login)
+    private async Task<string?> ExcessAsync(string login, SqlAccount account)
     {
         await RunAsync($"EXECUTE AS LOGIN = N'{login}';");
         try
         {
             await RunAsync($"USE [{_options.Database}];");
-            return await ScalarAsync(SqlSignIn.TooPowerfulQuery);
+            return await SqlSignIn.ExcessOfAsync(_connection, account, 60, Token);
         }
         finally
         {
             await RunAsync("USE master; REVERT;");
         }
     }
-
     private async Task RunAsync(string statement)
     {
 #pragma warning disable CA2100 // Names generated by these tests.

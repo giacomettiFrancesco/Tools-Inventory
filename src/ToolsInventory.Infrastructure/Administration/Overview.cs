@@ -104,9 +104,16 @@ public sealed class Overview(
     {
         await using var db = Open();
         DatabaseSpace space;
+        string? excess = null;
         try
         {
             space = await DatabaseSpace.ReadAsync(db, cancellationToken);
+            if (options.Host?.SqlLogins is not null)
+            {
+                // Rights can also be given after the installation, when nobody runs its checks any more.
+                await db.Database.OpenConnectionAsync(cancellationToken);
+                excess = await SqlSignIn.ExcessOfAsync((SqlConnection)db.Database.GetDbConnection(), SqlAccount.Web, (int)CheckTimeout.TotalSeconds, cancellationToken);
+            }
         }
         catch (SqlException error) when (options.Host?.SqlLogins is not null && SqlSignIn.Explain(error.Number) is not null)
         {
@@ -115,6 +122,10 @@ public sealed class Overview(
         }
 
         var text = string.Create(CultureInfo.GetCultureInfo("it-IT"), $"Risponde, {space.UsedMb:N0} MB.{(options.Host?.SqlLogins is null ? "" : " Accesso con utente e password di SQL Server.")}");
+        if (excess is not null)
+        {
+            return (HealthLevel.Error, $"{text} L'utente ha troppi diritti, e potrebbe cambiare tarature e registro delle modifiche: {excess}. Li toglie chi gestisce SQL Server.");
+        }
         return space.IsRunningOut
             ? new Finding(HealthLevel.Warning, text + $" L'edizione Express si ferma a {space.LimitMb / 1024} GB.") { Advice = "Prepara lo spostamento su un'altra edizione di SQL Server: manuale operativo, §11." }
             : (HealthLevel.Good, text);

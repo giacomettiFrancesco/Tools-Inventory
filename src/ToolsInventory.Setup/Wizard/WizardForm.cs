@@ -64,8 +64,11 @@ public sealed partial class WizardForm : Form
     private readonly Button _import;
     private readonly Button _sqlSignIn;
 
+    /// <summary>Those of the environment variables, as in the silent mode.</summary>
+    private readonly SqlPasswords _fromEnvironment = ReadEnvironment();
+
     /// <summary>Forgotten when the window closes.</summary>
-    private SqlPasswords _passwords = new();
+    private SqlPasswords _passwords;
     private readonly TableLayoutPanel _form;
 
     /// <summary>What has been chosen, or null before.</summary>
@@ -85,6 +88,7 @@ public sealed partial class WizardForm : Form
     public WizardForm(Payload? payload)
     {
         _payload = payload;
+        _passwords = _fromEnvironment.Copy();
         Text = "Tools Inventory";
         Font = new Font("Segoe UI", 9.75f);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -165,7 +169,7 @@ public sealed partial class WizardForm : Form
             ["siteHost", "certificateThumbprint", "administratorsGroup", "secretsGroup", "allowUntrustedSqlCertificate", "allowUnencryptedMail"]),
         new("move-database", "Sposta il database", "Su un'altra istanza SQL o con un altro nome. Quello di prima resta intatto, ma ritirato.",
             ["sqlServer", "database", "backupDirectory", "allowUntrustedSqlCertificate"]),
-        new(PasswordsCommand, "Cambia le password di SQL Server", "Quelle degli utenti con cui il sito e i processi entrano nel database.", []),
+        new(PasswordsCommand, "Cambia le password di SQL Server", "Quelle con cui il sito e i processi entrano nel database: Setup ne fa di nuove. Il sito resta fermo per qualche secondo.", []),
         new("rollback", "Torna indietro", "Alla versione precedente, oppure annulla un intervento che si è interrotto.", []),
         new("verify", "Verifica", "Controlla tutto e scrive il rapporto. Non modifica nulla.", []),
         new("uninstall", "Rimuovi", "Toglie tutto da questo server. Il database non viene toccato.", []),
@@ -408,7 +412,7 @@ public sealed partial class WizardForm : Form
     {
         (_choice, _proposed) = (choice, false);
         (_serverLost.Checked, _backupDone.Checked) = (false, false);
-        _passwords = new(); // Asked again: the last one may have been wrong.
+        _passwords = _fromEnvironment.Copy(); // What has been typed is asked again: it may have been wrong.
         if (_loaded is not null)
         {
             Fill(_loaded);
@@ -615,15 +619,19 @@ public sealed partial class WizardForm : Form
     /// <summary>Asks for the passwords that the command needs and nobody has typed yet. False if the user gives up.</summary>
     private bool Complete(string command, SetupAnswers answers)
     {
-        // Changing the passwords, those typed before are the old ones.
-        var asked = command == PasswordsCommand && _page != Page.Checks ? new SqlPasswords { Setup = _passwords.Setup } : _passwords;
-        if (!asked.Complete(command, answers, (login, _) => PasswordDialog.Ask(this, $"Password di {login}", $"Password {(command == PasswordsCommand && login != answers.SqlSetupLogin ? "nuova " : "")}dell'utente di SQL Server {login}")))
-        {
-            return false;
-        }
+        return _passwords.Complete(command, answers, (login, _) => PasswordDialog.Ask(this, $"Password di {login}", $"Password dell'utente di SQL Server {login}"));
+    }
 
-        _passwords = asked;
-        return true;
+    private static SqlPasswords ReadEnvironment()
+    {
+        try
+        {
+            return SqlPasswords.FromEnvironment();
+        }
+        catch (InvalidDataException)
+        {
+            return new SqlPasswords(); // One of the two without the other: the window asks for them.
+        }
     }
 
     private void ChooseSqlSignIn()

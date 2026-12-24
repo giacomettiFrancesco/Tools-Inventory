@@ -42,9 +42,7 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
 
         try
         {
-            using var connection = new SqlConnection(InstallationFiles.ConnectionString(
-                _answers.Sql with { Database = "master" }, _answers.AllowUntrustedSqlCertificate, context.SetupLogin));
-            connection.Open();
+            using var connection = InstallationDatabase.Chosen(context).OpenAsync(master: true, CancellationToken.None).GetAwaiter().GetResult();
             return Check(connection);
         }
         catch (SqlException error)
@@ -55,9 +53,8 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
 
     public void Apply()
     {
-        using var connection = new SqlConnection(InstallationFiles.ConnectionString(
-            _answers.Sql with { Database = "master" }, _answers.AllowUntrustedSqlCertificate, context.SetupLogin) + ";Pooling=false");
-        connection.Open();
+        var database = InstallationDatabase.Chosen(context);
+        using var connection = database.OpenAsync(master: true, CancellationToken.None).GetAwaiter().GetResult();
         if (!MakesPasswords && Find(connection, out _) == Found.PreparedForThisServer && IsReady(connection))
         {
             return; // The administrator of SQL Server has already run the same script.
@@ -69,7 +66,7 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
         }
 
         InstallationScript.RunAsync(connection, Script(null, context.LoginPasswords), CancellationToken.None, context.Passwords.Application).GetAwaiter().GetResult();
-        if (context.Passwords.Application is { } passwords && SqlAccounts.ProblemsAsync(context, _answers.Sql, passwords, CancellationToken.None).GetAwaiter().GetResult() is { Count: > 0 } problems)
+        if (context.Passwords.Application is { } passwords && SqlAccounts.ProblemsAsync(context, database, passwords, CancellationToken.None).GetAwaiter().GetResult() is { Count: > 0 } problems)
         {
             throw new InvalidOperationException(string.Join(" ", problems));
         }
@@ -96,11 +93,14 @@ public sealed class DatabaseStep(SetupContext context, string scriptDirectory, b
         }
 
         var state = Find(connection, out var installation);
-        if (context.LoginPasswords == LoginPasswords.Given && Scalar<int>(connection, "SELECT IIF(SUSER_ID(@web) IS NOT NULL AND SUSER_ID(@jobs) IS NOT NULL, 1, 0)") == 1)
+        if (context.LoginPasswords == LoginPasswords.Given)
         {
             // Those that exist are not touched: they must already be right.
-            var target = state == Found.PreparedForThisServer ? _answers.Sql : _answers.Sql with { Database = "master" };
-            if (SqlAccounts.ProblemsAsync(context, target, context.Passwords.Application ?? ("", ""), CancellationToken.None).GetAwaiter().GetResult() is { Count: > 0 } wrong)
+            var exist = Scalar<int>(connection, "SELECT IIF(SUSER_ID(@web) IS NOT NULL AND SUSER_ID(@jobs) IS NOT NULL, 1, 0)") == 1;
+            IReadOnlyList<string> wrong = exist
+                ? SqlAccounts.ProblemsAsync(context, InstallationDatabase.Chosen(context), context.Passwords.Application ?? ("", ""), CancellationToken.None, master: state != Found.PreparedForThisServer).GetAwaiter().GetResult()
+                : SqlAccounts.TooShort(context.Passwords.Application) is { } tooShort ? [tooShort] : [];
+            if (wrong.Count > 0)
             {
                 return [.. wrong];
             }

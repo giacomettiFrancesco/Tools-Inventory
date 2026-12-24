@@ -19,6 +19,8 @@ public sealed class SqlPasswords
     /// <summary>Of the site and of the jobs, both or none.</summary>
     public (string Web, string Jobs)? Application { get; set; }
 
+    public SqlPasswords Copy() => new() { Setup = Setup, Application = Application };
+
     /// <summary>Reads the variables and takes them away: the programs that Setup starts must not receive them.</summary>
     public static SqlPasswords FromEnvironment()
     {
@@ -57,7 +59,7 @@ public sealed class SqlPasswords
             return false;
         }
 
-        if (Application is null && command is "install" or "attach" or "sql-passwords" && answers is { UseSqlLogins: true, SqlWebLogin: { Length: > 0 } web, SqlJobsLogin: { Length: > 0 } jobs })
+        if (Application is null && command is "install" or "attach" && answers is { UseSqlLogins: true, SqlWebLogin: { Length: > 0 } web, SqlJobsLogin: { Length: > 0 } jobs })
         {
             Application = ask(web, WebVariable) is { } first && ask(jobs, JobsVariable) is { } second ? (first, second) : null;
             return Application is not null;

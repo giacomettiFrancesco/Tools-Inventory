@@ -195,6 +195,10 @@ I ruoli si sommano: chi amministra e consulta sta in due gruppi.
 - Le password stanno in `sql\web.bin` e `sql\jobs.bin`: cifrate con DPAPI per il computer, e leggibili ciascuna da un solo account. Su un'altra macchina non si aprono; su questa la difesa sono i permessi del file.
 - Ogni password è associata a un server. Il pannello può solo cambiare database su quello: così né chi lo usa né un `connection.json` alterato possono farla arrivare altrove (SEC-16).
 - Gli utenti creati da Setup si chiamano `<siteName>_<computer>_web` e `_jobs`: ogni server ha i suoi. Le loro password non seguono le regole di Windows sui tentativi sbagliati, che permetterebbero a chiunque di bloccare il sito.
+- Setup apre connessioni solo da `InstallationDatabase`, verso il server scritto da chi lo esegue o ammesso da `host.json`. Con una password vale solo quello scelto con Setup: `connection.json` lo può scrivere il sito, e chi lo controllasse riceverebbe la password dell'installatore.
+- Il controllo dei diritti (`SqlSignIn.ExcessQuery`) elenca ciò che è previsto e segnala tutto il resto. Lo usano Setup, il pannello e la Panoramica.
+- A SQL Server arriva l'impronta della password, non la password: le tracce dell'istanza non la contengono. Senza il diritto sugli accessi ogni utente cambia la propria durante l'accesso.
+- Durante il cambio le password nuove si conservano prima di impostarle, accanto a quelle in uso. Se qualcosa si interrompe, Setup le prova e tiene quelle che funzionano.
 - Il certificato di SQL Server deve essere verificato: con Kerberos chi si mette in mezzo non ottiene nulla di riutilizzabile, con una password sì. Fa eccezione solo `testEnvironment`.
 - Una password illeggibile non impedisce l'avvio: il sito parte, SQL Server lo rifiuta e la Panoramica spiega il rimedio.
 

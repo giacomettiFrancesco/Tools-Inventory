@@ -49,8 +49,7 @@ public static class SetupRequest
             throw new InvalidDataException(string.Join(Environment.NewLine, wrong));
         }
 
-        var login = new SetupContext(probe, Payload.Named("0")) { Passwords = passwords ?? new SqlPasswords() }.SetupLogin;
-        var facts = await new InstallationDatabase(probe.Sql, trust, login).ReadAsync(cancellationToken);
+        var facts = await InstallationDatabase.Chosen(new SetupContext(probe, Payload.Named("0")) { Passwords = passwords ?? new SqlPasswords() }).ReadAsync(cancellationToken);
         var answers = facts?.Settings is { } settings
             // Every server has its own logins of SQL Server, and whoever installs it their own.
             ? (settings with

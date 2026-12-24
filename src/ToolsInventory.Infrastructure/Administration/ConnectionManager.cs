@@ -294,10 +294,9 @@ public sealed partial class ConnectionManager(
             await reader.CloseAsync();
             if (host.SqlLogins is not null)
             {
-                await using var rights = new SqlCommand(SqlSignIn.TooPowerfulQuery, connection) { CommandTimeout = ConnectTimeoutSeconds };
-                if ((int)(await rights.ExecuteScalarAsync(cancellationToken))! == 1)
+                if (await SqlSignIn.ExcessOfAsync(connection, SqlAccount.Web, ConnectTimeoutSeconds, cancellationToken) is { } excess)
                 {
-                    problems.Add("L'utente di SQL Server del sito ha troppi diritti su questo database: potrebbe cambiare tarature e registro delle modifiche. Deve avere solo il ruolo ti_web.");
+                    problems.Add($"L'utente di SQL Server del sito ha troppi diritti su questo database: potrebbe cambiare tarature e registro delle modifiche. Deve avere solo il ruolo ti_web. In più ha: {excess}.");
                 }
             }
 

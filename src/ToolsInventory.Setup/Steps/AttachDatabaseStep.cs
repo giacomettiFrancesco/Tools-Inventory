@@ -14,7 +14,7 @@ namespace ToolsInventory.Setup.Steps;
 public sealed class AttachDatabaseStep(SetupContext context, string scriptDirectory, bool testCopy) : ISetupStep
 {
     public const string ScriptName = "attach-database.sql";
-    private readonly InstallationDatabase _database = new(context.Answers.Sql, context.Answers.AllowUntrustedSqlCertificate, context.SetupLogin);
+    private readonly InstallationDatabase _database = InstallationDatabase.Chosen(context);
 
     /// <summary>The same as the step of a new installation: the removal treats them in the same way.</summary>
     public string Id => "database";
@@ -75,9 +75,11 @@ public sealed class AttachDatabaseStep(SetupContext context, string scriptDirect
                 await File.WriteAllTextAsync(file, InstallationScript.Build(Options(context.SetupAccount, context.WrittenPasswords)));
                 problems.Add($"il tuo utente non può aggiungere gli account di questo server. Chiedi a chi gestisce SQL Server di eseguire {file}, poi riavvia Setup.{DatabaseStep.WhoWritesPasswords(context)}");
             }
-            else if (context.LoginPasswords == LoginPasswords.Given && !await MustAddAccountsAsync())
+            else if (context.LoginPasswords == LoginPasswords.Given)
             {
-                problems.AddRange(await SqlAccounts.ProblemsAsync(context, _database.Target, context.Passwords.Application ?? ("", ""), CancellationToken.None));
+                problems.AddRange(!await MustAddAccountsAsync()
+                    ? await SqlAccounts.ProblemsAsync(context, _database, context.Passwords.Application ?? ("", ""), CancellationToken.None)
+                    : SqlAccounts.TooShort(context.Passwords.Application) is { } tooShort ? [tooShort] : []);
             }
 
             return problems;
@@ -136,7 +138,7 @@ public sealed class AttachDatabaseStep(SetupContext context, string scriptDirect
             await _database.RunAsync(InstallationScript.Build(options), CancellationToken.None, context.Passwords.Application);
         }
 
-        if (context.Passwords.Application is { } passwords && await SqlAccounts.ProblemsAsync(context, _database.Target, passwords, CancellationToken.None) is { Count: > 0 } problems)
+        if (context.Passwords.Application is { } passwords && await SqlAccounts.ProblemsAsync(context, _database, passwords, CancellationToken.None) is { Count: > 0 } problems)
         {
             throw new InvalidOperationException(string.Join(" ", problems));
         }

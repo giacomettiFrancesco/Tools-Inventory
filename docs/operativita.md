@@ -181,7 +181,7 @@ Li assegna Setup, o lo script. **Non aggiungere questi account ad altri ruoli**,
 | gMSA dei processi | `ti_jobs` | Leggere i dati, allineare le persone, inviare mail, importare lo storico | Come sopra. Non cambia gli strumenti già presenti e non legge il registro delle modifiche |
 | Chi esegue Setup senza altri diritti | `ti_setup` | Controllare l'installazione, attivare un server, attivare la manutenzione | Cambiare i dati e lo schema |
 
-Con gli utenti di SQL Server valgono gli stessi ruoli e gli stessi divieti. Setup e il pannello **rifiutano** un utente con più diritti, per esempio `sysadmin`, `db_owner` o il proprietario del database: potrebbe cambiare tarature e registro delle modifiche.
+Con gli utenti di SQL Server valgono gli stessi ruoli e gli stessi divieti. Setup e il pannello **rifiutano** un utente che ha qualcosa in più del suo ruolo, anche solo `db_datareader`, e dicono che cosa: potrebbe cambiare tarature e registro delle modifiche. La **Panoramica** lo segnala se i diritti vengono aggiunti dopo.
 
 Sull'istanza i due account hanno solo l'accesso: nessun ruolo del server. Per vedere chi ha i ruoli:
 
@@ -291,9 +291,19 @@ Setup chiede le password dopo il comando, senza mostrarle mentre le scrivi. Se l
 | `TI_SQL_SETUP_PASSWORD` | `sqlSetupLogin` | Con ogni comando, tranne `uninstall` |
 | `TI_SQL_WEB_PASSWORD`, `TI_SQL_JOBS_PASSWORD` | `sqlWebLogin` e `sqlJobsLogin` | Solo se gli utenti li ha creati chi gestisce SQL Server |
 
-Non scriverle nel comando, in un file o in uno script. Setup non le registra da nessuna parte. Conserva solo quelle del sito e dei processi, cifrate, nella cartella `sql`.
+Non scriverle in un comando, che resta nella cronologia, né in un file. Così la variabile si imposta senza mostrare la password; alla fine va tolta anche dalla finestra:
 
-**Se gli utenti li crea chi gestisce SQL Server:** all'inizio di `create-database.sql` scrive due password, lunghe e diverse, poi lo esegue e te le dà. Senza password lo script si ferma e non crea nulla. Tu aggiungi `sqlWebLogin` e `sqlJobsLogin`, con i nomi che Setup ti ha indicato, e riavvii Setup.
+```powershell
+$env:TI_SQL_SETUP_PASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Password' -AsSecureString)).Password
+```
+
+```powershell
+Remove-Item Env:TI_SQL_SETUP_PASSWORD
+```
+
+Setup non registra le password da nessuna parte. Conserva solo quelle del sito e dei processi, cifrate, nella cartella `sql`.
+
+**Se gli utenti li crea chi gestisce SQL Server:** all'inizio di `create-database.sql` scrive due password, diverse e di almeno 12 caratteri, poi lo esegue e te le dà. Senza password lo script si ferma prima di creare qualcosa. Tu aggiungi `sqlWebLogin` e `sqlJobsLogin`, con i nomi che Setup ti ha indicato, e riavvii Setup.
 
 ### Se non hai i diritti su SQL Server
 
@@ -584,12 +594,24 @@ Solo se l'installazione usa gli utenti di SQL Server:
 .\ToolsInventory.Setup.exe sql-passwords
 ```
 
-- **Utenti creati da Setup:** fa password casuali nuove e le imposta. A chi esegue servono `ALTER ANY LOGIN` e `db_owner`.
-- **Utenti creati da chi gestisce SQL Server:** prima le cambia lui, poi Setup te le chiede, le prova e le conserva. Se sono sbagliate non cambia nulla.
-- Il sito si ferma per qualche secondo. Se il comando si interrompe, ripetilo.
+Setup ferma il sito per qualche secondo, fa due password casuali nuove, le imposta e le conserva. Vale per tutti gli utenti, anche quelli creati da chi gestisce SQL Server, che non deve fare nulla. Se il comando si interrompe, ripetilo.
+
+- Non servono permessi: ogni utente cambia la propria. Con `ALTER ANY LOGIN` Setup può anche sostituire una password persa o sbloccare un utente.
+- Se la password poteva essere nota ad altri, chiudi anche le sessioni già aperte: Setup lo fa se chi lo esegue ha `VIEW SERVER STATE` e `ALTER ANY CONNECTION`, altrimenti avvisa che va fatto da chi gestisce SQL Server.
+
+**Se le password le vuole scegliere o cambiare chi gestisce SQL Server, prima ferma il sito.** Altrimenti il sito continua a provare quella vecchia, e in pochi secondi SQL Server blocca l'utente:
+
+```powershell
+Disable-ScheduledTask -TaskPath '\ToolsInventory\' -TaskName run
+```
+
+```powershell
+& "$env:windir\System32\inetsrv\appcmd.exe" stop apppool /apppool.name:ToolsInventory
+```
+
+Dopo il cambio metti le password in `TI_SQL_WEB_PASSWORD` e `TI_SQL_JOBS_PASSWORD` (§4) ed esegui `sql-passwords`: le prova, le conserva e riavvia tutto.
 
 Serve anche quando la password salvata non si legge più, per esempio perché la cartella è stata copiata su un altro computer.
-
 ### Riparare
 
 `configure` senza file rimette a posto programma, permessi (anche quelli aggiunti a un singolo file), sito, attività pianificate e origine degli eventi. Per riparare i file del programma serve il pacchetto della stessa versione. Il database non è necessario.
@@ -622,7 +644,7 @@ Se il tuo utente non ha i diritti, Setup lascia due script, `move-1-origine.sql`
 - Il secondo crea il database, gli accessi e confronta i dati. Se si ferma sul confronto, elimina quel database e ripeti i due script.
 - Il tuo utente deve avere il ruolo `ti_setup` nel database, che i due script gli danno anche nella destinazione.
 
-**Con gli utenti di SQL Server** Setup li crea anche nella nuova istanza, con le stesse password. Se usi gli script, chi gestisce SQL ne scrive due nel secondo: mettile in `TI_SQL_WEB_PASSWORD` e `TI_SQL_JOBS_PASSWORD` prima di rilanciare.
+**Con gli utenti di SQL Server** Setup li crea anche nella nuova istanza, con password diverse. Se usi gli script, chi gestisce SQL ne scrive due nel secondo: mettile in `TI_SQL_WEB_PASSWORD` e `TI_SQL_JOBS_PASSWORD` prima di rilanciare.
 
 Alla fine elimina la copia nella cartella e, quando non serve più, il vecchio database. Per tornare indietro ripeti lo spostamento in senso inverso con un nome nuovo.
 
@@ -820,9 +842,10 @@ Parti da **Panoramica**. Se il sito non si apre, esegui `verify` sul server.
 | "Permesso mancante" per un utente che dovrebbe entrare | Non è nel gruppo, il ruolo non ha un gruppo, non è rientrato in Windows | Controlla gruppo e pagina **Ruoli**. Fallo uscire e rientrare. L'evento 4001 dice quale pagina |
 | "Permesso mancante" per tutti | Nessun gruppo associato | Associa i gruppi in **Ruoli** |
 | "Servizio non disponibile" | Il database non risponde | Controlla SQL Server, rete e certificato. Il pannello resta aperto agli amministratori |
-| **Database**: "Il sito non entra: SQL Server ha rifiutato l'utente o la password" | Password cambiata da altri, cartella copiata da un altro computer, autenticazione mista spenta | `sql-passwords` (§10) |
+| **Database**: "Il sito non entra: SQL Server ha rifiutato l'utente o la password" | Password cambiata da altri, cartella copiata da un altro computer, utente bloccato per troppi tentativi, autenticazione mista spenta. SQL Server non dice quale | `sql-passwords` (§10) |
 | "l'utente di SQL Server è bloccato", "scaduta", "disattivato" | Regole sulle password di un utente creato a mano | Lo sistema chi gestisce SQL Server. Gli utenti creati da Setup non scadono e non si bloccano |
-| "ha troppi diritti in SQL Server" | L'utente è proprietario del database o ha altri ruoli | Lasciagli solo `ti_web` o `ti_jobs` (§3) |
+| "ha troppi diritti" | L'utente di SQL Server ha altri ruoli o permessi, o è proprietario di qualcosa. Il messaggio li elenca | Toglili: deve avere solo `ti_web` o `ti_jobs` (§3) |
+| Setup: "indica il server …, che questa installazione non ammette" | `connection\connection.json` è stato cambiato, e lo può scrivere solo il sito | Setup non ha contattato quel server. **Trattalo come un incidente**: scopri chi l'ha cambiato, poi riscrivi il server giusto |
 | "Modifiche sospese" | Il database è in sola lettura | Chi gestisce SQL Server lo rimette in lettura e scrittura. Il sito riprende da solo |
 | "Spazio esaurito" | Il database, il suo log o il disco di SQL Server sono pieni. Con Express il limite è 10 GB, o 50 dalla versione 2025 | Si può ancora consultare. Libera il disco, oppure sposta il database su un'altra edizione (§11) |
 | "Manutenzione in corso" inattesa | Manutenzione dimenticata, o cambio di database appena fatto | Apri `/admin/manutenzione` e terminala |

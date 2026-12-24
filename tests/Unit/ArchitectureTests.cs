@@ -66,6 +66,21 @@ public class ArchitectureTests
         Assert.DoesNotContain(forms, f => Regex.IsMatch(f.Tag, "\\saction="));
     }
 
+    /// <summary>
+    /// The file with the connection in use can be written by the site. Whoever opens a connection must first look at where it leads
+    /// (SEC-16): these files do, and nobody else opens one.
+    /// </summary>
+    [Fact]
+    [Trait("Req", "SEC-16")]
+    public void Only_known_files_open_a_connection_to_a_server_they_have_checked()
+    {
+        var source = Path.Combine(RepositoryRoot(), "src");
+        var files = Directory.GetFiles(source, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) && Regex.IsMatch(File.ReadAllText(f), @"new SqlConnection\(|InstallationFiles\.ConnectionString\("))
+            .Select(f => Path.GetFileName(f)).Order();
+        Assert.Equal(["ConnectionManager.cs", "InstallationDatabase.cs"], files);
+    }
+
     /// <summary>These calls bypass guard and audit. Each exception must be justified here.</summary>
     [Fact]
     [Trait("Req", "FR-061")]

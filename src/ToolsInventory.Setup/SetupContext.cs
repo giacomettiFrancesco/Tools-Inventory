@@ -35,9 +35,13 @@ public sealed class SetupContext(SetupAnswers answers, Payload payload)
     /// The site for SQL Server. The logins made by Setup have the name of this computer: a second server has its own, and changing
     /// the passwords of one never stops the other.
     /// </summary>
-    public string WebSqlLogin => !Answers.UseSqlLogins ? WebLogin : Answers.SqlWebLogin is { Length: > 0 } login ? login : $"{Answers.SiteName}_{Environment.MachineName}_web";
+    public string WebSqlLogin => !Answers.UseSqlLogins ? WebLogin : Answers.SqlWebLogin is { Length: > 0 } login ? login : MadeLogins.Web;
 
-    public string JobsSqlLogin => !Answers.UseSqlLogins ? JobsLogin : Answers.SqlJobsLogin is { Length: > 0 } login ? login : $"{Answers.SiteName}_{Environment.MachineName}_jobs";
+    public string JobsSqlLogin => !Answers.UseSqlLogins ? JobsLogin : Answers.SqlJobsLogin is { Length: > 0 } login ? login : MadeLogins.Jobs;
+
+    /// <summary>Where the application is installed they are those in use, also if the computer has changed its name since.</summary>
+    private SqlLoginNames MadeLogins => (File.Exists(Files.HostFile) ? Files.ReadHost().SqlLogins : null)
+        ?? new SqlLoginNames($"{Answers.SiteName}_{Environment.MachineName}_web", $"{Answers.SiteName}_{Environment.MachineName}_jobs");
 
     /// <summary>What Setup does with the two logins when it runs the script by itself.</summary>
     public LoginPasswords LoginPasswords => !Answers.UseSqlLogins ? LoginPasswords.None : string.IsNullOrEmpty(Answers.SqlWebLogin) ? LoginPasswords.Replaced : LoginPasswords.Given;
