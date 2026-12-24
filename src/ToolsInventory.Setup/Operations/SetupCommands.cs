@@ -13,7 +13,8 @@ namespace ToolsInventory.Setup.Operations;
 /// <param name="Confirm">The old server cannot be reached, and whoever runs Setup knows why.</param>
 /// <param name="BackupDone">A recent copy of the database exists: whoever runs Setup may not make one.</param>
 /// <param name="TestCopy">The database is a restored copy: make a separate test environment of it.</param>
-public sealed record SetupOptions(bool Plan = false, bool Confirm = false, bool BackupDone = false, bool TestCopy = false);
+/// <param name="Download">What is missing of Microsoft may be downloaded.</param>
+public sealed record SetupOptions(bool Plan = false, bool Confirm = false, bool BackupDone = false, bool TestCopy = false, bool Download = false);
 
 /// <summary>
 /// The commands for a server where the application is already installed (Allegato C.2 and C.3). Each one checks everything

@@ -22,6 +22,7 @@ public static class Program
           install         controlla tutto, installa, verifica
           attach          collega questo server a un'installazione esistente; resta in attesa di activate
             --test-copy     il database è una copia ripristinata: ne fa un ambiente di prova separato
+          --download      con questi due: se manca ASP.NET Core Hosting Bundle, lo scarica dal sito di Microsoft
 
         Dove l'applicativo è già installato (nel file basta scrivere ciò che cambia):
           activate        rende questo server quello attivo; l'altro smette subito di scrivere
@@ -40,8 +41,8 @@ public static class Program
     /// <summary>Commands and the options that each one accepts. A plan of anything else would not be a plan: it is refused.</summary>
     private static readonly Dictionary<string, string[]> Commands = new()
     {
-        ["install"] = ["--plan"],
-        ["attach"] = ["--plan", "--test-copy"],
+        ["install"] = ["--plan", "--download"],
+        ["attach"] = ["--plan", "--test-copy", "--download"],
         ["activate"] = ["--plan", "--confirm", "--backup-done"],
         ["update"] = ["--plan", "--backup-done"],
         ["rollback"] = ["--plan"],
@@ -148,7 +149,21 @@ public static class Program
                 return SetupOutcome.ChecksFailed;
             }
 
-            var outcome = NewEngine(context, scriptDirectory, log, command == "attach" ? new AttachDatabaseStep(context, scriptDirectory, options.TestCopy) : null).Install(options.Plan);
+            using var bundle = new HostingBundleStep(options.Download);
+            if (!options.Plan)
+            {
+                try
+                {
+                    bundle.Prepare(log);
+                }
+                catch (InvalidOperationException error)
+                {
+                    await log.WriteLineAsync($"[controllo] {error.Message}");
+                    return SetupOutcome.ChecksFailed;
+                }
+            }
+
+            var outcome = NewEngine(context, scriptDirectory, log, command == "attach" ? new AttachDatabaseStep(context, scriptDirectory, options.TestCopy) : null, bundle).Install(options.Plan);
             if (outcome == SetupOutcome.Completed && command == "attach" && !options.TestCopy)
             {
                 await log.WriteLineAsync("Questo server è in attesa: si apre solo agli amministratori e non scrive. Quando sei pronto esegui activate.");
@@ -197,14 +212,15 @@ public static class Program
     /// <param name="scriptDirectory">Where to leave scripts for the administrator of SQL Server.</param>
     /// <param name="log">Where to write the progress.</param>
     /// <param name="database">What to do with the database, if it is not a new one.</param>
-    public static SetupEngine NewEngine(SetupContext context, string scriptDirectory, TextWriter? log = null, ISetupStep? database = null)
+    /// <param name="bundle">The step of the Hosting Bundle, if it has been prepared before.</param>
+    public static SetupEngine NewEngine(SetupContext context, string scriptDirectory, TextWriter? log = null, ISetupStep? database = null, HostingBundleStep? bundle = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         log ??= Console.Out;
         var journal = new SetupJournal(context.JournalPath, context.Answers);
         if (journal.Recorded is not { } recorded)
         {
-            return new SetupEngine(StepsFor(context, scriptDirectory, database), journal, log, version: context.Payload.Version);
+            return new SetupEngine(StepsFor(context, scriptDirectory, database, bundle), journal, log, version: context.Payload.Version);
         }
 
         if (!recorded.IsSameAs(context.Answers))
@@ -213,15 +229,15 @@ public static class Program
         }
 
         return new SetupEngine(
-            StepsFor(context, scriptDirectory, database), journal, log, StepsFor(new SetupContext(recorded, context.Payload), scriptDirectory), context.Payload.Version);
+            StepsFor(context, scriptDirectory, database, bundle), journal, log, StepsFor(new SetupContext(recorded, context.Payload), scriptDirectory), context.Payload.Version);
     }
 
     /// <summary>The order matters: accounts need the pool, the site needs files, settings and database.</summary>
-    public static IReadOnlyList<ISetupStep> StepsFor(SetupContext context, string scriptDirectory, ISetupStep? database = null) =>
+    public static IReadOnlyList<ISetupStep> StepsFor(SetupContext context, string scriptDirectory, ISetupStep? database = null, HostingBundleStep? bundle = null) =>
     [
         new PrerequisitesStep(context),
         new WindowsFeaturesStep(),
-        new HostingBundleStep(),
+        bundle ?? new HostingBundleStep(),
         new WebServiceRecoveryStep(),
         new AppPoolStep(context),
         new FilesStep(context),
@@ -276,7 +292,7 @@ public static class Program
 
         var needsAnswers = args[0] is "install" or "attach";
         return needsAnswers && answers is null ? null : new Arguments(args[0], answers, package, new SetupOptions(
-            flags.Contains("--plan"), flags.Contains("--confirm"), flags.Contains("--backup-done"), flags.Contains("--test-copy")));
+            flags.Contains("--plan"), flags.Contains("--confirm"), flags.Contains("--backup-done"), flags.Contains("--test-copy"), flags.Contains("--download")));
     }
 
     private sealed record Arguments(string Command, string? Answers, string? Package, SetupOptions Options);

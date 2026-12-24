@@ -112,6 +112,10 @@ jobs:
   # The other job prepares IIS and the Hosting Bundle by itself, because its tests need them before Setup. Here Setup does it.
   clean-server:
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    strategy:
+      fail-fast: false
+      matrix:
+        bundle: [beside, downloaded] # Its installer beside Setup, or downloaded by Setup.
     runs-on: windows-2025
     timeout-minutes: 30
     defaults:
@@ -157,11 +161,12 @@ jobs:
           if ((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\InetStp\Components' -ErrorAction Ignore).W3SVC -eq 1) { throw 'Windows still says that IIS is installed.' }
           if (Test-Path 'C:\Program Files\IIS\Asp.Net Core Module\V2\aspnetcorev2.dll') { throw 'The ASP.NET Core Module is still here.' }
       - name: Put the Hosting Bundle beside Setup
+        if: matrix.bundle == 'beside'
         run: |
           $ErrorActionPreference = 'Stop'
           Invoke-WebRequest 'https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/10.0.16/dotnet-hosting-10.0.16-win.exe' -OutFile artifacts/release/dotnet-hosting-10.0.16-win.exe
       - name: Install, verify and remove the release file
-        run: pwsh -NoProfile -File scripts/test-release.ps1
+        run: pwsh -NoProfile -File scripts/test-release.ps1 ${{ matrix.bundle == 'downloaded' && '-Download' || '' }}
       - name: What the Hosting Bundle wrote
         if: failure()
         run: |
