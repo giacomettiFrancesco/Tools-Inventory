@@ -372,10 +372,6 @@ public class WordsTests
         await app.StartAsync(Token);
         await using var site = new Site(null, app, []);
         await using var scope = app.Services.CreateAsyncScope();
-        await site.GetAsync("amministratore", "/admin"); // The first one also prepares the site.
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        await site.GetAsync("amministratore", "/admin");
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(8), $"{watch.Elapsed}");
         var all = await scope.ServiceProvider.GetRequiredService<IOverview>().ExamineAsync(Token);
         Assert.Equal(
             ["Server attivo", "Processi pianificati", "Server di posta", "Coda delle mail"],

@@ -37,8 +37,13 @@ public sealed class Overview(
 
     public async Task<IReadOnlyList<ComponentHealth>> ExamineAsync(CancellationToken cancellationToken)
     {
-        // Read once, now, for every check: without the database each of them would wait for it again.
-        monitor.Invalidate();
+        // Read once, now, for every check. A reading that has failed is only seconds old, and trying again would make everybody wait for the
+        // same time-out: the row of the database says by itself whether it is back.
+        if ((await monitor.GetAsync(cancellationToken)).DatabaseAvailable)
+        {
+            monitor.Invalidate();
+        }
+
         var installation = monitor.GetAsync(cancellationToken);
         // What to do is written for whoever opens this page once a month. A check that knows better says it itself.
         // Those that read the database depend on it: without it, their own advice would send people to pages that do not open.
