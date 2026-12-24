@@ -720,12 +720,12 @@ td.ti-now {
   }
 
   .ti-header .nav-link {
-    padding-right: 0.5rem;
-    padding-left: 0.5rem;
+    padding-right: 0.4rem;
+    padding-left: 0.4rem;
   }
 
   .ti-quick .form-control {
-    width: 7.5rem;
+    width: 8.25rem;
   }
 }
 
