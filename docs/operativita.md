@@ -392,8 +392,10 @@ Gli orari sono in UTC. `run` è l'esecuzione intera, `sync-people` l'allineament
 | Il server si riavvia | Il sito parte con Windows, prima del primo utente. L'attività pianificata recupera l'esecuzione saltata |
 | Il processo del sito si arresta | Riparte subito, anche se succede molte volte di seguito |
 | Il sito è attivo ma non risponde | L'attività `watch` lo prova ogni 5 minuti. Dopo tre tentativi a vuoto termina il processo, Windows ne avvia uno nuovo e resta l'evento 4011 |
+| All'avvio l'account del sito non riesce ad accedere, per esempio perché il server parte prima dei domain controller | Windows spegne il pool e lo lascia spento. L'attività `watch` lo riaccende, al più tardi dopo 5 minuti, e riprova finché ci riesce. Resta l'evento 4011 |
 | Il servizio web di Windows si arresta | Windows lo riavvia, con le impostazioni di ripristino che Setup aggiunge se mancano |
 | SQL Server si ferma | Le pagine dicono subito "Servizio non disponibile", il pannello resta aperto. Entro qualche secondo dal ritorno di SQL Server riprende tutto, senza riavvii |
+| Il database è in sola lettura, per esempio durante un ripristino | Si consulta tutto. Chi salva legge "Modifiche sospese" |
 | SQL Server si interrompe per pochi secondi | Chi consulta di solito non se ne accorge. Un salvataggio interrotto non lascia dati a metà |
 | Active Directory o la posta non rispondono | Il resto funziona. Le mail aspettano in coda |
 
@@ -733,6 +735,7 @@ Parti da **Panoramica**. Se il sito non si apre, esegui `verify` sul server.
 | "Permesso mancante" per un utente che dovrebbe entrare | Non è nel gruppo, il ruolo non ha un gruppo, non è rientrato in Windows | Controlla gruppo e pagina **Ruoli**. Fallo uscire e rientrare. L'evento 4001 dice quale pagina |
 | "Permesso mancante" per tutti | Nessun gruppo associato | Associa i gruppi in **Ruoli** |
 | "Servizio non disponibile" | Il database non risponde | Controlla SQL Server, rete e certificato. Il pannello resta aperto agli amministratori |
+| "Modifiche sospese" | Il database è in sola lettura | Chi gestisce SQL Server lo rimette in lettura e scrittura. Il sito riprende da solo |
 | "Spazio esaurito" | Il database, il suo log o il disco di SQL Server sono pieni. Con Express il limite è 10 GB, o 50 dalla versione 2025 | Si può ancora consultare. Libera il disco, oppure sposta il database su un'altra edizione (§11) |
 | "Manutenzione in corso" inattesa | Manutenzione dimenticata, o cambio di database appena fatto | Apri `/admin/manutenzione` e terminala |
 | "Server non attivo" | Il computer ha cambiato nome, oppure il database appartiene a un altro server | Ripristina il nome del computer. Se non basta, controlla **Panoramica** e `connection\connection.json` |
