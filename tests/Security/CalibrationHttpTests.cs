@@ -212,6 +212,17 @@ public class CalibrationHttpTests
         Assert.Contains("è dismesso", (await SendAsync(site, "operatore", "/strumenti/2/taratura", Fields(("Number", "")), "certificato.pdf", Pdf)).Body, StringComparison.Ordinal);
     }
 
+    [Fact]
+    [Trait("Req", "FR-020")]
+    public async Task The_card_says_the_number_just_recorded_also_when_it_is_not_the_highest()
+    {
+        await using var site = await StartAsync();
+        Assert.Equal(("1", "2"), (await OpenAsync(site, "operatore", Page), await OpenAsync(site, "gestore", Page)));
+        Assert.Equal(HttpStatusCode.Redirect, (await RecordAsync(site, "gestore")).Status);
+        Assert.Contains("Taratura n. 2 registrata", (await site.GetAsync("gestore", "/strumenti/1?salvato=Taratura")).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Redirect, (await RecordAsync(site, "operatore")).Status);
+        Assert.Contains("Taratura n. 1 registrata", (await site.GetAsync("operatore", "/strumenti/1?salvato=Taratura")).Body, StringComparison.Ordinal);
+    }
     [Theory]
     [Trait("Req", "FR-020")]
     [InlineData("ON")] // As in the databases made by Setup.
