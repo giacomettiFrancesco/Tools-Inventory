@@ -1,11 +1,15 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ToolsInventory.Application;
+using ToolsInventory.Application.Appearance;
 using ToolsInventory.Application.Import;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.People;
 using ToolsInventory.Application.Security;
+using ToolsInventory.Domain.Appearance;
+using ToolsInventory.Domain.People;
 using ToolsInventory.Infrastructure;
+using ToolsInventory.Infrastructure.Appearance;
 using ToolsInventory.Infrastructure.Import;
 using ToolsInventory.Infrastructure.Mail;
 using ToolsInventory.Infrastructure.Persistence;
@@ -57,13 +61,16 @@ public static class DemoData
             }
 
             // The format of the import has no interval for the types: in an office the manager writes it once.
-            var manager = new DemoManager();
-            var save = new SaveLookup(manager, new UnitOfWork(db, manager, Server, TimeProvider.System), new LookupStore(db));
+            var manager = new DemoCaller("gestore", AppRole.Manager);
+            var work = new UnitOfWork(db, manager, Server, TimeProvider.System);
+            var save = new SaveLookup(manager, work, new LookupStore(db));
             foreach (var type in await db.InstrumentTypes.AsNoTracking().ToListAsync(cancellationToken))
             {
                 await save.ExecuteAsync(LookupKind.Type, type.Id, type.Name, true, DemoHistory.IntervalOf(type.Name), cancellationToken);
             }
 
+            await work.RunAsync(Operation.ManageInstruments, token => AgeAssignmentsAsync(db, manager.Name, token), cancellationToken);
+            await DressAsync(db, cancellationToken);
             return report;
         }
         finally
@@ -105,6 +112,51 @@ public static class DemoData
         }
     }
 
+    /// <summary>The import makes everybody responsible from today: here some of them have been for months, after somebody else.</summary>
+    private static async Task AgeAssignmentsAsync(InventoryDbContext db, string author, CancellationToken cancellationToken)
+    {
+        var people = await db.People.OrderBy(p => p.Id).ToListAsync(cancellationToken);
+        foreach (var (assignment, index) in (await db.Assignments.AsTracking().OrderBy(a => a.InstrumentId).ToListAsync(cancellationToken)).Select((a, i) => (a, i)))
+        {
+            var start = assignment.StartedAt.AddDays(-20 - (index * 37 % 380)).AddMinutes(-(index * 13 % 400));
+            db.Entry(assignment).Property(a => a.StartedAt).CurrentValue = start;
+            db.Entry(assignment).Property(a => a.AssignedBy).CurrentValue = author;
+            var end = start;
+            for (var before = index % 3; before > 0; before--)
+            {
+                var person = people[(index + (before * 3)) % people.Count];
+                if (person.Id == assignment.PersonId)
+                {
+                    continue;
+                }
+
+                var from = end.AddDays(-90 - (index * 11 % 300));
+                db.Assignments.Add(new Assignment { InstrumentId = assignment.InstrumentId, PersonId = person.Id, PersonNameSnapshot = person.DisplayName, StartedAt = from, EndedAt = end, AssignedBy = author });
+                end = from;
+            }
+        }
+    }
+
+    /// <summary>A company that does not exist, with its logo: a placeholder on every page looks unfinished.</summary>
+    private static async Task DressAsync(InventoryDbContext db, CancellationToken cancellationToken)
+    {
+        var administrator = new DemoCaller("amministratore", AppRole.Administrator);
+        var work = new UnitOfWork(db, administrator, Server, TimeProvider.System);
+        var store = new AppearanceStore(db, TimeProvider.System);
+        await new SaveAppearanceDraft(administrator, work, store).ExecuteAsync(
+            new AppearanceValues { CompanyName = DemoLogo.Company, FooterText = "Dimostrazione: persone, strumenti e certificati sono inventati." },
+            new Dictionary<ImageSlot, byte[]> { [ImageSlot.Logo] = DemoLogo.Draw(dark: false), [ImageSlot.DarkLogo] = DemoLogo.Draw(dark: true), [ImageSlot.Icon] = DemoLogo.DrawIcon() },
+            cancellationToken);
+        await work.RunAsync(
+            Operation.Administer,
+            async token =>
+            {
+                await store.PublishAsync((await store.ReadDraftAsync(administrator.Sid, token))!, administrator.Name, token);
+                await store.DeleteDraftAsync(administrator.Sid, token);
+            },
+            cancellationToken);
+    }
+
     private static ServiceProvider Services(string connectionString, string importFolder)
     {
         var services = new ServiceCollection();
@@ -122,11 +174,11 @@ public static class DemoData
         return services.BuildServiceProvider(validateScopes: true);
     }
 
-    private sealed class DemoManager : ICaller
+    private sealed class DemoCaller(string login, AppRole role) : ICaller
     {
-        public string Sid => new SimulatedDirectory().Users.Single(u => u.Login == "gestore").Person.Sid;
-        public string Name => "SIM\\gestore";
-        public IReadOnlySet<AppRole> Roles { get; } = new HashSet<AppRole> { AppRole.Manager };
+        public string Sid { get; } = new SimulatedDirectory().Users.Single(u => u.Login == login).Person.Sid;
+        public string Name => $"SIM\\{login}";
+        public IReadOnlySet<AppRole> Roles { get; } = new HashSet<AppRole> { role };
         public string RequestId => "demo";
     }
 }
