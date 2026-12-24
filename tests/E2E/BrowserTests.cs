@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Playwright;
 using ToolsInventory.DevAuth;
+using ToolsInventory.Domain.Appearance;
 using ToolsInventory.Tests.Integration;
 using Xunit;
 
@@ -27,6 +28,18 @@ public sealed class RunningBrowser : IAsyncLifetime
     {
         Database = await InventoryDatabase.CreateAsync(TestData.SyntheticInventory.Create(instruments: 200, calibrations: 1_000), CancellationToken.None);
         await Database.AddResponsibleAsync(20, CancellationToken.None);
+        if (!OperatingSystem.IsWindows())
+        {
+            // People have Windows (brief §7), whose font is narrower than what another system puts in its place: measures of the pages
+            // are taken with the one that the application carries with it.
+            await using var db = Database.NewContext();
+            await db.Database.ExecuteSqlAsync(
+                $"""
+                INSERT INTO app.Appearance (Id, AuthorSid, PublishedBy, PublishedAt, AppName, PrimaryColor, AccentColor, HeaderColor, Font, DefaultTheme)
+                VALUES (1, 'S-1-5-18', N'x', SYSUTCDATETIME(), N'Tools Inventory', '#2F5D8C', '#6B7F93', '#FFFFFF', {(int)FontChoice.SourceSans}, {(int)ThemeMode.System});
+                """);
+        }
+
         _app = DevHost.Build(
             ["--environment", "Development", "--urls", "http://127.0.0.1:0", "--contentRoot", Path.Combine(RepositoryRoot(), "src", "ToolsInventory.Web"),
                 "--ConnectionStrings:Inventory", Database.ConnectionString],

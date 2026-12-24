@@ -48,14 +48,15 @@ public class ListTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         for (var i = 39; i >= 0; i--)
         {
             await page.Keyboard.PressAsync("Shift+Tab");
-            var hidden = await page.EvaluateAsync<string>(
+            // The browser may need a moment to scroll.
+            await page.WaitForFunctionAsync(
                 """
                 () => {
                   const [link, header] = [document.activeElement.getBoundingClientRect(), document.querySelector('table.ti-instruments thead th').getBoundingClientRect()];
-                  return link.top < header.bottom && link.bottom > header.top ? `${document.activeElement.textContent}: ${link.top} under ${header.bottom}` : '';
+                  return link.top >= header.bottom || link.bottom <= header.top;
                 }
-                """);
-            Assert.Equal("", hidden);
+                """,
+                null, new() { Timeout = 3_000 });
         }
     }
 
