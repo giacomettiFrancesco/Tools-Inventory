@@ -160,7 +160,7 @@ public static class WebApp
     /// <summary>Setup only tells the site where its folder is; everything else is in the files inside it.</summary>
     private static void ReadInstallation(ConfigurationManager configuration, InstallationFiles files)
     {
-        var hash = LoadedSettings.HashOf(files.HostFile); // Before reading: a change in between is noticed.
+        var hash = InstallationFiles.WhenFree(() => LoadedSettings.HashOf(files.HostFile)); // Before reading: a change in between is noticed.
         var host = files.ReadHost();
         // After a change from the panel the new database has one minute to answer; then the previous one comes back.
         var connection = ConnectionManager.ConfirmAsync(files, host, TimeSpan.FromSeconds(60), CancellationToken.None).GetAwaiter().GetResult();
