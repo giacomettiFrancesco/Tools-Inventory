@@ -94,8 +94,12 @@ if ($IsWindows) {
   $checks['tests: setup'] = { & tests/Setup/bin/Debug/net10.0-windows/ToolsInventory.Tests.Setup.exe --progress off --no-ansi }
 }
 
-$checks.GetEnumerator() | ForEach-Object { [pscustomobject]@{ Name = $_.Key; Text = $_.Value.ToString() } } |
-  ForEach-Object -ThrottleLimit 6 -Parallel {
+# On a small machine, like those of GitHub, the browser goes last and alone: next to the other suites it would wait for minutes for
+# what takes seconds, and a slow machine would look like a fault.
+$last = [Environment]::ProcessorCount -lt 8 ? @('tests: browser') : @()
+$all = $checks.GetEnumerator() | ForEach-Object { [pscustomobject]@{ Name = $_.Key; Text = $_.Value.ToString() } }
+foreach ($group in @($all | Where-Object Name -NotIn $last), @($all | Where-Object Name -In $last)) {
+  $group | ForEach-Object -ThrottleLimit 6 -Parallel {
     $ErrorActionPreference = 'Stop'
     Set-Location $using:root
     Import-Module "$using:root/scripts/checks.psm1"
@@ -108,6 +112,7 @@ $checks.GetEnumerator() | ForEach-Object { [pscustomobject]@{ Name = $_.Key; Tex
     catch { $output = $_.ToString(); $ok = $false }
     [pscustomobject]@{ Name = $_.Name; Ok = $ok; Seconds = $watch.Elapsed.TotalSeconds; Output = $output }
   } | ForEach-Object { Add-Result $_.Name ($_.Ok ? 'PASS' : 'FAIL') $_.Seconds $_.Output }
+}
 
 if (-not $canTryIis) { Add-Result 'installation on IIS' 'SKIP' 0 'Needs Windows with IIS and an elevated shell.' }
 
