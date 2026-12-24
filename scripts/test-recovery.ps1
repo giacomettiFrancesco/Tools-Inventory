@@ -68,6 +68,10 @@ function Read-Pdf($path) {
 function New-Certificate { New-SelfSignedCertificate -DnsName localhost -CertStoreLocation Cert:\LocalMachine\My -NotAfter (Get-Date).AddDays(60) }
 # Not with Setup: a machine that breaks does not say goodbye. SQL Server is not told anything.
 function Remove-Server {
+  # First who is at work right now: the control of the site runs every minute, and would write its event after everything has gone.
+  Get-ScheduledTask -TaskPath "\$name\" -ErrorAction Ignore | Stop-ScheduledTask
+  Get-ScheduledTask -TaskPath "\$name\" -ErrorAction Ignore | Unregister-ScheduledTask -Confirm:$false
+  Wait-Until { -not (Get-Process ToolsInventory.Jobs -ErrorAction Ignore | Where-Object { "$($_.Path)".StartsWith($work, 'OrdinalIgnoreCase') }) } 30 | Out-Null
   & $appcmd stop apppool "/apppool.name:$name" | Out-Null
   foreach ($process in (& $appcmd list wp "/apppool.name:$name" /text:WP.NAME)) { Stop-Process -Id $process -Force -ErrorAction Ignore }
   foreach ($kind in 'delete site', 'delete apppool') {
@@ -75,7 +79,6 @@ function Remove-Server {
   }
   netsh http delete sslcert "ipport=127.0.0.1:$($answers.httpsPort)" | Out-Null
   netsh http delete sslcert "hostnameport=localhost:$($answers.httpsPort)" | Out-Null
-  Get-ScheduledTask -TaskPath "\$name\" -ErrorAction Ignore | Unregister-ScheduledTask -Confirm:$false
   $folder = New-Object -ComObject Schedule.Service; $folder.Connect(); try { $folder.GetFolder('\').DeleteFolder($name, 0) } catch { }
   Remove-Item "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$name" -Recurse -ErrorAction Ignore
   if ([Diagnostics.EventLog]::SourceExists($name)) { [Diagnostics.EventLog]::DeleteEventSource($name) }

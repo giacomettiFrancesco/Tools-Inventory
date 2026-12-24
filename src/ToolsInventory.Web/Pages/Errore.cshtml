@@ -20,7 +20,14 @@ else
     {
         <p>Codice di riferimento: <code>@reference</code></p>
     }
-    <p><a href="/">Torna alla pagina iniziale</a></p>
+    if (Model.Account is { } account)
+    {
+        <p>Utente riconosciuto: <strong>@account</strong>. Se ne hai un altro abilitato, apri il sito in una finestra in incognito e accedi con quello.</p>
+    }
+    if (!Model.IsOutsider)
+    {
+        <p><a href="/">Torna alla pagina iniziale</a></p>
+    }
 }
 @section Head {
     @if (Model.IsMaintenance)

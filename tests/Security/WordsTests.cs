@@ -258,6 +258,25 @@ public class WordsTests
     }
 
     [Theory]
+    [Trait("Req", "SEC-02")]
+    [InlineData("esterno", "/", "non è abilitato a entrare", false)] // In no group: every page is closed, also the home page.
+    [InlineData("lettore", "/elenchi/tipi", "non è abilitato a questa pagina", true)]
+    public async Task Who_may_not_enter_reads_with_which_account_and_whom_to_call(string user, string path, string reason, bool withHome)
+    {
+        await using var site = await Site.StartAsync();
+        var page = await site.GetAsync(user, path);
+        Assert.Equal(HttpStatusCode.Forbidden, page.Status);
+        Assert.Contains(reason, page.Body, StringComparison.Ordinal);
+        Assert.Contains("contatta l'amministratore di sistema", page.Body, StringComparison.Ordinal);
+        Assert.Contains($"<strong>SIM\\{user}</strong>", page.RawBody, StringComparison.Ordinal);
+        Assert.Contains("finestra in incognito", page.Body, StringComparison.Ordinal);
+        Assert.Equal(withHome, page.Body.Contains("Torna alla pagina iniziale", StringComparison.Ordinal)); // It would show this same page again.
+
+        // Not where it says nothing useful.
+        Assert.DoesNotContain("incognito", (await site.GetAsync("lettore", "/inesistente")).Body, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [Trait("Req", "SEC-13")]
     [InlineData("lettore", "/inesistente", HttpStatusCode.NotFound, false)]
     [InlineData("lettore", "/elenchi/tipi", HttpStatusCode.Forbidden, false)]
