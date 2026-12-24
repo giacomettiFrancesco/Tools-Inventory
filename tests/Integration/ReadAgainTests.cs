@@ -34,6 +34,18 @@ public class ReadAgainTests
     }
 
     [Fact]
+    public async Task Nor_when_it_breaks_in_the_middle_of_the_answer()
+    {
+        await using var database = await InventoryDatabase.CreateAsync(null, Token);
+        await using var master = await OpenMasterAsync(database);
+        await using var db = Site(database);
+        var reading = db.Database.SqlQueryRaw<int>("WAITFOR DELAY '00:00:01'; SELECT 7 AS Value").ToListAsync(Token);
+        await Task.Delay(300, Token);
+        await CutAsync(master);
+        Assert.Equal([7], await reading);
+    }
+
+    [Fact]
     public async Task Nothing_is_repeated_where_the_first_part_would_be_lost()
     {
         await using var database = await InventoryDatabase.CreateAsync(null, Token);

@@ -17,6 +17,9 @@ internal sealed class ReadAgain(ExecutionStrategyDependencies dependencies) : IE
 
     /// <summary>From this class on, SQL Server or the driver has closed the connection.</summary>
     private const byte Closed = 20;
+
+    /// <summary>"A severe error occurred on the current command": it has been closed in the middle of the answer.</summary>
+    private const int Severe = 0;
     private readonly DbContext _context = dependencies.CurrentContext.Context;
 
     /// <summary>
@@ -62,5 +65,6 @@ internal sealed class ReadAgain(ExecutionStrategyDependencies dependencies) : IE
 
     /// <summary>Only a connection that had been established: with SQL Server stopped, trying again would make everybody wait for longer.</summary>
     private static bool MayBegin(int attempt, Exception error) => attempt < Attempts
-        && (error as SqlException ?? error.InnerException as SqlException) is { Class: >= Closed } cut && cut.ClientConnectionId != Guid.Empty;
+        && (error as SqlException ?? error.InnerException as SqlException) is { } cut && (cut.Class >= Closed || cut.Number == Severe)
+            && cut.ClientConnectionId != Guid.Empty;
 }
