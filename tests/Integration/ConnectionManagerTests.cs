@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -165,20 +166,38 @@ public sealed class ConnectionManagerTests : IAsyncLifetime
     [InlineData(FileShare.None)]
     public async Task A_file_that_somebody_has_open_is_waited_for(FileShare share)
     {
-        await FreeSoonAsync(() => Manager().Switch(new DatabaseTarget(Server, "Nuovo")));
-        await FreeSoonAsync(() => Assert.Equal((1, "Nuovo"), (_restarts, _files.ReadConnection().Current.Database)));
+        await FreeSoonAsync(_files.ConnectionFile, share, () => Manager().Switch(new DatabaseTarget(Server, "Nuovo")));
+        await FreeSoonAsync(_files.ConnectionFile, share, () => Assert.Equal((1, "Nuovo"), (_restarts, _files.ReadConnection().Current.Database)));
+    }
 
-        async Task FreeSoonAsync(Action meanwhile)
+    /// <summary>The site reads it once, when it starts: without the password it would stay out of the database until it starts again.</summary>
+    [Theory]
+    [Trait("Req", "SEC-11")]
+    [InlineData(FileShare.ReadWrite | FileShare.Delete)]
+    [InlineData(FileShare.Read)] // Another reader, such as the site while Setup changes the password.
+    [InlineData(FileShare.None)]
+    [SupportedOSPlatform("windows")]
+    public async Task A_password_file_that_somebody_has_open_is_waited_for(FileShare share)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The passwords are encrypted by Windows.");
+        Directory.CreateDirectory(_files.SqlDirectory);
+        var file = _files.PasswordOf(SqlAccount.Web);
+        file.Write(new Dictionary<string, string> { ["sql01"] = "first" });
+        await FreeSoonAsync(file.Path, share, () => Assert.Equal("first", file.Read("sql01")));
+        await FreeSoonAsync(file.Path, share, () => file.Write(new Dictionary<string, string> { ["sql01"] = "second" }));
+        Assert.Equal("second", file.Read("sql01"));
+    }
+
+    private static async Task FreeSoonAsync(string path, FileShare share, Action meanwhile)
+    {
+        var open = new FileStream(path, FileMode.Open, FileAccess.Read, share);
+        var released = Task.Run(async () =>
         {
-            var open = new FileStream(_files.ConnectionFile, FileMode.Open, FileAccess.Read, share);
-            var released = Task.Run(async () =>
-            {
-                await Task.Delay(400, Token);
-                await open.DisposeAsync();
-            }, Token);
-            meanwhile();
-            await released;
-        }
+            await Task.Delay(400, Token);
+            await open.DisposeAsync();
+        }, Token);
+        meanwhile();
+        await released;
     }
 
     private static SqlTarget Target(InventoryDatabase database) =>
