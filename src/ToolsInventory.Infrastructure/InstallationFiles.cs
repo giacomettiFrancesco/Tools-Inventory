@@ -124,7 +124,23 @@ public sealed class InstallationFiles(string dataDirectory)
             JsonSerializer.Serialize(file, value, Json);
         }
 
-        File.Move(temporary, path, overwrite: true); // The permissions are those of the folder.
+        Replace(temporary, path); // The permissions are those of the folder.
+    }
 
+    /// <summary>Windows refuses while somebody else, such as the jobs or the antimalware, has the old file open: it is only for a moment.</summary>
+    public static void Replace(string temporary, string path)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(temporary, path, overwrite: true);
+                return;
+            }
+            catch (Exception error) when (attempt < 20 && error is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(100);
+            }
+        }
     }
 }
