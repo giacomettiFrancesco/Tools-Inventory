@@ -15,6 +15,9 @@ public enum Tone
 /// <summary>Italian words for the values of the domain, the same in pages, messages and documents.</summary>
 public static class Labels
 {
+    /// <summary>Instead of the name of the responsible person: a blank would look like something forgotten.</summary>
+    public const string Nobody = "Nessuno";
+
     public static string Of(InstrumentStatus status) => status switch
     {
         InstrumentStatus.Retired => "Dismesso",

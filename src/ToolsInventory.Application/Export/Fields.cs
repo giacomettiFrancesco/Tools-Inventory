@@ -119,7 +119,7 @@ public static class FieldCatalog
         new(Resolution, "Risoluzione", FieldKind.Text, 13, r => r.Resolution),
         new(Department, "Reparto", FieldKind.Choice, 16, r => r.Department, CanBeEmpty: false),
         new(Location, "Ubicazione", FieldKind.Choice, 16, r => r.Location, CanBeEmpty: false),
-        new(Responsible, "Responsabile", FieldKind.Choice, 22, r => r.Responsible),
+        new(Responsible, "Responsabile", FieldKind.Choice, 22, r => r.Responsible ?? Labels.Nobody),
         new(Status, "Stato", FieldKind.Choice, 15, r => new ToneText(Labels.Of(r.Status), Labels.ToneOf(r.Status)), CanBeEmpty: false),
         new(Condition, "Condizione", FieldKind.Choice, 18, r => Labels.Of(r.Condition), CanBeEmpty: false),
         new(ConditionSince, "Condizione dal", FieldKind.Date, 12, r => r.ConditionSince),

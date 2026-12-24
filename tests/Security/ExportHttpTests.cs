@@ -42,7 +42,7 @@ public class ExportHttpTests
         Assert.Equal(["Strumenti", "Storico tarature"], sheets.Select(s => s.Name!.Value));
         var rows = Rows(package, sheets[0]);
         var text = string.Join('\n', rows.Select(r => string.Join('|', r)));
-        Assert.Contains("Filtri: Reparto uno di Collaudo", text, StringComparison.Ordinal);
+        Assert.Contains("Filtri: Reparto: Collaudo", text, StringComparison.Ordinal);
         Assert.Contains("da SIM\\lettore", text, StringComparison.Ordinal);
         Assert.Contains("Strumenti: 2. Tarature: 2", text, StringComparison.Ordinal);
         Assert.Equal(["Codice", "Prossima scadenza", "Intervallo (mesi)", "Stato", "Note"], rows[^3]);
@@ -141,7 +141,7 @@ public class ExportHttpTests
         Assert.All(entries, e => Assert.Equal(("SIM\\operatore", "Export"), (e.ActorName, e.Operation)));
         var after = JsonDocument.Parse(entries[0].After!).RootElement;
         Assert.Equal(("Prova", "Xlsx", 2), (after.GetProperty("Title").GetString(), after.GetProperty("Format").GetString(), after.GetProperty("Rows").GetInt32()));
-        Assert.Contains("Note non vuoto", after.GetProperty("Filters").GetString(), StringComparison.Ordinal);
+        Assert.Contains("Note: campo compilato", after.GetProperty("Filters").GetString(), StringComparison.Ordinal);
         Assert.DoesNotContain("1+1", entries[0].After, StringComparison.Ordinal);
     }
 
