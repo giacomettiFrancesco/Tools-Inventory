@@ -5,13 +5,13 @@
   "measures": [
     {
       "name": "trial, 5,000 instruments and 50,000 calibrations",
-      "value": 2.2,
+      "value": 2.3,
       "unit": "s",
       "limit": null
     },
     {
       "name": "import, with 1,000 small documents",
-      "value": 19,
+      "value": 19.2,
       "unit": "s",
       "limit": null
     },

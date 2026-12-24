@@ -1,0 +1,80 @@
+{
+  "trial": "audit",
+  "processors": 32,
+  "runtime": "10.0.16",
+  "measures": [
+    {
+      "name": "everything, page 1, p95",
+      "value": 74.1,
+      "unit": "ms",
+      "limit": null
+    },
+    {
+      "name": "everything, last page, p95",
+      "value": 149.3,
+      "unit": "ms",
+      "limit": null
+    },
+    {
+      "name": "by code, p95",
+      "value": 19.3,
+      "unit": "ms",
+      "limit": null
+    },
+    {
+      "name": "by code, in three months, p95",
+      "value": 6,
+      "unit": "ms",
+      "limit": null
+    },
+    {
+      "name": "by code, only calibrations, p95",
+      "value": 6.3,
+      "unit": "ms",
+      "limit": null
+    },
+    {
+      "name": "by code and author, p95",
+      "value": 14.1,
+      "unit": "ms",
+      "limit": null
+    },
+    {
+      "name": "by internal number, p95",
+      "value": 17.7,
+      "unit": "ms",
+      "limit": null
+    },
+    {
+      "name": "by kind and internal number, p95",
+      "value": 3,
+      "unit": "ms",
+      "limit": null
+    },
+    {
+      "name": "by kind, p95",
+      "value": 20.6,
+      "unit": "ms",
+      "limit": null
+    },
+    {
+      "name": "by author, p95",
+      "value": 7.5,
+      "unit": "ms",
+      "limit": null
+    },
+    {
+      "name": "a month, p95",
+      "value": 4.4,
+      "unit": "ms",
+      "limit": null
+    },
+    {
+      "name": "who has changed an instrument, p95 of its searches",
+      "value": 18.6,
+      "unit": "ms",
+      "limit": 500
+    }
+  ],
+  "passed": true
+}

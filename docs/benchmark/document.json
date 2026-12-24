@@ -5,7 +5,7 @@
   "measures": [
     {
       "name": "write 25 MB, slowest",
-      "value": 343,
+      "value": 331,
       "unit": "ms",
       "limit": 3000
     },
@@ -17,7 +17,7 @@
     },
     {
       "name": "read 25 MB, slowest",
-      "value": 261,
+      "value": 218,
       "unit": "ms",
       "limit": null
     },
