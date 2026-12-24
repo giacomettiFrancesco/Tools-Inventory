@@ -113,6 +113,7 @@ public static class AuditText
         ["Sha256"] = "Impronta",
         ["PersonId"] = "Persona",
         ["PersonNameSnapshot"] = "Nome",
+        ["StartedAt"] = "Dal",
         ["EndedAt"] = "Fino al",
         ["DisplayName"] = "Nome",
         ["Mail"] = "Mail",
@@ -203,6 +204,7 @@ public static class AuditText
                 : after.ContainsKey("ConditionSince") || after.ContainsKey("ConditionNote") ? "Aggiornamento della condizione" : "Modifica dei dati",
             (nameof(Operation.ManageInstruments), "InstrumentConditionChange") =>
                 after.TryGetValue("From", out var from) && after.TryGetValue("To", out var to) && from?.ToString() == to?.ToString() ? "Aggiornamento della condizione" : "Cambio di condizione",
+            (nameof(Operation.ManageInstruments), "Assignment") when !isNew && !after.ContainsKey("EndedAt") => "Correzione di un periodo",
             (nameof(Operation.ManageInstruments), "Assignment") => names.Bulk.Contains(row.RequestId) ? "Riassegnazione in blocco" : "Cambio di responsabile",
             (nameof(Operation.ManageInstruments), "Person") => isNew ? "Aggiunta di una persona" : "Aggiornamento di una persona",
             (nameof(Operation.ManageInstruments), "InstrumentType" or "Department" or "Location") => isNew ? "Nuova voce di un elenco" : "Modifica di una voce di un elenco",
@@ -296,7 +298,7 @@ public static class AuditText
         }
 
         var changes = new List<AuditChange>();
-        foreach (var name in before.Keys.Union(after.Keys).Where(n => !Repeated.Contains(n) && !IsSaidAlready(n)))
+        foreach (var name in before.Keys.Union(after.Keys).Where(n => (!Repeated.Contains(n) || IsCorrected(n)) && !IsSaidAlready(n)))
         {
             var (old, now) = (before.GetValueOrDefault(name), after.GetValueOrDefault(name));
             // A setting is a text with fields of its own.
@@ -311,6 +313,9 @@ public static class AuditText
         }
 
         return changes;
+
+        // The start of a period is the moment of the row, unless it is moved afterwards.
+        bool IsCorrected(string name) => name == "StartedAt" && row.Before is not null && row.After is not null;
 
         // The object already says which instrument and which calibration; a period has the name that the person had then.
         bool IsSaidAlready(string name) => name switch
@@ -378,7 +383,7 @@ public static class AuditText
         "Encryption" when Enum.TryParse<MailEncryption>(value, out var encryption) => encryption switch { MailEncryption.StartTls => "STARTTLS", MailEncryption.Tls => "TLS", _ => "nessuna" },
         _ when Days.Contains(field) && DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) => Display.Date(date),
         // The instants are written in UTC, without saying it.
-        "EndedAt" or "RetiredAt" when DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var instant) => Display.Time(instant),
+        "StartedAt" or "EndedAt" or "RetiredAt" when DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var instant) => Display.Time(instant),
         _ => value,
     };
 

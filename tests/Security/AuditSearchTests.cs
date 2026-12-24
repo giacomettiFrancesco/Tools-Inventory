@@ -114,7 +114,9 @@ public class AuditSearchTests
                 (6, '2026-01-10', 'S-1', N'x', 'ManageOwnTemplates', 'ExportTemplateRow', N'9', NULL, N'{"Name":"Mio","Definition":"{\"Title\":\"Elenco\",\"Conditions\":[{\"Field\":\"status\",\"Operator\":\"AnyOf\",\"Values\":[\"Valid\"]}],\"Columns\":[\"code\",\"dueDate\"],\"Sort\":\"Code\",\"Descending\":false,\"Landscape\":true,\"Content\":\"Instruments\"}"}', N'r6'),
                 (7, '2026-01-10', 'S-1', N'x', 'Administer', 'Installation', N'1', N'{"MaintenanceOn":false}', N'{"MaintenanceOn":true}', N'r7'),
                 (8, '2026-01-10', 'S-1', N'x', 'Administer', 'AppearanceRow', N'4', NULL, N'{"AppName":"Prova","Font":"PlexSans","DefaultTheme":"System","PublishedAt":"2026-01-10T00:00:00"}', N'r8'),
-                (9, '2026-01-10', 'S-1', N'x', 'Administer', 'AppearanceImage', N'3', NULL, N'{"Format":"Png","Content":"200 bytes"}', N'r9');
+                (9, '2026-01-10', 'S-1', N'x', 'Administer', 'AppearanceImage', N'3', NULL, N'{"Format":"Png","Content":"200 bytes"}', N'r9'),
+                (10, '2026-01-10', 'S-1', N'x', 'ManageInstruments', 'Assignment', N'8', N'{"StartedAt":"2026-01-10T11:00:00","AssignedBy":"x"}', N'{"StartedAt":"2025-01-10T11:00:00","AssignedBy":"y"}', N'r10'),
+                (11, '2026-01-10', 'S-1', N'x', 'ManageInstruments', 'Assignment', N'9', N'{"StartedAt":"2026-01-10T11:00:00"}', N'{"StartedAt":"2025-01-11T11:00:00"}', N'r10');
             """);
         var page = await site.GetAsync("amministratore", Log);
         var rows = Rows(page.Body);
@@ -123,7 +125,7 @@ public class AuditSearchTests
                 "Modifica dei dati Strumento CAL-1 Reparto: da Collaudo a Montaggio Ubicazione: da (numero interno 77) a Armadio 1", "Modifica di una voce di un elenco Reparto Montaggio Nome: da Prima a Montaggio",
                 "Allineamento delle persone Persona Rosa Verdi Account: da attivo a account disabilitato", "Esportazione di un elenco Elenco Titolo: Elenco strumenti Formato: Excel", "Esportazione della scheda Scheda Strumento CAL-1 Titolo: Scheda CAL-1 Formato: PDF",
                 "Nuovo modello personale Modello di esportazione (numero interno 9) Nome: Mio Contenuto: titolo Elenco; condizioni su Stato; colonne Codice, Prossima scadenza; in ordine di Codice; pagina orizzontale",
-                "Inizio della manutenzione Installazione Manutenzione: da no a sì", "Pubblicazione dell'aspetto Aspetto (numero interno 4)", "Carattere: IBM Plex Sans", "Nuova immagine dell'aspetto Immagine dell'aspetto (numero interno 3) Formato: PNG Contenuto: 200 byte",
+                "Correzione di un periodo Responsabile (numero interno 8) Dal: da 10/01/2026 12:00 a 10/01/2025 12:00", "Inizio della manutenzione Installazione Manutenzione: da no a sì", "Pubblicazione dell'aspetto Aspetto (numero interno 4)", "Carattere: IBM Plex Sans", "Nuova immagine dell'aspetto Immagine dell'aspetto (numero interno 3) Formato: PNG Contenuto: 200 byte",
             ],
             expected => Assert.Contains(rows, r => r.Contains(expected, StringComparison.Ordinal)));
         Assert.All((string[])["list", "Xlsx", "PlexSans", "bytes"], word => Assert.DoesNotContain(rows, r => Regex.IsMatch(r, $@"\b{word}\b")));
