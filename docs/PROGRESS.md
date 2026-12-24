@@ -57,6 +57,8 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 
 **Interfaccia, seconda parte:** scritta sul branch `feat/ux-2`, versione 0.15.0 (DEC-089…091). PDF conservati dopo un errore, registro modifiche in italiano, elenchi leggibili in finestre strette.
 
+**Prova su un server:** la guida è in [PROVA-SERVER.md](PROVA-SERVER.md), con e senza dominio.
+
 **Prossimo passo:** le risposte del committente a D16, D19 e D20 in [DOMANDE.md](DOMANDE.md), prima dell'import definitivo.
 
 Verificato il 23/12/2026: `scripts/verify` verde anche su un clone pulito in modalità CI, su Windows. Verifica indipendente di §13.3 fatta lo stesso giorno sulla pull request n. 1: 2 difetti seri e 12 minori. Corretti tutti tranne uno, la disinstallazione che non distingue ciò che Setup ha creato: si chiude con il diario del blocco 1b.

@@ -2,7 +2,7 @@
 
 Registro degli strumenti aziendali: quali sono, chi ne risponde, quali sono idonei all'uso, quali vanno tarati e quando.
 
-**Stato:** in costruzione, Fase 4. Mancano import dello storico, aggiornamento e migrazione. Vedi [docs/PROGRESS.md](docs/PROGRESS.md).
+**Stato:** completo di tutte le fasi, in attesa delle prove nel dominio che precedono la 1.0. Vedi [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Sviluppo
 
@@ -22,6 +22,7 @@ Utenti simulati: `lettore`, `operatore`, `gestore`, `amministratore`, `esterno`,
 |---|---|
 | [docs/BRIEF.md](docs/BRIEF.md) | Requisiti e vincoli, con gli [allegati](docs/BRIEF-ALLEGATI.md) |
 | [docs/manuale-utente.md](docs/manuale-utente.md), [docs/operativita.md](docs/operativita.md) | Manuale utente e manuale operativo |
+| [docs/PROVA-SERVER.md](docs/PROVA-SERVER.md) | Come provarlo su un server, con e senza dominio |
 | [docs/PROGETTAZIONE.md](docs/PROGETTAZIONE.md) | Progetto tecnico |
 | [docs/DECISIONI.md](docs/DECISIONI.md), [docs/adr](docs/adr) | Decisioni e prove |
 | [docs/DOMANDE.md](docs/DOMANDE.md) | Domande aperte |
