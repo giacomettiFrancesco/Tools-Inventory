@@ -242,6 +242,20 @@ public class WordsTests
         Assert.Contains("href=\"/admin/manutenzione\"", (await site.GetAsync("amministratore", "/preferenze")).RawBody, StringComparison.Ordinal);
     }
 
+    [Fact]
+    [Trait("Req", "FR-040")]
+    public async Task Each_entry_of_the_menu_opens_a_page_with_the_same_name()
+    {
+        await using var site = await Site.StartAsync();
+        var home = (await site.GetAsync("gestore", "/")).RawBody;
+        var entries = Regex.Matches(home, "<a class=\"nav-link[^\"]*\"[^>]*href=\"(/(?!preferenze)[a-z/]+)\"[^>]*>([^<]+)</a>"); // Not the name of the person.
+        Assert.Equal(4, entries.Count);
+        foreach (Match entry in entries)
+        {
+            Assert.Matches($"<h1[^>]*>{Regex.Escape(entry.Groups[2].Value.Trim())}</h1>", (await site.GetAsync("gestore", entry.Groups[1].Value)).RawBody);
+        }
+    }
+
     [Theory]
     [Trait("Req", "SEC-13")]
     [InlineData("lettore", "/inesistente", HttpStatusCode.NotFound, false)]
