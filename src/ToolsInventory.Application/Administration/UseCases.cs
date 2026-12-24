@@ -159,32 +159,3 @@ public sealed class ChangeConnection(
 
     private sealed class RefusedNow : Exception;
 }
-
-/// <summary>Every section of the panel says who has changed it last (brief §9).</summary>
-public sealed class ReadLastChange(ICaller caller, IAuditReader audit, IInstallationMonitor monitor)
-{
-    /// <returns>Null when it has never been changed. Also without the database, whose pages must work all the same.</returns>
-    public async Task<LastChange?> ExecuteAsync(string entity, string? entityId, CancellationToken cancellationToken)
-    {
-        caller.Demand(Operation.Administer);
-        return (await monitor.GetAsync(cancellationToken)).DatabaseAvailable ? await audit.LastChangeAsync(entity, entityId, cancellationToken) : null;
-    }
-}
-
-public sealed class SearchAudit(ICaller caller, IAuditReader audit)
-{
-    public Task<PageOf<AuditRow>> ExecuteAsync(AuditFilter filter, int page, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(filter);
-        caller.Demand(Operation.Administer);
-        DateOnly first = new(2000, 1, 1), last = new(2199, 12, 31);
-        if (filter.From < first || filter.To < first || filter.From > last || filter.To > last)
-        {
-            throw new BusinessRuleException("Controlla l'anno delle date.");
-        }
-
-        return filter.From > filter.To
-            ? throw new BusinessRuleException("La data iniziale è successiva a quella finale.")
-            : audit.SearchAsync(filter, Math.Max(1, page), cancellationToken);
-    }
-}

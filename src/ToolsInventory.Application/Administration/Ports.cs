@@ -121,26 +121,7 @@ public interface IConnectionManager
     void Switch(DatabaseTarget target);
 }
 
-public sealed record AuditFilter(DateOnly? From, DateOnly? To, string? Actor, string? Entity, string? EntityId);
-
-public sealed record AuditRow(
-    long Id, DateTime At, string Actor, string Operation, string Entity, string EntityId, string? Before, string? After, string RequestId);
-
 public sealed record PageOf<T>(IReadOnlyList<T> Items, int Total, int Number, int Size)
 {
     public int Count => Math.Max(1, (Total + Size - 1) / Size);
-}
-
-/// <summary>Who has changed something last, and when.</summary>
-public sealed record LastChange(string Actor, DateTime At);
-
-public interface IAuditReader
-{
-    /// <param name="entity">Kind of object.</param>
-    /// <param name="entityId">Which one, or null for any of that kind.</param>
-    /// <param name="cancellationToken">Cancellation.</param>
-    /// <returns>Null when it has never been changed, or when the database does not answer.</returns>
-    Task<LastChange?> LastChangeAsync(string entity, string? entityId, CancellationToken cancellationToken);
-
-    Task<PageOf<AuditRow>> SearchAsync(AuditFilter filter, int page, CancellationToken cancellationToken);
 }
