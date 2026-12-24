@@ -118,6 +118,58 @@ public class ExportTests
     }
 
     [Fact]
+    [Trait("Req", "FR-041")]
+    public void Pdf_columns_give_their_room_to_the_ones_that_need_it()
+    {
+        // Half of the page is wanted by the notes, and the date does not fit in its own share.
+        PdfTableWriter.ColumnNeed[] needs = [new(50, 50), new(0, 20), new(10, 30)];
+        Assert.Equal([50, 100, 50], PdfTableWriter.Share([10, 60, 30], needs, 200).Select(w => MathF.Round(w)));
+        Assert.Equal([50, 60, 90], PdfTableWriter.Share([50, 60, 90], needs, 200).Select(w => MathF.Round(w))); // Nobody needs anything.
+
+        // Too many columns: smaller, down to a limit, and then the codes come before the words.
+        Assert.Equal(1, PdfTableWriter.ScaleOf(needs, 100));
+        Assert.Equal(0.9f, PdfTableWriter.ScaleOf(needs, 90), 0.001);
+        Assert.Equal(0.75f, PdfTableWriter.ScaleOf(needs, 60), 0.001);
+        Assert.Equal(0.5f, PdfTableWriter.ScaleOf(needs, 10));
+        Assert.Equal([50, 10, 20], PdfTableWriter.Share([10, 60, 30], needs, 80).Select(w => MathF.Round(w)));
+    }
+
+    [Theory]
+    [Trait("Req", "FR-041")]
+    [InlineData(FieldCatalog.Department, FilterOperator.AnyOf, "Reparto: Collaudo", "1")]
+    [InlineData(FieldCatalog.Status, FilterOperator.AnyOf, "Stato: Scaduto, In scadenza o Valido", "Expired", "DueSoon", "Valid")]
+    [InlineData(FieldCatalog.Status, FilterOperator.AnyOf, "Stato: Scaduto o Valido", "Expired", "Valid")]
+    [InlineData(FieldCatalog.Status, FilterOperator.NoneOf, "Stato: qualsiasi tranne Scaduto e Valido", "Expired", "Valid")]
+    [InlineData(FieldCatalog.Department, FilterOperator.AnyOf, "Reparto: voce 9 non più esistente", "9")]
+    [InlineData(FieldCatalog.Responsible, FilterOperator.Empty, "Responsabile: Nessuno")]
+    [InlineData(FieldCatalog.Notes, FilterOperator.Empty, "Note: campo vuoto")]
+    [InlineData(FieldCatalog.Notes, FilterOperator.NotEmpty, "Note: campo compilato")]
+    [InlineData(FieldCatalog.Search, FilterOperator.Contains, "Ricerca libera: \"calibro\"", "calibro")]
+    [InlineData(FieldCatalog.Code, FilterOperator.Contains, "Codice: contiene \"CAL\"", "CAL")]
+    [InlineData(FieldCatalog.Code, FilterOperator.StartsWith, "Codice: inizia con \"CAL\"", "CAL")]
+    [InlineData(FieldCatalog.Code, FilterOperator.Is, "Codice: \"CAL-1\"", "CAL-1")]
+    [InlineData(FieldCatalog.Code, FilterOperator.IsNot, "Codice: diverso da \"CAL-1\"", "CAL-1")]
+    [InlineData(FieldCatalog.DueDate, FilterOperator.Before, "Prossima scadenza: prima del 01/02/2027", "2027-02-01")]
+    [InlineData(FieldCatalog.DueDate, FilterOperator.After, "Prossima scadenza: dopo il 01/02/2027", "2027-02-01")]
+    [InlineData(FieldCatalog.DueDate, FilterOperator.Between, "Prossima scadenza: dal 01/02/2027 al 28/02/2027", "2027-02-01", "2027-02-28")]
+    [InlineData(FieldCatalog.DueDate, FilterOperator.NextDays, "Prossima scadenza: nei prossimi 30 giorni", "30")]
+    [InlineData(FieldCatalog.DueDate, FilterOperator.NextDays, "Prossima scadenza: oggi o domani", "1")]
+    [InlineData(FieldCatalog.DueDate, FilterOperator.LastDays, "Prossima scadenza: negli ultimi 7 giorni", "7")]
+    [InlineData(FieldCatalog.Interval, FilterOperator.Is, "Intervallo (mesi): 12", "12")]
+    [InlineData(FieldCatalog.Interval, FilterOperator.Greater, "Intervallo (mesi): più di 12", "12")]
+    [InlineData(FieldCatalog.Interval, FilterOperator.Less, "Intervallo (mesi): meno di 12", "12")]
+    [InlineData(FieldCatalog.Interval, FilterOperator.Between, "Intervallo (mesi): da 6 a 12", "6", "12")]
+    public void Filters_are_written_as_people_say_them(string field, FilterOperator filter, string expected, params string[] values)
+    {
+        var choices = new Dictionary<string, IReadOnlyList<ChoiceOption>>
+        {
+            [FieldCatalog.Department] = [new("1", "Collaudo")],
+            [FieldCatalog.Status] = [new("Valid", "Valido"), new("Expired", "Scaduto"), new("DueSoon", "In scadenza")],
+        };
+        Assert.Equal(expected, ExportWords.Describe([new FilterCondition(field, filter, values)], choices));
+    }
+
+    [Fact]
     [Trait("Req", "FR-040")]
     public async Task Pdf_keeps_an_opaque_logo_lossless()
     {

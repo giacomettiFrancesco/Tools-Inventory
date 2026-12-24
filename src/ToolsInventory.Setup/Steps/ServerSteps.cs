@@ -381,7 +381,7 @@ public sealed class ScheduledTaskStep(SetupContext context) : ISetupStep
         XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
         var watch = command == SetupContext.WatchCommand;
         var local = context.Answers.JobsAccount == SetupAnswers.LocalService;
-        var every = watch ? "PT5M" : command == SetupContext.ScheduledCommand ? "PT15M" : null;
+        var every = watch ? "PT1M" : command == SetupContext.ScheduledCommand ? "PT15M" : null;
         return new XDocument(new XElement(ns + "Task", new XAttribute("version", "1.4"),
             new XElement(ns + "Triggers", every is null ? null : new XElement(ns + "TimeTrigger",
                 new XElement(ns + "Repetition", new XElement(ns + "Interval", every)),

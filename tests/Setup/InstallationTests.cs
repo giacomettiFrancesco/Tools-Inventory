@@ -229,13 +229,15 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         var site = new Uri(_context.SiteUrl);
 
         using var refused = await anonymous.GetAsync(site, Token);
-        using var home = await signedIn.GetAsync(site, Token);
+        using var arrival = await signedIn.GetAsync(site, Token);
+        using var home = await signedIn.GetAsync(new Uri(site, "/admin"), Token);
         using var denied = await signedIn.GetAsync(new Uri(site, "/elenchi/reparti?segreto=1"), Token);
         using var health = await anonymous.GetAsync(new Uri(site, "/health/live"), Token);
         using var trace = await signedIn.SendAsync(new HttpRequestMessage(HttpMethod.Trace, new Uri(site, "/health/live")), Token);
 
         Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
-        Assert.True(home.StatusCode == HttpStatusCode.OK, $"The home page answered {(int)home.StatusCode}. {(home.IsSuccessStatusCode ? "" : await DiagnoseAsync())}");
+        Assert.Equal((HttpStatusCode.Redirect, "/admin"), (arrival.StatusCode, arrival.Headers.Location?.OriginalString)); // Who only administers starts from the panel.
+        Assert.True(home.StatusCode == HttpStatusCode.OK, $"The panel answered {(int)home.StatusCode}. {(home.IsSuccessStatusCode ? "" : await DiagnoseAsync())}");
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode); // Administrators do not inherit the other permissions.
         Assert.Equal(HttpStatusCode.OK, health.StatusCode);
         Assert.False(trace.IsSuccessStatusCode);

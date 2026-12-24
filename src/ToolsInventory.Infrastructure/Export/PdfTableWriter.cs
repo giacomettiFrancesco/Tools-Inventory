@@ -7,8 +7,9 @@ using ToolsInventory.Domain.Appearance;
 namespace ToolsInventory.Infrastructure.Export;
 
 /// <summary>
-/// Draws tables on A4 pages with SkiaSharp (ADR 0003). Text wraps inside its column and is never cut; the
-/// heading row is repeated on every page. Fonts are embedded, so the output does not depend on the server.
+/// Draws tables on A4 pages with SkiaSharp (ADR 0003). Text wraps inside its column and is never cut; dates, numbers and
+/// codes stay whole, and the other columns make room for them. The heading row is repeated on every page. Fonts are
+/// embedded, so the output does not depend on the server.
 /// </summary>
 public static class PdfTableWriter
 {
@@ -21,16 +22,23 @@ public static class PdfTableWriter
 
     private const float SectionGap = 16;
     private const float NameHeight = 20;
+
+    /// <summary>A longer text with a digit inside is the name of a file, not a code: it may continue on the next line.</summary>
+    private const int CodeMaximumLength = 20;
+
+    /// <summary>No single column takes more than this share of the page for a word of its own.</summary>
+    private const float WidestWord = 0.3f;
+
+    /// <summary>With many columns the text becomes smaller: down to the first so that words stay whole, to the second only for codes.</summary>
+    private const float SmallerForWords = 0.75f;
+    private const float SmallerForCodes = 0.5f;
     private static readonly CultureInfo Italian = CultureInfo.GetCultureInfo("it-IT");
 
     public static async Task WriteAsync(TableDocument document, Stream output, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(output);
-        var family = document.Look.Font == FontChoice.PlexSans ? "IBMPlexSans" : "SourceSans3";
-        using var regular = LoadTypeface($"{family}-Regular.ttf");
-        using var bold = LoadTypeface($"{family}-Bold.ttf");
-        using var pen = new Pen(document.Look.LightPalette(), NewFont(regular, FontSize), NewFont(bold, FontSize), NewFont(bold, 11), NewFont(bold, 14));
+        using var pen = new Pen(document.Look);
 
         var (pageWidth, pageHeight) = document.Landscape ? (841.89f, 595.28f) : (595.28f, 841.89f);
         var available = pageWidth - (2 * Margin);
@@ -90,14 +98,8 @@ public static class PdfTableWriter
         var y = top;
         foreach (var section in document.Sections)
         {
-            var widths = ColumnWidths(section.Columns, available);
-            var heading = Layout([.. section.Columns.Select(c => (object?)c.Header)], widths, pen.Heading);
-            var nextTop = Margin + heading.Height;
-            var rows = new List<LaidOutRow>();
-            await foreach (var row in section.Rows.WithCancellation(cancellationToken))
-            {
-                rows.AddRange(Split(Layout(row, widths, pen.Text), bottom - nextTop));
-            }
+            var (heading, whole, widths, scale) = Arrange(section.Columns, await section.Rows.ToListAsync(cancellationToken), available, pen);
+            var rows = whole.SelectMany(row => Split(row, ((bottom - Margin) / scale) - heading.Height)).ToList();
 
             if (rows.Count == 0)
             {
@@ -106,7 +108,7 @@ public static class PdfTableWriter
 
             // The name of a part is never left alone at the end of a page.
             var name = section.ShowsName ? NameHeight : 0;
-            if (y > top && y + name + heading.Height + rows[0].Height > bottom)
+            if (y > top && y + name + (scale * (heading.Height + rows[0].Height)) > bottom)
             {
                 pages.Add([]);
                 y = Margin;
@@ -120,7 +122,7 @@ public static class PdfTableWriter
             }
 
             var first = true;
-            foreach (var range in Paginate(rows, y + heading.Height, nextTop, bottom))
+            foreach (var range in Paginate(rows, (y / scale) + heading.Height, (Margin / scale) + heading.Height, bottom / scale))
             {
                 if (!first)
                 {
@@ -130,14 +132,29 @@ public static class PdfTableWriter
 
                 first = false;
                 var (from, start) = (range, y);
-                pages[^1].Add(canvas => DrawTable(canvas, heading, rows, from, widths, start, available, pen));
-                y += heading.Height + rows[range].Sum(r => r.Height);
+                pages[^1].Add(canvas =>
+                {
+                    canvas.Save();
+                    canvas.Scale(scale, scale, Margin, start);
+                    DrawTable(canvas, heading, rows, from, widths, start, available / scale, pen);
+                    canvas.Restore();
+                });
+                y += scale * (heading.Height + rows[range].Sum(r => r.Height));
             }
 
             y += SectionGap;
         }
 
         return pages;
+    }
+
+    /// <summary>The lines of every cell. The table is laid out in its own size, and made smaller only when it is drawn.</summary>
+    internal static LaidOutTable Arrange(IReadOnlyList<TableColumn> columns, IReadOnlyList<IReadOnlyList<object?>> values, float available, Pen pen)
+    {
+        var needs = columns.Select((column, c) => NeedOf(column, values.Select(v => v[c]), available, pen)).ToList();
+        var scale = ScaleOf(needs, available);
+        var widths = Share([.. columns.Select(c => c.Width)], needs, available / scale);
+        return new LaidOutTable(Layout([.. columns.Select(c => (object?)c.Header)], widths, pen.Heading), [.. values.Select(row => Layout(row, widths, pen.Text))], widths, scale);
     }
 
     private static void DrawTable(
@@ -312,10 +329,65 @@ public static class PdfTableWriter
         _ => value.ToString()!.ReplaceLineEndings(" ").Replace('\t', ' ').Replace('\u2300', '\u00D8'),
     };
 
-    private static float[] ColumnWidths(IReadOnlyList<TableColumn> columns, float available)
+    /// <param name="Codes">Room for the widest date, number or code: less would break it in two.</param>
+    /// <param name="Words">Room for the widest word too, the ones of the heading included.</param>
+    internal sealed record ColumnNeed(float Codes, float Words);
+
+    private static ColumnNeed NeedOf(TableColumn column, IEnumerable<object?> values, float available, Pen pen)
     {
-        var total = columns.Sum(c => c.Width);
-        return [.. columns.Select(c => (float)(c.Width / total * available))];
+        var (codes, words) = (0f, Widest(column.Header.Split(' '), pen.Heading));
+        foreach (var value in values)
+        {
+            var font = value is ToneText ? pen.Heading : pen.Text;
+            var text = Format(value);
+            string[] parts = column.IsWhole || column.Kind != ColumnKind.Text ? [text] : text.Split(' ');
+            codes = Math.Max(codes, Widest(parts.Where(p => column.IsWhole || (p.Length <= CodeMaximumLength && p.Any(char.IsAsciiDigit))), font));
+            words = Math.Max(words, Widest(parts.Where(p => p.Length <= CodeMaximumLength), font));
+        }
+
+        var most = WidestWord * available;
+        return new ColumnNeed(Padded(codes), Padded(Math.Max(codes, words)));
+
+        // Half a point more: a sum of widths is never exact.
+        float Padded(float width) => Math.Min(width + (2 * CellPadding) + 0.5f, most);
+
+        static float Widest(IEnumerable<string> parts, SKFont font) => parts.Select(p => font.MeasureText(p)).DefaultIfEmpty().Max();
+    }
+
+    /// <summary>1 when everything fits, as in the documents of the program. Less when many columns have been chosen.</summary>
+    internal static float ScaleOf(IReadOnlyList<ColumnNeed> needs, float available)
+    {
+        var (codes, words) = (available / needs.Sum(n => n.Codes), available / needs.Sum(n => n.Words));
+        return Math.Max(SmallerForCodes, Math.Min(1, Math.Max(words, Math.Min(codes, SmallerForWords))));
+    }
+
+    /// <summary>Shares the page in the wanted proportions, but no column gets less than it needs: the others give it their room.</summary>
+    internal static float[] Share(IReadOnlyList<double> wanted, IReadOnlyList<ColumnNeed> needs, float available)
+    {
+        // When not even the words fit, the codes come first and the words share what is left.
+        var (codes, words) = (needs.Sum(n => n.Codes), needs.Sum(n => n.Words));
+        var part = words <= available ? 1 : codes >= available ? 0 : (available - codes) / (words - codes);
+        float[] least = [.. needs.Select(n => n.Codes + (part * (n.Words - n.Codes)))];
+        if (words > available)
+        {
+            var fit = Math.Min(1, available / codes);
+            return [.. least.Select(l => l * fit)];
+        }
+
+        var needy = new HashSet<int>();
+        while (true)
+        {
+            var room = available - needy.Sum(c => least[c]);
+            var total = Enumerable.Range(0, wanted.Count).Where(c => !needy.Contains(c)).Sum(c => wanted[c]);
+            float[] widths = [.. wanted.Select((w, c) => needy.Contains(c) ? least[c] : (float)(w / total * room))];
+            var found = Enumerable.Range(0, wanted.Count).Where(c => !needy.Contains(c) && widths[c] < least[c]).ToList();
+            if (found.Count == 0)
+            {
+                return widths;
+            }
+
+            needy.UnionWith(found);
+        }
     }
 
     private static SKFont NewFont(SKTypeface typeface, float size) =>
@@ -331,26 +403,42 @@ public static class PdfTableWriter
 
     internal sealed record LaidOutRow(List<string>[] Cells, float Height, Tone?[]? Tones = null);
 
-    /// <summary>Fonts and colours of a document. The light theme, because it is made to be printed.</summary>
-    private sealed class Pen(ThemePalette palette, SKFont text, SKFont heading, SKFont section, SKFont title) : IDisposable
-    {
-        private readonly SKPaint[] _tones = [.. new[] { palette.Neutral, palette.Good, palette.Warning, palette.Danger }.Select(Solid)]; // In the order of Tone.
+    internal sealed record LaidOutTable(LaidOutRow Heading, IReadOnlyList<LaidOutRow> Rows, float[] Widths, float Scale);
 
-        public SKFont Text => text;
-        public SKFont Heading => heading;
-        public SKFont Section => section;
-        public SKFont Title => title;
-        public SKPaint Ink { get; } = Solid(palette.Text);
-        public SKPaint Accent { get; } = Solid(palette.Link);
-        public SKPaint Fill { get; } = Solid(palette.PrimarySubtle);
-        public SKPaint OnFill { get; } = Solid(palette.OnPrimarySubtle);
-        public SKPaint Line { get; } = new() { Color = ColorOf(palette.Border), StrokeWidth = 0.5f, IsStroke = true };
+    /// <summary>Fonts and colours of a document. The light theme, because it is made to be printed.</summary>
+    internal sealed class Pen : IDisposable
+    {
+        private readonly SKTypeface _regular;
+        private readonly SKTypeface _bold;
+        private readonly SKPaint[] _tones; // In the order of Tone.
+
+        public Pen(AppearanceValues look)
+        {
+            ArgumentNullException.ThrowIfNull(look);
+            var family = look.Font == FontChoice.PlexSans ? "IBMPlexSans" : "SourceSans3";
+            (_regular, _bold) = (LoadTypeface($"{family}-Regular.ttf"), LoadTypeface($"{family}-Bold.ttf"));
+            (Text, Heading, Section, Title) = (NewFont(_regular, FontSize), NewFont(_bold, FontSize), NewFont(_bold, 11), NewFont(_bold, 14));
+            var palette = look.LightPalette();
+            _tones = [.. new[] { palette.Neutral, palette.Good, palette.Warning, palette.Danger }.Select(Solid)];
+            (Ink, Accent, Fill, OnFill) = (Solid(palette.Text), Solid(palette.Link), Solid(palette.PrimarySubtle), Solid(palette.OnPrimarySubtle));
+            Line = new() { Color = ColorOf(palette.Border), StrokeWidth = 0.5f, IsStroke = true };
+        }
+
+        public SKFont Text { get; }
+        public SKFont Heading { get; }
+        public SKFont Section { get; }
+        public SKFont Title { get; }
+        public SKPaint Ink { get; }
+        public SKPaint Accent { get; }
+        public SKPaint Fill { get; }
+        public SKPaint OnFill { get; }
+        public SKPaint Line { get; }
 
         public SKPaint Of(Tone tone) => _tones[tone - Tone.Neutral];
 
         public void Dispose()
         {
-            foreach (var item in (IDisposable[])[text, heading, section, title, Ink, Accent, Fill, OnFill, Line, .. _tones])
+            foreach (var item in (IDisposable[])[Text, Heading, Section, Title, Ink, Accent, Fill, OnFill, Line, .. _tones, _regular, _bold])
             {
                 item.Dispose();
             }

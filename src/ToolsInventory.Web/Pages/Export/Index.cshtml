@@ -5,7 +5,7 @@
 @{
     ViewData["Title"] = "Export";
     var definition = Model.Definition;
-    var fields = definition.Columns.Select(c => FieldCatalog.Find(c)!).ToList();
+    var fields = Model.PreviewFields;
 }
 <h1>Export</h1>
 @if (Model.Problem is { } problem)
@@ -14,7 +14,7 @@
 }
 else if (Model.Saved)
 {
-    <p class="alert alert-success" role="status">Modello salvato. Lo trovi qui sotto e nella pagina <a href="/export/modelli">Modelli</a>.</p>
+    <p class="alert alert-success" role="status">Modello salvato. Lo trovi nella pagina <a href="/export/modelli">Modelli</a>.</p>
 }
 @if (Model.Templates.Count > 0)
 {
@@ -24,7 +24,7 @@ else if (Model.Saved)
             @foreach (var template in Model.Templates.Take(ToolsInventory.Web.Pages.Export.IndexModel.TemplatesShown))
             {
                 <li class="list-group-item d-flex flex-wrap align-items-center gap-2">
-                    <a class="me-auto" href="@ExportQuery.Link(template.Definition)">@template.Name</a>
+                    <span class="me-auto"><a href="@ExportQuery.Link(template.Definition)">@template.Name</a>@if (template.IsShared) { <text> </text><small class="text-body-secondary">condiviso</small> }</span>
                     <partial name="_TemplateDownload" model="template" />
                 </li>
             }
@@ -108,9 +108,13 @@ else if (Model.Saved)
                                 <button class="btn btn-outline-secondary" type="submit" name="azione" value="togli-@i" aria-label="Togli la condizione su @field.Label">Togli</button>
                             </div>
                         </div>
-                        @if (!complete)
+                        @if (!complete && Model.IsWrong(condition))
                         {
                             <p class="ti-status ti-status-warning mb-0 mt-2">Da completare o correggere: per ora non conta</p>
+                        }
+                        else if (!complete)
+                        {
+                            <p class="mb-0 mt-2">Non conta ancora: @(field.Kind == FieldKind.Choice ? "spunta almeno una voce" : "scrivi un valore").</p>
                         }
                     </fieldset>
                 }
@@ -133,7 +137,8 @@ else if (Model.Saved)
                 <h2 class="fs-4" id="colonne">2. Quali colonne</h2>
                 @* Says that the list has been sent, also when every box is empty. *@
                 <input type="hidden" name="col" value="" />
-                <ol class="ti-columns" data-columns>
+                <p data-content="History" hidden="@(!Model.OnlyHistory)">Lo storico ha sempre le stesse colonne: @string.Join("; ", GenerateExport.HistoryColumnNames).</p>
+                <ol class="ti-columns" data-columns data-content="Instruments InstrumentsAndHistory" hidden="@Model.OnlyHistory">
                     @foreach (var (field, chosen) in Model.Columns)
                     {
                         <li>
@@ -152,7 +157,9 @@ else if (Model.Saved)
             <h2 class="fs-4" id="documento">3. Il file</h2>
             @if (Model.Preview is { } found)
             {
-                <p class="mb-2"><strong>@Display.Count(found.Total, "strumento", "strumenti")</strong>, @Display.Count(fields.Count, "colonna", "colonne")</p>
+                <p class="mb-2">
+                    <strong>@Display.Count(found.Total, "strumento", "strumenti")</strong><span data-content="Instruments InstrumentsAndHistory" hidden="@Model.OnlyHistory">, @Display.Count(definition.Columns.Count, "colonna", "colonne")</span><span data-content="History" hidden="@(!Model.OnlyHistory)">. Il file ha una riga per ogni taratura, con colonne fisse</span>
+                </p>
             }
             <p class="form-text mt-0" data-stale role="status"></p>
             <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
@@ -229,7 +236,7 @@ else if (Model.Saved)
     }
     else
     {
-        <p>@Display.Count(result.Total, "strumento", "strumenti"), pagina @result.Number di @result.Count. <span data-selection-help hidden>Spunta le righe per esportare solo quelle: la scelta resta anche cambiando pagina.</span></p>
+        <p>@(Model.OnlyHistory ? "Gli strumenti di cui il file contiene le tarature: " : "")@Display.Count(result.Total, "strumento", "strumenti"), pagina @result.Number di @result.Count. <span data-selection-help hidden>Spunta le righe per esportare solo quelle: la scelta resta anche cambiando pagina.</span></p>
         <partial name="_Pager" model="new Pager(result.Number, result.Count, n => ExportQuery.Link(definition, n))" />
         <div class="table-responsive">
             <table class="table table-sm table-hover" data-selection="@Model.SelectionKey">
@@ -250,7 +257,7 @@ else if (Model.Saved)
                             @foreach (var field in fields)
                             {
                                 var (text, level) = ToolsInventory.Web.Pages.Export.IndexModel.Show(field.Value!(row));
-                                <td>
+                                <td class="@(field.Key is FieldCatalog.Code or FieldCatalog.Serial ? "ti-code" : null)">
                                     @if (level is null)
                                     {
                                         @text

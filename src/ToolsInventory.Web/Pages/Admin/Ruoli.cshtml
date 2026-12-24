@@ -14,6 +14,7 @@ else if (Model.Saved)
 {
     <p class="alert alert-success" role="status">Salvato.</p>
 }
+<div class="table-responsive">
 <table class="table">
     <thead><tr><th scope="col">Ruolo</th><th scope="col">Che cosa può fare</th><th scope="col">Gruppo</th><th scope="col"><span class="visually-hidden">Azioni</span></th></tr></thead>
     <tbody>
@@ -41,6 +42,7 @@ else if (Model.Saved)
         <tr><th scope="row">Amministratore</th><td>@RuoliModel.Description(AppRole.Administrator)</td><td colspan="2">@Model.AdministratorsSid <small class="text-body-secondary">si cambia solo con Setup</small></td></tr>
     </tbody>
 </table>
+</div>
 @if (Model.Role is { } role)
 {
     <h2 class="fs-4">Gruppo per il ruolo @RuoliModel.Label(role)</h2>

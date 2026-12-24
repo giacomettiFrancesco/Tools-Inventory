@@ -16,7 +16,7 @@
                 <div><dt>Operatore</dt><dd>@(item.Operator ?? "Non registrato")</dd></div>
                 <div><dt>Esito</dt><dd>@Display.Result(item.InTolerance)</dd></div>
                 <div><dt>Decisione</dt><dd>@Display.Decision(item.Suitable)</dd></div>
-                <div class="ti-facts-wide"><dt>Certificati</dt><dd>@(item.Documents.Count == 0 ? "Non registrati" : string.Join("; ", item.Documents.Select(d => d.FileName)))</dd></div>
+                <div class="ti-facts-wide"><dt>Certificati</dt><dd><partial name="_Certificates" model="item" /></dd></div>
             </dl>
         </div>
         @if (item.Void is { } done)

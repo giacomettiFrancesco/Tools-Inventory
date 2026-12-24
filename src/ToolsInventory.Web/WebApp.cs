@@ -112,7 +112,8 @@ public static class WebApp
         builder.Services.AddScoped<SaveInstrument>();
         builder.Services.AddScoped<ChangeCondition>();
         builder.Services.AddScoped<ListOwnInstruments>();
-        builder.Services.AddScoped<CountInstrumentsToFix>();
+        builder.Services.AddScoped<SummariseInstruments>();
+        builder.Services.AddScoped<SuggestCodes>();
         builder.Services.AddScoped<ReadSchedule>();
         builder.Services.AddScoped<InstrumentFilters>();
         builder.Services.AddScoped<ICalibrationStore, CalibrationStore>();

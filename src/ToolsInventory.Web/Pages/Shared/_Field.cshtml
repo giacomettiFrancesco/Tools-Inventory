@@ -11,7 +11,7 @@
             <option value=""></option>
             @foreach (var (value, text) in options)
             {
-                <option value="@value" selected="@(value == Model.Value)">@text</option>
+                <option value="@value" selected="@(value == Model.Value)" data-note="@Model.Notes.GetValueOrDefault(value)">@text</option>
             }
         </select>
     }
@@ -27,10 +27,18 @@
         @if (wrong)
         {
             <span class="text-danger">@Model.Error</span>
+            @if (Model.ErrorLink is var (address, text))
+            {
+                <a href="@address" target="_blank" rel="noopener">@text</a>
+            }
         }
         else
         {
             @Model.Help
         }
     </div>
+    @if (Model.Notes.Count > 0)
+    {
+        <div class="form-text" role="status" data-note-of="@Model.Name"></div>
+    }
 </div>

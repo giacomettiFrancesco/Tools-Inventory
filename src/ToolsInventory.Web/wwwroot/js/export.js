@@ -20,10 +20,23 @@
 
   // The file follows what the form says now; count and preview are those of when the page was drawn.
   const stale = form.querySelector("[data-stale]");
-  const changed = () => (stale.textContent = "Hai cambiato qualcosa: il file ne terrà conto. Per rivedere conteggio e anteprima, aggiornala.");
+  const changed = () => {
+    // Once: writing it again would make a screen reader say it at every click.
+    if (stale.textContent === "") {
+      stale.textContent = "Hai cambiato qualcosa: il file ne terrà conto. Per rivedere conteggio e anteprima, aggiornala.";
+    }
+  };
   form.addEventListener("change", (event) => {
     if (!["aggiungi", "modello", "condiviso"].includes(event.target.name)) {
       changed();
+    }
+  });
+
+  // The history alone has columns of its own: the choice stays, for when it counts again, but is not shown.
+  const content = form.querySelector("#contenuto-file");
+  content.addEventListener("change", () => {
+    for (const part of document.querySelectorAll("[data-content]")) {
+      part.hidden = !part.dataset.content.split(" ").includes(content.value);
     }
   });
 
@@ -60,10 +73,13 @@
   const store = "ti-export-rows";
   const key = table?.dataset.selection ?? "";
   let chosen = new Set();
+  let lost = false;
   try {
     const saved = JSON.parse(sessionStorage.getItem(store));
     if (saved?.key === key) {
       chosen = new Set(saved.rows);
+    } else {
+      lost = saved?.rows.length > 0;
     }
   } catch {
     // Nothing usable: starts empty.
@@ -90,10 +106,21 @@
     }
   }
 
-  clear.addEventListener("click", () => {
+  const forget = () => {
     chosen.clear();
     table?.querySelectorAll("tbody input[type=checkbox]").forEach((box) => (box.checked = false));
     show();
+  };
+  const sayLost = () => (text.textContent = "Le condizioni sono cambiate: le righe scelte a mano non valgono più.");
+  clear.addEventListener("click", forget);
+  form.addEventListener("change", (event) => {
+    if (event.target.closest("[data-condition]") && chosen.size > 0) {
+      forget();
+      sayLost();
+    }
   });
   show();
+  if (lost) {
+    sayLost();
+  }
 })();

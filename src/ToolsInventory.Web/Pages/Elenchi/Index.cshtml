@@ -5,8 +5,8 @@
     ViewData["Title"] = Model.Title;
     var withInterval = Model.Kind == LookupKind.Type;
 }
-<h1>Elenchi</h1>
-<nav aria-label="Elenchi">
+<h1>Tipi, reparti, ubicazioni</h1>
+<nav aria-label="Che cosa modificare">
     <ul class="nav nav-tabs mb-4">
         @foreach (var (path, title) in new[] { ("tipi", "Tipi di strumento"), ("reparti", "Reparti"), ("ubicazioni", "Ubicazioni") })
         {
@@ -15,12 +15,20 @@
     </ul>
 </nav>
 <h2 class="fs-4">@Model.Title</h2>
-<partial name="_SaveResult" model="(Model.Saved, Model.Problem, false)" />
+@if (Model.RowErrors.Count > 0)
+{
+    @* The reason is below the field, where the focus is: this is for who scrolls back up. *@
+    <p class="alert alert-danger">Non è stato salvato nulla. Correggi la riga aperta.</p>
+}
+else
+{
+    <partial name="_SaveResult" model="(Model.Saved, Model.Problem, false)" />
+}
 @if (Model.Editing is null)
 {
     <form method="post" class="row g-3 align-items-end mb-4">
         <div class="col-md-5">
-            <label class="form-label" for="new-name">Nuova voce</label>
+            <label class="form-label" for="new-name">@Model.NewLabel</label>
             <input class="form-control" id="new-name" name="name" value="@Model.NewName" maxlength="100" required />
         </div>
         @if (withInterval)
@@ -39,7 +47,7 @@
 }
 else
 {
-    <p>
+    <p class="d-print-none">
         @if (withInterval)
         {
             <text>L'intervallo è proposto ai nuovi strumenti: cambiarlo non modifica quelli esistenti. </text>
@@ -65,19 +73,39 @@ else
                        scrolls to it, which a fragment in the address would prevent. *@
                     if (Model.Editing is { } item && item.Id == stored.Id)
                     {
+                        var nameError = Model.RowErrors.GetValueOrDefault("name");
+                        var intervalError = Model.RowErrors.GetValueOrDefault("interval");
                         <tr class="ti-editing">
-                            <td><input class="form-control" form="edit" name="name" value="@item.Name" maxlength="100" required autofocus aria-label="Nome di @stored.Name" /></td>
+                            <td>
+                                <input class="form-control @(nameError is null ? null : "is-invalid")" form="edit" name="name" value="@item.Name" maxlength="100" required autofocus="@(intervalError is null)" aria-label="Nome di @stored.Name" aria-invalid="@(nameError is null ? null : "true")" aria-describedby="@(nameError is null ? null : "name-error")" />
+                                @if (nameError is not null)
+                                {
+                                    <div class="text-danger small" id="name-error" role="alert">@nameError</div>
+                                }
+                            </td>
                             @if (withInterval)
                             {
-                                <td><input class="form-control" form="edit" name="interval" type="number" min="1" max="120" value="@item.DefaultIntervalMonths" aria-label="Intervallo di @stored.Name" /></td>
+                                <td>
+                                    <input class="form-control @(intervalError is null ? null : "is-invalid")" form="edit" name="interval" type="number" min="1" max="120" value="@item.DefaultIntervalMonths" autofocus="@(intervalError is not null)" aria-label="Intervallo di @stored.Name" aria-invalid="@(intervalError is null ? null : "true")" aria-describedby="@(intervalError is null ? null : "interval-error")" />
+                                    @if (intervalError is not null)
+                                    {
+                                        <div class="text-danger small" id="interval-error" role="alert">@intervalError</div>
+                                    }
+                                </td>
                             }
                             <td>@Display.Number(stored.Uses)</td>
                             <td><input class="form-check-input" form="edit" type="checkbox" name="active" value="true" checked="@item.IsActive" aria-label="@stored.Name si può scegliere" /></td>
                             <td>
-                                <form method="post" id="edit" class="d-flex gap-2">
+                                <form method="post" id="edit" class="d-flex justify-content-end gap-2">
                                     <input type="hidden" name="id" value="@item.Id" />
+                                    @if (Model.Seen is { } seen)
+                                    {
+                                        <input type="hidden" name="wasName" value="@seen.Name" />
+                                        <input type="hidden" name="wasInterval" value="@seen.DefaultIntervalMonths" />
+                                        <input type="hidden" name="wasActive" value="@(seen.IsActive ? "true" : "false")" />
+                                    }
                                     <button class="btn btn-primary btn-sm" type="submit">Salva</button>
-                                    <a class="btn btn-outline-secondary btn-sm" href="/elenchi/@Model.Path">Annulla</a>
+                                    <a class="btn btn-outline-secondary btn-sm" href="/elenchi/@Model.Path">Esci senza salvare</a>
                                 </form>
                             </td>
                         </tr>
@@ -101,10 +129,15 @@ else
                                 }
                             </td>
                             <td>@(stored.IsActive ? "Sì" : "No")</td>
-                            <td>
+                            <td class="text-end">
                                 @if (Model.Editing is null)
                                 {
-                                    <a class="btn btn-outline-primary btn-sm" href="/elenchi/@Model.Path?modifica=@stored.Id" aria-label="Modifica @stored.Name">Modifica</a>
+                                    var saved = Model.SavedRow == stored.Id;
+                                    if (saved)
+                                    {
+                                        <span class="ti-status ti-status-good small me-2" id="saved" role="status">Salvato</span>
+                                    }
+                                    <a class="btn btn-outline-primary btn-sm" href="/elenchi/@Model.Path?modifica=@stored.Id" aria-label="Modifica @stored.Name" autofocus="@saved" aria-describedby="@(saved ? "saved" : null)">Modifica</a>
                                 }
                             </td>
                         </tr>

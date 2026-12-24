@@ -15,12 +15,19 @@
 <p class="mb-2"><a href="/strumenti" data-back-to-list>Torna all'elenco</a></p>
 <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
     <h1 class="mb-0">@item.Code</h1>
-    <span class="fs-5"><partial name="_Status" model="item.Status" /></span>
+    @if (item.Status == InstrumentStatus.Expired)
+    {
+        <span class="fs-5 ti-status ti-status-error">Scaduto il @Display.Date(item.DueDate)</span>
+    }
+    else
+    {
+        <span class="fs-5"><partial name="_Status" model="item.Status" /></span>
+    }
     @if (instrument.Condition.IsAway())
     {
         <span class="fs-5 ti-status ti-status-warning">@Display.Condition(instrument.Condition, instrument.ConditionSince)</span>
     }
-    <span class="me-auto fs-5">@(item.DueDate is null ? "" : $"Scadenza {Display.Date(item.DueDate)}")</span>
+    <span class="me-auto fs-5">@(item.DueDate is null || item.Status == InstrumentStatus.Expired ? "" : $"Scadenza {Display.Date(item.DueDate)}")</span>
     <form method="post" asp-page="/Strumenti/Pdf" asp-route-id="@item.Id">
         <button class="btn btn-outline-primary" type="submit">Scheda in PDF</button>
     </form>
@@ -36,8 +43,9 @@
 <p class="fs-5">@item.Description</p>
 @if (Model.Done is { } done)
 {
-    <p class="alert alert-success" role="status">
-        @done Ora lo stato è <strong>@Display.Label(item.Status).ToLowerInvariant()</strong>@(item.DueDate is null ? "." : $", prossima scadenza {Display.Date(item.DueDate)}.")
+    @* Never the red box: it means that something has not been done. *@
+    <p class="alert alert-@(Display.Level(item.Status) is "warning" or "error" ? "warning" : "success")" role="status">
+        @done @Model.State
         @if (instrument.Condition == InstrumentCondition.InCalibration)
         {
             <text>Risulta ancora in taratura: se è rientrato, cambia la condizione.</text>
@@ -107,7 +115,7 @@
     else
     {
         <div class="table-responsive">
-            <table class="table">
+            <table class="table ti-calibrations">
                 <thead><tr><th scope="col">Numero</th><th scope="col">Data</th><th scope="col">Esito</th><th scope="col">Decisione</th><th scope="col">Operatore</th><th scope="col">Note</th><th scope="col">Certificati</th><th scope="col"><span class="visually-hidden">Azioni</span></th></tr></thead>
                 <tbody>
                     @foreach (var calibration in Model.Calibrations)
@@ -117,6 +125,10 @@
                 </tbody>
             </table>
         </div>
+        @if (recorder && !manager && Model.CurrentCalibration is not null)
+        {
+            <p class="small text-body-secondary mb-0">Una taratura sbagliata la annulla il Gestore. Poi se ne registra una nuova.</p>
+        }
     }
 </section>
 <div class="row g-4">

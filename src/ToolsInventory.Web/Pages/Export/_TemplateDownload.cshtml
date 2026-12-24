@@ -1,11 +1,14 @@
 @using ToolsInventory.Application.Export
 @model ExportTemplate
+@{
+    var name = $"\"{Model.Name}\"{(Model.IsShared ? " condiviso" : "")}";
+}
 @* The file of a template without opening it: what is needed every month is one click away. *@
 <form method="post" asp-page="/Export/Genera" class="d-inline-flex flex-wrap align-items-center gap-2">
-    @foreach (var (name, value) in ExportQuery.Write(Model.Definition))
+    @foreach (var (field, value) in ExportQuery.Write(Model.Definition))
     {
-        <input type="hidden" name="@name" value="@value" />
+        <input type="hidden" name="@field" value="@value" />
     }
-    <button class="btn btn-sm btn-outline-primary" type="submit" name="formato" value="Xlsx" aria-label="Scarica &quot;@Model.Name&quot; in Excel">Excel</button>
-    <button class="btn btn-sm btn-outline-primary" type="submit" name="formato" value="Pdf" aria-label="Scarica &quot;@Model.Name&quot; in PDF">PDF</button>
+    <button class="btn btn-sm btn-outline-primary" type="submit" name="formato" value="Xlsx" aria-label="Scarica @name in Excel">Excel</button>
+    <button class="btn btn-sm btn-outline-primary" type="submit" name="formato" value="Pdf" aria-label="Scarica @name in PDF">PDF</button>
 </form>

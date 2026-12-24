@@ -68,6 +68,19 @@ public class InstrumentStoreTests(LargeDatabase large) : IClassFixture<LargeData
         List<int> Some(int maximum) => random.Next(3) != 0 ? [] : [.. Enumerable.Range(1, random.Next(1, 4)).Select(_ => random.Next(1, maximum + 1)).Distinct()];
     }
 
+    [Fact]
+    [Trait("Req", "FR-022")]
+    public async Task The_summary_by_department_counts_every_instrument_once_with_the_status_of_the_rule()
+    {
+        await using var db = large.Value.NewContext();
+        var counts = await new InstrumentStore(db).CountByDepartmentAsync(Today, Token);
+        var names = large.Data.Departments.ToDictionary(d => d.Id, d => d.Name);
+        Assert.Equal(
+            large.Data.Instruments.GroupBy(i => (i.DepartmentId, large.Data.ExpectedByInstrument[i.Id].Status))
+                .Select(g => new DepartmentCount(g.Key.DepartmentId, names[g.Key.DepartmentId], g.Key.Status, g.Count())).OrderBy(c => c.DepartmentId).ThenBy(c => c.Status),
+            counts.OrderBy(c => c.DepartmentId).ThenBy(c => c.Status));
+    }
+
     [Theory]
     [InlineData(InstrumentSort.Code)]
     [InlineData(InstrumentSort.Description)]

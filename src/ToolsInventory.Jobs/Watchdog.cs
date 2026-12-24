@@ -25,6 +25,12 @@ internal sealed class Watchdog(string site, Uri address, IPAddress server, strin
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan Pause = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// A site may take its time to start, on a server just switched on or while it confirms a change of database (60 seconds). The
+    /// control runs every minute: without this it would end one process after the other, each while it is starting.
+    /// </summary>
+    private static readonly TimeSpan StillStarting = TimeSpan.FromMinutes(2);
+
     /// <summary>Some runs of this control. Each failed attempt leaves another event.</summary>
     private static readonly TimeSpan DisabledWithin = TimeSpan.FromMinutes(15);
     private readonly string _appCmd = tool ?? Path.Combine(Environment.SystemDirectory, "inetsrv", "appcmd.exe");
@@ -66,6 +72,11 @@ internal sealed class Watchdog(string site, Uri address, IPAddress server, strin
             return !disabled;
         }
 
+        if (state == "Started" && Processes().Any(IsStarting))
+        {
+            return false; // Another time, if it still does not answer.
+        }
+
         // Without its state (the web service of Windows is stopped, or somebody has the settings of IIS open) it may be stopped on purpose.
         var done = state == "Started" ? $"Processes ended, so that Windows starts a new one: {EndProcesses()}." : "The state of the pool cannot be read: nothing has been done.";
         EventLog.WriteEntry(site, $"The site did not answer {Attempts} times in a row ({last}). {done}", EventLogEntryType.Error, EventId);
@@ -79,6 +90,26 @@ internal sealed class Watchdog(string site, Uri address, IPAddress server, strin
     private int EndProcesses()
     {
         var ended = 0;
+        foreach (var process in Processes())
+        {
+            try
+            {
+                process.Kill();
+                ended++;
+            }
+            catch (Exception error) when (error is InvalidOperationException or Win32Exception)
+            {
+                // It has ended by itself in the meantime.
+            }
+        }
+
+        return ended;
+    }
+
+    /// <summary>The processes of the site, held open: as long as they are, Windows cannot give their numbers to others.</summary>
+    private List<Process> Processes()
+    {
+        var found = new List<Process>();
         foreach (var line in Run("list", "wp", $"/apppool.name:{site}", "/text:WP.NAME").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
             if (!int.TryParse(line, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
@@ -88,13 +119,12 @@ internal sealed class Watchdog(string site, Uri address, IPAddress server, strin
 
             try
             {
-                using var process = Process.GetProcessById(id);
-                // As long as it is held open, Windows cannot give its number to another one. Before, it may already have done so.
+                var process = Process.GetProcessById(id);
                 _ = process.SafeHandle;
+                // Before being held, the number may already have been given to another one.
                 if (string.Equals(process.ProcessName, "w3wp", StringComparison.OrdinalIgnoreCase))
                 {
-                    process.Kill();
-                    ended++;
+                    found.Add(process);
                 }
             }
             catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception)
@@ -103,7 +133,19 @@ internal sealed class Watchdog(string site, Uri address, IPAddress server, strin
             }
         }
 
-        return ended;
+        return found;
+    }
+
+    private static bool IsStarting(Process process)
+    {
+        try
+        {
+            return DateTime.Now - process.StartTime < StillStarting;
+        }
+        catch (Exception error) when (error is InvalidOperationException or Win32Exception)
+        {
+            return true; // It has just ended: another one is about to start.
+        }
     }
 
     /// <summary>

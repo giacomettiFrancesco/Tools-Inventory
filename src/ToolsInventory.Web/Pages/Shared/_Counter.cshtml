@@ -1,0 +1,6 @@
+@using ToolsInventory.Domain.Instruments
+@model (string? Address, InstrumentStatus Status, int Count, bool IsCurrent)
+<a class="ti-counter" href="@Model.Address" aria-current="@(Model.IsCurrent ? "true" : null)">
+    <span class="ti-counter-number">@Display.Number(Model.Count)</span>
+    <span class="ti-status ti-status-@Display.Level(Model.Status)">@Display.Label(Model.Status, Model.Count)</span>
+</a>

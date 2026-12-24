@@ -1,45 +1,96 @@
 @page
+@using ToolsInventory.Application.Instruments
+@using ToolsInventory.Domain.Instruments
 @model ToolsInventory.Web.Pages.IndexModel
 @{
-    Func<int, string?> PageOfOwn = n => n == 1 ? "/" : "/?pagina=" + n;
-    var own = Model.Own;
     ViewData["Title"] = "Pagina iniziale";
+    var own = Model.Own;
+    var all = Model.Summary.All;
+    var others = new[] { InstrumentStatus.Retired, InstrumentStatus.OutOfService, InstrumentStatus.NotSubject };
 }
-<h1>Pagina iniziale</h1>
-<div class="row g-3 mb-3">
-    @foreach (var (status, count) in Model.ToFix)
+<h1 class="visually-hidden">Pagina iniziale</h1>
+@if (own.Total > 0)
+{
+    <section class="mb-3" aria-labelledby="miei">
+        <div class="ti-bar">
+            <h2 class="fs-4" id="miei">I miei strumenti: @Display.Number(own.Total)</h2>
+            @if (own.Total > own.Items.Count)
+            {
+                <p>I @own.Items.Count più urgenti. <a href="/strumenti?responsabile=@own.Items[0].ResponsibleId&ordine=@InstrumentSort.Urgency">Vedi tutti</a></p>
+            }
+        </div>
+        @* All of them are mine: a column with my own name says nothing. *@
+        <div class="table-responsive">
+            <table class="table table-hover ti-instruments mb-0" aria-labelledby="miei">
+                <thead>
+                    <tr><th scope="col">Codice</th><th scope="col">Descrizione</th><th scope="col">Tipo</th><th scope="col">Reparto</th><th scope="col">Ubicazione</th><th scope="col">Scadenza</th><th scope="col">Stato</th></tr>
+                </thead>
+                <tbody>
+                    <partial name="_InstrumentTable" model="(own.Items, false)" />
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+<section aria-labelledby="tutti">
+    <div class="ti-bar">
+        <h2 class="fs-4" id="tutti"><a href="/strumenti">Tutti gli strumenti</a>: @Display.Number(all.Total)</h2>
+        @if (others.Sum(s => all[s]) is > 0 and var rest)
+        {
+            @* Without this line the numbers below would not add up to the total. *@
+            <p>Compresi <a href="/strumenti?@string.Join('&', others.Select(s => $"stato={s}"))">@Display.Number(rest)</a> dismessi, fuori servizio o non soggetti a taratura</p>
+        }
+    </div>
+    <div class="ti-totals mb-3">
+        @foreach (var status in SummariseInstruments.Shown)
+        {
+            var address = $"/strumenti?stato={status}&ordine=DueDate";
+            <partial name="_Counter" model="(address, status, all[status], false)" />
+        }
+    </div>
+    @if (Model.Summary.Departments.Count > 0)
     {
-        <div class="col-6 col-lg-3">
-            <a class="ti-counter" href="/strumenti?stato=@status&ordine=DueDate">
-                <span class="ti-counter-number">@Display.Number(count)</span>
-                <partial name="_Status" model="status" />
-            </a>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover ti-departments" aria-labelledby="tutti">
+                <thead>
+                    <tr>
+                        <th scope="col">Reparto</th>
+                        <th scope="col">Totale</th>
+                        @foreach (var status in SummariseInstruments.Shown)
+                        {
+                            <th scope="col">@Display.Label(status, 0)</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var (id, name, counts) in Model.Summary.Departments)
+                    {
+                        <tr>
+                            <th scope="row">@name</th>
+                            <td><a href="/strumenti?reparto=@id" aria-label="@Display.Count(counts.Total, "strumento", "strumenti"), @name">@Display.Number(counts.Total)</a></td>
+                            @foreach (var status in SummariseInstruments.Shown)
+                            {
+                                <td>
+                                    @if (counts[status] is > 0 and var count)
+                                    {
+                                        <a href="/strumenti?reparto=@id&stato=@status&ordine=DueDate" aria-label="@Display.Number(count) @Display.Label(status, count).ToLowerInvariant(), @name">@Display.Number(count)</a>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-body-secondary">0</span>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
         </div>
     }
-</div>
-<h2 class="fs-4">I miei strumenti</h2>
+</section>
 @if (own.Total == 0)
 {
-    <p>Nessuno strumento è assegnato a te.</p>
-}
-else
-{
-    <div class="ti-bar">
-        <p>@Display.Count(own.Total, "strumento", "strumenti"), i più urgenti per primi</p>
-        <partial name="_Pager" model="new Pager(own.Number, own.Count, PageOfOwn)" />
-    </div>
-    @* All of them are mine: a column with my own name says nothing. *@
-    <div class="table-responsive ti-list">
-        <table class="table table-hover ti-instruments">
-            <thead>
-                <tr><th scope="col">Codice</th><th scope="col">Descrizione</th><th scope="col">Tipo</th><th scope="col">Reparto</th><th scope="col">Ubicazione</th><th scope="col">Scadenza</th><th scope="col">Stato</th></tr>
-            </thead>
-            <tbody>
-                <partial name="_InstrumentTable" model="(own.Items, false)" />
-            </tbody>
-        </table>
-    </div>
-    <partial name="_Pager" model="new Pager(own.Number, own.Count, PageOfOwn, IsRepeated: true)" />
+    <p class="small text-body-secondary mb-0">Nessuno strumento è assegnato a te.</p>
 }
 @section Scripts {
     <script src="~/js/list.js" asp-append-version="true"></script>

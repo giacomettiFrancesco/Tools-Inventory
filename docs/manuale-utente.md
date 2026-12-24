@@ -1,6 +1,6 @@
 # Tools Inventory, manuale utente
 
-Versione 0.16 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail, export e pannello di amministrazione.
+Versione 0.18 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail, export e pannello di amministrazione.
 
 `[DA VERIFICARE]` indica ciò che si può confermare solo sull'ambiente reale.
 
@@ -51,10 +51,10 @@ La **prossima scadenza** è la data dell'ultima taratura valida più l'intervall
 ### Vedere che cosa richiede attenzione
 
 1. Apri la pagina iniziale, con un clic sul logo.
-2. In alto trovi quattro numeri: **Scaduto**, **In scadenza**, **Non idoneo**, **Da tarare**. Riguardano tutti gli strumenti, non solo i tuoi.
+2. **Tutti gli strumenti** dice quanti sono in tutta l'azienda, con cinque numeri: **Validi**, **In scadenza**, **Scaduti**, **Non idonei**, **Da tarare**. Sotto, gli stessi numeri per reparto.
 3. Fai clic su un numero per aprire l'elenco.
 
-Sotto, **I miei strumenti** elenca quelli di cui sei responsabile, dal più urgente.
+Se sei responsabile di qualche strumento, in cima trovi **I miei strumenti**: i cinque più urgenti, e **Vedi tutti**.
 
 Se sei solo Amministratore, il sito si apre sul pannello.
 
@@ -72,13 +72,13 @@ Se sei solo Amministratore, il sito si apre sul pannello.
 
 Per vedere solo gli strumenti che sono al loro posto, scegli la condizione **In uso**. Per l'elenco dei prestiti scegli **In prestito**: l'export può avere anche le colonne **Condizione dal** e **Nota sulla condizione**.
 
-I filtri in uso compaiono sotto i campi: fai clic su uno per togliere solo quello. **Azzera** li toglie tutti. In **Responsabile**, la voce **Nessuno** trova gli strumenti non assegnati; **Nessuno attivo** aggiunge quelli di persone il cui account non funziona più.
+I filtri in uso compaiono sotto i campi: fai clic su uno per togliere solo quello. **Azzera** li toglie tutti. In **Responsabile**, la voce **Nessuno** trova gli strumenti non assegnati; **Nessuno, o persona non più attiva** aggiunge quelli di persone il cui account non funziona più.
 
 I filtri restano nell'indirizzo della pagina. Copialo per mandare la stessa vista a un collega: la vedrà solo se ha un ruolo.
 
 ### Leggere la scheda
 
-Fai clic sul codice. La scheda mostra in alto stato, scadenza e dati, poi tutte le tarature; in fondo, chi è stato responsabile e i cambi di condizione. I campi vuoti sono elencati in **Non compilati**. La taratura che decide lo stato ha la scritta **Ultima valida**. Quelle annullate sono barrate.
+Fai clic sul codice. La scheda mostra in alto stato, scadenza e dati, poi tutte le tarature; in fondo, chi è stato responsabile e i cambi di condizione. I campi vuoti sono elencati in **Non compilati**. La taratura che decide lo stato ha la scritta **Ultima**. Quelle annullate sono barrate.
 
 ### Aprire un certificato
 
@@ -135,8 +135,8 @@ Un errore si rimedia con l'annullo. La taratura sbagliata resta visibile e barra
 ## 5. Annullare una taratura (Gestore)
 
 1. Apri la scheda dello strumento.
-2. Nella riga della taratura premi **Annulla**.
-3. Controlla che sia quella giusta. **L'annullo non si può togliere.**
+2. Nella riga della taratura premi **Annulla taratura**.
+3. Controlla che sia quella giusta: i certificati si aprono da lì. **L'annullo non si può togliere.**
 4. Scrivi il **Motivo** e premi **Annulla la taratura**.
 
 **Che cosa succede dopo.** Torna a contare la taratura valida precedente: stato e scadenza si ricalcolano. Senza altre tarature valide conta la **Prima scadenza**; se manca, lo strumento diventa **Da tarare**. Se la precedente era non idonea, lo strumento diventa **Non idoneo** e parte l'avviso.
@@ -149,10 +149,10 @@ Registra subito la taratura corretta, se c'è.
 
 Tipi, reparti e ubicazioni servono prima di creare uno strumento.
 
-1. Apri **Elenchi** e scegli **Tipi di strumento**, **Reparti** o **Ubicazioni**.
-2. Scrivi il nome in **Nuova voce** e premi **Aggiungi**. Per un tipo puoi indicare l'**Intervallo predefinito, in mesi**.
+1. Apri **Tipi, reparti, ubicazioni** e scegli **Tipi di strumento**, **Reparti** o **Ubicazioni**.
+2. Scrivi il nome in **Nuovo tipo**, **Nuovo reparto** o **Nuova ubicazione** e premi **Aggiungi**. Per un tipo puoi indicare l'**Intervallo predefinito, in mesi**.
 
-Per correggere una voce premi **Modifica** nella sua riga, correggi e premi **Salva**. Si modifica una voce alla volta. Il numero accanto alla voce apre gli strumenti che la usano. Le voci non si eliminano: togli la spunta da **Utilizzabile** e non si potranno più scegliere. Gli strumenti che le usano le conservano.
+Per correggere una voce premi **Modifica** nella sua riga, correggi e premi **Salva**. Si modifica una voce alla volta. Se intanto un collega ha cambiato la stessa voce, il programma te lo dice e non salva. Il numero accanto alla voce apre gli strumenti che la usano. Le voci non si eliminano: togli la spunta da **Utilizzabile** e non si potranno più scegliere. Gli strumenti che le usano le conservano.
 
 Cambiare l'intervallo di un tipo non modifica gli strumenti esistenti.
 
@@ -169,7 +169,7 @@ Lo strumento nasce **In uso** e senza responsabile. Un codice non si può riutil
 ### Modificare uno strumento
 
 1. Dalla scheda premi **Modifica**.
-2. Correggi i dati e premi **Salva**. **Annulla** torna alla scheda senza salvare. Se lasci la pagina in un altro modo con modifiche non salvate, il browser chiede conferma.
+2. Correggi i dati e premi **Salva**. **Esci senza salvare** torna alla scheda. Se lasci la pagina in un altro modo con modifiche non salvate, il browser chiede conferma.
 
 Se intanto un collega ha modificato lo stesso strumento, un avviso ti dice che non è stato salvato nulla. Apri la scheda aggiornata e confronta: se premi di nuovo **Salva**, valgono i tuoi dati.
 
@@ -201,7 +201,7 @@ Il nuovo responsabile non riceve una mail subito. Se lo strumento sta per scader
 
 ### Passare tutti gli strumenti da una persona a un'altra
 
-1. In **Strumenti** premi **Riassegna in blocco**.
+1. In **Strumenti** premi **Riassegna in blocco**. Se l'elenco è filtrato su una persona, parti già da lei.
 2. Accanto alla persona attuale premi **Riassegna**.
 3. Cerca la nuova persona e premi **Scegli** accanto al suo nome.
 4. Leggi quanti strumenti passano, da chi e a chi, poi conferma.
@@ -232,16 +232,20 @@ Le mail partono solo dopo che l'Amministratore le ha accese. Il programma prepar
 
 ## Esportare in Excel, PDF o CSV
 
-**Da un elenco.** In **Strumenti** o in **Scadenziario** filtra come ti serve, poi scegli **Excel**, **PDF** o **CSV**. Il file contiene le stesse righe, nello stesso ordine. Mentre lo prepara, la pagina lo dice: non serve premere di nuovo. Da **Strumenti** puoi avere anche l'elenco per responsabile e lo storico delle tarature.
+**Da un elenco.** In **Strumenti** o in **Scadenziario** filtra come ti serve, poi scegli **Excel**, **PDF** o **CSV**. Il file contiene le stesse righe, nello stesso ordine. Mentre lo prepara, la pagina lo dice: non serve premere di nuovo. Alla fine compare **File scaricato** con il nome del file.
 
-**Scegliendo tutto.** Apri **Export**.
-1. In **Nuova condizione su** scegli un campo e premi **Aggiungi**. Completa la condizione, per un elenco spuntando una o più voci, e premi **Aggiorna l'anteprima**. Finché è da completare non conta.
+**Stampare la pagina che vedi.** Usa Ctrl+P: escono solo i dati, con i filtri in uso. Un elenco stampato così contiene le righe di quella pagina; per averle tutte scegli **PDF**. Da **Strumenti** puoi avere anche l'elenco per responsabile e lo storico delle tarature.
+
+**Scegliendo tutto.** Apri **Esporta**.
+1. In **Nuova condizione su** scegli un campo e premi **Aggiungi**. Completa la condizione, per un elenco spuntando una o più voci, e premi **Aggiorna l'anteprima**. Finché è vuota la pagina scrive **Non conta ancora**.
 2. Spunta le colonne e ordinale con **Su** e **Giù**.
 3. Scegli titolo, contenuto, pagina e ordine. I pulsanti per scaricare il file sono in alto a destra, in **3. Il file**.
 
-Per esportare solo alcune righe, spuntale nell'anteprima: la scelta resta anche cambiando pagina.
+Con **Solo lo storico tarature** le colonne sono fisse.
 
-**Modelli.** Scrivi un nome e premi **Salva il modello**: conserva condizioni, colonne, ordine e titolo, e ogni volta ricalcola i dati. I primi cinque sono in cima a **Export**, tutti in **Modelli**: da lì **Excel** e **PDF** danno subito il file. Solo un Gestore può condividerne uno con tutti.
+Per esportare solo alcune righe, spuntale nell'anteprima: la scelta resta anche cambiando pagina. Se cambi una condizione la scelta si annulla, e la pagina lo dice.
+
+**Modelli.** Scrivi un nome e premi **Salva il modello**: conserva condizioni, colonne, ordine e titolo, e ogni volta ricalcola i dati. I primi cinque, a cominciare dai tuoi, sono in cima a **Esporta**, tutti in **Modelli**; quelli di tutti hanno la scritta **condiviso**: da lì **Excel** e **PDF** danno subito il file. Solo un Gestore può condividerne uno con tutti.
 
 **Scheda di uno strumento.** Nella scheda premi **Scheda in PDF**: contiene tutto lo storico, anche le tarature annullate.
 
@@ -261,7 +265,7 @@ Apri **Amministrazione**. La prima configurazione e i problemi del server sono n
 | Spegnere le mail | **Regole** | Tolgo la spunta da **Invia le mail** e premo **Salva** |
 | Controllare se una mail è partita | **Invii** | Guardo stato e dettaglio |
 | Bloccare il sito per un intervento | **Manutenzione** | **Attiva la manutenzione** |
-| Sapere chi ha cambiato che cosa | **Registro modifiche** | Filtro per data e autore |
+| Sapere chi ha cambiato che cosa | **Registro modifiche** | Scrivo il codice dello strumento, oppure filtro per data e autore |
 
 ### Cambiare l'aspetto
 
@@ -286,7 +290,7 @@ Quando riaccendi le mail non partono quelle vecchie. Dalle 7:00 successive ognun
 
 ### Leggere il registro delle modifiche
 
-La colonna **Che cosa è cambiato** mostra solo i campi diversi, da come erano a come sono. In **Dati registrati**, riga per riga, trovi il contenuto completo con i nomi tecnici. In **Numero** va il numero interno: per uno strumento è quello nell'indirizzo della sua scheda. I certificati hanno il numero della taratura e il loro, per esempio `12/1`: cercando `12` si trovano tutti. Il registro non si può modificare.
+La colonna **Che cosa è cambiato** mostra solo i campi diversi, da come erano a come sono. In **Dati registrati**, riga per riga, trovi il contenuto completo con i nomi tecnici. In **Codice dello strumento** scrivi il codice per intero: trovi tutto ciò che lo riguarda, cioè dati, condizione, responsabili, tarature, certificati e annulli. Se il codice è cambiato usa quello di adesso. Persone, reparti e strumenti hanno il nome di oggi; il numero registrato è in **Dati registrati** e si cerca in **Numero interno**. Il registro non si può modificare.
 
 ## 9. Domande frequenti
 
@@ -312,7 +316,7 @@ Lo stesso invio crea una sola taratura. Controlla la scheda.
 Perché la decisione è "Idoneo". Il motivo è nelle note della taratura.
 
 **Ho registrato una taratura ma lo stato non cambia.**
-Ce n'è un'altra con data più recente: è quella con la scritta **Ultima valida**. Oppure lo strumento è fuori servizio.
+Ce n'è un'altra con data più recente: è quella con la scritta **Ultima**. Oppure lo strumento è fuori servizio.
 
 **Non ricevo le mail.**
 Controlla, nell'ordine:
@@ -339,7 +343,7 @@ Il messaggio dice perché: non è un PDF, è vuoto, è lo stesso documento già 
 È voluto. Cambia la sua condizione in **Dismesso**.
 
 **Vedo "Manutenzione in corso" o "Servizio non disponibile".**
-Riprova tra qualche minuto. Se stavi salvando, controlla poi se il dato c'è.
+Durante la manutenzione la pagina si riapre da sola. Per l'altro messaggio riprova tra qualche minuto. Se stavi salvando, controlla poi se il dato c'è.
 
 **Vedo un "Codice di riferimento".**
 Comunicalo a chi amministra l'applicativo, con l'ora e ciò che stavi facendo. Serve a trovare l'errore.

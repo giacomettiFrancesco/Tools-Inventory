@@ -48,6 +48,15 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
             .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<DepartmentCount>> CountByDepartmentAsync(DateOnly today, CancellationToken cancellationToken) =>
+        await db.WithFacts()
+            .Select(InstrumentQueries.WithStatus(
+                today, await PanelSettingsStore.DueSoonDaysAsync(db, cancellationToken), (r, status, due) => new { r.Instrument.DepartmentId, r.DepartmentName, Status = status }))
+            .GroupBy(i => new { i.DepartmentId, i.DepartmentName, i.Status }).Select(g => new DepartmentCount(g.Key.DepartmentId, g.Key.DepartmentName, g.Key.Status, g.Count())).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<(int TypeId, string Code)>> ListCodesAsync(CancellationToken cancellationToken) =>
+        [.. (await db.Instruments.Select(i => new { i.TypeId, i.Code }).ToListAsync(cancellationToken)).Select(i => (i.TypeId, i.Code))];
+
     public async Task<IReadOnlyList<MonthCount>> CountByMonthAsync(InstrumentFilter filter, DateOnly today, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(filter);

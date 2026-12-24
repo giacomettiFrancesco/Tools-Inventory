@@ -126,6 +126,12 @@ public interface IInstrumentStore
 
     Task<IReadOnlyDictionary<InstrumentStatus, int>> CountByStatusAsync(InstrumentFilter filter, DateOnly today, CancellationToken cancellationToken);
 
+    /// <summary>Every instrument, counted by department and status.</summary>
+    Task<IReadOnlyList<DepartmentCount>> CountByDepartmentAsync(DateOnly today, CancellationToken cancellationToken);
+
+    /// <summary>The code of every instrument, with its type.</summary>
+    Task<IReadOnlyList<(int TypeId, string Code)>> ListCodesAsync(CancellationToken cancellationToken);
+
     /// <summary>How many due dates in each month, among the instruments of the filter.</summary>
     Task<IReadOnlyList<MonthCount>> CountByMonthAsync(InstrumentFilter filter, DateOnly today, CancellationToken cancellationToken);
 
@@ -178,19 +184,37 @@ public sealed class FindInstrument(ICaller caller, IInstrumentStore store)
     }
 }
 
-public sealed record StatusCount(InstrumentStatus Status, int Count);
+public sealed record DepartmentCount(int DepartmentId, string Department, InstrumentStatus Status, int Count);
 
-/// <summary>The statuses that need somebody to act, for the home page (brief §9).</summary>
-public sealed class CountInstrumentsToFix(ICaller caller, IInstrumentStore store, IClock clock)
+/// <summary>Some instruments, counted by status.</summary>
+public sealed record StatusTotals(IReadOnlyDictionary<InstrumentStatus, int> ByStatus)
 {
-    private static readonly InstrumentStatus[] Shown =
-        [InstrumentStatus.Expired, InstrumentStatus.DueSoon, InstrumentStatus.NotSuitable, InstrumentStatus.ToBeCalibrated];
+    public int Total => ByStatus.Values.Sum();
 
-    public async Task<IReadOnlyList<StatusCount>> ExecuteAsync(CancellationToken cancellationToken)
+    public int this[InstrumentStatus status] => ByStatus.GetValueOrDefault(status);
+}
+
+/// <param name="All">The whole company.</param>
+/// <param name="Departments">By name. Those without instruments are not there.</param>
+public sealed record InstrumentSummary(StatusTotals All, IReadOnlyList<(int Id, string Name, StatusTotals Counts)> Departments);
+
+/// <summary>How the instruments of the whole company are, for the home page (brief §9).</summary>
+public sealed class SummariseInstruments(ICaller caller, IInstrumentStore store, IClock clock)
+{
+    /// <summary>The statuses that say whether an instrument can be used. The others are counted only in the total.</summary>
+    public static readonly IReadOnlyList<InstrumentStatus> Shown =
+        [InstrumentStatus.Valid, InstrumentStatus.DueSoon, InstrumentStatus.Expired, InstrumentStatus.NotSuitable, InstrumentStatus.ToBeCalibrated];
+
+    public async Task<InstrumentSummary> ExecuteAsync(CancellationToken cancellationToken)
     {
         caller.Demand(Operation.ViewInstruments);
-        var counts = await store.CountByStatusAsync(new InstrumentFilter(), clock.Today, cancellationToken);
-        return [.. Shown.Select(s => new StatusCount(s, counts.GetValueOrDefault(s)))];
+        var counts = await store.CountByDepartmentAsync(clock.Today, cancellationToken);
+        return new InstrumentSummary(
+            Totals(counts),
+            [.. counts.GroupBy(c => (c.DepartmentId, c.Department)).OrderBy(d => d.Key.Department, StringComparer.CurrentCultureIgnoreCase)
+                .Select(d => (d.Key.DepartmentId, d.Key.Department, Totals(d)))]);
+
+        static StatusTotals Totals(IEnumerable<DepartmentCount> counts) => new(counts.GroupBy(c => c.Status).ToDictionary(s => s.Key, s => s.Sum(c => c.Count)));
     }
 }
 
@@ -218,16 +242,22 @@ public sealed class ReadSchedule(ICaller caller, IInstrumentStore store, IClock 
     }
 }
 
-/// <summary>The instruments of whoever is connected, most urgent first (FR-013).</summary>
+/// <summary>The most urgent instruments of whoever is connected, and how many they are in all (FR-013).</summary>
 public sealed class ListOwnInstruments(ICaller caller, IInstrumentStore store, IClock clock)
 {
-    public Task<PageOf<InstrumentListItem>> ExecuteAsync(int page, CancellationToken cancellationToken)
+    public const int Shown = 5;
+
+    public async Task<PageOf<InstrumentListItem>> ExecuteAsync(CancellationToken cancellationToken)
     {
         caller.Demand(Operation.ViewOwnInstruments);
         // Without a SID the filter would be empty, and an empty filter means everything.
-        return caller.Sid.Length == 0
-            ? Task.FromResult(new PageOf<InstrumentListItem>([], 0, 1, SearchInstruments.PageSize))
-            : store.SearchAsync(new InstrumentFilter { ResponsibleSid = caller.Sid }, InstrumentSort.Urgency, false, Math.Max(1, page), clock.Today, cancellationToken);
+        if (caller.Sid.Length == 0)
+        {
+            return new PageOf<InstrumentListItem>([], 0, 1, SearchInstruments.PageSize);
+        }
+
+        var page = await store.SearchAsync(new InstrumentFilter { ResponsibleSid = caller.Sid }, InstrumentSort.Urgency, false, 1, clock.Today, cancellationToken);
+        return page with { Items = [.. page.Items.Take(Shown)] };
     }
 }
 
@@ -246,11 +276,30 @@ public sealed class ReadInstrumentChoices(ICaller caller, ILookupStore lookups)
     }
 }
 
-/// <summary>Creates an instrument, or modifies one (FR-002).</summary>
-public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInstrumentStore store, ILookupStore lookups, NotSuitableNotice notice)
+/// <summary>The last code used for each type, for who has to find the next one.</summary>
+public sealed class SuggestCodes(ICaller caller, IInstrumentStore store)
 {
-    private const string Duplicate = "Questo codice è già usato, anche da uno strumento dismesso. I codici non si riutilizzano.";
+    public async Task<IReadOnlyDictionary<int, string>> ExecuteAsync(CancellationToken cancellationToken)
+    {
+        caller.Demand(Operation.ManageInstruments);
+        return (await store.ListCodesAsync(cancellationToken)).GroupBy(i => i.TypeId)
+            .Select(type => (type.Key, Last: LastOf(type.Select(i => i.Code)))).Where(t => t.Last is not null).ToDictionary(t => t.Key, t => t.Last!);
+    }
 
+    /// <returns>The highest number among the codes that begin like most of them. Null when they follow no order.</returns>
+    public static string? LastOf(IEnumerable<string> codes)
+    {
+        var numbered = codes.Select(code => (Code: code, Start: code.TrimEnd([.. "0123456789"]))).Where(c => c.Start.Length < c.Code.Length)
+            .GroupBy(c => c.Start, c => c.Code, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1)
+            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+        // By number, and not by text: 9 comes before 10. A code has at most 50 digits, more than any number type holds.
+        return numbered?.OrderBy(code => code[numbered.Key.Length..].TrimStart('0').Length).ThenBy(code => code[numbered.Key.Length..].TrimStart('0'), StringComparer.Ordinal).Last();
+    }
+}
+
+/// <summary>Creates an instrument, or modifies one (FR-002).</summary>
+public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInstrumentStore store, ILookupStore lookups, NotSuitableNotice notice, IClock clock)
+{
     /// <summary>For the pages that show the form.</summary>
     public void EnsureAllowed() => caller.Demand(Operation.ManageInstruments);
 
@@ -259,7 +308,7 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
         caller.Demand(Operation.ManageInstruments);
         var valid = await ValidateAsync(input, null, cancellationToken);
         var id = 0;
-        await RunAsync(_ =>
+        await RunAsync(valid.Code!, _ =>
         {
             id = store.Add(new Instrument
             {
@@ -291,7 +340,7 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
     public async Task UpdateAsync(int id, InstrumentInput input, byte[] version, CancellationToken cancellationToken)
     {
         caller.Demand(Operation.ManageInstruments);
-        await RunAsync(async token =>
+        await RunAsync(input.Code, async token =>
         {
             var instrument = await store.LoadAsync(id, version, token) ?? throw new BusinessRuleException("Lo strumento non esiste.");
             var valid = await ValidateAsync(input, instrument, token);
@@ -319,7 +368,7 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
         }
     }
 
-    private async Task RunAsync(Func<CancellationToken, Task> work, CancellationToken cancellationToken)
+    private async Task RunAsync(string? code, Func<CancellationToken, Task> work, CancellationToken cancellationToken)
     {
         try
         {
@@ -327,7 +376,15 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
         }
         catch (DuplicateValueException)
         {
-            throw new InvalidFieldsException(new Dictionary<string, string> { [nameof(InstrumentInput.Code)] = Duplicate });
+            // Null only if the other one has just changed its code.
+            var other = await store.FindAsync(code!.Trim(), cancellationToken) is { } id ? await store.ReadAsync(id, clock.Today, cancellationToken) : null;
+            throw new InvalidFieldsException(new Dictionary<string, string>
+            {
+                [nameof(InstrumentInput.Code)] = other is null
+                    ? "Codice già usato. I codici non si riutilizzano."
+                    : $"Codice già usato da \"{other.Item.Description}\"{(other.Item.Condition == InstrumentCondition.Retired ? ", dismesso. I codici non si riutilizzano." : ".")}",
+            })
+            { SameCode = other?.Item.Id };
         }
     }
 
@@ -342,7 +399,9 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
         var interval = !input.SubjectToCalibration ? null : input.IntervalMonths ?? (existing is null ? type?.DefaultIntervalMonths : null);
         if (input.SubjectToCalibration && interval is null)
         {
-            problems[nameof(input.IntervalMonths)] = "Obbligatorio per uno strumento soggetto a taratura: il tipo scelto non ne ha uno predefinito.";
+            problems[nameof(input.IntervalMonths)] = "Obbligatorio per uno strumento soggetto a taratura" + (existing is not null ? "."
+                : type is null ? ": scrivilo, oppure scegli un tipo che ne ha già uno."
+                : ": il tipo scelto non ne ha uno predefinito.");
         }
         else if (interval is < Instrument.MinimumInterval or > Instrument.MaximumInterval)
         {

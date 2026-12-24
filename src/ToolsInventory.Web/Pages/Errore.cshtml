@@ -2,8 +2,35 @@
 @model ToolsInventory.Web.Pages.ErroreModel
 @{
     ViewData["Title"] = Model.Heading;
+    ViewData["Closed"] = Model.IsMaintenance;
 }
 <h1>@Model.Heading</h1>
 <p>@Model.Text</p>
-<p>Codice di riferimento: <code>@Model.Reference</code></p>
-<p><a href="/">Torna alla pagina iniziale</a></p>
+@if (Model.IsMaintenance)
+{
+    <p data-reopen="@Model.Address">Questa pagina si riapre da sola appena il sito torna disponibile.</p>
+    @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Administrator)))
+    {
+        <p><a href="/admin/manutenzione">Apri il pannello di amministrazione</a></p>
+    }
+}
+else
+{
+    if (Model.Reference is { } reference)
+    {
+        <p>Codice di riferimento: <code>@reference</code></p>
+    }
+    <p><a href="/">Torna alla pagina iniziale</a></p>
+}
+@section Head {
+    @if (Model.IsMaintenance)
+    {
+        <noscript><meta http-equiv="refresh" content="30;url=@Model.Address" /></noscript>
+    }
+}
+@section Scripts {
+    @if (Model.IsMaintenance)
+    {
+        <script src="~/js/reopen.js" asp-append-version="true"></script>
+    }
+}

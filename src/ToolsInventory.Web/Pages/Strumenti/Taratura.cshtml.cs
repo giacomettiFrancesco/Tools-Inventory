@@ -61,10 +61,10 @@ public sealed class TaraturaModel(ICaller caller, OpenInstrument open, RecordCal
         Help = "Obbligatorie se esito e decisione sono in contrasto.",
     };
 
-    public IEnumerable<(string Name, string Legend, (bool Value, string Label)[] Options, bool? Value)> Choices =>
+    public IEnumerable<(string Name, string Legend, string Help, (bool Value, string Label)[] Options, bool? Value)> Choices =>
     [
-        (nameof(Input.InTolerance), "Esito", [(true, "In tolleranza"), (false, "Fuori tolleranza")], Input.InTolerance),
-        (nameof(Input.Suitable), "Decisione", [(true, "Idoneo"), (false, "Non idoneo")], Input.Suitable),
+        (nameof(Input.InTolerance), "Esito", "Che cosa dice il certificato", [(true, "In tolleranza"), (false, "Fuori tolleranza")], Input.InTolerance),
+        (nameof(Input.Suitable), "Decisione", "Se lo strumento si può usare", [(true, "Idoneo"), (false, "Non idoneo")], Input.Suitable),
     ];
 
     /// <param name="id">Instrument.</param>
