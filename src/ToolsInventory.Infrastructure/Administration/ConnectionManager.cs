@@ -38,7 +38,9 @@ public sealed partial class ConnectionManager(
         ArgumentNullException.ThrowIfNull(target);
         if (!IsAllowed(target.Server, host) || !InstallationScript.IsValidDatabaseName(target.Database))
         {
-            return Refused("Questa destinazione non è ammessa. Server e porte ammessi si stabiliscono con Setup.");
+            return Refused(host.SqlLogins is null
+                ? "Questa destinazione non è ammessa. Server e porte ammessi si stabiliscono con Setup."
+                : "Questa destinazione non è ammessa. Con gli utenti di SQL Server da qui si cambia solo il nome del database: un altro server si sceglie con Setup, perché riceverebbe la password.");
         }
 
         var current = Current;
@@ -80,7 +82,7 @@ public sealed partial class ConnectionManager(
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(caller);
         var from = Current;
-        await using var db = new InventoryDbContext(InventoryDbContext.OptionsFor(ProbeString(new SqlTarget(target.Server, target.Database), host)));
+        await using var db = new InventoryDbContext(InventoryDbContext.OptionsFor(ProbeString(new SqlTarget(target.Server, target.Database), files, host)));
         await new UnitOfWork(db, caller, InstallationFiles.Identity(host), time).RunAsync(
             Operation.Administer,
             async token =>
@@ -133,7 +135,7 @@ public sealed partial class ConnectionManager(
         {
             while (true)
             {
-                if (await AnswersAsync(settings.Current, host, timeout.Token))
+                if (await AnswersAsync(settings.Current, files, host, timeout.Token))
                 {
                     files.Write(confirmed);
                     return confirmed;
@@ -146,7 +148,7 @@ public sealed partial class ConnectionManager(
         {
             var restored = new ConnectionSettings(previous, null, ConnectionState.Confirmed);
             files.Write(restored);
-            await ReopenAsync(previous, host);
+            await ReopenAsync(previous, files, host);
             return restored;
         }
     }
@@ -165,7 +167,10 @@ public sealed partial class ConnectionManager(
         }
     }
 
-    /// <summary>The server set by Setup is always allowed; the others need a DNS name with a known suffix and an allowed port.</summary>
+    /// <summary>
+    /// The server set by Setup is always allowed; the others need a DNS name with a known suffix and an allowed port. With a password
+    /// there are no others: whoever chose the server would receive it (SEC-16).
+    /// </summary>
     public static bool IsAllowed(string? server, HostSettings host)
     {
         ArgumentNullException.ThrowIfNull(host);
@@ -177,6 +182,11 @@ public sealed partial class ConnectionManager(
         if (string.Equals(server, host.SqlServer, StringComparison.OrdinalIgnoreCase))
         {
             return true;
+        }
+
+        if (host.SqlLogins is not null)
+        {
+            return false;
         }
 
         // Named instances need SQL Browser, which is not open: a fixed port is required (PROGETTAZIONE.md §6).
@@ -192,11 +202,11 @@ public sealed partial class ConnectionManager(
     }
 
     /// <summary>The change has failed and the old database is in use again: ends the maintenance started by the change.</summary>
-    private static async Task ReopenAsync(SqlTarget target, HostSettings host)
+    private static async Task ReopenAsync(SqlTarget target, InstallationFiles files, HostSettings host)
     {
         try
         {
-            await using var connection = new SqlConnection(ProbeString(target, host));
+            await using var connection = new SqlConnection(ProbeString(target, files, host));
             await connection.OpenAsync();
             await using var command = new SqlCommand(
                 "UPDATE ops.Installation SET MaintenanceOn = 0, MaintenanceMessage = NULL WHERE MaintenanceMessage = @message", connection);
@@ -211,11 +221,11 @@ public sealed partial class ConnectionManager(
 
     private static ConnectionTest Refused(string problem) => new([problem], [], null, null);
 
-    private static async Task<bool> AnswersAsync(SqlTarget target, HostSettings host, CancellationToken cancellationToken)
+    private static async Task<bool> AnswersAsync(SqlTarget target, InstallationFiles files, HostSettings host, CancellationToken cancellationToken)
     {
         try
         {
-            await using var connection = new SqlConnection(ProbeString(target, host));
+            await using var connection = new SqlConnection(ProbeString(target, files, host));
             await connection.OpenAsync(cancellationToken);
             await using var command = new SqlCommand(
                 "SELECT COUNT(*) FROM ops.Installation WHERE InstallationId = @id AND RetiredAt IS NULL", connection);
@@ -233,7 +243,7 @@ public sealed partial class ConnectionManager(
     {
         try
         {
-            await using var connection = new SqlConnection(ProbeString(new SqlTarget(target.Server, target.Database), host));
+            await using var connection = new SqlConnection(ProbeString(new SqlTarget(target.Server, target.Database), files, host));
             await connection.OpenAsync(cancellationToken);
             await using var command = new SqlCommand(
                 """
@@ -269,7 +279,7 @@ public sealed partial class ConnectionManager(
                 problems.Add("Lo schema del database non corrisponde a questa versione dell'applicativo.");
             }
 
-            if (!host.TestEnvironment && reader.GetString(8) != "KERBEROS")
+            if (host.SqlLogins is null && !host.TestEnvironment && reader.GetString(8) != SqlSignIn.Kerberos)
             {
                 problems.Add("SQL Server non accetta Kerberos per l'account di questo sito. Controlla il nome di servizio (SPN) dell'istanza.");
             }
@@ -279,18 +289,29 @@ public sealed partial class ConnectionManager(
                 problems.Add("L'account di questo sito non ha i permessi necessari sul database.");
             }
 
-            return (new DatabaseFacts(
-                reader.GetInt32(3), await reader.IsDBNullAsync(4, cancellationToken) ? null : reader.GetDateTime(4), reader.GetInt32(5), reader.GetInt32(6)), problems);
+            var facts = new DatabaseFacts(
+                reader.GetInt32(3), await reader.IsDBNullAsync(4, cancellationToken) ? null : reader.GetDateTime(4), reader.GetInt32(5), reader.GetInt32(6));
+            await reader.CloseAsync();
+            if (host.SqlLogins is not null)
+            {
+                await using var rights = new SqlCommand(SqlSignIn.TooPowerfulQuery, connection) { CommandTimeout = ConnectTimeoutSeconds };
+                if ((int)(await rights.ExecuteScalarAsync(cancellationToken))! == 1)
+                {
+                    problems.Add("L'utente di SQL Server del sito ha troppi diritti su questo database: potrebbe cambiare tarature e registro delle modifiche. Deve avere solo il ruolo ti_web.");
+                }
+            }
+
+            return (facts, problems);
         }
         catch (SqlException error)
         {
             LogProbeFailed(logger, target.Server, target.Database, error);
-            return (null, [NotReachable]);
+            return (null, [host.SqlLogins is not null && SqlSignIn.Explain(error.Number) is { } reason ? $"Il sito non entra nel database: {reason}" : NotReachable]);
         }
     }
 
-    private static string ProbeString(SqlTarget target, HostSettings host) =>
-        new SqlConnectionStringBuilder(InstallationFiles.ConnectionString(target, host)) { ConnectTimeout = ConnectTimeoutSeconds, Pooling = false }.ConnectionString;
+    private static string ProbeString(SqlTarget target, InstallationFiles files, HostSettings host) =>
+        new SqlConnectionStringBuilder(files.ConnectionString(target, host, SqlAccount.Web)) { ConnectTimeout = ConnectTimeoutSeconds, Pooling = false }.ConnectionString;
 
     [GeneratedRegex(@"^(?<name>[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+)(,(?<port>[0-9]{1,5}))?$", RegexOptions.CultureInvariant)]
     private static partial Regex ServerPattern();

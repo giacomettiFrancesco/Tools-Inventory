@@ -22,6 +22,36 @@ public sealed class SetupContext(SetupAnswers answers, Payload payload)
     /// </summary>
     public int ActivationEpoch { get; set; } = 1;
 
+    /// <summary>Shared by every context of the same run.</summary>
+    public SqlPasswords Passwords { get; init; } = new();
+
+    /// <summary>Who runs Setup, for SQL Server. Null for their Windows account.</summary>
+    public SqlLogin? SetupLogin => Answers.SqlSetupLogin is { Length: > 0 } login ? new SqlLogin(login, Passwords.Setup ?? "") : null;
+
+    /// <summary>The name of whoever runs Setup, as SQL Server knows it.</summary>
+    public string SetupAccount => SetupLogin?.Name ?? WindowsIdentity.GetCurrent().Name;
+
+    /// <summary>
+    /// The site for SQL Server. The logins made by Setup have the name of this computer: a second server has its own, and changing
+    /// the passwords of one never stops the other.
+    /// </summary>
+    public string WebSqlLogin => !Answers.UseSqlLogins ? WebLogin : Answers.SqlWebLogin is { Length: > 0 } login ? login : $"{Answers.SiteName}_{Environment.MachineName}_web";
+
+    public string JobsSqlLogin => !Answers.UseSqlLogins ? JobsLogin : Answers.SqlJobsLogin is { Length: > 0 } login ? login : $"{Answers.SiteName}_{Environment.MachineName}_jobs";
+
+    /// <summary>What Setup does with the two logins when it runs the script by itself.</summary>
+    public LoginPasswords LoginPasswords => !Answers.UseSqlLogins ? LoginPasswords.None : string.IsNullOrEmpty(Answers.SqlWebLogin) ? LoginPasswords.Replaced : LoginPasswords.Given;
+
+    /// <summary>What the script for the administrator of SQL Server does with them.</summary>
+    public LoginPasswords WrittenPasswords => Answers.UseSqlLogins ? LoginPasswords.Written : LoginPasswords.None;
+
+    /// <summary>The same run about other answers, or another version. Who runs Setup does not change with them.</summary>
+    public SetupContext With(SetupAnswers answers, Payload payload)
+    {
+        ArgumentNullException.ThrowIfNull(answers);
+        return new SetupContext(answers with { SqlSetupLogin = Answers.SqlSetupLogin }, payload) { Passwords = Passwords, SchemaScript = SchemaScript };
+    }
+
     /// <summary>For the tests: statements after those of <see cref="InstallationScript"/>, like a version with another schema.</summary>
     public string SchemaScript { get; init; } = "";
 

@@ -62,6 +62,10 @@ public sealed partial class WizardForm : Form
     private readonly FlowLayoutPanel _choices = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
     private readonly TextBox _folder = new() { Width = FieldWidth, Text = Empty.DataDirectory, AccessibleName = "Cartella delle impostazioni di questo server" };
     private readonly Button _import;
+    private readonly Button _sqlSignIn;
+
+    /// <summary>Forgotten when the window closes.</summary>
+    private SqlPasswords _passwords = new();
     private readonly TableLayoutPanel _form;
 
     /// <summary>What has been chosen, or null before.</summary>
@@ -89,6 +93,8 @@ public sealed partial class WizardForm : Form
         StartPosition = FormStartPosition.CenterScreen;
 
         _import = NewSmallButton("Importa...", ImportCertificate);
+        _sqlSignIn = NewSmallButton("Accesso...", ChooseSqlSignIn);
+        _sqlSignIn.AccessibleDescription = "Con account di Windows, o con utenti e password di SQL Server";
         _form = BuildForm();
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Padding = new Padding(0, 12, 0, 0) };
         buttons.Controls.AddRange([_close, _next, _back]);
@@ -142,6 +148,8 @@ public sealed partial class WizardForm : Form
     /// <param name="TestCopy">Option of the command.</param>
     public sealed record Choice(string Command, string Title, string Description, IReadOnlyList<string>? Editable, bool TestCopy = false);
 
+    private const string PasswordsCommand = "sql-passwords";
+
     private static readonly Choice[] ForNewServer =
     [
         new("install", "Nuova installazione", "Prima installazione, con un database nuovo.", null),
@@ -157,6 +165,7 @@ public sealed partial class WizardForm : Form
             ["siteHost", "certificateThumbprint", "administratorsGroup", "secretsGroup", "allowUntrustedSqlCertificate", "allowUnencryptedMail"]),
         new("move-database", "Sposta il database", "Su un'altra istanza SQL o con un altro nome. Quello di prima resta intatto, ma ritirato.",
             ["sqlServer", "database", "backupDirectory", "allowUntrustedSqlCertificate"]),
+        new(PasswordsCommand, "Cambia le password di SQL Server", "Quelle degli utenti con cui il sito e i processi entrano nel database.", []),
         new("rollback", "Torna indietro", "Alla versione precedente, oppure annulla un intervento che si è interrotto.", []),
         new("verify", "Verifica", "Controlla tutto e scrive il rapporto. Non modifica nulla.", []),
         new("uninstall", "Rimuovi", "Toglie tutto da questo server. Il database non viene toccato.", []),
@@ -169,7 +178,7 @@ public sealed partial class WizardForm : Form
         return !journal.IsComplete ? ForNewServer
             : journal.Change is not null ? [.. ForInstalledServer.Where(c => c.Command is "rollback" or "uninstall")]
             : [.. ForInstalledServer.Where(c => (c.Command != "update" || (version is not null && journal.Version is not null && Payload.Number(version) > Payload.Number(journal.Version)))
-                && (c.Command != "rollback" || journal.Previous.Count > 0))];
+                && (c.Command != "rollback" || journal.Previous.Count > 0) && (c.Command != PasswordsCommand || journal.Recorded?.UseSqlLogins == true))];
     }
 
     private static SetupAnswers Empty { get; } = new()
@@ -198,12 +207,20 @@ public sealed partial class WizardForm : Form
         AllowUnencryptedMail = _unencryptedMail.Checked,
         SecretsGroup = _fields["secretsGroup"].Text.Trim() is { Length: > 0 } group ? group : null,
         BackupDirectory = _fields["backupDirectory"].Text.Trim() is { Length: > 0 } folder ? folder : null,
+        UseSqlLogins = _signIn.UseSqlLogins,
+        SqlWebLogin = _signIn.SqlWebLogin,
+        SqlJobsLogin = _signIn.SqlJobsLogin,
+        SqlSetupLogin = _signIn.SqlSetupLogin,
     };
+
+    /// <summary>What has been chosen about the logins of SQL Server. The other fields of these answers are not looked at.</summary>
+    private SetupAnswers _signIn = Empty;
 
     public void Fill(SetupAnswers answers)
     {
         ArgumentNullException.ThrowIfNull(answers);
-        _loaded = answers;
+        _loaded = _signIn = answers;
+        ShowSqlSignIn();
         _fields["siteHost"].Text = answers.SiteHost;
         _fields["webAccount"].Text = answers.WebAccount;
         _fields["jobsAccount"].Text = answers.JobsAccount;
@@ -228,7 +245,7 @@ public sealed partial class WizardForm : Form
         AddText("jobsAccount", "Account dei processi (gMSA)", "", @"DOMINIO\nome$");
         AddText("administratorsGroup", "Gruppo degli amministratori", "", @"DOMINIO\gruppo");
         AddText("secretsGroup", "Gruppo dei due account", "", "facoltativo: serve solo se il server di posta chiede una password");
-        AddText("sqlServer", "Istanza SQL Server", "", "server,porta");
+        AddText("sqlServer", "Istanza SQL Server", "", "server,porta", _sqlSignIn);
         AddText("database", "Database", "ToolsInventory", "");
         AddText("backupDirectory", "Cartella per le copie", "", "facoltativa: come la vede SQL Server, per aggiornare o spostare il database");
         AddRow("", _untrustedSql, null);
@@ -240,11 +257,11 @@ public sealed partial class WizardForm : Form
         AddRow("", files, null);
         return table;
 
-        void AddText(string key, string label, string value, string placeholder)
+        void AddText(string key, string label, string value, string placeholder, Control? extra = null)
         {
             var box = new TextBox { Width = FieldWidth, Text = value, PlaceholderText = placeholder, AccessibleName = label };
             _fields[key] = box;
-            AddRow(label, box, null);
+            AddRow(label, box, extra);
         }
 
         void AddRow(string label, Control control, Control? extra)
@@ -294,7 +311,7 @@ public sealed partial class WizardForm : Form
             Page.Choice => ("Che cosa vuoi fare?", _payload is null ? Program.NoPackage : $"Questo pacchetto contiene la versione {_payload.Version}. Prima di modificare qualcosa vedrai sempre l'elenco di ciò che cambia."),
             Page.Data when _choice is { Command: "attach" } && !_proposed => (_choice.Title, "Scrivi istanza SQL e database, poi Avanti: gli altri valori vengono letti da lì."),
             Page.Data when _choice is { Command: "attach" } => (_choice.Title, "Questi sono i valori dell'installazione. Controllali e correggi ciò che su questo server è diverso, poi Avanti."),
-            Page.Data => (_choice!.Title, _choice.Command == "install" ? "Gli account, il gruppo, il certificato e il nome DNS devono già esistere. Qui non si scrive mai una password." : _choice.Description),
+            Page.Data => (_choice!.Title, _choice.Command == "install" ? "Gli account, il gruppo, il certificato e il nome DNS devono già esistere. Le password servono solo ora: non finiscono mai nei file di risposte." : _choice.Description),
             Page.Checks => ("Controlli e piano", "Finora non è stato modificato nulla. Leggi cosa farà Setup, poi scegli Esegui."),
             _ => ("Esito", "Il rapporto resta nella cartella delle impostazioni, in setup\\verify.txt."),
         };
@@ -391,6 +408,7 @@ public sealed partial class WizardForm : Form
     {
         (_choice, _proposed) = (choice, false);
         (_serverLost.Checked, _backupDone.Checked) = (false, false);
+        _passwords = new(); // Asked again: the last one may have been wrong.
         if (_loaded is not null)
         {
             Fill(_loaded);
@@ -410,7 +428,25 @@ public sealed partial class WizardForm : Form
                 ["database"] = typed.Database,
                 ["allowUntrustedSqlCertificate"] = typed.AllowUntrustedSqlCertificate,
             };
-            var answers = await Task.Run(() => SetupRequest.OfDatabaseAsync(fields, CancellationToken.None));
+            foreach (var (name, value) in new[] { ("sqlSetupLogin", typed.SqlSetupLogin), ("sqlWebLogin", typed.SqlWebLogin), ("sqlJobsLogin", typed.SqlJobsLogin) })
+            {
+                if (!string.IsNullOrEmpty(value))
+                {
+                    fields[name] = value;
+                }
+            }
+
+            if (typed.UseSqlLogins)
+            {
+                fields["useSqlLogins"] = true; // Otherwise as the installation does.
+            }
+
+            if (!Complete("verify", typed))
+            {
+                return;
+            }
+
+            var answers = await Task.Run(() => SetupRequest.OfDatabaseAsync(fields, CancellationToken.None, _passwords));
             Fill(answers);
             _proposed = true;
         }
@@ -441,6 +477,11 @@ public sealed partial class WizardForm : Form
     private async Task RunAsync(bool plan)
     {
         var choice = _choice!;
+        if (!Complete(choice.Command, Answers()))
+        {
+            return;
+        }
+
         if (plan)
         {
             using var bundle = new HostingBundleStep();
@@ -451,7 +492,7 @@ public sealed partial class WizardForm : Form
         _output.Clear();
         SetBusy(true);
         var log = new ControlWriter(_output);
-        var context = new SetupContext(Answers(), _payload!);
+        var context = new SetupContext(Answers(), _payload!) { Passwords = _passwords };
         var options = new SetupOptions(plan, _serverLost.Checked, _backupDone.Checked, choice.TestCopy, _download);
         // Scripts for the administrator of SQL Server go where they are easy to find.
         var scripts = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
@@ -550,7 +591,7 @@ public sealed partial class WizardForm : Form
     private void ImportCertificate()
     {
         using var dialog = new OpenFileDialog { Filter = "Certificato con chiave privata|*.pfx;*.p12", Title = "Importa certificato" };
-        if (dialog.ShowDialog(this) != DialogResult.OK || PasswordDialog.Ask(this) is not { } password)
+        if (dialog.ShowDialog(this) != DialogResult.OK || PasswordDialog.Ask(this, "Password del certificato", "La password serve solo ora e non viene salvata.") is not { } password)
         {
             return;
         }
@@ -570,6 +611,32 @@ public sealed partial class WizardForm : Form
             Warn($"Il certificato non è stato importato: {error.Message}");
         }
     }
+
+    /// <summary>Asks for the passwords that the command needs and nobody has typed yet. False if the user gives up.</summary>
+    private bool Complete(string command, SetupAnswers answers)
+    {
+        // Changing the passwords, those typed before are the old ones.
+        var asked = command == PasswordsCommand && _page != Page.Checks ? new SqlPasswords { Setup = _passwords.Setup } : _passwords;
+        if (!asked.Complete(command, answers, (login, _) => PasswordDialog.Ask(this, $"Password di {login}", $"Password {(command == PasswordsCommand && login != answers.SqlSetupLogin ? "nuova " : "")}dell'utente di SQL Server {login}")))
+        {
+            return false;
+        }
+
+        _passwords = asked;
+        return true;
+    }
+
+    private void ChooseSqlSignIn()
+    {
+        using var dialog = new SqlSignInDialog(_signIn, _passwords, onlySetup: _choice?.Editable is not null);
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+        {
+            (_signIn, _passwords) = (dialog.ApplyTo(_signIn), dialog.Passwords());
+            ShowSqlSignIn();
+        }
+    }
+
+    private void ShowSqlSignIn() => _sqlSignIn.Text = _signIn.UseSqlLogins || !string.IsNullOrEmpty(_signIn.SqlSetupLogin) ? "Accesso: SQL..." : "Accesso...";
 
     private void LoadAnswers()
     {
@@ -642,11 +709,11 @@ public sealed partial class WizardForm : Form
 
 internal sealed class PasswordDialog : Form
 {
-    private readonly TextBox _password = new() { UseSystemPasswordChar = true, Width = 300, AccessibleName = "Password del certificato" };
+    private readonly TextBox _password = new() { UseSystemPasswordChar = true, Width = 300 };
 
-    private PasswordDialog()
+    private PasswordDialog(string title, string text)
     {
-        Text = "Password del certificato";
+        Text = _password.AccessibleName = title;
         Font = new Font("Segoe UI", 9.75f);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = false;
@@ -658,15 +725,15 @@ internal sealed class PasswordDialog : Form
         var panel = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, Padding = new Padding(16) };
         var buttons = new FlowLayoutPanel { AutoSize = true };
         buttons.Controls.AddRange([ok, cancel]);
-        panel.Controls.AddRange([new Label { Text = "La password serve solo ora e non viene salvata.", AutoSize = true }, _password, buttons]);
+        panel.Controls.AddRange([new Label { Text = text, AutoSize = true }, _password, buttons]);
         Controls.Add(panel);
         AcceptButton = ok;
         CancelButton = cancel;
     }
 
-    public static string? Ask(IWin32Window owner)
+    public static string? Ask(IWin32Window owner, string title, string text)
     {
-        using var dialog = new PasswordDialog();
+        using var dialog = new PasswordDialog(title, text);
         return dialog.ShowDialog(owner) == DialogResult.OK ? dialog._password.Text : null;
     }
 }

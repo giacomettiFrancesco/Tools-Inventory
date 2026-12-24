@@ -190,6 +190,14 @@ I ruoli si sommano: chi amministra e consulta sta in due gruppi.
 3. All'avvio con `pending`: se il database risponde ed è valido → `confirmed`; dopo 60 secondi senza esito → torna `previous`.
 4. `Jobs` con `pending` termina senza fare nulla.
 
+**Utenti di SQL Server**, in alternativa agli account di Windows, per un'istanza fuori dal dominio. Lo decide solo Setup: `host.json` contiene i due nomi (`sqlLogins`), e se mancano si usa Windows, come in ogni installazione precedente.
+
+- Le password stanno in `sql\web.bin` e `sql\jobs.bin`: cifrate con DPAPI per il computer, e leggibili ciascuna da un solo account. Su un'altra macchina non si aprono; su questa la difesa sono i permessi del file.
+- Ogni password è associata a un server. Il pannello può solo cambiare database su quello: così né chi lo usa né un `connection.json` alterato possono farla arrivare altrove (SEC-16).
+- Gli utenti creati da Setup si chiamano `<siteName>_<computer>_web` e `_jobs`: ogni server ha i suoi. Le loro password non seguono le regole di Windows sui tentativi sbagliati, che permetterebbero a chiunque di bloccare il sito.
+- Il certificato di SQL Server deve essere verificato: con Kerberos chi si mette in mezzo non ottiene nulla di riutilizzabile, con una password sì. Fa eccezione solo `testEnvironment`.
+- Una password illeggibile non impedisce l'avvio: il sito parte, SQL Server lo rifiuta e la Panoramica spiega il rimedio.
+
 Connessione: `Integrated Security`, `Encrypt=Mandatory`, `TrustServerCertificate=false`. Per un'istanza con nome si indica **la porta fissa**: SQL Browser userebbe UDP 1434, che §8.3 non apre.
 
 A database fermo restano disponibili solo FR-063 e FR-064, con aspetto iniziale e gruppo amministratori da `host.json`. Ogni componente che servono queste due pagine non deve toccare il database: c'è un test dedicato.

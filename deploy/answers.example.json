@@ -1,5 +1,5 @@
 {
-  // Example with invented names. No password is ever needed here: unknown fields are refused.
+  // Example with invented names. No password is ever needed here: unknown fields are refused, and Setup asks for the passwords.
   "siteHost": "strumenti.example.invalid",
   "certificateThumbprint": "0000000000000000000000000000000000000000",
   "webAccount": "EXAMPLE\\gmsa-ti-web$",
@@ -16,6 +16,12 @@
   // DNS suffixes of the SQL and mail servers that the panel may use. Without this line, those of siteHost and sqlServer;
   // with it, only the ones written here.
   // "allowedDnsSuffixes": ["example.invalid"],
+
+  // Only for an instance of SQL Server outside the domain: site and jobs sign in with logins of SQL Server, that Setup creates.
+  // "useSqlLogins": true,
+  // Your own login of SQL Server, if you do not use your Windows account.
+  // "sqlSetupLogin": "installatore",
+
   "allowedSqlPorts": [1433],
   "allowedMailPorts": [25, 465, 587]
 }

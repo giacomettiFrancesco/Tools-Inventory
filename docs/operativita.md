@@ -23,6 +23,7 @@ In `C:\ProgramData\ToolsInventory`:
 |---|---|
 | `host.json` | Scelte fatte con Setup. Non modificabile dagli account di servizio |
 | `connection\connection.json` | Server e database in uso. Nessuna password |
+| `sql` | Solo con gli utenti di SQL Server (§3): le due password, cifrate per questo computer. Ogni account di servizio può leggere solo la sua |
 | `keys` | Chiavi per proteggere i moduli del sito. Legate a questo computer, si ricreano da sole |
 | `logs` | Log del sito e dei processi |
 | `import` | Storico da importare. Ci scrivono solo gli amministratori del server (§17) |
@@ -42,6 +43,7 @@ Senza argomenti si apre la procedura guidata, che chiede che cosa vuoi fare. Gli
 | `update`, `rollback` | Nuova versione; ritorno alla precedente | §14, §15 |
 | `attach`, `activate` | Nuovo server, o server perso | §16 |
 | `move-database` | Nuova istanza SQL Server | §11 |
+| `sql-passwords` | Password nuove per gli utenti di SQL Server | §10 |
 | `uninstall` | Rimozione dal server. Il database resta | §13 |
 
 - `--plan` mostra che cosa farebbe, senza modificare nulla. Vale con tutti, tranne `verify` e `uninstall`.
@@ -86,12 +88,43 @@ Senza argomenti si apre la procedura guidata, che chiede che cosa vuoi fare. Gli
 
 - Versione 2019 o successiva, TCP/IP attivo. Per un'istanza con nome usa la porta fissa: `sql01.example.invalid,14330`.
 - Certificato TLS attendibile per il server applicativo.
-- SPN `MSSQLSvc` corretto: l'accesso deve avvenire con Kerberos `[DA VERIFICARE]`.
+- SPN `MSSQLSvc` corretto: l'accesso deve avvenire con Kerberos `[DA VERIFICARE]`. Non serve con gli utenti di SQL Server.
 - Permessi: vedi sotto.
+
+#### Account di Windows o utenti di SQL Server
+
+| | Account di Windows | Utenti di SQL Server |
+|---|---|---|
+| **Quando** | SQL Server è nel dominio. È la scelta iniziale | SQL Server è fuori dal dominio, o in un altro |
+| **Password** | Nessuna | Una per il sito e una per i processi, più quella di chi installa, se anche lui non ha un account di Windows sull'istanza |
+| **Certificato di SQL Server non verificato** | Ammesso, sconsigliato | **Rifiutato**: chi si mette in mezzo leggerebbe la password |
+
+Se puoi, scegli gli account di Windows: non c'è nulla da custodire.
+
+Con gli utenti di SQL Server prepara:
+
+1. L'istanza in **autenticazione mista**: in Management Studio, proprietà del server, **Sicurezza**. Poi va riavviata.
+2. Un certificato di SQL Server di cui il server applicativo si fidi. Se non c'è una CA comune, chi gestisce SQL Server ne crea uno e lo assegna all'istanza:
+
+   ```powershell
+   $c = New-SelfSignedCertificate -DnsName sql01.example.invalid -CertStoreLocation Cert:\LocalMachine\My -KeySpec KeyExchange -NotAfter (Get-Date).AddYears(3)
+   Export-Certificate -Cert $c -FilePath .\sql01.cer
+   ```
+
+   L'account del servizio di SQL Server deve poter leggere la chiave privata. Si assegna con **Gestione configurazione SQL Server**, protocolli dell'istanza, **Certificato**, poi si riavvia. Sul server applicativo, dopo aver confrontato l'impronta con chi l'ha creato:
+
+   ```powershell
+   Import-Certificate -FilePath .\sql01.cer -CertStoreLocation Cert:\LocalMachine\Root
+   ```
+
+   In `sqlServer` scrivi lo stesso nome del certificato. Alla scadenza va rinnovato allo stesso modo.
+3. Un utente per chi installa, con i permessi della tabella più sotto. Bastano `CREATE ANY DATABASE` e `ALTER ANY LOGIN`.
+
+Gli utenti del sito e dei processi **li crea Setup**, con password casuali che nessuno deve conoscere. Se invece li vuole creare chi gestisce SQL Server, vedi §4.
 
 #### Chi crea il database
 
-Lo crea Setup: database, tabelle, accessi, ruoli e permessi. Non devi preparare nulla a mano. L'applicativo usa **solo account di Windows**: non esistono utenti SQL con password, e nessuno ha bisogno di `sysadmin`.
+Lo crea Setup: database, tabelle, accessi, ruoli e permessi. Non devi preparare nulla a mano. Nessuno ha bisogno di `sysadmin`.
 
 Il database può essere creato in due modi. Il risultato è identico, perché il testo eseguito è lo stesso:
 
@@ -122,6 +155,8 @@ GRANT CREATE ANY DATABASE TO [AZIENDA\installatore];
 GRANT ALTER ANY LOGIN TO [AZIENDA\installatore];
 ```
 
+Per un utente di SQL Server la seconda riga è `CREATE LOGIN [installatore] WITH PASSWORD = N'...';`, e il nome non ha dominio.
+
 Sono permessi ampi, soprattutto `ALTER ANY LOGIN`. Finita l'installazione toglili:
 
 ```sql
@@ -144,7 +179,9 @@ Li assegna Setup, o lo script. **Non aggiungere questi account ad altri ruoli**,
 | gMSA dei processi | `ti_jobs` | Leggere i dati, allineare le persone, inviare mail, importare lo storico | Come sopra. Non cambia gli strumenti già presenti e non legge il registro delle modifiche |
 | Chi esegue Setup senza altri diritti | `ti_setup` | Controllare l'installazione, attivare un server, attivare la manutenzione | Cambiare i dati e lo schema |
 
-Sull'istanza i due gMSA hanno solo l'accesso: nessun ruolo del server. Per vedere chi ha i ruoli:
+Con gli utenti di SQL Server valgono gli stessi ruoli e gli stessi divieti. Setup e il pannello **rifiutano** un utente con più diritti, per esempio `sysadmin`, `db_owner` o il proprietario del database: potrebbe cambiare tarature e registro delle modifiche.
+
+Sull'istanza i due account hanno solo l'accesso: nessun ruolo del server. Per vedere chi ha i ruoli:
 
 ```sql
 USE ToolsInventory;
@@ -168,7 +205,7 @@ Get-FileHash .\ToolsInventory.Setup.exe -Algorithm SHA256
 ### Procedura guidata
 
 1. Avvia `ToolsInventory.Setup.exe` come amministratore.
-2. Scegli **Nuova installazione** e compila i campi. **Importa...** carica un certificato da file PFX: la password serve solo in quel momento.
+2. Scegli **Nuova installazione** e compila i campi. **Importa...** carica un certificato da file PFX: la password serve solo in quel momento. Per gli utenti di SQL Server premi **Accesso...**, accanto all'istanza.
 3. Premi **Avanti**. **Controlli e piano** elenca i problemi, ciascuno con il rimedio. Finora non è stato modificato nulla. Se ci sono problemi, risolvili, premi **Indietro** e riprova.
 4. Leggi che cosa farà Setup e premi **Esegui**.
 5. In **Esito** leggi la verifica finale (§5).
@@ -213,6 +250,9 @@ Nel file non va mai una password. Un campo sconosciuto viene rifiutato. I primi 
 | `allowUntrustedSqlCertificate` | `false` | Accetta un certificato SQL non verificato. Sconsigliato, resta segnalato |
 | `allowUnencryptedMail` | `false` | Ammette un server di posta senza cifratura. Sconsigliato, resta segnalato |
 | `backupDirectory` | Cartella predefinita dell'istanza | Dove SQL Server scrive la copia prima di un aggiornamento o di uno spostamento, come la vede SQL Server |
+| `useSqlLogins` | `false` | Sito e processi entrano con utenti di SQL Server. Non si cambia dopo: rimuovi e ricollega (§13, §16) |
+| `sqlSetupLogin` | Il tuo account di Windows | L'utente di SQL Server di chi esegue Setup |
+| `sqlWebLogin`, `sqlJobsLogin` | Li crea Setup | I due utenti, se li ha già creati chi gestisce SQL Server. Solo con `useSqlLogins` |
 | `testEnvironment` | `false` | Solo per prove con account locali. Mai in produzione |
 
 Da una finestra aperta come amministratore:
@@ -232,6 +272,26 @@ Il primo comando controlla e mostra il piano, senza modificare il server. Il sec
 | 3 | Fatto, ma la verifica finale segnala errori |
 
 Se un passo fallisce, Setup rimuove quelli già fatti. Restano le funzionalità di Windows, Hosting Bundle e il database.
+
+### Con gli utenti di SQL Server
+
+Al file di risposte aggiungi:
+
+```json
+  "useSqlLogins": true,
+  "sqlSetupLogin": "installatore"
+```
+
+Setup chiede le password mentre scrivi il comando, senza mostrarle. Se lo lancia un programma, le legge da tre variabili d'ambiente e poi le toglie:
+
+| Variabile | Di chi | Quando |
+|---|---|---|
+| `TI_SQL_SETUP_PASSWORD` | `sqlSetupLogin` | Con ogni comando, tranne `uninstall` |
+| `TI_SQL_WEB_PASSWORD`, `TI_SQL_JOBS_PASSWORD` | `sqlWebLogin` e `sqlJobsLogin` | Solo se gli utenti li ha creati chi gestisce SQL Server |
+
+Non scriverle nel comando, in un file o in uno script. Setup non le registra da nessuna parte. Conserva solo quelle del sito e dei processi, cifrate, nella cartella `sql`.
+
+**Se gli utenti li crea chi gestisce SQL Server:** all'inizio di `create-database.sql` scrive due password, lunghe e diverse, poi lo esegue e te le dà. Senza password lo script si ferma e non crea nulla. Tu aggiungi `sqlWebLogin` e `sqlJobsLogin`, con i nomi che Setup ti ha indicato, e riavvii Setup.
 
 ### Se non hai i diritti su SQL Server
 
@@ -265,6 +325,7 @@ Il rapporto resta in `C:\ProgramData\ToolsInventory\setup\verify.txt`. Prima di 
 | Database, schema e ruoli degli account | Il dettaglio dice che cosa manca. Se hai `create-database.sql`, chi gestisce SQL può rieseguirlo. Se il server attivo è un altro, vedi §16 |
 | Connessione cifrata a SQL Server | L'attenzione segnala l'eccezione scelta con Setup. Installa su SQL un certificato attendibile |
 | Accesso a SQL Server con Kerberos | Registra lo SPN `MSSQLSvc` dell'istanza |
+| Accesso a SQL Server con utente e password | Prende il posto del precedente. Il dettaglio dice se la password è sbagliata, scaduta o illeggibile, o se l'utente ha troppi diritti. Di solito basta `sql-passwords` (§10) |
 | L'attività pianificata lavora sul database | Controlla che sia attiva, l'ultimo risultato e il diritto di accesso come processo batch del gMSA |
 | Eventi di sicurezza nel Registro eventi | Manca l'origine `ToolsInventory`. La ricrea `configure` |
 | Il sito raggiunge il server di posta | Passa anche se la posta non è configurata. Altrimenti guarda **Panoramica** e **Invii** |
@@ -367,7 +428,7 @@ curl.exe --resolve strumenti.example.invalid:443:127.0.0.1 https://strumenti.exa
 | `/health/jobs` | L'attività pianificata ha completato un'esecuzione nelle ultime 2 ore |
 | `/health/space` | Con SQL Server Express, i dati sono sotto il 70% del limite: 10 GB, o 50 dalla versione 2025. Raggiunto il limite nessuno può più salvare. Con le altre edizioni va sempre bene |
 | `/health/settings` | Il sito usa l'`host.json` attuale |
-| `/health/sql-signin` | `Healthy` con Kerberos, `Degraded` con un altro accesso |
+| `/health/sql-signin` | `Healthy` con l'accesso scelto in Setup, Kerberos o utente di SQL Server, `Degraded` con un altro |
 
 La risposta è `Healthy` (200), `Degraded` (200) o `Unhealthy` (503). Per `/health/sql-signin` guarda il testo, non solo il codice.
 
@@ -505,9 +566,23 @@ Il sito resta fermo per qualche secondo.
 
 Allo stesso modo si cambiano `siteHost`, le porte, `bindAddress`, `administratorsGroup`, `secretsGroup`, `allowedDnsSuffixes`, `allowedSqlPorts`, `allowedMailPorts`, `allowUntrustedSqlCertificate`, `allowUnencryptedMail` e `backupDirectory`.
 
-Cartelle, account e `siteName` non si possono cambiare: rimuovi l'installazione e ricollegala (§13, §16). I dati restano nel database.
+Cartelle, account, `siteName` e il modo di entrare in SQL Server non si possono cambiare: rimuovi l'installazione e ricollegala (§13, §16). I dati restano nel database.
 
 Non modificare `host.json` a mano: il prossimo `configure` lo riscriverebbe.
+
+### Cambiare le password di SQL Server
+
+Solo se l'installazione usa gli utenti di SQL Server:
+
+```powershell
+.\ToolsInventory.Setup.exe sql-passwords
+```
+
+- **Utenti creati da Setup:** fa password casuali nuove e le imposta. A chi esegue servono `ALTER ANY LOGIN` e `db_owner`.
+- **Utenti creati da chi gestisce SQL Server:** prima le cambia lui, poi Setup te le chiede, le prova e le conserva. Se sono sbagliate non cambia nulla.
+- Il sito si ferma per qualche secondo. Se il comando si interrompe, ripetilo.
+
+Serve anche quando la password salvata non si legge più, per esempio perché la cartella è stata copiata su un altro computer.
 
 ### Riparare
 
@@ -541,9 +616,13 @@ Se il tuo utente non ha i diritti, Setup lascia due script, `move-1-origine.sql`
 - Il secondo crea il database, gli accessi e confronta i dati. Se si ferma sul confronto, elimina quel database e ripeti i due script.
 - Il tuo utente deve avere il ruolo `ti_setup` nel database, che i due script gli danno anche nella destinazione.
 
+**Con gli utenti di SQL Server** Setup li crea anche nella nuova istanza, con le stesse password. Se usi gli script, chi gestisce SQL ne scrive due nel secondo: mettile in `TI_SQL_WEB_PASSWORD` e `TI_SQL_JOBS_PASSWORD` prima di rilanciare.
+
 Alla fine elimina la copia nella cartella e, quando non serve più, il vecchio database. Per tornare indietro ripeti lo spostamento in senso inverso con un nome nuovo.
 
 ### Dal pannello
+
+Con gli utenti di SQL Server da qui si passa solo a un altro database **della stessa istanza**: un altro server riceverebbe la password, e lo può scegliere solo chi amministra il server. Se il database è già stato portato su un'altra istanza, rimuovi l'installazione e ricollegala (§13, §16).
 
 Serve quando chi gestisce SQL ha **già** portato il database altrove con i suoi strumenti `[DA VERIFICARE]`:
 
@@ -657,6 +736,8 @@ Un solo server alla volta può scrivere e inviare mail: quello attivo. Il databa
 
 Se l'attivazione si interrompe, esegui `rollback` sul nuovo server: la annulla se non era ancora avvenuta, altrimenti la completa.
 
+**Con gli utenti di SQL Server** nel file scrivi anche `sqlSetupLogin`. Ogni server ha i suoi due utenti, con il nome del computer: cambiare le password di uno non ferma l'altro. Dopo aver rimosso il vecchio server, chi gestisce SQL elimina i suoi.
+
 ### Server perso
 
 Come sopra, senza il server vecchio. `activate` si accorge che non risponde e chiede di ripetere con `--confirm`. Se il vecchio dovesse riaccendersi, il database gli impedirà di scrivere.
@@ -733,6 +814,9 @@ Parti da **Panoramica**. Se il sito non si apre, esegui `verify` sul server.
 | "Permesso mancante" per un utente che dovrebbe entrare | Non è nel gruppo, il ruolo non ha un gruppo, non è rientrato in Windows | Controlla gruppo e pagina **Ruoli**. Fallo uscire e rientrare. L'evento 4001 dice quale pagina |
 | "Permesso mancante" per tutti | Nessun gruppo associato | Associa i gruppi in **Ruoli** |
 | "Servizio non disponibile" | Il database non risponde | Controlla SQL Server, rete e certificato. Il pannello resta aperto agli amministratori |
+| **Database**: "Il sito non entra: SQL Server ha rifiutato l'utente o la password" | Password cambiata da altri, cartella copiata da un altro computer, autenticazione mista spenta | `sql-passwords` (§10) |
+| "l'utente di SQL Server è bloccato", "scaduta", "disattivato" | Regole sulle password di un utente creato a mano | Lo sistema chi gestisce SQL Server. Gli utenti creati da Setup non scadono e non si bloccano |
+| "ha troppi diritti in SQL Server" | L'utente è proprietario del database o ha altri ruoli | Lasciagli solo `ti_web` o `ti_jobs` (§3) |
 | "Spazio esaurito" | Il database, il suo log o il disco di SQL Server sono pieni. Con Express il limite è 10 GB, o 50 dalla versione 2025 | Si può ancora consultare. Libera il disco, oppure sposta il database su un'altra edizione (§11) |
 | "Manutenzione in corso" inattesa | Manutenzione dimenticata, o cambio di database appena fatto | Apri `/admin/manutenzione` e terminala |
 | "Server non attivo" | Il computer ha cambiato nome, oppure il database appartiene a un altro server | Ripristina il nome del computer. Se non basta, controlla **Panoramica** e `connection\connection.json` |

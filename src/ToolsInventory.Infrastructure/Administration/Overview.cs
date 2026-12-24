@@ -97,8 +97,18 @@ public sealed class Overview(
     private async Task<(HealthLevel, string)> DatabaseAsync(CancellationToken cancellationToken)
     {
         await using var db = Open();
-        var space = await DatabaseSpace.ReadAsync(db, cancellationToken);
-        var text = string.Create(CultureInfo.GetCultureInfo("it-IT"), $"Risponde, {space.UsedMb:N0} MB.");
+        DatabaseSpace space;
+        try
+        {
+            space = await DatabaseSpace.ReadAsync(db, cancellationToken);
+        }
+        catch (SqlException error) when (options.Host?.SqlLogins is not null && SqlSignIn.Explain(error.Number) is not null)
+        {
+            // Also after a copy of the files to another computer, where the password cannot be read.
+            return (HealthLevel.Error, $"Il sito non entra: {SqlSignIn.Explain(error.Number)} Sul server: Setup, comando sql-passwords.");
+        }
+
+        var text = string.Create(CultureInfo.GetCultureInfo("it-IT"), $"Risponde, {space.UsedMb:N0} MB.{(options.Host?.SqlLogins is null ? "" : " Accesso con utente e password di SQL Server.")}");
         return space.IsRunningOut
             ? (HealthLevel.Warning, text + $" L'edizione Express si ferma a {space.LimitMb / 1024} GB: prepara lo spostamento.")
             : (HealthLevel.Good, text);

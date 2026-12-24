@@ -51,7 +51,7 @@ try
     var host = files.ReadHost();
     ConnectionManager.EnsureAllowed(connection, host);
     var services = new ServiceCollection();
-    services.AddDbContext<InventoryDbContext>(o => InventoryDbContext.Configure(o, InstallationFiles.ConnectionString(connection.Current, host)));
+    services.AddDbContext<InventoryDbContext>(o => InventoryDbContext.Configure(o, files.ConnectionString(connection.Current, host, SqlAccount.Jobs)));
     services.AddSingleton(TimeProvider.System);
     services.AddSingleton(InstallationFiles.Identity(host));
     services.AddSingleton<ICaller>(new JobsCaller(Environment.UserName, Guid.NewGuid().ToString("N")));

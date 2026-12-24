@@ -169,7 +169,7 @@ public static class WebApp
             ["Installation:HostFileHash"] = hash,
             ["Installation:Epoch"] = host.ActivationEpoch.ToString(CultureInfo.InvariantCulture),
             [$"Roles:{AppRole.Administrator}"] = host.AdministratorsGroupSid,
-            [$"ConnectionStrings:{ConnectionName}"] = InstallationFiles.ConnectionString(connection.Current, host),
+            [$"ConnectionStrings:{ConnectionName}"] = files.ConnectionString(connection.Current, host, SqlAccount.Web),
             ["Keys:Directory"] = files.KeysDirectory,
             ["Logs:Directory"] = files.LogsDirectory,
             ["EventLog:Source"] = host.EventSource,

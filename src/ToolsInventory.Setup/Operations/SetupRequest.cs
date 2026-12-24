@@ -26,23 +26,47 @@ public static class SetupRequest
     }
 
     /// <summary>For a new server: the answers of the installation, read from its database, with the fields of the file.</summary>
+    /// <param name="fields">Those of the file.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <param name="passwords">Needed if whoever runs Setup has a login of SQL Server.</param>
     /// <exception cref="InvalidDataException">The database cannot be found from the file.</exception>
-    public static async Task<SetupAnswers> OfDatabaseAsync(JsonObject fields, CancellationToken cancellationToken)
+    public static async Task<SetupAnswers> OfDatabaseAsync(JsonObject fields, CancellationToken cancellationToken, SqlPasswords? passwords = null)
     {
         ArgumentNullException.ThrowIfNull(fields);
         // Checked before they reach SQL Server, like all the others.
-        var probe = Defaults() with { SqlServer = Text(fields, "sqlServer") ?? "", Database = Text(fields, "database") ?? Defaults().Database };
-        if (probe.Problems().Where(p => p.StartsWith("sqlServer", StringComparison.Ordinal) || p.StartsWith("database", StringComparison.Ordinal)).ToList() is { Count: > 0 } wrong)
+        var trust = fields["allowUntrustedSqlCertificate"]?.GetValue<bool>() ?? false;
+        var probe = Defaults() with
+        {
+            SqlServer = Text(fields, "sqlServer") ?? "",
+            Database = Text(fields, "database") ?? Defaults().Database,
+            SqlSetupLogin = SetupLoginOf(fields),
+            AllowUntrustedSqlCertificate = trust,
+            TestEnvironment = fields["testEnvironment"]?.GetValue<bool>() ?? false,
+        };
+        string[] needed = ["sqlServer:", "database:", "sqlSetupLogin:", "allowUntrustedSqlCertificate:"];
+        if (probe.Problems().Where(p => needed.Any(n => p.StartsWith(n, StringComparison.Ordinal))).ToList() is { Count: > 0 } wrong)
         {
             throw new InvalidDataException(string.Join(Environment.NewLine, wrong));
         }
 
-        var trust = fields["allowUntrustedSqlCertificate"]?.GetValue<bool>() ?? false;
-        var facts = await new InstallationDatabase(probe.Sql, trust).ReadAsync(cancellationToken);
+        var login = new SetupContext(probe, Payload.Named("0")) { Passwords = passwords ?? new SqlPasswords() }.SetupLogin;
+        var facts = await new InstallationDatabase(probe.Sql, trust, login).ReadAsync(cancellationToken);
         var answers = facts?.Settings is { } settings
-            ? (settings with { SqlServer = probe.SqlServer, Database = probe.Database, AllowUntrustedSqlCertificate = trust, InstallDirectory = Defaults().InstallDirectory, DataDirectory = Defaults().DataDirectory }).With(fields)
+            // Every server has its own logins of SQL Server, and whoever installs it their own.
+            ? (settings with
+            {
+                SqlServer = probe.SqlServer, Database = probe.Database, AllowUntrustedSqlCertificate = trust, InstallDirectory = Defaults().InstallDirectory,
+                DataDirectory = Defaults().DataDirectory, SqlWebLogin = null, SqlJobsLogin = null, SqlSetupLogin = null,
+            }).With(fields)
             : SetupAnswers.Parse(fields.ToJsonString());
         return fields.ContainsKey("certificateThumbprint") ? answers : answers with { CertificateThumbprint = CertificateFor(answers) };
+    }
+
+    /// <summary>The login of whoever runs Setup, needed before anything else can be read. Null for their Windows account.</summary>
+    public static string? SetupLoginOf(JsonObject fields)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        return Text(fields, "sqlSetupLogin") is { Length: > 0 } login ? login : null;
     }
 
     /// <summary>The same certificate if it has been imported here, otherwise the only valid one for the name of the site.</summary>

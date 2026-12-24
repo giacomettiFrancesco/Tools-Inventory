@@ -31,7 +31,10 @@ public sealed record DatabaseRights(bool Owner, bool Backup, bool Maintain);
 /// What Setup does in the database of an installation, with the identity of whoever runs it. It never deletes a database,
 /// and only <see cref="RestoreAsync"/> replaces data: with the copy made a moment before, while nobody could write.
 /// </summary>
-public sealed class InstallationDatabase(SqlTarget target, bool trustCertificate)
+/// <param name="target">Server and database.</param>
+/// <param name="trustCertificate">The certificate of the server is not verified.</param>
+/// <param name="login">Of whoever runs Setup. Null for their Windows account.</param>
+public sealed class InstallationDatabase(SqlTarget target, bool trustCertificate, SqlLogin? login = null)
 {
     /// <summary>Shown to the users. It also tells the maintenance started by Setup from that of an administrator.</summary>
     public const string MaintenanceMessage = "Intervento sul server in corso. Riprova tra qualche minuto.";
@@ -42,7 +45,7 @@ public sealed class InstallationDatabase(SqlTarget target, bool trustCertificate
     public async Task<SqlConnection> OpenAsync(bool master, CancellationToken cancellationToken)
     {
         var connection = new SqlConnection(
-            new SqlConnectionStringBuilder(InstallationFiles.ConnectionString(master ? Target with { Database = "master" } : Target, trustCertificate))
+            new SqlConnectionStringBuilder(InstallationFiles.ConnectionString(master ? Target with { Database = "master" } : Target, trustCertificate, login))
             {
                 Pooling = false,
                 ConnectTimeout = 10,
@@ -148,10 +151,19 @@ public sealed class InstallationDatabase(SqlTarget target, bool trustCertificate
     }
 
     /// <summary>Runs one of the scripts of Setup, which choose their database by themselves.</summary>
-    public async Task RunAsync(string script, CancellationToken cancellationToken)
+    /// <param name="script">The script.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <param name="passwords">Of the logins of site and jobs, if the script makes them.</param>
+    public async Task RunAsync(string script, CancellationToken cancellationToken, (string Web, string Jobs)? passwords = null)
     {
         await using var connection = await OpenAsync(master: true, cancellationToken);
-        await InstallationScript.RunAsync(connection, script, cancellationToken);
+        await InstallationScript.RunAsync(connection, script, cancellationToken, passwords);
+    }
+
+    public async Task<bool> AcceptsOnlyWindowsAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(master: true, cancellationToken);
+        return await ScalarAsync<int>(connection, "SELECT CAST(SERVERPROPERTY('IsIntegratedSecurityOnly') AS int)", cancellationToken) == 1;
     }
 
     /// <summary>A copy that does not disturb the backups of the instance, read again to be sure that it is good.</summary>
@@ -295,6 +307,12 @@ public sealed class InstallationDatabase(SqlTarget target, bool trustCertificate
     {
         await using var connection = await OpenAsync(master: true, cancellationToken);
         return await ScalarAsync<int>(connection, "SELECT CAST(SERVERPROPERTY('ProductMajorVersion') AS int)", cancellationToken);
+    }
+
+    public async Task<bool> CanCreateLoginsAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(master: true, cancellationToken);
+        return await ScalarAsync<int>(connection, "SELECT ISNULL(HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY LOGIN'), 0)", cancellationToken) == 1;
     }
 
     public async Task<bool> CanCreateAsync(CancellationToken cancellationToken)

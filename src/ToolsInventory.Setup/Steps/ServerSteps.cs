@@ -242,7 +242,49 @@ public sealed class DataFolderStep(SetupContext context) : ISetupStep
 
     public IReadOnlyList<string> Check() => Folder.ProblemsOf(context.Answers.DataDirectory, context.Files.ImportDirectory, context.Files.ImportReportDirectory);
 
-    public void Apply() => Ensure(context.Answers.Sql, context.ActivationEpoch);
+    public void Apply()
+    {
+        if (context.Passwords.Application is { } passwords && context.Answers.UseSqlLogins)
+        {
+            KeepPasswords(context.Answers.SqlServer, passwords);
+        }
+
+        Ensure(context.Answers.Sql, context.ActivationEpoch);
+    }
+
+    /// <summary>
+    /// Writes the passwords of the two logins, each where only its account can read it. Those of other servers stay: after a move
+    /// that is given up they are needed again.
+    /// </summary>
+    public void KeepPasswords(string server, (string Web, string Jobs) passwords, bool onlyThese = false)
+    {
+        Permissions.Secure(new DirectoryInfo(context.Answers.DataDirectory));
+        Permissions.Secure(new DirectoryInfo(context.Files.SqlDirectory));
+        foreach (var (account, password) in ((SqlAccount, string)[])[(SqlAccount.Web, passwords.Web), (SqlAccount.Jobs, passwords.Jobs)])
+        {
+            var file = context.Files.PasswordOf(account);
+            var all = new Dictionary<string, string>(onlyThese ? new Dictionary<string, string>() : file.ReadAll(), StringComparer.OrdinalIgnoreCase) { [server] = password };
+            file.Write(all);
+        }
+
+        SecurePasswords();
+    }
+
+    /// <summary>Those in use on a server, to give them also to its next one. Null if they cannot be read.</summary>
+    public (string Web, string Jobs)? ReadPasswords(string server) =>
+        context.Files.PasswordOf(SqlAccount.Web).Read(server) is { } web && context.Files.PasswordOf(SqlAccount.Jobs).Read(server) is { } jobs ? (web, jobs) : null;
+
+    private void SecurePasswords()
+    {
+        const FileSystemRights reading = FileSystemRights.Read | FileSystemRights.Synchronize;
+        foreach (var (account, login) in ((SqlAccount, string)[])[(SqlAccount.Web, context.WebLogin), (SqlAccount.Jobs, context.JobsLogin)])
+        {
+            if (new FileInfo(context.Files.PasswordOf(account).Path) is { Exists: true } file)
+            {
+                Permissions.Secure(file, (SetupContext.SidOf(login), reading));
+            }
+        }
+    }
 
     /// <summary>Folders with their rights, and the settings of the answers. The connection of the panel is replaced only if it is another one.</summary>
     public void Ensure(SqlTarget database, int epoch)
@@ -271,7 +313,14 @@ public sealed class DataFolderStep(SetupContext context) : ISetupStep
             AllowUnencryptedMail = answers.AllowUnencryptedMail,
             SecretsGroupSid = string.IsNullOrEmpty(answers.SecretsGroup) ? null : SetupContext.SidOf(answers.SecretsGroup).Value,
             TestEnvironment = answers.TestEnvironment,
+            SqlLogins = answers.UseSqlLogins ? new SqlLoginNames(context.WebSqlLogin, context.JobsSqlLogin) : null,
         });
+        if (answers.UseSqlLogins)
+        {
+            Permissions.Secure(new DirectoryInfo(context.Files.SqlDirectory));
+            SecurePasswords();
+        }
+
         Permissions.Secure(new DirectoryInfo(context.Files.ConnectionDirectory), (web, writing), (jobs, reading));
         if (!File.Exists(context.Files.ConnectionFile) || context.Files.ReadConnection() is not { State: ConnectionState.Confirmed } used || used.Current != database)
         {
@@ -290,6 +339,7 @@ public sealed class DataFolderStep(SetupContext context) : ISetupStep
         // The journal is in the same folder and is still needed: it goes away by itself with the last step.
         File.Delete(context.Files.HostFile);
         Folder.Delete(context.Files.ConnectionDirectory);
+        Folder.Delete(context.Files.SqlDirectory);
         Folder.Delete(context.Files.KeysDirectory);
         Folder.Delete(context.Files.LogsDirectory);
         // What the customer has put there, and what was found in it, is not of the program.

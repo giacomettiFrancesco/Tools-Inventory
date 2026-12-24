@@ -456,7 +456,7 @@
       "toolsinventory.application": {
         "type": "Project",
         "dependencies": {
-          "ToolsInventory.Domain": "[0.3.0, )"
+          "ToolsInventory.Domain": "[0.15.0, )"
         }
       },
       "toolsinventory.domain": {
@@ -474,7 +474,8 @@
           "Microsoft.Identity.Client.NativeInterop": "[0.20.6, )",
           "SkiaSharp": "[4.159.0, )",
           "System.DirectoryServices.Protocols": "[10.0.16, )",
-          "ToolsInventory.Application": "[0.3.0, )"
+          "System.Security.Cryptography.ProtectedData": "[10.0.16, )",
+          "ToolsInventory.Application": "[0.15.0, )"
         }
       },
       "toolsinventory.setup": {
@@ -482,13 +483,13 @@
         "dependencies": {
           "Microsoft.Identity.Client.Broker": "[4.84.2, )",
           "Microsoft.Identity.Client.NativeInterop": "[0.20.6, )",
-          "ToolsInventory.Infrastructure": "[0.3.0, )"
+          "ToolsInventory.Infrastructure": "[0.15.0, )"
         }
       },
       "toolsinventory.testdata": {
         "type": "Project",
         "dependencies": {
-          "ToolsInventory.Domain": "[0.3.0, )"
+          "ToolsInventory.Domain": "[0.15.0, )"
         }
       },
       "DocumentFormat.OpenXml": {

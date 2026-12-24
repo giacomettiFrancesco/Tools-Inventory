@@ -129,9 +129,9 @@ Non applicabili: nessun token autonomo, nessun OAuth o OpenID Connect, nessun We
 | Voci | Esito | Come |
 |---|---|---|
 | 13.1.1 | Sì | `operativita.md` §3 |
-| 13.2.1–13.2.3 | Sì | gMSA senza password, diritti minimi verificati da Setup (SEC-11) |
+| 13.2.1–13.2.3 | Sì | gMSA senza password. In alternativa, per scelta del committente, due utenti di SQL Server con password casuali, sostituibili con `sql-passwords`. Diritti minimi verificati da Setup, che rifiuta un utente con più diritti (SEC-11) |
 | 13.2.4, 13.2.5 | Sì | Destinazioni ammesse in `host.json`, che il sito non può modificare |
-| 13.3.1, 13.3.2 | Sì | L'unico segreto possibile è la password di posta, cifrata e leggibile solo dai due account (SEC-17). Scansione dei segreti a ogni commit |
+| 13.3.1, 13.3.2 | Sì | Password di posta, cifrata e leggibile solo dai due account (SEC-17). Password di SQL Server, se si usano, cifrate con DPAPI, ciascuna leggibile da un solo account (SEC-11). Scansione dei segreti a ogni commit |
 | 13.4.1–13.4.3 | Sì | Il pacchetto contiene solo i file pubblicati, controllati per impronta; nessun elenco di cartelle, nessuna modalità di debug |
 | 13.4.4 | Sì | TRACE rifiutato |
 | 13.4.5 | Sì | I controlli di stato rispondono solo al server stesso (SEC-13) |

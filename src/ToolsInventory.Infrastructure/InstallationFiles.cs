@@ -37,9 +37,16 @@ public sealed record HostSettings
 
     /// <summary>Local accounts and NTLM instead of gMSA and Kerberos. Never for production.</summary>
     public bool TestEnvironment { get; init; }
+
+    /// <summary>
+    /// Null: SQL Server is reached with the Windows accounts, as in every installation made before this choice existed. Otherwise with
+    /// these logins, each with its own <see cref="SqlPasswordFile"/>. Not written when null, so an older version can still read the file.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SqlLoginNames? SqlLogins { get; init; }
 }
 
-/// <summary>Where the database is. There is never a password: SQL Server is reached with the Windows identity.</summary>
+/// <summary>Where the database is. There is never a password: see <see cref="HostSettings.SqlLogins"/>.</summary>
 public sealed record SqlTarget(string Server, string Database);
 
 public enum ConnectionState
@@ -70,6 +77,9 @@ public sealed class InstallationFiles(string dataDirectory)
     public string ConnectionDirectory => Path.Combine(DataDirectory, "connection");
     public string ConnectionFile => Path.Combine(ConnectionDirectory, "connection.json");
     public string KeysDirectory => Path.Combine(DataDirectory, "keys");
+
+    /// <summary>Closed to both service accounts: each one can only read its own file. Only with <see cref="HostSettings.SqlLogins"/>.</summary>
+    public string SqlDirectory => Path.Combine(DataDirectory, "sql");
     public string LogsDirectory => Path.Combine(DataDirectory, "logs");
 
     /// <summary>The history to import. Only the administrators of the server write here (DEC-008).</summary>
@@ -86,24 +96,45 @@ public sealed class InstallationFiles(string dataDirectory)
 
     public void Write(ConnectionSettings settings) => Write(ConnectionFile, settings);
 
-    public static string ConnectionString(SqlTarget target, HostSettings host)
-    {
-        ArgumentNullException.ThrowIfNull(host);
-        return ConnectionString(target, host.TrustSqlCertificate);
-    }
+    public SqlPasswordFile PasswordOf(SqlAccount account) => new(Path.Combine(SqlDirectory, account == SqlAccount.Web ? "web.bin" : "jobs.bin"));
 
-    public static string ConnectionString(SqlTarget target, bool trustCertificate)
+    /// <summary>
+    /// For the running application. It contains the password, if there is one: it stays in memory. A password that cannot be read
+    /// is left empty and SQL Server refuses it: the panel must open all the same, because it is there that the fault is seen.
+    /// </summary>
+    public string ConnectionString(SqlTarget target, HostSettings host, SqlAccount account)
     {
         ArgumentNullException.ThrowIfNull(target);
-        return new SqlConnectionStringBuilder
+        ArgumentNullException.ThrowIfNull(host);
+        return ConnectionString(target, host.TrustSqlCertificate, host.SqlLogins is not { } names ? null
+            : new SqlLogin(account == SqlAccount.Web ? names.Web : names.Jobs, PasswordOf(account).Read(target.Server) ?? ""));
+    }
+
+    /// <param name="target">Server and database.</param>
+    /// <param name="trustCertificate">The certificate of the server is not verified.</param>
+    /// <param name="login">Null for the Windows identity of this process.</param>
+    public static string ConnectionString(SqlTarget target, bool trustCertificate, SqlLogin? login = null)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var connection = new SqlConnectionStringBuilder
         {
             DataSource = target.Server,
             InitialCatalog = target.Database,
-            IntegratedSecurity = true,
             Encrypt = SqlConnectionEncryptOption.Mandatory,
             TrustServerCertificate = trustCertificate,
             ApplicationName = "ToolsInventory",
-        }.ConnectionString;
+            PersistSecurityInfo = false,
+        };
+        if (login is null)
+        {
+            connection.IntegratedSecurity = true;
+        }
+        else
+        {
+            (connection.UserID, connection.Password) = (login.Name, login.Password);
+        }
+
+        return connection.ConnectionString;
     }
 
     public static ServerIdentity Identity(HostSettings host)

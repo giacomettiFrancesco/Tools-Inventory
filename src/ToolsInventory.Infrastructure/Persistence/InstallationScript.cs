@@ -9,8 +9,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace ToolsInventory.Infrastructure.Persistence;
 
 /// <param name="Database">Name of the database.</param>
-/// <param name="WebLogin">Windows account of the site, as DOMAIN\name.</param>
-/// <param name="JobsLogin">Windows account of the jobs.</param>
+/// <param name="WebLogin">The site: a Windows account, as DOMAIN\name, or a login of SQL Server, without the backslash.</param>
+/// <param name="JobsLogin">The jobs, in the same way.</param>
 /// <param name="InstallationId">Identifier of the new installation.</param>
 /// <param name="ActiveHost">Name of the server being installed.</param>
 /// <param name="IsTestCopy">Marks a test environment.</param>
@@ -21,9 +21,25 @@ namespace ToolsInventory.Infrastructure.Persistence;
 /// already there stay, because their server goes on working until the new one is activated.
 /// </param>
 /// <param name="KeepsAccounts">A change of schema for an installation in use, where another server may have other accounts.</param>
+/// <param name="Passwords">What to do with the logins of SQL Server. Without effect on Windows accounts.</param>
 public sealed record InstallationScriptOptions(
     string Database, string WebLogin, string JobsLogin, Guid InstallationId, string ActiveHost, bool IsTestCopy, string? SetupLogin = null, string? ServerSettings = null,
-    bool Existing = false, bool KeepsAccounts = false);
+    bool Existing = false, bool KeepsAccounts = false, LoginPasswords Passwords = LoginPasswords.None);
+
+public enum LoginPasswords
+{
+    /// <summary>The logins are already there.</summary>
+    None,
+
+    /// <summary>Whoever runs the script writes them at its beginning: it is a file, and must not contain any.</summary>
+    Written,
+
+    /// <summary>Given beside the script. A login that exists keeps its own.</summary>
+    Given,
+
+    /// <summary>Given beside the script. Also a login that exists gets the new one: it was made by Setup, and nobody knows its password.</summary>
+    Replaced,
+}
 
 /// <summary>
 /// The one script that creates database, schema, accounts and permissions. Setup runs it when it has the rights,
@@ -31,6 +47,9 @@ public sealed record InstallationScriptOptions(
 /// </summary>
 public static partial class InstallationScript
 {
+    private const string WebPassword = "@webPassword";
+    private const string JobsPassword = "@jobsPassword";
+
     /// <summary>The migrations contained in this version of the program.</summary>
     public static IReadOnlyList<string> Migrations()
     {
@@ -62,7 +81,7 @@ public static partial class InstallationScript
         script.AppendLine("-- Tools Inventory: creates database, schema, accounts and permissions.");
         script.AppendLine("-- Run it with sqlcmd or Management Studio as a member of sysadmin, or with the rights to create");
         script.AppendLine("-- databases and logins. It can be repeated. It never deletes any data.");
-        script.AppendLine("SET NOCOUNT ON;").AppendLine("GO");
+        script.AppendLine("SET NOCOUNT ON;").AppendLine("SET NOEXEC OFF;").AppendLine("GO"); // On again only if the passwords are missing.
         script.AppendLine(CultureInfo.InvariantCulture, $"IF DB_ID({Text(options.Database)}) IS NULL CREATE DATABASE {Name(options.Database)};").AppendLine("GO");
         // Without row versions every reader would wait for every writer. Setup verifies it afterwards.
         script.AppendLine(CultureInfo.InvariantCulture,
@@ -71,9 +90,14 @@ public static partial class InstallationScript
         script.AppendLine(CultureInfo.InvariantCulture,
             $"IF EXISTS (SELECT 1 FROM sys.databases WHERE name = {Text(options.Database)} AND is_auto_close_on = 1) ALTER DATABASE {Name(options.Database)} SET AUTO_CLOSE OFF;").AppendLine("GO");
         string[] logins = options.SetupLogin is null ? [options.WebLogin, options.JobsLogin] : [options.WebLogin, options.JobsLogin, options.SetupLogin];
-        foreach (var login in logins)
+        foreach (var login in logins.Where(IsWindows))
         {
             script.AppendLine(CultureInfo.InvariantCulture, $"IF SUSER_ID({Text(login)}) IS NULL CREATE LOGIN {Name(login)} FROM WINDOWS;").AppendLine("GO");
+        }
+
+        if (options.Passwords != LoginPasswords.None && !IsWindows(options.WebLogin))
+        {
+            script.AppendLine(LoginsScript(options)).AppendLine("GO");
         }
 
         script.AppendLine(CultureInfo.InvariantCulture, $"USE {Name(options.Database)};").AppendLine("GO");
@@ -88,6 +112,13 @@ public static partial class InstallationScript
         foreach (var (login, role) in ((string, string)[])[(options.WebLogin, "ti_web"), (options.JobsLogin, "ti_jobs")])
         {
             script.AppendLine(CultureInfo.InvariantCulture, $"IF USER_ID({Text(login)}) IS NULL CREATE USER {Name(login)} FOR LOGIN {Name(login)};");
+            if (!IsWindows(login))
+            {
+                // In a copy from another instance the user is there, but belongs to the login of that one.
+                script.AppendLine(CultureInfo.InvariantCulture,
+                    $"IF (SELECT sid FROM sys.database_principals WHERE name = {Text(login)}) <> SUSER_SID({Text(login)}) ALTER USER {Name(login)} WITH LOGIN = {Name(login)};");
+            }
+
             script.AppendLine(CultureInfo.InvariantCulture, $"ALTER ROLE {role} ADD MEMBER {Name(login)};").AppendLine("GO");
         }
 
@@ -129,7 +160,11 @@ public static partial class InstallationScript
         return script.ToString().ReplaceLineEndings("\r\n");
     }
 
-    public static async Task RunAsync(SqlConnection connection, string script, CancellationToken cancellationToken)
+    /// <param name="connection">Open.</param>
+    /// <param name="script">Made by <see cref="Build"/>.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <param name="passwords">Of the logins of site and jobs. They travel beside the text, so no message can contain them.</param>
+    public static async Task RunAsync(SqlConnection connection, string script, CancellationToken cancellationToken, (string Web, string Jobs)? passwords = null)
     {
         ArgumentNullException.ThrowIfNull(connection);
         foreach (var batch in BatchSeparator().Split(script).Where(b => !string.IsNullOrWhiteSpace(b)))
@@ -137,9 +172,55 @@ public static partial class InstallationScript
 #pragma warning disable CA2100 // The whole text is built above from validated names and quoted literals.
             await using var command = new SqlCommand(batch, connection) { CommandTimeout = 300 };
 #pragma warning restore CA2100
+            if (passwords is { } given && batch.Contains(WebPassword, StringComparison.Ordinal))
+            {
+                // Only here: with parameters a USE would end with its own batch.
+                command.Parameters.AddWithValue(WebPassword, given.Web);
+                command.Parameters.AddWithValue(JobsPassword, given.Jobs);
+            }
+
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
     }
+
+    /// <summary>
+    /// Both logins or none. Setup makes long random passwords: for those the rules of Windows would only add the block after some
+    /// wrong attempts, with which anybody on the network could stop the site. A person's choice follows the rules, but does not expire.
+    /// </summary>
+    private static string LoginsScript(InstallationScriptOptions options)
+    {
+        var script = new StringBuilder();
+        if (options.Passwords == LoginPasswords.Written)
+        {
+            script.AppendLine(CultureInfo.InvariantCulture, $"-- Scrivi qui due password lunghe e diverse, per {options.WebLogin} e per {options.JobsLogin}. Non salvare il file con le password.");
+            script.AppendLine(CultureInfo.InvariantCulture, $"DECLARE {WebPassword} nvarchar(128) = N'', {JobsPassword} nvarchar(128) = N'';");
+            script.AppendLine(CultureInfo.InvariantCulture,
+                $"IF (SUSER_ID({Text(options.WebLogin)}) IS NULL AND {WebPassword} = N'') OR (SUSER_ID({Text(options.JobsLogin)}) IS NULL AND {JobsPassword} = N'')");
+            script.AppendLine("BEGIN");
+            script.AppendLine("    RAISERROR(N'Scrivi le due password all''inizio di questa parte, poi riesegui tutto lo script.', 16, 1);");
+            script.AppendLine("    SET NOEXEC ON; -- What follows would fail one line after the other.").AppendLine("END;");
+        }
+
+        script.AppendLine("DECLARE @logins nvarchar(max) = N'';");
+        foreach (var (login, password) in ((string, string)[])[(options.WebLogin, WebPassword), (options.JobsLogin, JobsPassword)])
+        {
+            var policy = options.Passwords == LoginPasswords.Replaced ? "OFF" : "ON";
+            var secret = $"N''' + REPLACE({password}, N'''', N'''''') + N'''";
+            var name = Name(login).Replace("'", "''", StringComparison.Ordinal);
+            script.AppendLine(CultureInfo.InvariantCulture,
+                $"IF SUSER_ID({Text(login)}) IS NULL SET @logins += N'CREATE LOGIN {name} WITH PASSWORD = {secret}, DEFAULT_DATABASE = [master], CHECK_POLICY = {policy}, CHECK_EXPIRATION = OFF;';");
+            if (options.Passwords == LoginPasswords.Replaced)
+            {
+                script.AppendLine(CultureInfo.InvariantCulture,
+                    $"ELSE SET @logins += N'ALTER LOGIN {name} WITH PASSWORD = {secret}, CHECK_POLICY = OFF;';");
+            }
+        }
+
+        return script.AppendLine("SET XACT_ABORT ON;").AppendLine("BEGIN TRANSACTION;").AppendLine("EXEC (@logins);").Append("COMMIT;").ToString();
+    }
+
+    /// <summary>Accounts of Windows always have their domain, or their computer, before the name.</summary>
+    private static bool IsWindows(string login) => login.Contains('\\', StringComparison.Ordinal);
 
     private static string SchemaScript()
     {
