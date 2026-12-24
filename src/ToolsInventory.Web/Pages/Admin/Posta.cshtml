@@ -11,7 +11,7 @@
     <p class="alert alert-warning">@warning</p>
 }
 <div class="row g-4">
-    <form method="post" asp-page-handler="Save" class="col-lg-7" novalidate>
+    <form method="post" asp-page-handler="Save" class="col-lg-7 ti-settings" novalidate>
         <h2 class="fs-4">Server di posta</h2>
         <input type="hidden" name="version" value="@Model.Version" />
         @foreach (var field in Model.Fields)
@@ -27,7 +27,11 @@
             <label class="form-label" for="recipient">Invia a</label>
             <input class="form-control" id="recipient" name="recipient" type="email" maxlength="254" value="@Model.Recipient" autocomplete="off" />
         </div>
-        <button class="btn btn-outline-primary" type="submit" disabled="@(!Model.IsConfigured)">Invia la prova</button>
+        <button class="btn btn-outline-primary" type="submit" disabled="@(!Model.IsConfigured)" aria-describedby="@(Model.IsConfigured ? null : "prova-help")">Invia la prova</button>
+        @if (!Model.IsConfigured)
+        {
+            <p class="form-text" id="prova-help">Prima compila e salva il server di posta.</p>
+        }
         @if (Model.TestResult is var (sent, text))
         {
             <p class="alert @(sent ? "alert-success" : "alert-danger") mt-3" role="status">@text</p>

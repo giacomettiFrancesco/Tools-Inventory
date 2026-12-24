@@ -44,12 +44,16 @@
     </div>
     <div class="col-lg-6">
         <h2 class="fs-4">Colori</h2>
-        <p>Se un colore non si legge bene, il sistema ne usa una tonalità più scura o più chiara. Qui sotto vedi quella applicata nei due temi.</p>
+        <p>Scrivi il codice del colore, per esempio #2F5D8C, oppure sceglilo dal riquadro. Se un colore non si legge bene, il sistema ne usa una tonalità più scura o più chiara. Qui sotto vedi quella applicata nei due temi.</p>
         @foreach (var color in Model.Colors)
         {
             <div class="mb-3">
                 <label class="form-label" for="@color.Field">@color.Label</label>
-                <input class="form-control @(Model.Errors.ContainsKey(color.Field) ? "is-invalid" : null)" id="@color.Field" name="@color.Field" value="@color.Chosen" maxlength="7" autocomplete="off" aria-invalid="@(Model.Errors.ContainsKey(color.Field) ? "true" : null)" aria-describedby="@color.Field-help" />
+                <div class="input-group">
+                    <input class="form-control @(Model.Errors.ContainsKey(color.Field) ? "is-invalid" : null)" id="@color.Field" name="@color.Field" value="@color.Chosen" maxlength="7" autocomplete="off" aria-invalid="@(Model.Errors.ContainsKey(color.Field) ? "true" : null)" aria-describedby="@color.Field-help" />
+                    @* Without scripts only the code can be written. *@
+                    <input class="form-control form-control-color" type="color" data-picker="@color.Field" aria-label="Scegli a occhio: @color.Label.ToLowerInvariant()" hidden />
+                </div>
                 <div id="@color.Field-help" class="form-text">
                     @if (Model.Errors.TryGetValue(color.Field, out var error))
                     {
@@ -122,3 +126,6 @@
         </tr>
     </tbody>
 </table>
+@section Scripts {
+    <script src="~/js/colors.js" asp-append-version="true"></script>
+}

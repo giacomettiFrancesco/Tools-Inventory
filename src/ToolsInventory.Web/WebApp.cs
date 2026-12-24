@@ -387,6 +387,7 @@ public static class WebApp
         services.AddScoped<TestConnection>();
         services.AddScoped<ChangeConnection>();
         services.AddScoped<SearchAudit>();
+        services.AddScoped<ReadLastChange>();
 
         services.AddSingleton<IAppearanceProvider, AppearanceProvider>();
         services.AddSingleton<ThemeCache>();
