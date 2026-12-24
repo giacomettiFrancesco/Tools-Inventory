@@ -72,6 +72,9 @@ public sealed class ResilienceTests(Installation installation) : IClassFixture<I
     public async Task A_process_that_no_longer_answers_is_replaced_and_a_site_stopped_on_purpose_is_left_alone()
     {
         RequireInstallation();
+        // Within two minutes IIS itself replaces a process that is all still. Without its control it is like one whose pages are
+        // blocked while the rest goes on: only the watchdog notices.
+        Run("inetsrv\\appcmd.exe", "set", "apppool", Pool, "/processModel.pingingEnabled:false");
         Run("inetsrv\\appcmd.exe", "stop", "apppool", $"/apppool.name:{Pool}");
         await UntilAsync(() => Task.FromResult(Worker() is null), "The old process has not ended.");
         Run("inetsrv\\appcmd.exe", "start", "apppool", $"/apppool.name:{Pool}");
@@ -114,6 +117,7 @@ public sealed class ResilienceTests(Installation installation) : IClassFixture<I
             }
         }
 
+        Run("inetsrv\\appcmd.exe", "set", "apppool", Pool, "/processModel.pingingEnabled:true");
         await AnswersAsync("/health/live", HttpStatusCode.OK, "at the end");
     }
 
