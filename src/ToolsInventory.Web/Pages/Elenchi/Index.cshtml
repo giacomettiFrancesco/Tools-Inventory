@@ -3,6 +3,7 @@
 @model ToolsInventory.Web.Pages.Elenchi.IndexModel
 @{
     ViewData["Title"] = Model.Title;
+    var withInterval = Model.Kind == LookupKind.Type;
 }
 <h1>Elenchi</h1>
 <nav aria-label="Elenchi">
@@ -15,36 +16,42 @@
 </nav>
 <h2 class="fs-4">@Model.Title</h2>
 <partial name="_SaveResult" model="(Model.Saved, Model.Problem, false)" />
-<form method="post" class="row g-3 align-items-end mb-4">
-    <div class="col-md-5">
-        <label class="form-label" for="new-name">Nuova voce</label>
-        <input class="form-control" id="new-name" name="name" value="@Model.NewName" maxlength="100" required />
-    </div>
-    @if (Model.Kind == LookupKind.Type)
-    {
-        <div class="col-md-3">
-            <label class="form-label" for="new-interval">Intervallo predefinito, in mesi</label>
-            <input class="form-control" id="new-interval" name="interval" type="number" min="1" max="120" value="@Model.NewInterval" />
+@if (Model.Editing is null)
+{
+    <form method="post" class="row g-3 align-items-end mb-4">
+        <div class="col-md-5">
+            <label class="form-label" for="new-name">Nuova voce</label>
+            <input class="form-control" id="new-name" name="name" value="@Model.NewName" maxlength="100" required />
         </div>
-    }
-    <div class="col-auto"><button class="btn btn-primary" type="submit">Aggiungi</button></div>
-</form>
+        @if (withInterval)
+        {
+            <div class="col-md-3">
+                <label class="form-label" for="new-interval">Intervallo predefinito, in mesi</label>
+                <input class="form-control" id="new-interval" name="interval" type="number" min="1" max="120" value="@Model.NewInterval" />
+            </div>
+        }
+        <div class="col-auto"><button class="btn btn-primary" type="submit">Aggiungi</button></div>
+    </form>
+}
 @if (Model.Items.Count == 0)
 {
     <p>L'elenco è vuoto.</p>
 }
 else
 {
-    if (Model.Kind == LookupKind.Type)
-    {
-        <p>L'intervallo è proposto ai nuovi strumenti. Cambiarlo non modifica quelli esistenti.</p>
-    }
+    <p>
+        @if (withInterval)
+        {
+            <text>L'intervallo è proposto ai nuovi strumenti: cambiarlo non modifica quelli esistenti. </text>
+        }
+        Una voce non si elimina: se non serve più, togli la spunta a "Utilizzabile" e nessuno potrà sceglierla.
+    </p>
     <div class="table-responsive">
         <table class="table align-middle">
             <thead>
                 <tr>
                     <th scope="col">Nome</th>
-                    @if (Model.Kind == LookupKind.Type)
+                    @if (withInterval)
                     {
                         <th scope="col">Intervallo (mesi)</th>
                     }
@@ -52,24 +59,56 @@ else
                 </tr>
             </thead>
             <tbody>
-                @foreach (var item in Model.Items)
+                @foreach (var stored in Model.Items)
                 {
-                    var form = $"edit-{item.Id}";
-                    <tr>
-                        <td><input class="form-control" form="@form" name="name" value="@item.Name" maxlength="100" required aria-label="Nome di @item.Name" /></td>
-                        @if (Model.Kind == LookupKind.Type)
-                        {
-                            <td><input class="form-control" form="@form" name="interval" type="number" min="1" max="120" value="@item.DefaultIntervalMonths" aria-label="Intervallo di @item.Name" /></td>
-                        }
-                        <td>@item.Uses</td>
-                        <td><input class="form-check-input" form="@form" type="checkbox" name="active" value="true" checked="@item.IsActive" aria-label="@item.Name si può scegliere" /></td>
-                        <td>
-                            <form method="post" id="@form">
-                                <input type="hidden" name="id" value="@item.Id" />
-                                <button class="btn btn-outline-primary btn-sm" type="submit">Salva</button>
-                            </form>
-                        </td>
-                    </tr>
+                    @* One row at a time: with every row open, saving one would lose what had been typed in the others. The focus also
+                       scrolls to it, which a fragment in the address would prevent. *@
+                    if (Model.Editing is { } item && item.Id == stored.Id)
+                    {
+                        <tr class="ti-editing">
+                            <td><input class="form-control" form="edit" name="name" value="@item.Name" maxlength="100" required autofocus aria-label="Nome di @stored.Name" /></td>
+                            @if (withInterval)
+                            {
+                                <td><input class="form-control" form="edit" name="interval" type="number" min="1" max="120" value="@item.DefaultIntervalMonths" aria-label="Intervallo di @stored.Name" /></td>
+                            }
+                            <td>@Display.Number(stored.Uses)</td>
+                            <td><input class="form-check-input" form="edit" type="checkbox" name="active" value="true" checked="@item.IsActive" aria-label="@stored.Name si può scegliere" /></td>
+                            <td>
+                                <form method="post" id="edit" class="d-flex gap-2">
+                                    <input type="hidden" name="id" value="@item.Id" />
+                                    <button class="btn btn-primary btn-sm" type="submit">Salva</button>
+                                    <a class="btn btn-outline-secondary btn-sm" href="/elenchi/@Model.Path">Annulla</a>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        <tr>
+                            <td>@stored.Name</td>
+                            @if (withInterval)
+                            {
+                                <td>@stored.DefaultIntervalMonths</td>
+                            }
+                            <td>
+                                @if (stored.Uses == 0)
+                                {
+                                    @:0
+                                }
+                                else
+                                {
+                                    <a href="/strumenti?@Model.FilterName=@stored.Id" aria-label="@Display.Count(stored.Uses, "strumento", "strumenti") con @stored.Name">@Display.Number(stored.Uses)</a>
+                                }
+                            </td>
+                            <td>@(stored.IsActive ? "Sì" : "No")</td>
+                            <td>
+                                @if (Model.Editing is null)
+                                {
+                                    <a class="btn btn-outline-primary btn-sm" href="/elenchi/@Model.Path?modifica=@stored.Id" aria-label="Modifica @stored.Name">Modifica</a>
+                                }
+                            </td>
+                        </tr>
+                    }
                 }
             </tbody>
         </table>

@@ -2,7 +2,7 @@
 @if (Model.Count > 1)
 {
     <nav aria-label="@(Model.IsRepeated ? "Pagine, sotto la tabella" : "Pagine")">
-        <ul class="pagination pagination-sm flex-wrap mb-3">
+        <ul class="pagination pagination-sm flex-wrap ti-pages">
             @if (Model.Number > 1)
             {
                 <li class="page-item"><a class="page-link" rel="prev" href="@Model.LinkTo(Model.Number - 1)">Precedente</a></li>

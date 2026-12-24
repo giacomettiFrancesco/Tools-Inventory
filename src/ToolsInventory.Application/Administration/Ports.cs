@@ -70,7 +70,12 @@ public enum HealthLevel
     Error,
 }
 
-public sealed record ComponentHealth(string Name, HealthLevel Level, string Detail);
+/// <param name="Name">Component, in Italian.</param>
+/// <param name="Level">How it is.</param>
+/// <param name="Detail">What has been found.</param>
+/// <param name="Advice">What to do about it. Null when all is well.</param>
+/// <param name="Page">Page of the panel where it is done, when there is one.</param>
+public sealed record ComponentHealth(string Name, HealthLevel Level, string Detail, string? Advice = null, string? Page = null);
 
 public interface IOverview
 {
@@ -126,7 +131,16 @@ public sealed record PageOf<T>(IReadOnlyList<T> Items, int Total, int Number, in
     public int Count => Math.Max(1, (Total + Size - 1) / Size);
 }
 
+/// <summary>Who has changed something last, and when.</summary>
+public sealed record LastChange(string Actor, DateTime At);
+
 public interface IAuditReader
 {
+    /// <param name="entity">Kind of object.</param>
+    /// <param name="entityId">Which one, or null for any of that kind.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>Null when it has never been changed, or when the database does not answer.</returns>
+    Task<LastChange?> LastChangeAsync(string entity, string? entityId, CancellationToken cancellationToken);
+
     Task<PageOf<AuditRow>> SearchAsync(AuditFilter filter, int page, CancellationToken cancellationToken);
 }

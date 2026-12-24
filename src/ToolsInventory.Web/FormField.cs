@@ -8,6 +8,9 @@ public sealed record FormField(string Name, string Label, string? Value)
     public string? Help { get; init; }
     public string? Error { get; init; }
     public int? MaximumLength { get; init; }
+
+    /// <summary>Height of a field of type textarea.</summary>
+    public int Rows { get; init; } = 4;
     public int? Minimum { get; init; }
     public int? Maximum { get; init; }
 

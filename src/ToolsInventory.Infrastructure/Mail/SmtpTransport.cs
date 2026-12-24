@@ -1,6 +1,7 @@
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
 using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
@@ -62,7 +63,7 @@ public sealed class SmtpTransport(InventoryDbContext db, IPanelSettings settings
         }
 
         var password = server.UserName is null ? null : await PasswordAsync(cancellationToken);
-        var client = new SmtpClient
+        var client = new RelayClient
         {
             Timeout = TimeoutMilliseconds,
             SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
@@ -123,6 +124,17 @@ public sealed class SmtpTransport(InventoryDbContext db, IPanelSettings settings
         CommandException or ProtocolException => "Il server di posta ha dato una risposta inattesa.",
         _ => "Il server di posta non risponde.",
     });
+
+    /// <summary>To check a certificate it asks nobody but the relay: only who has been allowed by Setup is contacted (SEC-16).</summary>
+    private sealed class RelayClient : SmtpClient
+    {
+        protected override SslClientAuthenticationOptions GetSslClientAuthenticationOptions(string host, RemoteCertificateValidationCallback remoteCertificateValidationCallback)
+        {
+            var ssl = base.GetSslClientAuthenticationOptions(host, remoteCertificateValidationCallback);
+            ssl.CertificateChainPolicy = new X509ChainPolicy { DisableCertificateDownloads = true, RevocationMode = ssl.CertificateRevocationCheckMode };
+            return ssl;
+        }
+    }
 
     private sealed class Session(SmtpClient client, MailComposer composer, string sender) : IMailSession
     {

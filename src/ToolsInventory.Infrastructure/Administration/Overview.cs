@@ -38,19 +38,20 @@ public sealed class Overview(
 
     public async Task<IReadOnlyList<ComponentHealth>> ExamineAsync(CancellationToken cancellationToken)
     {
-        (string Name, Func<CancellationToken, Task<(HealthLevel, string)>> Check)[] checks =
+        // What to do is written for whoever opens this page once a month. A check that knows better says it itself.
+        (string Name, string? Page, string? Advice, Func<CancellationToken, Task<Finding>> Check)[] checks =
         [
-            ("Versione", _ => Task.FromResult((HealthLevel.Good, options.Version))),
-            ("Database", DatabaseAsync),
-            ("Server attivo", ActiveServerAsync),
-            ("Processi pianificati", JobsAsync),
-            ("Active Directory", DirectoryAsync),
-            ("Server di posta", MailServerAsync),
-            ("Coda delle mail", MailQueueAsync),
-            ("Certificato del sito", _ => Task.FromResult(Certificate())),
-            ("Eccezioni di sicurezza", _ => Task.FromResult(Exceptions())),
+            ("Versione", null, null, _ => Task.FromResult(new Finding(HealthLevel.Good, options.Version))),
+            ("Database", "/admin/connessione", "Avvisa chi gestisce SQL Server. Se il database è stato spostato su un altro server, indicalo nella pagina Database.", DatabaseAsync),
+            ("Server attivo", null, "Controlla prima il database. Se risponde, fai usare l'altro server, oppure attiva questo con Setup.", ActiveServerAsync),
+            ("Processi pianificati", null, "Senza, non partono le mail e non si aggiornano i nomi delle persone. Sul server controlla che l'attività pianificata sia abilitata: manuale operativo, §8.", JobsAsync),
+            ("Active Directory", null, "Avvisa chi gestisce il dominio. Intanto non si cercano persone e gruppi: il resto funziona.", DirectoryAsync),
+            ("Server di posta", "/admin/posta", "Controlla i dati del server e invia una mail di prova.", MailServerAsync),
+            ("Coda delle mail", "/admin/invii", "Guarda il motivo accanto a ogni mail, poi rimettila in coda.", MailQueueAsync),
+            ("Certificato del sito", null, "Fallo rinnovare: scaduto, il browser blocca il sito a tutti. Manuale operativo, §10.", _ => Task.FromResult(Certificate())),
+            ("Eccezioni di sicurezza", null, "Vanno bene in prova. In produzione si tolgono con Setup.", _ => Task.FromResult(Exceptions())),
         ];
-        return await Task.WhenAll(checks.Select(c => ExamineAsync(c.Name, c.Check, cancellationToken)));
+        return await Task.WhenAll(checks.Select(c => ExamineAsync(c.Name, c.Page, c.Advice, c.Check, cancellationToken)));
     }
 
     public async Task<IReadOnlyList<MissingSetting>> ListMissingAsync(CancellationToken cancellationToken)
@@ -81,43 +82,45 @@ public sealed class Overview(
     }
 
     private static async Task<ComponentHealth> ExamineAsync(
-        string name, Func<CancellationToken, Task<(HealthLevel, string)>> check, CancellationToken cancellationToken)
+        string name, string? page, string? advice, Func<CancellationToken, Task<Finding>> check, CancellationToken cancellationToken)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(CheckTimeout);
         try
         {
-            var (level, detail) = await check(limit.Token).WaitAsync(CheckTimeout, cancellationToken);
-            return new ComponentHealth(name, level, detail);
+            var found = await check(limit.Token).WaitAsync(CheckTimeout, cancellationToken);
+            return found.Level == HealthLevel.Good
+                ? new ComponentHealth(name, found.Level, found.Detail)
+                : new ComponentHealth(name, found.Level, found.Detail, found.Advice ?? advice, found.Page ?? page);
         }
         catch (Exception error) when (!cancellationToken.IsCancellationRequested
             && error is SqlException or InvalidOperationException or TimeoutException or OperationCanceledException or DirectoryUnavailableException)
         {
-            return new ComponentHealth(name, HealthLevel.Error, "Non risponde.");
+            return new ComponentHealth(name, HealthLevel.Error, "Non risponde.", advice, page);
         }
     }
 
-    private async Task<(HealthLevel, string)> DatabaseAsync(CancellationToken cancellationToken)
+    private async Task<Finding> DatabaseAsync(CancellationToken cancellationToken)
     {
         await using var db = Open();
         var space = await DatabaseSpace.ReadAsync(db, cancellationToken);
         var text = string.Create(CultureInfo.GetCultureInfo("it-IT"), $"Risponde, {space.UsedMb:N0} MB.");
         return space.IsRunningOut
-            ? (HealthLevel.Warning, text + $" L'edizione Express si ferma a {space.LimitMb / 1024} GB: prepara lo spostamento.")
+            ? new Finding(HealthLevel.Warning, text + $" L'edizione Express si ferma a {space.LimitMb / 1024} GB.") { Advice = "Prepara lo spostamento su un'altra edizione di SQL Server: manuale operativo, §11." }
             : (HealthLevel.Good, text);
     }
 
-    private async Task<(HealthLevel, string)> ActiveServerAsync(CancellationToken cancellationToken)
+    private async Task<Finding> ActiveServerAsync(CancellationToken cancellationToken)
     {
         monitor.Invalidate();
         var status = await monitor.GetAsync(cancellationToken);
         return !status.DatabaseAvailable ? (HealthLevel.Error, "Non verificabile senza database.")
             : !status.IsActiveServer ? (HealthLevel.Error, "Questo server non è quello attivo: non può scrivere.")
-            : status.MaintenanceOn ? (HealthLevel.Warning, $"{Environment.MachineName}, in manutenzione.")
+            : status.MaintenanceOn ? new Finding(HealthLevel.Warning, $"{Environment.MachineName}, in manutenzione.") { Advice = "Gli utenti non possono entrare. Quando hai finito, terminala.", Page = "/admin/manutenzione" }
             : (HealthLevel.Good, Environment.MachineName);
     }
 
-    private async Task<(HealthLevel, string)> JobsAsync(CancellationToken cancellationToken)
+    private async Task<Finding> JobsAsync(CancellationToken cancellationToken)
     {
         await using var db = Open();
         // The parts of a run have rows of their own: they say nothing about the run. Nor does one of the future.
@@ -133,19 +136,19 @@ public sealed class Overview(
         return age > JobsError ? (HealthLevel.Error, text) : age > JobsWarning ? (HealthLevel.Warning, text) : (HealthLevel.Good, text);
     }
 
-    private async Task<(HealthLevel, string)> DirectoryAsync(CancellationToken cancellationToken)
+    private async Task<Finding> DirectoryAsync(CancellationToken cancellationToken)
     {
         await directory.PingAsync(cancellationToken);
         return (HealthLevel.Good, "Risponde.");
     }
 
-    private async Task<(HealthLevel, string)> MailServerAsync(CancellationToken cancellationToken)
+    private async Task<Finding> MailServerAsync(CancellationToken cancellationToken)
     {
         // Without the database the settings cannot be read, and the check fails. No other check may use these two services:
         // they share a database context, and the checks run together.
         if (!(await settings.ReadMailServerAsync(cancellationToken)).Value.IsConfigured())
         {
-            return (HealthLevel.Warning, "Non configurato.");
+            return new Finding(HealthLevel.Warning, "Non configurato.") { Advice = "Serve per promemoria e avvisi. Chiedi a chi gestisce la posta nome e porta del server." };
         }
 
         try
@@ -159,19 +162,19 @@ public sealed class Overview(
         }
     }
 
-    private async Task<(HealthLevel, string)> MailQueueAsync(CancellationToken cancellationToken)
+    private async Task<Finding> MailQueueAsync(CancellationToken cancellationToken)
     {
         await using var db = Open();
         var queue = await Outbox.SummariseAsync(db, cancellationToken);
         int waiting = queue.ByState.GetValueOrDefault(MailState.Pending), failed = queue.ByState.GetValueOrDefault(MailState.Failed);
         var text = $"In attesa: {waiting}. Non inviate: {failed}.";
-        return queue.OldestPending < time.GetUtcNow().UtcDateTime - MailError ? (HealthLevel.Error, text + " Alcune aspettano da più di due ore.")
-            : failed > 0 ? (HealthLevel.Warning, text + " Controlla la pagina Invii.")
+        return queue.OldestPending < time.GetUtcNow().UtcDateTime - MailError ? new Finding(HealthLevel.Error, text + " Alcune aspettano da più di due ore.") { Advice = "Di solito sono fermi i processi pianificati o il server di posta: guarda le loro righe qui sopra." }
+            : failed > 0 ? (HealthLevel.Warning, text)
             : (await PanelSettingsStore.RulesAsync(db, cancellationToken)).MailOn ? (HealthLevel.Good, text)
-            : (HealthLevel.Warning, "Le mail sono spente: si accendono dalla pagina Regole.");
+            : new Finding(HealthLevel.Warning, "Le mail sono spente.") { Advice = "Si accendono dalla pagina Regole, per ultime: dopo il server di posta e l'import dello storico.", Page = "/admin/regole" };
     }
 
-    private (HealthLevel, string) Certificate()
+    private Finding Certificate()
     {
         if (options.Host is not { } host)
         {
@@ -188,10 +191,10 @@ public sealed class Overview(
 
         var left = certificate.NotAfter - time.GetLocalNow().DateTime;
         var text = string.Create(CultureInfo.InvariantCulture, $"Scade il {certificate.NotAfter:dd/MM/yyyy}.");
-        return left <= TimeSpan.Zero ? (HealthLevel.Error, text) : left < TimeSpan.FromDays(CertificateWarningDays) ? (HealthLevel.Warning, text + " Rinnovalo.") : (HealthLevel.Good, text);
+        return left <= TimeSpan.Zero ? (HealthLevel.Error, text) : left < TimeSpan.FromDays(CertificateWarningDays) ? (HealthLevel.Warning, text) : (HealthLevel.Good, text);
     }
 
-    private (HealthLevel, string) Exceptions()
+    private Finding Exceptions()
     {
         var found = new List<string>();
         if (options.Host is null || options.Host.TestEnvironment)
@@ -210,6 +213,16 @@ public sealed class Overview(
         }
 
         return found.Count == 0 ? (HealthLevel.Good, "Nessuna.") : (HealthLevel.Warning, "Attive: " + string.Join("; ", found) + ".");
+    }
+
+    /// <summary>What a check says. Without an advice or a page of its own, those of the component are shown.</summary>
+    private sealed record Finding(HealthLevel Level, string Detail)
+    {
+        public string? Advice { get; init; }
+
+        public string? Page { get; init; }
+
+        public static implicit operator Finding((HealthLevel Level, string Detail) found) => new(found.Level, found.Detail);
     }
 
     private InventoryDbContext Open()

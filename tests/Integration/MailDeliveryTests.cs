@@ -221,6 +221,43 @@ public class MailDeliveryTests
     }
 
     [Fact]
+    [Trait("Req", "SEC-12")]
+    [Trait("Req", "SEC-16")]
+    public async Task The_mail_server_is_the_only_one_that_is_contacted()
+    {
+        // A certificate may name other addresses. What is needed to check it comes from the server itself or from this machine.
+        var other = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        other.Start();
+        try
+        {
+            using var key = System.Security.Cryptography.RSA.Create(2048);
+            var issuer = new System.Security.Cryptography.X509Certificates.CertificateRequest($"CN=Prova {Guid.NewGuid():N}", key, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+            issuer.CertificateExtensions.Add(new System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension(true, false, 0, true));
+            using var authority = issuer.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(2));
+            using var own = System.Security.Cryptography.RSA.Create(2048);
+            var request = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=localhost", own, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+            var names = new System.Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder();
+            names.AddDnsName("localhost");
+            request.CertificateExtensions.Add(names.Build());
+            request.CertificateExtensions.Add(new System.Security.Cryptography.X509Certificates.X509AuthorityInformationAccessExtension(
+                null, [$"http://127.0.0.1:{((System.Net.IPEndPoint)other.LocalEndpoint).Port}/{Guid.NewGuid():N}.cer"]));
+            using var bare = request.Create(authority, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1), Guid.NewGuid().ToByteArray());
+            using var withKey = System.Security.Cryptography.X509Certificates.RSACertificateExtensions.CopyWithPrivateKey(bare, own);
+            using var certificate = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12(withKey.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pfx), null);
+
+            await using var world = await MailWorld.CreateAsync(Token, MailWorld.Options(allowUnencrypted: false), encryption: MailEncryption.StartTls);
+            world.Relay.Certificate = certificate;
+            await world.RunAsync(ManualTime.At(FirstDay, 8));
+            Assert.Contains("non è valido o non è attendibile", Assert.Single(await world.QueueAsync()).LastError, StringComparison.Ordinal);
+            Assert.False(other.Pending());
+        }
+        finally
+        {
+            other.Stop();
+        }
+    }
+
+    [Fact]
     [Trait("Req", "SEC-17")]
     [Trait("Req", "FR-065")]
     public async Task The_password_works_and_is_nowhere_to_be_read()

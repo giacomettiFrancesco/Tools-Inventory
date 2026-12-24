@@ -5,13 +5,21 @@
 }
 <h1>Manutenzione</h1>
 <partial name="_AdminMenu" />
-<p>Con la manutenzione attiva nessuno può leggere o scrivere, nessuna mail parte e resta aperto solo questo pannello.</p>
-<p>Ora è <strong>@(Model.IsOn ? "attiva" : "spenta")</strong>.</p>
-<form method="post">
+<p class="fs-5">Ora è <span class="ti-status ti-status-@(Model.IsOn ? "warning" : "good")">@(Model.IsOn ? "attiva" : "spenta")</span></p>
+@if (Model.IsOn)
+{
+    <p>Nessuno può leggere o scrivere, nessuna mail parte e resta aperto solo questo pannello. @(Model.Message is { Length: > 0 } text ? $"Gli utenti leggono: \"{text}\"" : "Gli utenti leggono un messaggio generico.")</p>
+    <p>Terminandola gli utenti rientrano entro 10 secondi e le mail in coda partono.</p>
+}
+else
+{
+    <p>Attivandola, entro 10 secondi nessuno può più leggere o scrivere, nessuna mail parte e resta aperto solo questo pannello. Chi sta compilando una pagina non riesce a salvarla: avvisa prima. I dati già salvati non cambiano.</p>
+}
+<form method="post" class="ti-form">
     @if (!Model.IsOn)
     {
         <div class="mb-3">
-            <label class="form-label" asp-for="Message">Messaggio per gli utenti, facoltativo</label>
+            <label class="form-label" asp-for="Message">Messaggio per gli utenti, facoltativo: per esempio quando si potrà rientrare</label>
             <input class="form-control" asp-for="Message" maxlength="500" />
             <span class="text-danger" asp-validation-for="Message"></span>
         </div>

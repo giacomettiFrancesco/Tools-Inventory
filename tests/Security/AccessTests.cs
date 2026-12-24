@@ -22,7 +22,7 @@ public class AccessTests(RunningApp running) : IClassFixture<RunningApp>
     public async Task The_page_opens_only_for_people_with_a_role(string? user, HttpStatusCode expected)
     {
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/preferenze"); // The page of every role.
         if (user is not null)
         {
             request.Headers.Add(SimulatedAuthenticationHandler.HeaderName, user);

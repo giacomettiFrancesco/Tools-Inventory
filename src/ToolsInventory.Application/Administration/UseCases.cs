@@ -72,6 +72,11 @@ public sealed class SetRoleGroup(
         DirectoryGroup? group = null;
         if (sid is not null)
         {
+            if (WellKnownGroups.IsTooBroad(sid))
+            {
+                throw new BusinessRuleException("Questo gruppo contiene tutti gli utenti del dominio: scegli un gruppo specifico.");
+            }
+
             // The name comes from the directory, never from the browser.
             group = await directory.FindGroupAsync(sid, cancellationToken)
                 ?? throw new BusinessRuleException("Il gruppo non esiste più in Active Directory. Cercalo di nuovo.");
@@ -170,6 +175,18 @@ public sealed class ChangeConnection(
 
     private sealed class RefusedNow : Exception;
 }
+
+/// <summary>Every section of the panel says who has changed it last (brief §9).</summary>
+public sealed class ReadLastChange(ICaller caller, IAuditReader audit, IInstallationMonitor monitor)
+{
+    /// <returns>Null when it has never been changed. Also without the database, whose pages must work all the same.</returns>
+    public async Task<LastChange?> ExecuteAsync(string entity, string? entityId, CancellationToken cancellationToken)
+    {
+        caller.Demand(Operation.Administer);
+        return (await monitor.GetAsync(cancellationToken)).DatabaseAvailable ? await audit.LastChangeAsync(entity, entityId, cancellationToken) : null;
+    }
+}
+
 public sealed class SearchAudit(ICaller caller, IAuditReader audit)
 {
     public Task<PageOf<AuditRow>> ExecuteAsync(AuditFilter filter, int page, CancellationToken cancellationToken)
