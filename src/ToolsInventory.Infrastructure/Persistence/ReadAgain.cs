@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -20,6 +21,7 @@ internal sealed class ReadAgain(ExecutionStrategyDependencies dependencies) : IE
 
     /// <summary>"A severe error occurred on the current command": it has been closed in the middle of the answer.</summary>
     private const int Severe = 0;
+    private static readonly TimeSpan Instant = TimeSpan.FromMilliseconds(500);
     private readonly DbContext _context = dependencies.CurrentContext.Context;
 
     /// <summary>
@@ -34,11 +36,12 @@ internal sealed class ReadAgain(ExecutionStrategyDependencies dependencies) : IE
         var alone = RetriesOnFailure; // Before the operation opens the connection.
         for (var attempt = 1; ; attempt++)
         {
+            var start = Stopwatch.GetTimestamp();
             try
             {
                 return operation(_context, state);
             }
-            catch (Exception error) when (alone && MayBegin(attempt, error))
+            catch (Exception error) when (alone && MayBegin(attempt, error, start))
             {
                 // Another connection.
             }
@@ -52,11 +55,12 @@ internal sealed class ReadAgain(ExecutionStrategyDependencies dependencies) : IE
         var alone = RetriesOnFailure; // Before the operation opens the connection.
         for (var attempt = 1; ; attempt++)
         {
+            var start = Stopwatch.GetTimestamp();
             try
             {
                 return await operation(_context, state, cancellationToken);
             }
-            catch (Exception error) when (alone && MayBegin(attempt, error) && !cancellationToken.IsCancellationRequested)
+            catch (Exception error) when (alone && MayBegin(attempt, error, start) && !cancellationToken.IsCancellationRequested)
             {
                 // Another connection.
             }
@@ -64,7 +68,11 @@ internal sealed class ReadAgain(ExecutionStrategyDependencies dependencies) : IE
     }
 
     /// <summary>Only a connection that had been established: with SQL Server stopped, trying again would make everybody wait for longer.</summary>
-    private static bool MayBegin(int attempt, Exception error) => attempt < Attempts
-        && (error as SqlException ?? error.InnerException as SqlException) is { } cut && (cut.Class >= Closed || cut.Number == Severe)
-            && cut.ClientConnectionId != Guid.Empty;
+    private static bool MayBegin(int attempt, Exception error, long start) => attempt < Attempts && (error as SqlException ?? error.InnerException as SqlException) switch
+    {
+        { } cut => (cut.Class >= Closed || cut.Number == Severe) && cut.ClientConnectionId != Guid.Empty,
+        // Over the network the driver may notice an instant before sending: then it only says that the connection is not open. It uses
+        // the same exception when no connection becomes free, but only after having waited.
+        null => error is InvalidOperationException { Source: "Microsoft.Data.SqlClient" } && Stopwatch.GetElapsedTime(start) < Instant,
+    };
 }
