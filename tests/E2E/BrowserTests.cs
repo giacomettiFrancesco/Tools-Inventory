@@ -241,7 +241,7 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await page.GotoAsync("/export");
         await page.SelectOptionAsync("#aggiungi", "interval");
         await page.ClickAsync("button[value=aggiungi]");
-        Assert.True(await page.IsVisibleAsync("text=Da completare"));
+        Assert.True(await page.IsVisibleAsync("text=Non conta ancora: scrivi un valore")); // Not a mistake yet.
         await page.SelectOptionAsync("#o0", "Greater");
         Assert.False(await page.IsVisibleAsync("#w0")); // Only "between" has a second value.
         await page.FillAsync("#v0", "3");

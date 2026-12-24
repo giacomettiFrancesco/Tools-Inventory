@@ -213,7 +213,11 @@ public static class AuditText
             (nameof(Operation.Administer), "RoleMapping") => isNew ? "Gruppo assegnato a un ruolo" : isGone ? "Gruppo tolto da un ruolo" : "Cambio del gruppo di un ruolo",
             (nameof(Operation.Administer), "Setting") => row.EntityId switch
             {
-                "rules" => "Cambio delle regole", "mail" => "Cambio della posta", "documents" => "Cambio dei testi dei documenti", "connection" => "Cambio del database", _ => "Cambio delle impostazioni",
+                "rules" => "Cambio delle regole",
+                "mail" => "Cambio della posta",
+                "documents" => "Cambio dei testi dei documenti",
+                "connection" => "Cambio del database",
+                _ => "Cambio delle impostazioni",
             },
             (nameof(Operation.Administer), "Installation") when after.TryGetValue("MaintenanceOn", out var on) => on is { } state && Yes(state) == true ? "Inizio della manutenzione" : "Fine della manutenzione",
             (nameof(Operation.Administer), "Installation") => "Cambio del messaggio di manutenzione",
