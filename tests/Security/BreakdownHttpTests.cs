@@ -9,12 +9,14 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using ToolsInventory.DevAuth;
 using ToolsInventory.Infrastructure.Administration;
 using ToolsInventory.Infrastructure.Persistence;
 using ToolsInventory.Tests.Integration;
 using ToolsInventory.Web.Errors;
+using ToolsInventory.Web.Security;
 using Xunit;
 
 namespace ToolsInventory.Tests.Security;
@@ -127,6 +129,37 @@ public class BreakdownHttpTests
         {
             var status = ErrorMapping.StatusCodeFor(new DbUpdateException("Saving.", error));
             Assert.Equal((503, "Servizio non disponibile"), (status, ErrorMapping.Describe(status, error).Title));
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-10")]
+    public async Task With_the_event_log_of_windows_full_or_stopped_the_work_goes_on()
+    {
+        await using var site = await Site.StartAsync(Instrument +
+            "INSERT INTO app.Calibration (Id, InstrumentId, Date, InTolerance, Suitable, Origin, CreatedAt) VALUES (7, 1, '2026-01-01', 1, 1, 2, SYSUTCDATETIME());",
+            services: s => s.AddSingleton<ILoggerProvider, FullLog>());
+        Assert.Equal(HttpStatusCode.Forbidden, (await site.GetAsync("lettore", "/admin")).Status);
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", "/tarature/7/annulla", ("reason", "Prova"))).Status);
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("amministratore", "/admin/manutenzione", ("on", "true"))).Status);
+        Assert.Equal(3, site.Events.Count); // The log of the site has all of them.
+    }
+
+    /// <summary>As the one of Windows does when it cannot write.</summary>
+    private sealed class FullLog : ILoggerProvider, ILogger
+    {
+        public ILogger CreateLogger(string categoryName) => categoryName == SecurityEvents.Category ? this : NullLogger.Instance;
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            throw new System.ComponentModel.Win32Exception(1502, "The event log file is full.");
+
+        public void Dispose()
+        {
         }
     }
 
