@@ -97,12 +97,17 @@ public partial class HttpTests(RunningApp running) : IClassFixture<RunningApp>
         Assert.Equal(HttpStatusCode.Redirect, write.StatusCode);
         Assert.True(await ExistsAsync(text));
 
-        using var page = await SendAsync(HttpMethod.Get, "gestore");
-        var html = await page.Content.ReadAsStringAsync(Token);
-        Assert.Contains($"value=\"{text}\"", WebUtility.HtmlDecode(html), StringComparison.Ordinal);
-        // The page has its own script and images, never with this content.
-        Assert.DoesNotContain("<script>", html, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("<img src=x", html, StringComparison.OrdinalIgnoreCase);
+        await using var db = running.Database.NewContext();
+        var id = await db.Departments.Where(d => d.Name == text).Select(d => d.Id).SingleAsync(Token);
+        foreach (var (address, expected) in ((string, string)[])[(Page, $"<td>{text}</td>"), ($"{Page}?modifica={id}", $"value=\"{text}\"")])
+        {
+            using var page = await SendAsync(HttpMethod.Get, "gestore", address);
+            var html = await page.Content.ReadAsStringAsync(Token);
+            Assert.Contains(expected, WebUtility.HtmlDecode(html), StringComparison.Ordinal);
+            // The page has its own script and images, never with this content.
+            Assert.DoesNotContain("<script>", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("<img src=x", html, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     [Fact]
