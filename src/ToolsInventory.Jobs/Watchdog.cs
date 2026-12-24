@@ -20,6 +20,7 @@ internal sealed class Watchdog(string site, Uri address, IPAddress server, strin
 {
     private const int Attempts = 3;
     private const int EventId = 4011;
+    private const int StartedAgainEventId = 4012;
     private const int LogRetentionDays = 30;
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan Pause = TimeSpan.FromSeconds(5);
@@ -36,7 +37,7 @@ internal sealed class Watchdog(string site, Uri address, IPAddress server, strin
         if (disabled)
         {
             Run("start", "apppool", $"/apppool.name:{site}");
-            EventLog.WriteEntry(site, "Windows had disabled the application pool because its account could not sign in: started again.", EventLogEntryType.Warning, EventId);
+            EventLog.WriteEntry(site, "Windows had disabled the application pool because its account could not sign in: started again.", EventLogEntryType.Warning, StartedAgainEventId);
         }
 
         var last = "";

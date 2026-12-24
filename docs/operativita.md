@@ -392,7 +392,7 @@ Gli orari sono in UTC. `run` è l'esecuzione intera, `sync-people` l'allineament
 | Il server si riavvia | Il sito parte con Windows, prima del primo utente. L'attività pianificata recupera l'esecuzione saltata |
 | Il processo del sito si arresta | Riparte subito, anche se succede molte volte di seguito |
 | Il sito è attivo ma non risponde | L'attività `watch` lo prova ogni 5 minuti. Dopo tre tentativi a vuoto termina il processo, Windows ne avvia uno nuovo e resta l'evento 4011 |
-| All'avvio l'account del sito non riesce ad accedere, per esempio perché il server parte prima dei domain controller | Windows spegne il pool e lo lascia spento. L'attività `watch` lo riaccende, al più tardi dopo 5 minuti, e riprova finché ci riesce. Resta l'evento 4011 |
+| All'avvio l'account del sito non riesce ad accedere, per esempio perché il server parte prima dei domain controller | Windows spegne il pool e lo lascia spento. L'attività `watch` lo riaccende, al più tardi dopo 5 minuti, e riprova finché ci riesce. Ogni volta resta l'evento 4012 |
 | Il servizio web di Windows si arresta | Windows lo riavvia, con le impostazioni di ripristino che Setup aggiunge se mancano |
 | SQL Server si ferma | Le pagine dicono subito "Servizio non disponibile", il pannello resta aperto. Entro qualche secondo dal ritorno di SQL Server riprende tutto, senza riavvii |
 | Il database è in sola lettura, per esempio durante un ripristino | Si consulta tutto. Chi salva legge "Modifiche sospese" |
