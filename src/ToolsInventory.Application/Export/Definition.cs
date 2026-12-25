@@ -38,7 +38,12 @@ public sealed record ExportDefinition
     public ExportContent Content { get; init; } = ExportContent.Instruments;
 
     /// <summary>The same instruments as a page of the site, in the same order (FR-041).</summary>
-    public static ExportDefinition From(string title, InstrumentFilter filter, InstrumentSort sort, bool descending)
+    /// <param name="title">Title of the document.</param>
+    /// <param name="filter">What the page shows.</param>
+    /// <param name="sort">Order.</param>
+    /// <param name="descending">Reversed.</param>
+    /// <param name="today">A document has no "late": it has the loans to give back before this day.</param>
+    public static ExportDefinition From(string title, InstrumentFilter filter, InstrumentSort sort, bool descending, DateOnly today)
     {
         ArgumentNullException.ThrowIfNull(filter);
         var conditions = new List<FilterCondition>();
@@ -53,6 +58,11 @@ public sealed record ExportDefinition
         Add(FieldCatalog.Responsible, filter.Responsible.Select(Text));
         Add(FieldCatalog.Status, filter.Statuses.Select(s => s.ToString()));
         Add(FieldCatalog.Condition, filter.Conditions.Select(c => c.ToString()));
+        if (filter.LateLoans)
+        {
+            conditions.Add(new FilterCondition(FieldCatalog.LoanReturn, FilterOperator.Before, [Iso(today)]));
+        }
+
         if (filter is { DueFrom: { } from, DueTo: { } to })
         {
             conditions.Add(new FilterCondition(FieldCatalog.DueDate, FilterOperator.Between, [Iso(from), Iso(to)]));

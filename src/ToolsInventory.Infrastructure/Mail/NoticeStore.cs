@@ -22,11 +22,13 @@ public sealed class NoticeStore(InventoryDbContext db) : INoticeStore
                 r.Instrument.Condition,
                 r.Instrument.ConditionSince,
                 r.Instrument.ConditionNote,
+                r.LoanTo,
+                r.LoanReturn,
             }))
             .ToListAsync(cancellationToken);
         return
         [
-            .. items.Select(i => i.Condition.IsAway() ? i.Item with { Location = Labels.Place(i.Item.Location, i.Condition, i.ConditionSince, i.ConditionNote) } : i.Item)
+            .. items.Select(i => i.Condition.IsAway() ? i.Item with { Location = Labels.Place(i.Item.Location, i.Condition, i.ConditionSince, i.LoanTo, i.LoanReturn, i.ConditionNote) } : i.Item)
                 .Select(i => MailAddresses.IsValid(i.Address) ? i : i with { Address = null })
                 .OrderBy(i => i.DueDate ?? DateOnly.MaxValue).ThenBy(i => i.Code, StringComparer.OrdinalIgnoreCase),
         ];

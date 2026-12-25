@@ -32,6 +32,12 @@ public static class Display
     public static string Condition(InstrumentCondition condition, DateOnly? since) =>
         since is null ? Label(condition) : $"{Label(condition)} dal {Date(since)}";
 
+    /// <summary>Where an instrument that is away is: in prestito fino al 20/12/2026, or oltre il 20/12/2026 when it is late.</summary>
+    public static (string Text, string Level) Away(InstrumentCondition condition, DateOnly? since, DateOnly? loanReturn, DateOnly today) =>
+        loanReturn is null ? (Condition(condition, since), "warning")
+        : Loan.IsLate(loanReturn, today) ? ($"{Label(condition)} oltre il {Date(loanReturn)}", "error")
+        : ($"{Label(condition)} fino al {Date(loanReturn)}", "warning");
+
     /// <summary>Beside a number: 18 scaduti.</summary>
     public static string Label(InstrumentStatus status, int count) => Labels.Of(status, count);
 

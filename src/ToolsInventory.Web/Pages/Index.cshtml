@@ -50,6 +50,10 @@
             <partial name="_Counter" model="(address, status, all[status], false)" />
         }
     </div>
+    @if (Model.Summary.LateLoans is > 0 and var late)
+    {
+        <p class="ti-late"><a class="ti-status ti-status-error" href="/strumenti?ritardo=true">@Display.Count(late, "prestito", "prestiti") in ritardo</a> Il rientro previsto è passato.</p>
+    }
     @if (Model.Summary.Departments.Count > 0)
     {
         <div class="table-responsive">

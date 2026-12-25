@@ -246,6 +246,14 @@ namespace ToolsInventory.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(100)")
                         .UseCollation("Latin1_General_100_CI_AS");
 
+                    b.Property<DateOnly?>("LoanReturn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("LoanTo")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
                     b.Property<int>("LocationId")
                         .HasColumnType("int");
 

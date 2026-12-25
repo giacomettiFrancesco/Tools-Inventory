@@ -77,7 +77,7 @@ Per cosa l'applicativo chiede al dominio, cosa può e non può farvi, e le impos
 ### Nome, certificato e rete
 
 - Un nome DNS per il sito, non quello del server. Un indirizzo IP non va bene, perché Kerberos usa il nome.
-- Un certificato per quel nome, con chiave privata, nell'archivio **Personale** del computer. In alternativa un file PFX da importare con la procedura guidata. **Conserva il PFX**: importata così, la chiave non si può più esportare dal server.
+- Un certificato per quel nome, con chiave privata, nell'archivio **Personale** del computer. Va bene anche un wildcard: `*.example.invalid` vale per `strumenti.example.invalid`, non per `strumenti.sede.example.invalid` né per il nome breve `strumenti`. In alternativa un file PFX da importare con la procedura guidata. **Conserva il PFX**: importata così, la chiave non si può più esportare dal server.
 - Sui PC, il sito nella zona Intranet locale, con un criterio di gruppo `[DA VERIFICARE]`.
 
 | Direzione | Porte | Scopo |

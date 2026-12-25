@@ -23,7 +23,7 @@ internal static class LegacyExport
                 InstrumentCondition.OnLoan => "on_loan",
                 InstrumentCondition.Untraceable => "untraceable",
                 _ => "in_use",
-            }, $"{i.ConditionSince:yyyy-MM-dd}", i.ConditionNote, "", i.Notes))
+            }, $"{i.ConditionSince:yyyy-MM-dd}", i.ConditionNote, i.LoanTo, $"{i.LoanReturn:yyyy-MM-dd}", "", i.Notes))
             .Prepend(string.Join(';', LegacyFormat.InstrumentColumns)), cancellationToken);
 
         // The canonical format has no voided calibrations: the previous application did not have them either.

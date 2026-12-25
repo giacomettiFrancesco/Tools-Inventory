@@ -119,6 +119,58 @@ public class CardTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         await Assertions.Expect(due).ToHaveTextAsync("");
     }
 
+    [Theory]
+    [Trait("Req", "FR-003")]
+    [Trait("Req", "NFR-08")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_terms_of_a_loan_are_asked_only_for_a_loan(bool scripts)
+    {
+        var id = scripts ? 28 : 48;
+        await using (var db = running.Database.NewContext())
+        {
+            await db.Database.ExecuteSqlAsync($"UPDATE app.Instrument SET Condition = 1, ConditionSince = NULL, ConditionNote = NULL, LoanTo = NULL, LoanReturn = NULL WHERE Id = {id};", TestContext.Current.CancellationToken);
+        }
+
+        await using var context = await running.Browser.NewContextAsync(new()
+        {
+            BaseURL = running.Address,
+            JavaScriptEnabled = scripts,
+            ExtraHTTPHeaders = [KeyValuePair.Create(SimulatedAuthenticationHandler.HeaderName, "gestore")],
+        });
+        var page = await context.NewPageAsync();
+        await page.GotoAsync($"/strumenti/{id}#to");
+        await page.SelectOptionAsync("#to", "Untraceable");
+        await Assertions.Expect(page.Locator("#loanTo")).ToBeHiddenAsync();
+        await page.SelectOptionAsync("#to", "OnLoan");
+        await Assertions.Expect(page.Locator("#loanTo")).ToBeVisibleAsync();
+
+        // Without the borrower nothing is saved: the browser says it, or the server.
+        await page.ClickAsync("text=Salva la condizione");
+        await (scripts ? Assertions.Expect(page.Locator("#loanTo")).ToBeFocusedAsync() : Assertions.Expect(page.Locator("#condition-problem")).ToContainTextAsync("a chi"));
+        await page.FillAsync("#loanTo", "Cantiere Alfa");
+        await page.FillAsync("#since", "2026-01-10");
+        await page.FillAsync("#loanReturn", "2026-01-20");
+        await page.ClickAsync("text=Salva la condizione"); // Without a note.
+        await page.WaitForURLAsync($"**/strumenti/{id}?salvato=Condizione");
+        await Assertions.Expect(page.Locator(".ti-now-is")).ToContainTextAsync("In prestito oltre il 20/01/2026");
+        if (scripts)
+        {
+            await page.GotoAsync($"/strumenti/{id}#to");
+            var today = await page.InputValueAsync("#since");
+            await page.SelectOptionAsync("#to", "OnLoan");
+            await Assertions.Expect(page.Locator("#since")).ToHaveValueAsync("2026-01-10"); // Who extends it does not change when it began.
+            Assert.Empty(await BrowserTests.ViolationsAsync(page));
+            await page.SelectOptionAsync("#to", "InUse");
+            await Assertions.Expect(page.Locator("#since")).ToHaveValueAsync(today);
+            await page.GotoAsync("/strumenti?ritardo=true");
+            Assert.Empty(await BrowserTests.ViolationsAsync(page));
+            await page.GotoAsync("/");
+            await page.ClickAsync(".ti-late > a");
+            await page.WaitForURLAsync("**/strumenti?ritardo=true");
+        }
+    }
+
     [Fact]
     [Trait("Req", "FR-003")]
     [Trait("Req", "NFR-08")]

@@ -311,6 +311,7 @@ public sealed class ExportInstrumentCard(
                 ["Tipo", item.Type], ["Costruttore", instrument.Manufacturer], ["Modello", instrument.Model], ["Matricola", instrument.Serial],
                 ["Campo di misura", instrument.Range], ["Risoluzione", instrument.Resolution], ["Reparto", item.Department], ["Ubicazione", item.Location],
                 ["Responsabile", item.Responsible ?? Labels.Nobody], ["Condizione", instrument.ConditionSince is { } since ? $"{Labels.Of(instrument.Condition)} dal {since.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}" : Labels.Of(instrument.Condition)],
+                .. instrument.Condition == InstrumentCondition.OnLoan ? (IReadOnlyList<object?>[])[["In prestito a", item.LoanTo], ["Rientro previsto", item.LoanReturn]] : [],
                 ["Nota sulla condizione", instrument.ConditionNote],
                 ["Soggetto a taratura", instrument.SubjectToCalibration ? "Sì" : "No"],
                 ["Intervallo", instrument.IntervalMonths is { } months ? $"{months} mesi" : null], ["Note", instrument.Notes],

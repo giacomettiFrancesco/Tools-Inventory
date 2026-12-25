@@ -34,6 +34,9 @@ public sealed record InstrumentFilter
     public IReadOnlyList<InstrumentStatus> Statuses { get; init; } = [];
     public IReadOnlyList<InstrumentCondition> Conditions { get; init; } = [];
 
+    /// <summary>Only what is on loan and should already be back.</summary>
+    public bool LateLoans { get; init; }
+
     /// <summary>People by identifier; <see cref="Nobody"/> means without a responsible.</summary>
     public IReadOnlyList<int> Responsible { get; init; } = [];
 
@@ -65,6 +68,10 @@ public sealed record InstrumentListItem
     public required InstrumentStatus Status { get; init; }
     public required InstrumentCondition Condition { get; init; }
     public required DateOnly? ConditionSince { get; init; }
+
+    /// <summary>To whom it is lent and when it should be back. Null when it is not on loan.</summary>
+    public required string? LoanTo { get; init; }
+    public required DateOnly? LoanReturn { get; init; }
     public required DateOnly? DueDate { get; init; }
 }
 
@@ -128,6 +135,8 @@ public interface IInstrumentStore
 
     /// <summary>Every instrument, counted by department and status.</summary>
     Task<IReadOnlyList<DepartmentCount>> CountByDepartmentAsync(DateOnly today, CancellationToken cancellationToken);
+
+    Task<int> CountLateLoansAsync(DateOnly today, CancellationToken cancellationToken);
 
     /// <summary>The code of every instrument, with its type.</summary>
     Task<IReadOnlyList<(int TypeId, string Code)>> ListCodesAsync(CancellationToken cancellationToken);
@@ -196,7 +205,8 @@ public sealed record StatusTotals(IReadOnlyDictionary<InstrumentStatus, int> ByS
 
 /// <param name="All">The whole company.</param>
 /// <param name="Departments">By name. Those without instruments are not there.</param>
-public sealed record InstrumentSummary(StatusTotals All, IReadOnlyList<(int Id, string Name, StatusTotals Counts)> Departments);
+/// <param name="LateLoans">On loan, and they should already be back.</param>
+public sealed record InstrumentSummary(StatusTotals All, IReadOnlyList<(int Id, string Name, StatusTotals Counts)> Departments, int LateLoans);
 
 /// <summary>How the instruments of the whole company are, for the home page (brief §9).</summary>
 public sealed class SummariseInstruments(ICaller caller, IInstrumentStore store, IClock clock)
@@ -212,7 +222,8 @@ public sealed class SummariseInstruments(ICaller caller, IInstrumentStore store,
         return new InstrumentSummary(
             Totals(counts),
             [.. counts.GroupBy(c => (c.DepartmentId, c.Department)).OrderBy(d => d.Key.Department, StringComparer.CurrentCultureIgnoreCase)
-                .Select(d => (d.Key.DepartmentId, d.Key.Department, Totals(d)))]);
+                .Select(d => (d.Key.DepartmentId, d.Key.Department, Totals(d)))],
+            await store.CountLateLoansAsync(clock.Today, cancellationToken));
 
         static StatusTotals Totals(IEnumerable<DepartmentCount> counts) => new(counts.GroupBy(c => c.Status).ToDictionary(s => s.Key, s => s.Sum(c => c.Count)));
     }
@@ -461,6 +472,10 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
     }
 }
 
+/// <param name="To">To whom.</param>
+/// <param name="Return">When it should be back. Null when nobody knows.</param>
+public sealed record LoanTerms(string? To, DateOnly? Return);
+
 /// <summary>In use, on loan, retired...: always with a reason and a date. An instrument is never deleted (FR-003).</summary>
 public sealed class ChangeCondition(ICaller caller, IUnitOfWork unitOfWork, IInstrumentStore store, NotSuitableNotice notice, IClock clock, TimeProvider time)
 {
@@ -470,13 +485,14 @@ public sealed class ChangeCondition(ICaller caller, IUnitOfWork unitOfWork, IIns
     /// <param name="id">Instrument.</param>
     /// <param name="to">New condition.</param>
     /// <param name="since">Since when, also in the past. Null means today.</param>
-    /// <param name="reason">Reason, or note.</param>
+    /// <param name="reason">Reason, or note. A loan has its reason in the borrower: there it may be missing.</param>
+    /// <param name="loan">Only counts for a loan.</param>
     /// <param name="cancellationToken">Cancellation.</param>
-    public async Task ExecuteAsync(int id, InstrumentCondition to, DateOnly? since, string? reason, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(int id, InstrumentCondition to, DateOnly? since, string? reason, LoanTerms? loan, CancellationToken cancellationToken)
     {
         caller.Demand(Operation.ManageInstruments);
         var clean = reason?.Trim() ?? "";
-        if (clean.Length is 0 or > ReasonMaximumLength)
+        if (clean.Length > ReasonMaximumLength || (clean.Length == 0 && to != InstrumentCondition.OnLoan))
         {
             throw new BusinessRuleException($"Il motivo è obbligatorio e non può superare {ReasonMaximumLength} caratteri.");
         }
@@ -490,6 +506,14 @@ public sealed class ChangeCondition(ICaller caller, IUnitOfWork unitOfWork, IIns
         if (day > clock.Today || day < Oldest)
         {
             throw new BusinessRuleException(day > clock.Today ? "La data non può essere futura." : "Controlla l'anno.");
+        }
+
+        var (borrower, back) = to == InstrumentCondition.OnLoan ? Check(loan, day) : (null, null);
+        // The history only has words: the borrower and the return become part of them, and stay when the instrument is back.
+        var (note, history) = to == InstrumentCondition.OnLoan ? (clean.Length == 0 ? null : clean, Labels.Loan(borrower, back, clean)) : (clean, clean);
+        if (history.Length > ReasonMaximumLength)
+        {
+            throw new BusinessRuleException($"La nota è troppo lunga: per questo prestito non può superare {ReasonMaximumLength - (history.Length - clean.Length)} caratteri.");
         }
 
         await unitOfWork.RunAsync(
@@ -508,9 +532,9 @@ public sealed class ChangeCondition(ICaller caller, IUnitOfWork unitOfWork, IIns
                     throw new BusinessRuleException($"La data non può essere prima di quella della condizione attuale, {instrument.ConditionSince.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}. Se è quella a essere sbagliata, prima aggiornala.");
                 }
 
-                if ((instrument.Condition, instrument.ConditionSince, instrument.ConditionNote) == (to, day, clean))
+                if ((instrument.Condition, instrument.ConditionSince, instrument.ConditionNote, instrument.LoanTo, instrument.LoanReturn) == (to, day, note, borrower, back))
                 {
-                    throw new BusinessRuleException("Questa condizione è già registrata, con la stessa data e la stessa nota.");
+                    throw new BusinessRuleException("Questa condizione è già registrata, con gli stessi dati.");
                 }
 
                 store.Add(new InstrumentConditionChange
@@ -519,7 +543,7 @@ public sealed class ChangeCondition(ICaller caller, IUnitOfWork unitOfWork, IIns
                     From = instrument.Condition,
                     To = to,
                     Since = day,
-                    Reason = clean,
+                    Reason = history,
                     ChangedBy = caller.Name,
                     ChangedAt = time.GetUtcNow().UtcDateTime,
                 });
@@ -528,11 +552,26 @@ public sealed class ChangeCondition(ICaller caller, IUnitOfWork unitOfWork, IIns
                     id,
                     () =>
                     {
-                        (instrument.Condition, instrument.ConditionSince, instrument.ConditionNote) = (to, day, clean);
+                        (instrument.Condition, instrument.ConditionSince, instrument.ConditionNote) = (to, day, note);
+                        (instrument.LoanTo, instrument.LoanReturn) = (borrower, back);
                         return store.SaveAsync(token);
                     },
                     token);
             },
             cancellationToken);
+    }
+
+    private (string Borrower, DateOnly? Return) Check(LoanTerms? loan, DateOnly since)
+    {
+        var borrower = loan?.To?.Trim() ?? "";
+        if (borrower.Length is 0 or > Loan.BorrowerMaximumLength || borrower.Any(char.IsControl))
+        {
+            throw new BusinessRuleException($"Per un prestito scrivi a chi, con al massimo {Loan.BorrowerMaximumLength} caratteri.");
+        }
+
+        // Before today is fine: it may be written down when it is already late.
+        return loan?.Return is { } back && (back < since || back > clock.Today.AddYears(Loan.MaximumYears))
+            ? throw new BusinessRuleException(back < since ? "Il rientro non può essere prima dell'inizio del prestito." : "Controlla l'anno del rientro.")
+            : (borrower, loan?.Return);
     }
 }

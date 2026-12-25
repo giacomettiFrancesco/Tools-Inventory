@@ -45,7 +45,8 @@
         }
         @if (instrument.Condition.IsAway())
         {
-            <span class="ti-status ti-status-warning">@Display.Condition(instrument.Condition, instrument.ConditionSince)</span>
+            var (away, level) = Display.Away(instrument.Condition, instrument.ConditionSince, item.LoanReturn, Model.Today);
+            <span class="ti-status ti-status-@level">@away</span>
         }
     </div>
     @if (item.DueDate is { } due && Model.Calibrations.FirstOrDefault(c => c.Id == Model.CurrentCalibration)?.Date is { } from && from < due)
@@ -93,6 +94,14 @@
                 }
             </dd>
         </div>
+        @if (item.LoanTo is not null)
+        {
+            <div><dt>In prestito a</dt><dd>@item.LoanTo</dd></div>
+        }
+        @if (item.LoanReturn is not null)
+        {
+            <div><dt>In prestito dal</dt><dd>@Display.Date(instrument.ConditionSince)</dd></div>
+        }
         @* Where an instrument that is away has gone is already beside the status. *@
         <div>
             <dt>@(instrument.Condition.IsAway() ? "Nota sulla condizione" : "Condizione")</dt>
@@ -179,7 +188,7 @@
                     <div class="row g-3 mb-3">
                         <div class="col-sm-7">
                             <label class="form-label" for="to">Cambia in</label>
-                            <select class="form-select" id="to" name="to" required>
+                            <select class="form-select" id="to" name="to" required data-present="@instrument.Condition" data-since="@instrument.ConditionSince?.ToString("yyyy-MM-dd")">
                                 @foreach (var condition in InstrumentConditions.All.Where(c => c != instrument.Condition || c.IsAway()))
                                 {
                                     <option value="@condition" selected="@(condition == Model.To)">@Display.Label(condition)@(condition == instrument.Condition ? " (aggiorna)" : "")</option>
@@ -191,11 +200,23 @@
                             <input class="form-control" type="date" id="since" name="since" required min="1970-01-01" max="@Model.Today.ToString("yyyy-MM-dd")" value="@Model.Since.ToString("yyyy-MM-dd")" />
                         </div>
                     </div>
+                    @* Shown by the style sheet when a loan is chosen: it works without scripts too. *@
+                    <div class="row g-3 mb-3 ti-loan">
+                        <div class="col-sm-7">
+                            <label class="form-label" for="loanTo">In prestito a</label>
+                            <input class="form-control" id="loanTo" name="loanTo" maxlength="@Loan.BorrowerMaximumLength" value="@Model.LoanTo" aria-describedby="loan-help" />
+                            <div class="form-text" id="loan-help">Persona, reparto, cantiere o ditta.</div>
+                        </div>
+                        <div class="col-sm-5">
+                            <label class="form-label" for="loanReturn">Rientro previsto (facoltativo)</label>
+                            <input class="form-control" type="date" id="loanReturn" name="loanReturn" min="1970-01-01" value="@Model.LoanReturn?.ToString("yyyy-MM-dd")" />
+                        </div>
+                    </div>
                     <div class="mb-3">
-                        <label class="form-label" for="reason">Motivo o nota (obbligatorio)</label>
+                        <label class="form-label" for="reason">Motivo o nota</label>
                         @* After a refusal the page opens here, where the message is: the form is below the calibrations. *@
-                        <input class="form-control" id="reason" name="reason" maxlength="500" required value="@Model.Reason" autofocus="@(Model.Problem is not null)" aria-describedby="@(Model.Problem is null ? "reason-help" : "condition-problem reason-help")" />
-                        <div class="form-text" id="reason-help">Per un prestito: a chi, dove e quando rientra.</div>
+                        <input class="form-control" id="reason" name="reason" maxlength="500" value="@Model.Reason" autofocus="@(Model.Problem is not null)" aria-describedby="@(Model.Problem is null ? "reason-help" : "condition-problem reason-help")" />
+                        <div class="form-text" id="reason-help">Obbligatorio, tranne che per un prestito.</div>
                     </div>
                     <button class="btn btn-primary" type="submit">Salva la condizione</button>
                 </form>
@@ -222,4 +243,5 @@
 </div>
 @section Scripts {
     <script src="~/js/list.js" asp-append-version="true"></script>
+    <script src="~/js/condition.js" asp-append-version="true"></script>
 }

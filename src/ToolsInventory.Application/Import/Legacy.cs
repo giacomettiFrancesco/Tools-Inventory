@@ -18,14 +18,14 @@ public static class LegacyFormat
     public static IReadOnlyList<string> InstrumentColumns { get; } =
     [
         "legacy_id", "code", "description", "type", "manufacturer", "model", "serial", "range", "resolution", "department", "location", "interval_months",
-        "condition", "condition_since", "condition_note", "responsible_login", "notes",
+        "condition", "condition_since", "condition_note", "loan_to", "loan_return", "responsible_login", "notes",
     ];
 
     public static IReadOnlyList<string> CalibrationColumns { get; } =
         ["legacy_id", "instrument_legacy_id", "number", "date", "in_tolerance", "suitable", "operator_name", "notes", "due_date"];
 
     /// <summary>Added later: a file without them is still good.</summary>
-    public static IReadOnlyList<string> OptionalColumns { get; } = ["condition_since", "condition_note", "number"];
+    public static IReadOnlyList<string> OptionalColumns { get; } = ["condition_since", "condition_note", "loan_to", "loan_return", "number"];
 
     public static IReadOnlyList<string> DocumentColumns { get; } = ["calibration_legacy_id", "relative_path", "original_name"];
 
@@ -71,6 +71,8 @@ public sealed record LegacyInstrument
     public required InstrumentCondition Condition { get; init; }
     public required DateOnly? ConditionSince { get; init; }
     public required string? ConditionNote { get; init; }
+    public required string? LoanTo { get; init; }
+    public required DateOnly? LoanReturn { get; init; }
     public required string? ResponsibleLogin { get; init; }
     public required string? Notes { get; init; }
 }

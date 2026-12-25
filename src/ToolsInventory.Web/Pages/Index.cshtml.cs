@@ -11,7 +11,7 @@ public sealed class IndexModel(ICaller caller, ListOwnInstruments own, Summarise
     /// <summary>The first ones, so what concerns the whole company stays on the first screen. The others are in the list.</summary>
     public PageOf<InstrumentListItem> Own { get; private set; } = new([], 0, 1, 1);
 
-    public InstrumentSummary Summary { get; private set; } = new(new StatusTotals(new Dictionary<Domain.Instruments.InstrumentStatus, int>()), []);
+    public InstrumentSummary Summary { get; private set; } = new(new StatusTotals(new Dictionary<Domain.Instruments.InstrumentStatus, int>()), [], 0);
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {

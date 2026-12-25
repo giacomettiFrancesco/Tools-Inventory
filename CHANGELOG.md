@@ -2,6 +2,13 @@
 
 Le versioni sotto la 1.0 servono per le prove. La 1.0 arriva dopo quelle nel dominio, elencate in [docs/TODO-HW.md](docs/TODO-HW.md).
 
+## 0.25.0
+
+- Per un prestito si scrive **a chi** e, se si sa, il **rientro previsto**. La nota diventa facoltativa.
+- I prestiti in ritardo sono in evidenza negli elenchi e nella scheda. La pagina iniziale dice quanti sono e li apre.
+- Le due informazioni sono anche nell'export, nella scheda in PDF, nelle mail, nel registro delle modifiche e nel formato di import.
+- La pagina **Aspetto** dice dove si usa ogni colore.
+
 ## 0.24.1
 
 - Se si ripristina una copia del database fatta prima di un aggiornamento, la **Panoramica** e il monitoraggio lo segnalano e dicono come rimediare. Prima il sito risultava a posto e alcune pagine non si aprivano.

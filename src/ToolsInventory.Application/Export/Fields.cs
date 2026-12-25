@@ -52,6 +52,8 @@ public sealed record ExportRow
     public required InstrumentCondition Condition { get; init; }
     public required DateOnly? ConditionSince { get; init; }
     public required string? ConditionNote { get; init; }
+    public required string? LoanTo { get; init; }
+    public required DateOnly? LoanReturn { get; init; }
     public required bool SubjectToCalibration { get; init; }
     public required int? IntervalMonths { get; init; }
     public required DateOnly? FirstDueDate { get; init; }
@@ -97,6 +99,8 @@ public static class FieldCatalog
     public const string Condition = "condition";
     public const string ConditionSince = "conditionSince";
     public const string ConditionNote = "conditionNote";
+    public const string LoanTo = "loanTo";
+    public const string LoanReturn = "loanReturn";
     public const string Subject = "subject";
     public const string Interval = "interval";
     public const string FirstDueDate = "firstDueDate";
@@ -124,6 +128,8 @@ public static class FieldCatalog
         new(Condition, "Condizione", FieldKind.Choice, 18, r => Labels.Of(r.Condition), CanBeEmpty: false),
         new(ConditionSince, "Condizione dal", FieldKind.Date, 12, r => r.ConditionSince),
         new(ConditionNote, "Nota sulla condizione", FieldKind.Text, 30, r => r.ConditionNote),
+        new(LoanTo, "In prestito a", FieldKind.Text, 22, r => r.LoanTo),
+        new(LoanReturn, "Rientro previsto", FieldKind.Date, 12, r => r.LoanReturn),
         new(Subject, "Soggetto a taratura", FieldKind.Choice, 12, r => r.SubjectToCalibration ? "Sì" : "No", CanBeEmpty: false),
         new(Interval, "Intervallo (mesi)", FieldKind.Number, 11, r => r.IntervalMonths),
         new(FirstDueDate, "Prima scadenza", FieldKind.Date, 12, r => r.FirstDueDate),

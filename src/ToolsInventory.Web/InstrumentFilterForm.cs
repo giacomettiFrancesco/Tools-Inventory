@@ -69,6 +69,11 @@ public sealed record InstrumentFilterForm(
             yield return ($"Condizione: {Display.Label(condition).ToLowerInvariant()}", "condizione", condition.ToString());
         }
 
+        if (Filter.LateLoans)
+        {
+            yield return ("Prestito in ritardo", "ritardo", "true");
+        }
+
         static string Text(int id) => id.ToString(CultureInfo.InvariantCulture);
         static string Unknown(int id) => $"voce {Text(id)}, non più in elenco";
     }
@@ -84,6 +89,7 @@ public sealed record InstrumentFilterQuery
     public IReadOnlyList<int?>? Responsabile { get; init; }
     public IReadOnlyList<InstrumentStatus?>? Stato { get; init; }
     public IReadOnlyList<InstrumentCondition?>? Condizione { get; init; }
+    public bool Ritardo { get; init; }
 
     /// <summary>
     /// Far more than any page sends. Each value is shown with an address that repeats all the others, so the page grows with their square.
@@ -105,6 +111,7 @@ public sealed record InstrumentFilterQuery
         Responsible = Chosen(Responsabile),
         Statuses = Chosen(Stato),
         Conditions = Chosen(Condizione),
+        LateLoans = Ritardo,
     };
 
     private static IReadOnlyList<T> Chosen<T>(IReadOnlyList<T?>? values)

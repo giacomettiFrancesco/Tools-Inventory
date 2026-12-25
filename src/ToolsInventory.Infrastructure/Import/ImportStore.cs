@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using ToolsInventory.Application;
 using ToolsInventory.Application.Import;
+using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.People;
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Domain.Instruments;
@@ -91,6 +92,8 @@ public sealed class ImportStore(InventoryDbContext db, IPeopleStore peopleStore)
                 Condition = legacy.Condition,
                 ConditionSince = legacy.ConditionSince,
                 ConditionNote = legacy.ConditionNote,
+                LoanTo = legacy.LoanTo,
+                LoanReturn = legacy.LoanReturn,
             };
             db.Instruments.Add(instrument);
             ids.Add(instrument.Id);
@@ -103,7 +106,7 @@ public sealed class ImportStore(InventoryDbContext db, IPeopleStore peopleStore)
                     From = InstrumentCondition.InUse,
                     To = instrument.Condition,
                     Since = instrument.ConditionSince ?? DateOnly.FromDateTime(RomeTime.FromUtc(now)),
-                    Reason = instrument.ConditionNote ?? "Dal vecchio applicativo",
+                    Reason = Labels.Loan(legacy.LoanTo, legacy.LoanReturn, legacy.ConditionNote) is { Length: > 0 } reason ? reason : "Dal vecchio applicativo",
                     ChangedBy = author,
                     ChangedAt = now,
                 });

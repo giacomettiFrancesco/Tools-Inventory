@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using ToolsInventory.Application;
 using ToolsInventory.Domain.Instruments;
 using ToolsInventory.TestData;
 using ToolsInventory.Web;
@@ -211,17 +213,17 @@ public partial class InstrumentHttpTests
         var address = $"/strumenti/{id}?handler=Condition";
 
         Assert.Contains("futura", (await site.PostAsync("gestore", address, ("to", "OnLoan"), ("since", "2999-01-01"), ("reason", "x"))).Body, StringComparison.Ordinal);
-        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", address, ("to", "OnLoan"), ("since", "2026-10-05"), ("reason", "Cantiere Alfa"))).Status);
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", address, ("to", "OnLoan"), ("since", "2026-10-05"), ("loanTo", "Cantiere Alfa"))).Status);
         Assert.Contains("La data non è valida", (await site.PostAsync("gestore", address, ("to", "OnLoan"), ("since", "ieri"), ("reason", "x"))).Body, StringComparison.Ordinal);
-        Assert.Contains("già registrata", (await site.PostAsync("gestore", address, ("to", "OnLoan"), ("since", "2026-10-05"), ("reason", "Cantiere Alfa"))).Body, StringComparison.Ordinal);
+        Assert.Contains("già registrata", (await site.PostAsync("gestore", address, ("to", "OnLoan"), ("since", "2026-10-05"), ("loanTo", " Cantiere Alfa "))).Body, StringComparison.Ordinal);
         var tooEarly = await site.PostAsync("gestore", address, ("to", "Untraceable"), ("since", "2026-10-04"), ("reason", "x"));
         Assert.Contains("prima di quella della condizione attuale, 05/10/2026", tooEarly.Body, StringComparison.Ordinal);
         Assert.Matches("value=\"Untraceable\" selected", tooEarly.RawBody); // What was chosen stays chosen.
         // The same loan passes to somebody else.
-        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", address, ("to", "OnLoan"), ("since", "2026-11-02"), ("reason", "Cantiere Beta, rientra a gennaio"))).Status);
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", address, ("to", "OnLoan"), ("since", "2026-11-02"), ("loanTo", "Cantiere Beta"), ("reason", "Rientra a gennaio"))).Status);
 
         var card = await site.GetAsync("lettore", $"/strumenti/{id}");
-        Assert.All(["In prestito dal 02/11/2026", "Cantiere Beta, rientra a gennaio", "Da in uso a in prestito, dal 05/10/2026"], t => Assert.Contains(t, card.Body, StringComparison.Ordinal));
+        Assert.All(["In prestito dal 02/11/2026", "Cantiere Beta", "Rientra a gennaio", "A Cantiere Beta. Rientra a gennaio", "Da in uso a in prestito, dal 05/10/2026"], t => Assert.Contains(t, card.Body, StringComparison.Ordinal));
         foreach (var page in (string[])["/strumenti?condizione=OnLoan", "/scadenziario?mese=2030-02&condizione=OnLoan"])
         {
             var found = await site.GetAsync("lettore", page);
@@ -241,6 +243,91 @@ public partial class InstrumentHttpTests
 
         Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", address, ("to", "InUse"), ("reason", "Rientrato"))).Status);
         Assert.DoesNotContain("In prestito dal 02/11/2026", (await site.GetAsync("lettore", "/strumenti")).Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-003")]
+    [Trait("Req", "FR-060")]
+    public async Task A_loan_that_should_be_back_is_seen_everywhere_until_it_is_back()
+    {
+        await using var site = await StartAsync();
+        foreach (var code in (string[])["TARDI", "OGGI", "FERMO"])
+        {
+            await site.PostAsync("gestore", "/strumenti/nuovo", Form(("Code", code), ("FirstDueDate", "2030-02-28")));
+        }
+
+        await using var db = site.Database.NewContext();
+        var ids = await db.Instruments.ToDictionaryAsync(i => i.Code, i => i.Id, Token);
+        var today = DateOnly.FromDateTime(RomeTime.FromUtc(DateTime.UtcNow));
+        string Address(string code) => $"/strumenti/{ids[code]}?handler=Condition";
+        static string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        static string Shown(DateOnly day) => day.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        (string, string)[] Terms(string to, DateOnly back) => [("to", "OnLoan"), ("since", Iso(today.AddDays(-30))), ("loanTo", to), ("loanReturn", Iso(back))];
+
+        // What a loan does not accept. What was typed stays.
+        var refusals = new List<((string, string)[] Terms, string Expected)>
+        {
+            ([("to", "OnLoan"), ("reason", "x")], "scrivi a chi"),
+            ([("to", "OnLoan"), ("loanTo", new string('a', 101))], "al massimo 100 caratteri"),
+            ([("to", "OnLoan"), ("loanTo", "Cantiere Alfa"), ("loanReturn", "domani")], "La data del rientro non è valida"),
+            ([("to", "OnLoan"), ("loanTo", "Cantiere Alfa"), ("since", Iso(today.AddDays(-5))), ("loanReturn", Iso(today.AddDays(-6)))], "prima dell'inizio del prestito"),
+            ([("to", "OnLoan"), ("loanTo", "Cantiere Alfa"), ("loanReturn", "2999-01-01")], "Controlla l'anno del rientro"),
+            ([("to", "OnLoan"), ("loanTo", "Cantiere Alfa"), ("reason", new string('n', 500))], "La nota è troppo lunga: per questo prestito non può superare 483 caratteri"),
+        };
+        foreach (var (terms, expected) in refusals)
+        {
+            var refused = await site.PostAsync("gestore", Address("TARDI"), terms);
+            Assert.Equal(HttpStatusCode.OK, refused.Status);
+            Assert.Contains(expected, refused.Body, StringComparison.Ordinal);
+            Assert.Matches("value=\"OnLoan\" selected", refused.RawBody);
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await site.PostAsync("operatore", Address("TARDI"), Terms("Cantiere Alfa", today))).Status);
+        Assert.Empty(await db.ConditionChanges.ToListAsync(Token));
+        Assert.DoesNotContain("in ritardo", (await site.GetAsync("lettore", "/")).Body, StringComparison.Ordinal);
+
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", Address("TARDI"), Terms("Cantiere Alfa", today.AddDays(-1)))).Status);
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", Address("OGGI"), Terms("Cantiere Beta", today))).Status); // Today is still in time.
+
+        var list = await site.GetAsync("lettore", "/strumenti");
+        Assert.Contains($"In prestito oltre il {Shown(today.AddDays(-1))}", list.Body, StringComparison.Ordinal);
+        Assert.Contains($"In prestito fino al {Shown(today)}", list.Body, StringComparison.Ordinal);
+        Assert.Matches("ti-status-error ti-away\" title=\"A Cantiere Alfa\"", list.RawBody);
+        var home = await site.GetAsync("lettore", "/");
+        Assert.Contains("1 prestito in ritardo", home.Body, StringComparison.Ordinal);
+        Assert.Contains("href=\"/strumenti?ritardo=true\"", home.RawBody, StringComparison.Ordinal);
+        foreach (var page in (string[])["/strumenti?ritardo=true", "/scadenziario?mese=2030-02&ritardo=true"])
+        {
+            var late = await site.GetAsync("lettore", page);
+            Assert.Contains("TARDI", late.Body, StringComparison.Ordinal);
+            Assert.All(["OGGI", "FERMO"], code => Assert.DoesNotContain($">{code}</a>", late.RawBody, StringComparison.Ordinal));
+            Assert.Contains("Prestito in ritardo", late.Body, StringComparison.Ordinal); // The filter in use, that can be taken away.
+            Assert.Contains("<input type=\"hidden\" name=\"ritardo\" value=\"true\"", late.RawBody, StringComparison.Ordinal); // Filtering again keeps it.
+        }
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await site.GetAsync("lettore", "/strumenti?ritardo=forse")).Status);
+        var card = await site.GetAsync("gestore", $"/strumenti/{ids["TARDI"]}");
+        Assert.All(
+            [$"In prestito oltre il {Shown(today.AddDays(-1))}", "In prestito a", $"A Cantiere Alfa, rientro previsto il {Shown(today.AddDays(-1))}"],
+            text => Assert.Contains(text, card.Body, StringComparison.Ordinal));
+        Assert.Contains($"<dt>In prestito dal</dt><dd>{Shown(today.AddDays(-30))}</dd>", card.RawBody, StringComparison.Ordinal);
+        Assert.Matches("id=\"loanTo\"[^>]*value=\"Cantiere Alfa\"", card.RawBody); // To extend it there is only the date to change.
+
+        var log = Regex.Replace(Regex.Replace((await site.GetAsync("amministratore", "/admin/audit")).Body, "<[^>]+>", " "), @"\s+", " ");
+        Assert.All(["In prestito a: da (vuoto) a Cantiere Alfa", $"Rientro previsto: da (vuoto) a {Shown(today.AddDays(-1))}"], text => Assert.Contains(text, log, StringComparison.Ordinal));
+
+        // Extended, then back: nothing of the loan is left, except in the history.
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", Address("TARDI"), Terms("Cantiere Alfa", today.AddDays(10)))).Status);
+        Assert.DoesNotContain("in ritardo", (await site.GetAsync("lettore", "/")).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", Address("TARDI"), ("to", "InUse"), ("reason", "Rientrato"), ("loanTo", "Cantiere Alfa"), ("loanReturn", "boh"))).Status);
+        var back = await db.Instruments.AsNoTracking().SingleAsync(i => i.Code == "TARDI", Token);
+        Assert.Equal((InstrumentCondition.InUse, "Rientrato", null, null), (back.Condition, back.ConditionNote, back.LoanTo, back.LoanReturn));
+        Assert.Contains("A Cantiere Alfa, rientro previsto il", (await site.GetAsync("lettore", $"/strumenti/{ids["TARDI"]}")).Body, StringComparison.Ordinal);
+
+        // The version before this one changes the condition and leaves the terms where they are.
+        await db.Database.ExecuteSqlRawAsync("UPDATE app.Instrument SET Condition = 1, LoanTo = N'Avanzo', LoanReturn = '2020-01-01' WHERE Code = 'OGGI';", Token);
+        Assert.DoesNotContain("in ritardo", (await site.GetAsync("lettore", "/")).Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Avanzo", (await site.GetAsync("gestore", $"/strumenti/{ids["OGGI"]}")).RawBody, StringComparison.Ordinal);
     }
 
     [Fact]

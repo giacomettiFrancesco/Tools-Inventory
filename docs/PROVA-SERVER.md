@@ -110,7 +110,7 @@ Il database e il certificato restano: elimina `ToolsInventoryProva` da SQL Serve
 | 1 | Una VM Windows Server 2025 in dominio, dedicata alla prova | 2 processori, 8 GB, disco dati da 40 GB. Una seconda VM solo per provare il passaggio di server |
 | 2 | Due gMSA diversi, sito e processi, utilizzabili da quella VM | Quello dei processi con il diritto di accedere come processo batch |
 | 3 | Un nome DNS per il sito e lo SPN `HTTP/<nome>` sul gMSA del sito | Un nome nuovo, non quello della VM |
-| 4 | Un certificato per quel nome, con chiave privata | Emesso dalla CA aziendale, così i PC si fidano già |
+| 4 | Un certificato per quel nome, con chiave privata | Emesso dalla CA aziendale, così i PC si fidano già. Va bene anche un wildcard dello stesso livello |
 | 5 | Quattro gruppi di sicurezza: amministratori dell'applicativo, Lettore, Operatore, Gestore | Con almeno un utente di prova ciascuno |
 | 6 | Un'istanza SQL Server 2019 o successiva, con TCP/IP, porta fissa, certificato e SPN `MSSQLSvc` | Permessi di chi installa: [operativita.md](operativita.md), §3 |
 | 7 | Il sito nella zona Intranet dei PC di prova | Con un criterio di gruppo |

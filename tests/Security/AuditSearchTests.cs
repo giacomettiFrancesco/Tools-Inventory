@@ -32,7 +32,7 @@ public class AuditSearchTests
         await SucceedsAsync(site.PostAsync("gestore", "/strumenti/nuovo", ("Code", "CHI-041"), ("Description", "Chiave"), ("TypeId", "1"), ("DepartmentId", "1"), ("LocationId", "1"), ("SubjectToCalibration", "true"), ("IntervalMonths", "12")));
         await using var db = site.Database.NewContext();
         var id = await db.Instruments.Where(i => i.Code == "CHI-041").Select(i => i.Id).SingleAsync(Token);
-        await SucceedsAsync(site.PostAsync("gestore", $"/strumenti/{id}?handler=Condition", ("to", "OnLoan"), ("since", Iso(Today)), ("reason", "Cantiere Alfa")));
+        await SucceedsAsync(site.PostAsync("gestore", $"/strumenti/{id}?handler=Condition", ("to", "OnLoan"), ("since", Iso(Today)), ("loanTo", "Cantiere Alfa")));
         await SucceedsAsync(site.PostAsync("gestore", $"/strumenti/{id}/responsabile", ("sid", operatore)));
         await SucceedsAsync(site.PostAsync("gestore", "/strumenti/1/responsabile", ("sid", operatore)));
         var person = await db.People.Where(p => p.Sid == operatore).Select(p => p.Id).SingleAsync(Token);

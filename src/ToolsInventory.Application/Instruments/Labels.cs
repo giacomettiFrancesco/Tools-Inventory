@@ -59,9 +59,26 @@ public static class Labels
         _ => "Dismesso",
     };
 
-    /// <summary>Where to look for an instrument that is not in its place: Armadio 1, in prestito dal 05/10/2026 (Cantiere Alfa).</summary>
-    public static string Place(string location, InstrumentCondition condition, DateOnly? since, string? note) =>
-        $"{location}, {Of(condition).ToLowerInvariant()}{(since is { } day ? $" dal {day.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}" : "")}{(note is null ? "" : $" ({note})")}";
+    /// <summary>Where to look for an instrument that is not in its place: Armadio 1, in prestito dal 05/10/2026 a Cantiere Alfa, rientro previsto il 20/12/2026 (nota).</summary>
+    public static string Place(string location, InstrumentCondition condition, DateOnly? since, string? loanTo, DateOnly? loanReturn, string? note) =>
+        $"{location}, {Of(condition).ToLowerInvariant()}{(since is { } day ? $" dal {Day(day)}" : "")}{(loanTo is null ? "" : $" a {loanTo}")}{(loanReturn is { } back ? $", {Return(back)}" : "")}{(note is null ? "" : $" ({note})")}";
+
+    /// <summary>A loan as the reason of a change of condition: A Cantiere Alfa, rientro previsto il 20/12/2026. Nota.</summary>
+    public static string Loan(string? to, DateOnly? back, string? note)
+    {
+        var terms = (to, back) switch
+        {
+            (null, null) => null,
+            (null, { } day) => $"R{Return(day)[1..]}",
+            (_, null) => $"A {to}",
+            (_, { } day) => $"A {to}, {Return(day)}",
+        };
+        return string.Join(". ", new[] { terms, note }.Where(part => !string.IsNullOrEmpty(part)));
+    }
+
+    private static string Return(DateOnly day) => $"rientro previsto il {Day(day)}";
+
+    private static string Day(DateOnly day) => day.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
 
     public static string Of(InstrumentSort sort) => sort switch
     {

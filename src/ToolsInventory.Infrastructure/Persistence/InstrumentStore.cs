@@ -31,7 +31,7 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
 
         var window = await PanelSettingsStore.DueSoonDaysAsync(db, cancellationToken);
         var status = ParameterSwap.Compose(InstrumentQueries.Facts, StatusRule.Status(today, window));
-        var query = Apply(db.WithFacts(), filter, status);
+        var query = Apply(db.WithFacts(), filter, today, status);
         var total = await query.CountAsync(cancellationToken);
         var number = Math.Clamp(page, 1, Math.Max(1, (total + SearchInstruments.PageSize - 1) / SearchInstruments.PageSize));
         var items = await Order(query, sort, descending, status)
@@ -44,7 +44,7 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
     {
         ArgumentNullException.ThrowIfNull(filter);
         var status = await StatusAsync(today, cancellationToken);
-        return await Apply(db.WithFacts(), filter, status).GroupBy(status)
+        return await Apply(db.WithFacts(), filter, today, status).GroupBy(status)
             .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, cancellationToken);
     }
 
@@ -54,6 +54,8 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
                 today, await PanelSettingsStore.DueSoonDaysAsync(db, cancellationToken), (r, status, due) => new { r.Instrument.DepartmentId, r.DepartmentName, Status = status }))
             .GroupBy(i => new { i.DepartmentId, i.DepartmentName, i.Status }).Select(g => new DepartmentCount(g.Key.DepartmentId, g.Key.DepartmentName, g.Key.Status, g.Count())).ToListAsync(cancellationToken);
 
+    public Task<int> CountLateLoansAsync(DateOnly today, CancellationToken cancellationToken) => db.Instruments.CountAsync(Loan.Late(today), cancellationToken);
+
     public async Task<IReadOnlyList<(int TypeId, string Code)>> ListCodesAsync(CancellationToken cancellationToken) =>
         [.. (await db.Instruments.Select(i => new { i.TypeId, i.Code }).ToListAsync(cancellationToken)).Select(i => (i.TypeId, i.Code))];
 
@@ -62,7 +64,7 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
         ArgumentNullException.ThrowIfNull(filter);
         // The month as a single number, so there is one value to group by.
         var month = ParameterSwap.Compose(Due, d => (d!.Value.Year * 12) + d.Value.Month - 1);
-        var months = await Apply(db.WithFacts(), filter, await StatusAsync(today, cancellationToken))
+        var months = await Apply(db.WithFacts(), filter, today, await StatusAsync(today, cancellationToken))
             .Where(ParameterSwap.Compose(Due, d => d != null)).GroupBy(month)
             .Select(g => new { g.Key, Count = g.Count() }).ToListAsync(cancellationToken);
         return [.. months.OrderBy(m => m.Key).Select(m => new MonthCount(new DateOnly(m.Key / 12, (m.Key % 12) + 1, 1), m.Count))];
@@ -109,7 +111,7 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
     public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
 
     private static IQueryable<InstrumentRow> Apply(
-        IQueryable<InstrumentRow> query, InstrumentFilter filter, Expression<Func<InstrumentRow, InstrumentStatus>> status)
+        IQueryable<InstrumentRow> query, InstrumentFilter filter, DateOnly today, Expression<Func<InstrumentRow, InstrumentStatus>> status)
     {
         if (!string.IsNullOrWhiteSpace(filter.Text))
         {
@@ -147,6 +149,11 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
         if (filter.Conditions.Count > 0)
         {
             query = query.Where(r => filter.Conditions.Contains(r.Instrument.Condition));
+        }
+
+        if (filter.LateLoans)
+        {
+            query = query.Where(ParameterSwap.Compose((InstrumentRow r) => r.Instrument, Loan.Late(today)));
         }
 
         if (filter.DueFrom is { } from)
@@ -204,6 +211,8 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
         Status = status,
         Condition = r.Instrument.Condition,
         ConditionSince = r.Instrument.ConditionSince,
+        LoanTo = r.LoanTo,
+        LoanReturn = r.LoanReturn,
         DueDate = due,
     };
 }

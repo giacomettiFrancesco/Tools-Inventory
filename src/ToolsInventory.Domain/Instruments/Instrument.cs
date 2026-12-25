@@ -30,8 +30,14 @@ public sealed class Instrument
     /// <summary>Since when. Null if the condition has never changed.</summary>
     public DateOnly? ConditionSince { get; set; }
 
-    /// <summary>Reason of the last change. For a loan: to whom, and until when.</summary>
+    /// <summary>Reason of the last change.</summary>
     public string? ConditionNote { get; set; }
+
+    /// <summary>To whom it is lent. To be read through <see cref="Loan"/>.</summary>
+    public string? LoanTo { get; set; }
+
+    /// <summary>When it should be back. To be read through <see cref="Loan"/>.</summary>
+    public DateOnly? LoanReturn { get; set; }
 
     /// <summary>Identifier in the previous application, for instruments that were imported.</summary>
     public string? LegacyId { get; init; }

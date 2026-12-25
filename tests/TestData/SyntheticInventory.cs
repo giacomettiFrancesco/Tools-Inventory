@@ -82,6 +82,12 @@ public sealed class SyntheticInventory
             if (instrumentList[^1] is { Condition: not InstrumentCondition.InUse } changed)
             {
                 (changed.ConditionSince, changed.ConditionNote) = (ReferenceDate.AddDays(-(id % 400)), string.Create(CultureInfo.InvariantCulture, $"Cantiere {id % 7}"));
+                if (changed.Condition == InstrumentCondition.OnLoan)
+                {
+                    // Some without a return, some late, one or more on the very day.
+                    changed.LoanTo = string.Create(CultureInfo.InvariantCulture, $"Reparto {id % 5}");
+                    changed.LoanReturn = id % 3 == 1 ? null : ReferenceDate.AddDays((id / 20 % 21) - 10);
+                }
             }
 
             Describe(instrumentList[^1], details);

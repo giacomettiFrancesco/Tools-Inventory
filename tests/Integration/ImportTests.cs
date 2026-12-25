@@ -355,6 +355,36 @@ public sealed class ImportTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "FR-050")]
+    public async Task The_terms_of_a_loan_are_imported_only_for_what_is_on_loan()
+    {
+        async Task WriteAsync(params string[] rows) => await File.WriteAllTextAsync(
+            Path.Combine(_folder, "instruments.csv"),
+            Instruments.Replace("condition;", "condition;condition_since;condition_note;loan_to;loan_return;", StringComparison.Ordinal)
+                + string.Join('\n', rows.Select((row, n) => $"{n + 1};L-{n + 1};Calibro;Calibro;;;;;;Officina;Armadio;12;{row};;")), Token);
+        await File.WriteAllTextAsync(Path.Combine(_folder, "documents.csv"), Documents, Token);
+        await File.WriteAllTextAsync(Path.Combine(_folder, "calibrations.csv"), Calibrations + GoodCalibration, Token);
+
+        await WriteAsync(
+            "on_loan;2026-10-05;;Cantiere Alfa;domani", "on_loan;2026-10-05;;Cantiere Alfa;2999-01-01", $"on_loan;2026-10-05;;{new string('a', 101)};",
+            $"on_loan;2026-10-05;{new string('n', 490)};Cantiere Alfa;2026-12-20");
+        Assert.Equal(
+            [(2, "loan_return"), (3, "loan_return"), (4, "loan_to"), (5, "condition_note")],
+            (await ImportAsync(trial: true)).Problems.Where(p => p is { IsBlocking: true, File: "instruments.csv" }).Select(p => (p.Line ?? 0, p.Column ?? "")));
+
+        await WriteAsync("on_loan;2026-10-05;Con custodia;Cantiere Alfa;2026-12-20", "on_loan;2026-10-05;;;2026-12-20", "in_use;;;Cantiere Beta;2026-12-20");
+        var problem = Assert.Single((await ImportAsync(trial: false)).Problems);
+        Assert.Equal((false, 4, "loan_to"), (problem.IsBlocking, problem.Line, problem.Column));
+
+        await using var db = _database.NewContext();
+        DateOnly? back = new DateOnly(2026, 12, 20);
+        Assert.Equal([("Cantiere Alfa", back), (null, back), (null, null)], (await db.Instruments.OrderBy(i => i.Code).ToListAsync(Token)).Select(i => (i.LoanTo, i.LoanReturn)));
+        Assert.Equal(
+            ["A Cantiere Alfa, rientro previsto il 20/12/2026. Con custodia", "Rientro previsto il 20/12/2026"],
+            (await db.ConditionChanges.ToListAsync(Token)).OrderBy(c => c.InstrumentId).Select(c => c.Reason));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-050")]
     public async Task Numbers_and_conditions_of_the_previous_application_are_kept()
     {
         await File.WriteAllTextAsync(Path.Combine(_folder, "instruments.csv"),
@@ -370,6 +400,7 @@ public sealed class ImportTests : IAsyncLifetime
             Assert.Equal((InstrumentCondition.OnLoan, new DateOnly(2026, 10, 5), "Cantiere Alfa"), (instrument.Condition, instrument.ConditionSince, instrument.ConditionNote));
             var change = await db.ConditionChanges.SingleAsync(Token); // The loan stays in the history when the instrument comes back.
             Assert.Equal((InstrumentCondition.InUse, InstrumentCondition.OnLoan, new DateOnly(2026, 10, 5), "Cantiere Alfa"), (change.From, change.To, change.Since, change.Reason));
+            Assert.Equal((null, null), (instrument.LoanTo, instrument.LoanReturn));
             Assert.Equal([null, 7], await db.Calibrations.Select(c => c.Number).Order().ToListAsync(Token));
         }
 

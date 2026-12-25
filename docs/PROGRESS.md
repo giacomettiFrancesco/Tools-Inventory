@@ -85,9 +85,11 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 
 **Lavori rimasti nei documenti:** chiusi sul branch `fix/leftovers`, versione 0.24.1. Schema non adatto segnalato (DEC-140), confronto visivo di pagine e PDF (DEC-141), logo danneggiato provato. Ciò che resta dipende dal dominio ([TODO-HW.md](TODO-HW.md)) o da risposte del committente ([DOMANDE.md](DOMANDE.md)).
 
+**Prestiti:** scritti sul branch `feat/loans`, versione 0.25.0 (DEC-142, DEC-143). A chi e rientro previsto, con i ritardi in evidenza. Una prova installa su IIS con un certificato wildcard.
+
 **Prova su un server:** la guida è in [PROVA-SERVER.md](PROVA-SERVER.md), con e senza dominio.
 
-**Prossimo passo:** le risposte del committente a D16, D19 e D20 in [DOMANDE.md](DOMANDE.md), prima dell'import definitivo.
+**Prossimo passo:** la prova nel dominio, e le risposte del committente a D16, D19 e D20 in [DOMANDE.md](DOMANDE.md), prima dell'import definitivo.
 
 Verificato il 23/12/2026: `scripts/verify` verde anche su un clone pulito in modalità CI, su Windows. Verifica indipendente di §13.3 fatta lo stesso giorno sulla pull request n. 1: 2 difetti seri e 12 minori. Corretti tutti tranne uno, la disinstallazione che non distingue ciò che Setup ha creato: si chiude con il diario del blocco 1b.
 

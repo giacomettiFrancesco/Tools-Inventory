@@ -1,4 +1,5 @@
 using System.Globalization;
+using ToolsInventory.Application.Instruments;
 using ToolsInventory.Domain.Calibrations;
 using ToolsInventory.Domain.Instruments;
 
@@ -72,6 +73,10 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
                 row.Block("code", $"Il codice {code} è già usato nell'archivio da uno strumento che non viene da questa riga.");
             }
 
+            var condition = row.OneOf("condition", ("in_use", InstrumentCondition.InUse), ("in_calibration", InstrumentCondition.InCalibration), ("on_loan", InstrumentCondition.OnLoan),
+                ("untraceable", InstrumentCondition.Untraceable), ("out_of_service", InstrumentCondition.OutOfService), ("retired", InstrumentCondition.Retired));
+            var note = row.Text("condition_note", Instrument.ConditionNoteMaximumLength);
+            var (borrower, back) = Loan(row, condition, note);
             var instrument = new LegacyInstrument
             {
                 Line = line.Number,
@@ -87,10 +92,11 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
                 Department = row.Text("department", Department.NameMaximumLength, required: true) ?? "",
                 Location = row.Text("location", Department.NameMaximumLength, required: true) ?? "",
                 IntervalMonths = row.Interval("interval_months"),
-                Condition = row.OneOf("condition", ("in_use", InstrumentCondition.InUse), ("in_calibration", InstrumentCondition.InCalibration), ("on_loan", InstrumentCondition.OnLoan),
-                    ("untraceable", InstrumentCondition.Untraceable), ("out_of_service", InstrumentCondition.OutOfService), ("retired", InstrumentCondition.Retired)),
+                Condition = condition,
                 ConditionSince = row.PastDate("condition_since", today, Oldest),
-                ConditionNote = row.Text("condition_note", Instrument.ConditionNoteMaximumLength),
+                ConditionNote = note,
+                LoanTo = borrower,
+                LoanReturn = back,
                 ResponsibleLogin = row.Text("responsible_login", PersonMaximumLength),
                 Notes = row.Text("notes", Instrument.NotesMaximumLength, oneLine: false),
             };
@@ -101,6 +107,29 @@ public sealed class ImportAnalysis(ILegacySource source, IImportStore store, IPe
         }
 
         return found;
+    }
+
+    /// <summary>The terms of a loan. Of an instrument that is not on loan they are what is left of an old one.</summary>
+    private (string? Borrower, DateOnly? Return) Loan(Row row, InstrumentCondition condition, string? note)
+    {
+        var (borrower, back) = (row.Text("loan_to", Domain.Instruments.Loan.BorrowerMaximumLength), row.Date("loan_return"));
+        if (back < Oldest || back > today.AddYears(Domain.Instruments.Loan.MaximumYears))
+        {
+            row.Block("loan_return", "Controlla l'anno.");
+        }
+
+        if (condition != InstrumentCondition.OnLoan && (borrower is not null || back is not null))
+        {
+            row.Warn(borrower is not null ? "loan_to" : "loan_return", "Lo strumento non è in prestito: il dato non viene importato.");
+            return (null, null);
+        }
+
+        if (Labels.Loan(borrower, back, note).Length > Instrument.ConditionNoteMaximumLength)
+        {
+            row.Block("condition_note", $"Con i dati del prestito supera {Instrument.ConditionNoteMaximumLength} caratteri.");
+        }
+
+        return (borrower, back);
     }
 
     private List<LegacyCalibration> ReadCalibrations(List<LegacyLine> lines, ImportFacts facts, List<LegacyInstrument> instruments)
