@@ -6,6 +6,10 @@
     {
         <input type="hidden" name="@name" value="@value" />
     }
+    @if (Model.Filter.LateLoans)
+    {
+        <input type="hidden" name="ritardo" value="true" />
+    }
     <div>
         <label class="form-label" for="testo">Cerca</label>
         <input class="form-control" id="testo" name="testo" value="@Model.Filter.Text" maxlength="100" placeholder="Es. calibro 150" title="Parole o parti di parola, in qualsiasi ordine: cerca in codice, descrizione, matricola, costruttore, modello, campo di misura e tipo. * vale per qualsiasi testo" />

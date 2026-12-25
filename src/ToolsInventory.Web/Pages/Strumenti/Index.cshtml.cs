@@ -43,6 +43,7 @@ public sealed class IndexModel(SearchInstruments search, InstrumentFilters filte
         responsabile = Form.Filter.Responsible,
         stato = Form.Filter.Statuses,
         condizione = Form.Filter.Conditions,
+        ritardo = Form.Filter.LateLoans ? "true" : null,
         ordine = sort == InstrumentSort.Code ? (InstrumentSort?)null : sort,
         inverso = descending ? "true" : null,
         pagina = page == 1 ? (int?)null : page,

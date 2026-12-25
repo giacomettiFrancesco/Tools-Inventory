@@ -13,6 +13,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Compile Include="../Integration/InventoryDatabase.cs" />
+    <Compile Include="../Integration/References.cs" />
     <Compile Include="../Integration/TestCaller.cs" />
     <ProjectReference Include="../../src/ToolsInventory.DevAuth/ToolsInventory.DevAuth.csproj" />
     <ProjectReference Include="../TestData/ToolsInventory.TestData.csproj" />

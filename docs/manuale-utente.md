@@ -42,7 +42,7 @@ Lo stato si calcola da solo, ogni volta che apri una pagina. Nessuno lo scrive a
 
 I 30 giorni sono il valore iniziale. L'Amministratore può cambiarlo.
 
-Uno strumento **in taratura**, **in prestito** o **non rintracciabile** ha lo stato che avrebbe se fosse al suo posto: la scadenza conta lo stesso. Accanto allo stato si legge dove si trova e da quando.
+Uno strumento **in taratura**, **in prestito** o **non rintracciabile** ha lo stato che avrebbe se fosse al suo posto: la scadenza conta lo stesso. Accanto allo stato si legge dove si trova e da quando. Di un prestito si legge fino a quando; se il rientro previsto è passato, la scritta è rossa: **In prestito oltre il**.
 
 La **prossima scadenza** è la data dell'ultima taratura valida più l'intervallo in mesi. Se quel giorno non esiste, vale l'ultimo del mese: 31 agosto più 6 mesi dà 28 febbraio. Il giorno della scadenza lo strumento è ancora **In scadenza**; diventa **Scaduto** il giorno dopo.
 
@@ -53,6 +53,8 @@ La **prossima scadenza** è la data dell'ultima taratura valida più l'intervall
 1. Apri la pagina iniziale, con un clic sul logo.
 2. **Tutti gli strumenti** dice quanti sono in tutta l'azienda, con cinque numeri: **Validi**, **In scadenza**, **Scaduti**, **Non idonei**, **Da tarare**. Sotto, gli stessi numeri per reparto.
 3. Fai clic su un numero per aprire l'elenco.
+
+Se qualche prestito doveva già essere rientrato, sotto i numeri compare **prestiti in ritardo**: fai clic per vedere quali.
 
 Se sei responsabile di qualche strumento, in cima trovi **I miei strumenti**: i cinque più urgenti, e **Vedi tutti**.
 
@@ -70,7 +72,7 @@ Se sei solo Amministratore, il sito si apre sul pannello.
 4. Per ordinare, fai clic sul titolo di una colonna. Un secondo clic inverte l'ordine.
 5. Sopra e sotto la tabella ci sono i numeri di pagina: la prima, l'ultima e quelle vicine.
 
-Per vedere solo gli strumenti che sono al loro posto, scegli la condizione **In uso**. Per l'elenco dei prestiti scegli **In prestito**: l'export può avere anche le colonne **Condizione dal** e **Nota sulla condizione**.
+Per vedere solo gli strumenti che sono al loro posto, scegli la condizione **In uso**. Per l'elenco dei prestiti scegli **In prestito**: l'export può avere anche le colonne **In prestito a**, **Rientro previsto**, **Condizione dal** e **Nota sulla condizione**.
 
 I filtri in uso compaiono sotto i campi: fai clic su uno per togliere solo quello. **Azzera** li toglie tutti. In **Responsabile**, la voce **Nessuno** trova gli strumenti non assegnati; **Nessuno, o persona non più attiva** aggiunge quelli di persone il cui account non funziona più.
 
@@ -177,7 +179,8 @@ Se intanto un collega ha modificato lo stesso strumento, un avviso ti dice che n
 
 1. Nella scheda, accanto a **Condizione** o a **Nota sulla condizione**, premi **Cambia**. Scegli la nuova condizione in **Cambia in**.
 2. In **Dal** correggi la data, se il cambio è avvenuto prima di oggi.
-3. Scrivi il **Motivo o nota** e premi **Salva la condizione**. Per un prestito scrivi a chi, dove e quando rientra.
+3. Per un prestito scrivi a chi in **In prestito a** e, se lo sai, il **Rientro previsto**. Il giorno del rientro il prestito è ancora in tempo.
+4. Scrivi il **Motivo o nota**, facoltativo per un prestito, e premi **Salva la condizione**.
 
 | Condizione | Scadenza e promemoria |
 |---|---|
@@ -185,7 +188,7 @@ Se intanto un collega ha modificato lo stesso strumento, un avviso ti dice che n
 | **In taratura**, **In prestito**, **Non rintracciabile** | Sì: lo strumento resta nello scadenziario |
 | **Fuori servizio**, **Dismesso** | No |
 
-Se un prestito passa a un altro o si allunga, scegli di nuovo **In prestito (aggiorna)** con la nuova nota. Al rientro scegli **In uso**. La scheda conserva tutti i passaggi. Il programma non gestisce prenotazioni.
+Se un prestito passa a un altro o si allunga, scegli di nuovo **In prestito (aggiorna)**: i dati di prima sono già scritti, cambia quelli nuovi. Al rientro scegli **In uso**. La scheda conserva tutti i passaggi. Il programma non gestisce prenotazioni.
 
 Uno strumento non si elimina mai: si dismette. Resta consultabile e può tornare in uso. Su uno strumento dismesso non si registrano tarature.
 

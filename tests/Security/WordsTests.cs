@@ -83,7 +83,7 @@ public class WordsTests
     public async Task After_an_action_the_page_says_what_has_been_done_and_how_the_instrument_is(string firstDue, string box, string state, string heading)
     {
         await using var site = await StartAsync($"UPDATE app.Instrument SET FirstDueDate = {firstDue};");
-        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", "/strumenti/1?handler=Condition", ("to", "OnLoan"), ("since", "2026-12-01"), ("reason", "Cantiere"))).Status);
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("gestore", "/strumenti/1?handler=Condition", ("to", "OnLoan"), ("since", "2026-12-01"), ("loanTo", "Cantiere"))).Status);
         var card = await site.GetAsync("gestore", "/strumenti/1?salvato=Condizione");
         Assert.Equal((box, $"CAL-1 è in prestito dal 01/12/2026. {state}"), Message(card));
         Assert.Contains(heading, card.Body[..card.Body.IndexOf("alert-", StringComparison.Ordinal)], StringComparison.Ordinal);

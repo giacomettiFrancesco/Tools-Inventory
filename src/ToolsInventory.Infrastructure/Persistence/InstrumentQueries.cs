@@ -17,6 +17,10 @@ public sealed class InstrumentRow
     public required string? ResponsibleName { get; init; }
     public required AccountState? ResponsibleState { get; init; }
     public required string? ResponsibleMail { get; init; }
+
+    /// <summary>Null when the instrument is not on loan, whatever is left in its columns: see <see cref="Loan"/>.</summary>
+    public required string? LoanTo { get; init; }
+    public required DateOnly? LoanReturn { get; init; }
 }
 
 public static class InstrumentQueries
@@ -69,6 +73,8 @@ public static class InstrumentQueries
                 ResponsibleName = person == null ? null : person.DisplayName,
                 ResponsibleState = person == null ? null : person.AccountState,
                 ResponsibleMail = person == null ? null : person.Mail,
+                LoanTo = i.Condition == InstrumentCondition.OnLoan ? i.LoanTo : null,
+                LoanReturn = i.Condition == InstrumentCondition.OnLoan ? i.LoanReturn : null,
                 Facts = new CalibrationFacts
                 {
                     Condition = i.Condition,

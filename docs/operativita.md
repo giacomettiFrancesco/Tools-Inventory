@@ -77,7 +77,7 @@ Per cosa l'applicativo chiede al dominio, cosa può e non può farvi, e le impos
 ### Nome, certificato e rete
 
 - Un nome DNS per il sito, non quello del server. Un indirizzo IP non va bene, perché Kerberos usa il nome.
-- Un certificato per quel nome, con chiave privata, nell'archivio **Personale** del computer. In alternativa un file PFX da importare con la procedura guidata. **Conserva il PFX**: importata così, la chiave non si può più esportare dal server.
+- Un certificato per quel nome, con chiave privata, nell'archivio **Personale** del computer. Va bene anche un wildcard: `*.example.invalid` vale per `strumenti.example.invalid`, non per `strumenti.sede.example.invalid` né per il nome breve `strumenti`. In alternativa un file PFX da importare con la procedura guidata. **Conserva il PFX**: importata così, la chiave non si può più esportare dal server.
 - Sui PC, il sito nella zona Intranet locale, con un criterio di gruppo `[DA VERIFICARE]`.
 
 | Direzione | Porte | Scopo |
@@ -422,7 +422,7 @@ Controlla i componenti ogni volta che la apri.
 
 | Componente | Attenzione | Errore |
 |---|---|---|
-| **Database** | Edizione Express oltre il 70% del limite (7 GB, o 35 dalla versione 2025) | Non risponde |
+| **Database** | Edizione Express oltre il 70% del limite (7 GB, o 35 dalla versione 2025) | Non risponde, oppure il suo schema non va bene per questa versione: di solito è stata ripristinata una copia fatta prima di un aggiornamento |
 | **Server attivo** | Manutenzione attiva | Questo server non può scrivere |
 | **Processi pianificati** | Nessuna esecuzione riuscita da 35 minuti, oppure manutenzione attiva | Da 2 ore |
 | **Active Directory** | | Non risponde |
@@ -443,14 +443,14 @@ curl.exe --resolve strumenti.example.invalid:443:127.0.0.1 https://strumenti.exa
 | Indirizzo | Che cosa controlla |
 |---|---|
 | `/health/live` | Il sito risponde |
-| `/health/ready` | Il database risponde e appartiene a questa installazione |
+| `/health/ready` | Il database risponde, appartiene a questa installazione e ha uno schema che questa versione può usare. `Unhealthy` se è più vecchio del programma, `Degraded` se lo ha cambiato una versione più recente |
 | `/health/mail` | Il server di posta risponde e nessuna mail aspetta da più di 2 ore. Va bene anche se la posta non è configurata |
 | `/health/jobs` | L'attività pianificata ha completato un'esecuzione nelle ultime 2 ore |
 | `/health/space` | Con SQL Server Express, i dati sono sotto il 70% del limite: 10 GB, o 50 dalla versione 2025. Raggiunto il limite nessuno può più salvare. Con le altre edizioni va sempre bene |
 | `/health/settings` | Il sito usa l'`host.json` attuale |
 | `/health/sql-signin` | `Healthy` con l'accesso scelto in Setup, Kerberos o utente di SQL Server, `Degraded` con un altro |
 
-La risposta è `Healthy` (200), `Degraded` (200) o `Unhealthy` (503). Per `/health/sql-signin` guarda il testo, non solo il codice.
+La risposta è `Healthy` (200), `Degraded` (200) o `Unhealthy` (503). Per `/health/sql-signin` e `/health/ready` guarda il testo, non solo il codice.
 
 I processi fermi li segnala `/health/jobs`. Per i dettagli guarda il risultato dell'attività pianificata:
 

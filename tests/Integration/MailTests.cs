@@ -76,11 +76,11 @@ public class MailTests
         await world.AddInstrumentAsync(1, "PRESTATO", new DateOnly(2026, 12, 20));
         await world.AddInstrumentAsync(2, "PRESENTE", new DateOnly(2026, 12, 20));
         await using var db = world.Database.NewContext();
-        await db.Database.ExecuteSqlRawAsync("UPDATE app.Instrument SET Condition = 5, ConditionSince = '2026-10-05', ConditionNote = N'Cantiere <Alfa>' WHERE Id = 1;", Token);
+        await db.Database.ExecuteSqlRawAsync("UPDATE app.Instrument SET Condition = 5, ConditionSince = '2026-10-05', ConditionNote = N'Con custodia', LoanTo = N'Cantiere <Alfa>', LoanReturn = '2026-12-20' WHERE Id = 1;", Token);
 
         await world.RunAsync(ManualTime.At(FirstDay, 8));
         var lines = Assert.Single(world.Received(), m => m.Message.Subject!.StartsWith("Tarature", StringComparison.Ordinal)).Message.TextBody!.Split('\n');
-        Assert.Contains("in prestito dal 05/10/2026 (Cantiere <Alfa>)", Assert.Single(lines, l => l.StartsWith("- PRESTATO,", StringComparison.Ordinal)), StringComparison.Ordinal);
+        Assert.Contains("in prestito dal 05/10/2026 a Cantiere <Alfa>, rientro previsto il 20/12/2026 (Con custodia)", Assert.Single(lines, l => l.StartsWith("- PRESTATO,", StringComparison.Ordinal)), StringComparison.Ordinal);
         Assert.DoesNotContain("prestito", Assert.Single(lines, l => l.StartsWith("- PRESENTE,", StringComparison.Ordinal)), StringComparison.Ordinal);
     }
 

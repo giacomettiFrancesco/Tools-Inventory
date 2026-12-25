@@ -160,6 +160,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             e.Property(x => x.Resolution).HasMaxLength(Instrument.NameMaximumLength).UseCollation(CaseInsensitive);
             e.Property(x => x.Notes).HasMaxLength(Instrument.NotesMaximumLength).UseCollation(CaseInsensitive);
             e.Property(x => x.ConditionNote).HasMaxLength(Instrument.ConditionNoteMaximumLength).UseCollation(CaseInsensitive);
+            // Without a constraint that ties them to the condition: the version before this one does not empty them when the instrument is back.
+            e.Property(x => x.LoanTo).HasMaxLength(Loan.BorrowerMaximumLength).UseCollation(CaseInsensitive);
             e.Property(x => x.LegacyId).HasMaxLength(100).UseCollation(CaseInsensitive);
             e.HasIndex(x => x.LegacyId).IsUnique();
             e.Property(x => x.RowVersion).IsRowVersion();

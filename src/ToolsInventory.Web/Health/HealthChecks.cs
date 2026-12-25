@@ -100,7 +100,7 @@ public sealed class SpaceHealthCheck(IServiceScopeFactory scopes) : IHealthCheck
     }
 }
 
-/// <summary>Healthy when the database answers and belongs to this installation.</summary>
+/// <summary>Healthy when the database answers, belongs to this installation and has a schema that this version can use.</summary>
 public sealed class DatabaseHealthCheck(IServiceScopeFactory scopes, ServerIdentity server) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
@@ -110,6 +110,17 @@ public sealed class DatabaseHealthCheck(IServiceScopeFactory scopes, ServerIdent
         var db = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
         var known = await db.Installations.AnyAsync(
             i => i.InstallationId == server.InstallationId && i.RetiredAt == null, cancellationToken);
-        return known ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy("The database belongs to another installation.");
+        if (!known)
+        {
+            return HealthCheckResult.Unhealthy("The database belongs to another installation.");
+        }
+
+        return InstallationScript.Fit([.. await db.Database.GetAppliedMigrationsAsync(cancellationToken)]) switch
+        {
+            SchemaFit.Older => HealthCheckResult.Unhealthy("The schema of the database is older than the program: some pages cannot work."),
+            // Setup never leaves things like this: only a copy put back by hand can. What still works depends on the change.
+            SchemaFit.Newer => HealthCheckResult.Degraded("A later version of the program has changed the schema of the database."),
+            _ => HealthCheckResult.Healthy(),
+        };
     }
 }

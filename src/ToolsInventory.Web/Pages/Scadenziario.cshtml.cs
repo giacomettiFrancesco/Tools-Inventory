@@ -75,7 +75,7 @@ public sealed class ScadenziarioModel(ReadSchedule schedule, SearchInstruments s
                 },
             };
         Result = await search.ExecuteAsync(shown, InstrumentSort.DueDate, false, pagina, cancellationToken);
-        Export = ExportDefinition.From($"Scadenziario: {Heading.ToLowerInvariant()}", shown, InstrumentSort.DueDate, false) with
+        Export = ExportDefinition.From($"Scadenziario: {Heading.ToLowerInvariant()}", shown, InstrumentSort.DueDate, false, clock.Today) with
         {
             Columns = [FieldCatalog.DueDate, FieldCatalog.Status, .. FieldCatalog.DefaultColumns.Where(c => c is not (FieldCatalog.DueDate or FieldCatalog.Status))],
         };
@@ -94,6 +94,7 @@ public sealed class ScadenziarioModel(ReadSchedule schedule, SearchInstruments s
         ubicazione = Form.Filter.Locations,
         responsabile = Form.Filter.Responsible,
         condizione = Form.Filter.Conditions,
+        ritardo = Form.Filter.LateLoans ? "true" : null,
         vista = view == ScheduleView.Tutti ? (ScheduleView?)null : view,
         mese = month?.ToString("yyyy-MM", CultureInfo.InvariantCulture),
         pagina = page == 1 ? (int?)null : page,

@@ -3,10 +3,11 @@
 @using ToolsInventory.Application.Instruments
 @using ToolsInventory.Domain.Instruments
 @model ToolsInventory.Web.Pages.Strumenti.IndexModel
+@inject ToolsInventory.Application.IClock Clock
 @{
     ViewData["Title"] = "Strumenti";
     var result = Model.Result;
-    var export = ExportDefinition.From("Elenco strumenti", Model.Form.Filter, Model.Sort, Model.Descending);
+    var export = ExportDefinition.From("Elenco strumenti", Model.Form.Filter, Model.Sort, Model.Descending, Clock.Today);
 }
 <div class="ti-head">
     <h1>Strumenti</h1>

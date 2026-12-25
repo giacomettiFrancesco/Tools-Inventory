@@ -38,6 +38,11 @@ public sealed class SchedaModel(OpenInstrument open, ChangeCondition change, Rea
     /// <summary>Since when, in the form of the condition.</summary>
     public DateOnly Since { get; private set; } = clock.Today;
 
+    /// <summary>The loan in the form: the one there is, that may be extended, or what has been typed.</summary>
+    public string? LoanTo { get; private set; }
+
+    public DateOnly? LoanReturn { get; private set; }
+
     public DateOnly Today => clock.Today;
 
     /// <summary>The condition chosen in a form that has been refused.</summary>
@@ -52,6 +57,7 @@ public sealed class SchedaModel(OpenInstrument open, ChangeCondition change, Rea
     public async Task<IActionResult> OnGetAsync(int id, SavedChange? salvato, CancellationToken cancellationToken)
     {
         var result = await ShowAsync(id, cancellationToken);
+        (LoanTo, LoanReturn) = (Details?.Item.LoanTo, Details?.Item.LoanReturn);
         Done = salvato switch
         {
             _ when Details is null => null,
@@ -71,7 +77,8 @@ public sealed class SchedaModel(OpenInstrument open, ChangeCondition change, Rea
         return result;
     }
 
-    public async Task<IActionResult> OnPostConditionAsync(int id, InstrumentCondition to, DateOnly? since, string? reason, CancellationToken cancellationToken)
+    public async Task<IActionResult> OnPostConditionAsync(
+        int id, InstrumentCondition to, DateOnly? since, string? reason, string? loanTo, DateOnly? loanReturn, CancellationToken cancellationToken)
     {
         try
         {
@@ -80,7 +87,12 @@ public sealed class SchedaModel(OpenInstrument open, ChangeCondition change, Rea
                 throw new BusinessRuleException("La data non è valida.");
             }
 
-            await change.ExecuteAsync(id, to, since, reason, cancellationToken);
+            if (to == InstrumentCondition.OnLoan && ModelState.GetFieldValidationState(nameof(loanReturn)) == ModelValidationState.Invalid)
+            {
+                throw new BusinessRuleException("La data del rientro non è valida.");
+            }
+
+            await change.ExecuteAsync(id, to, since, reason, new LoanTerms(loanTo, loanReturn), cancellationToken);
             return RedirectToPage(new { id, salvato = SavedChange.Condizione });
         }
         catch (BusinessRuleException error)
@@ -92,7 +104,7 @@ public sealed class SchedaModel(OpenInstrument open, ChangeCondition change, Rea
             (Problem, Reason) = ("Qualcun altro ha appena modificato lo strumento. Controlla i dati e riprova.", reason);
         }
 
-        (Since, To) = (since ?? Since, to);
+        (Since, To, LoanTo, LoanReturn) = (since ?? Since, to, loanTo, loanReturn);
         ModelState.Clear();
         return await ShowAsync(id, cancellationToken);
     }

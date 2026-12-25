@@ -119,11 +119,11 @@ public sealed class InventoryDatabase : IAsyncDisposable
         await CopyAsync("Location", ["Id", "Name"], data.Locations.Select(x => new object?[] { x.Id, x.Name }));
         await CopyAsync(
             "Instrument",
-            ["Id", "Code", "Description", "Serial", "Manufacturer", "Model", "Range", "Resolution", "Notes", "TypeId", "DepartmentId", "LocationId", "SubjectToCalibration", "IntervalMonths", "FirstDueDate", "Condition", "ConditionSince", "ConditionNote"],
+            ["Id", "Code", "Description", "Serial", "Manufacturer", "Model", "Range", "Resolution", "Notes", "TypeId", "DepartmentId", "LocationId", "SubjectToCalibration", "IntervalMonths", "FirstDueDate", "Condition", "ConditionSince", "ConditionNote", "LoanTo", "LoanReturn"],
             data.Instruments.Select(x => new object?[]
             {
                 x.Id, x.Code, x.Description, x.Serial, x.Manufacturer, x.Model, x.Range, x.Resolution, x.Notes, x.TypeId, x.DepartmentId, x.LocationId, x.SubjectToCalibration,
-                x.IntervalMonths, x.FirstDueDate?.ToDateTime(default), (int)x.Condition, x.ConditionSince?.ToDateTime(default), x.ConditionNote,
+                x.IntervalMonths, x.FirstDueDate?.ToDateTime(default), (int)x.Condition, x.ConditionSince?.ToDateTime(default), x.ConditionNote, x.LoanTo, x.LoanReturn?.ToDateTime(default),
             }));
         await CopyAsync(
             "Calibration",

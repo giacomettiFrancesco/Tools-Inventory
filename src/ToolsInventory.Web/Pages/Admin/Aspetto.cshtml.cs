@@ -11,7 +11,7 @@ namespace ToolsInventory.Web.Pages.Admin;
 /// <param name="Chosen">What the administrator has typed.</param>
 /// <param name="Light">What is used in the light theme.</param>
 /// <param name="Dark">What is used in the dark theme.</param>
-public sealed record ColorChoice(string Field, string Label, string? Chosen, string? Light, string? Dark);
+public sealed record ColorChoice(string Field, string Label, string Use, string? Chosen, string? Light, string? Dark);
 
 /// <summary>The names are those of the address.</summary>
 public enum AppearanceChange
@@ -66,14 +66,14 @@ public sealed class AspettoModel(
             var (light, dark) = (usable.LightPalette(), usable.DarkPalette());
             return
             [
-                Choice(nameof(Values.PrimaryColor), "Colore principale", Values.PrimaryColor, light.Link, dark.Link),
-                Choice(nameof(Values.AccentColor), "Colore d'accento", Values.AccentColor, light.Accent, dark.Accent),
-                Choice(nameof(Values.HeaderColor), "Colore della testata", Values.HeaderColor, light.Header, dark.Header),
+                Choice(nameof(Values.PrimaryColor), "Colore principale", "Pulsanti e collegamenti", Values.PrimaryColor, light.Link, dark.Link),
+                Choice(nameof(Values.AccentColor), "Colore d'accento", "Scale graduate e linee del tempo", Values.AccentColor, light.Accent, dark.Accent),
+                Choice(nameof(Values.HeaderColor), "Colore della testata", "Fascia in alto", Values.HeaderColor, light.Header, dark.Header),
             ];
 
             bool IsWrong(string name) => problems.ContainsKey(name);
-            ColorChoice Choice(string name, string label, string chosen, RgbColor onLight, RgbColor onDark) =>
-                IsWrong(name) ? new(name, label, chosen, null, null) : new(name, label, chosen, onLight.ToString(), onDark.ToString());
+            ColorChoice Choice(string name, string label, string use, string chosen, RgbColor onLight, RgbColor onDark) =>
+                IsWrong(name) ? new(name, label, use, chosen, null, null) : new(name, label, use, chosen, onLight.ToString(), onDark.ToString());
         }
     }
 

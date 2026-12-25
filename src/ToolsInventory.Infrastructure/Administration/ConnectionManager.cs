@@ -274,7 +274,7 @@ public sealed partial class ConnectionManager(
             }
 
             var applied = (await reader.IsDBNullAsync(7, cancellationToken) ? "" : reader.GetString(7)).Split(',');
-            if (InstallationScript.Migrations().Except(applied).Any() || applied.Except(InstallationScript.Migrations()).Any(InstallationScript.IsBreaking))
+            if (InstallationScript.Fit(applied) != SchemaFit.Good)
             {
                 problems.Add("Lo schema del database non corrisponde a questa versione dell'applicativo.");
             }

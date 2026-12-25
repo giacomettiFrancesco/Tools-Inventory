@@ -16,7 +16,7 @@ I dati reali non vanno mai nel repository, che è pubblico.
 
 ## Regole comuni
 
-- Testo in UTF-8, separatore `;`. La prima riga contiene i nomi delle colonne elencate qui, in qualsiasi ordine e nessun'altra. `condition_since`, `condition_note` e `number` possono mancare.
+- Testo in UTF-8, separatore `;`. La prima riga contiene i nomi delle colonne elencate qui, in qualsiasi ordine e nessun'altra. `condition_since`, `condition_note`, `loan_to`, `loan_return` e `number` possono mancare.
 - Date come `2026-01-31`.
 - Un testo che contiene `;`, un a capo, o che inizia con virgolette va tra virgolette. Le virgolette al suo interno si scrivono doppie: `"Sonda detta ""lunga"""`.
 - Codici, identificativi e voci di elenco si confrontano come fa SQL Server: maiuscole e minuscole sono uguali, e anche `Straße` e `Strasse`. Due codici uguali bloccano; di due voci di elenco uguali resta la prima.
@@ -37,7 +37,9 @@ I dati reali non vanno mai nel repository, che è pubblico.
 | `interval_months` | No | Da 1 a 120. **Vuoto: lo strumento non è soggetto a taratura** |
 | `condition` | Sì | `in_use`, `in_calibration`, `on_loan`, `untraceable`, `out_of_service` o `retired` |
 | `condition_since` | No | Da quando. Non futura |
-| `condition_note` | No | Al massimo 500 caratteri. Per un prestito: a chi e fino a quando |
+| `condition_note` | No | Al massimo 500 caratteri, compresi i dati del prestito |
+| `loan_to` | No | A chi è in prestito, al massimo 100 caratteri. Conta solo con `on_loan`: altrimenti il rapporto lo segnala e non viene importato |
+| `loan_return` | No | Rientro previsto. Come `loan_to` |
 | `responsible_login` | No | `DOMINIO\nome`, `nome` o `nome@dominio` |
 | `notes` | No | Al massimo 4.000 caratteri |
 

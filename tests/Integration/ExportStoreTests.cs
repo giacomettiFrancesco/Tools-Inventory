@@ -113,9 +113,28 @@ public class ExportStoreTests(LargeDatabase large) : IClassFixture<LargeDatabase
             last = page.Count;
         }
 
-        var rows = await new ExportStore(db).ReadAsync(ExportDefinition.From("x", filter, sort, descending), null, 100_000, Today, Token);
+        var rows = await new ExportStore(db).ReadAsync(ExportDefinition.From("x", filter, sort, descending, Today), null, 100_000, Today, Token);
         Assert.True(list.Count > SearchInstruments.PageSize);
         Assert.Equal(list, rows.Select(r => r.Id));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-041")]
+    [Trait("Req", "FR-003")]
+    public async Task The_late_loans_are_the_same_in_the_list_in_the_count_and_in_the_export()
+    {
+        var expected = large.Data.Instruments.Where(i => i.Condition == InstrumentCondition.OnLoan && i.LoanReturn < Today).Select(i => i.Id).Order().ToList();
+        Assert.Contains(large.Data.Instruments, i => i.LoanReturn == Today); // Still in time.
+        var filter = new InstrumentFilter { LateLoans = true };
+        await using var db = large.Value.NewContext();
+        var store = new Infrastructure.Persistence.InstrumentStore(db);
+        Assert.Equal(expected.Count, await store.CountLateLoansAsync(Today, Token));
+        var list = await store.SearchAsync(filter, InstrumentSort.Code, false, 1, Today, Token);
+        Assert.Equal(expected.Count, list.Total);
+        Assert.All(list.Items, i => Assert.True(i.LoanReturn < Today && i.LoanTo is not null));
+        var rows = await new ExportStore(db).ReadAsync(ExportDefinition.From("x", filter, InstrumentSort.Code, false, Today), null, 100_000, Today, Token);
+        Assert.Equal(expected, rows.Select(r => r.Id).Order());
+        Assert.NotEmpty(expected);
     }
 
     [Fact]
@@ -249,7 +268,7 @@ public class ExportStoreTests(LargeDatabase large) : IClassFixture<LargeDatabase
                 {
                     [FieldCatalog.Code] = i.Code, [FieldCatalog.Description] = i.Description, [FieldCatalog.Manufacturer] = i.Manufacturer, [FieldCatalog.Model] = i.Model,
                     [FieldCatalog.Serial] = i.Serial, [FieldCatalog.Range] = i.Range, [FieldCatalog.Resolution] = i.Resolution, [FieldCatalog.Notes] = i.Notes,
-                    [FieldCatalog.ConditionNote] = i.ConditionNote, [TypeName] = types[i.TypeId],
+                    [FieldCatalog.ConditionNote] = i.ConditionNote, [FieldCatalog.LoanTo] = i.LoanTo, [TypeName] = types[i.TypeId],
                 },
                 new()
                 {
@@ -258,7 +277,7 @@ public class ExportStoreTests(LargeDatabase large) : IClassFixture<LargeDatabase
                     [FieldCatalog.Status] = expected.Status.ToString(), [FieldCatalog.Condition] = i.Condition.ToString(),
                     [FieldCatalog.Subject] = YesNo(i.SubjectToCalibration), [FieldCatalog.LastResult] = YesNo(calibration?.InTolerance), [FieldCatalog.LastDecision] = YesNo(calibration?.Suitable),
                 },
-                new() { [FieldCatalog.ConditionSince] = i.ConditionSince, [FieldCatalog.FirstDueDate] = i.FirstDueDate, [FieldCatalog.LastCalibration] = calibration?.Date, [FieldCatalog.DueDate] = Due(i, calibration) },
+                new() { [FieldCatalog.ConditionSince] = i.ConditionSince, [FieldCatalog.LoanReturn] = i.LoanReturn, [FieldCatalog.FirstDueDate] = i.FirstDueDate, [FieldCatalog.LastCalibration] = calibration?.Date, [FieldCatalog.DueDate] = Due(i, calibration) },
                 i.IntervalMonths);
         })];
 

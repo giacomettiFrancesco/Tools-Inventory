@@ -53,7 +53,7 @@ public static class DemoHistory
 #pragma warning disable CA5394
         var random = new Random(Seed);
         string[] people = ["gestore", "operatore", .. SimulatedDirectory.DemoLogins];
-        List<string> instruments = ["legacy_id;code;description;type;manufacturer;model;serial;range;resolution;department;location;interval_months;condition;condition_since;condition_note;responsible_login;notes"];
+        List<string> instruments = ["legacy_id;code;description;type;manufacturer;model;serial;range;resolution;department;location;interval_months;condition;condition_since;condition_note;loan_to;loan_return;responsible_login;notes"];
         List<(DateOnly Date, int Instrument, string Code, string Description, bool Good, DateOnly? Due, bool WithFile)> calibrations = [];
         var id = 0;
         foreach (var kind in Kinds)
@@ -65,19 +65,19 @@ public static class DemoHistory
                 var code = string.Create(CultureInfo.InvariantCulture, $"{kind.Prefix}-{n:000}");
                 var description = string.Format(CultureInfo.InvariantCulture, kind.Description, size);
                 var chance = random.Next(100);
-                var (condition, since, note) = chance switch
+                var (condition, since, note, expected) = chance switch
                 {
-                    < 3 => ("retired", today.AddDays(-random.Next(60, 700)), "Usura oltre i limiti"),
-                    < 5 => ("out_of_service", today.AddDays(-random.Next(5, 90)), "In attesa di ricambio"),
-                    < 9 => ("in_calibration", today.AddDays(-random.Next(2, 20)), "Al laboratorio esterno"),
-                    < 13 => ("on_loan", today.AddDays(-random.Next(3, 40)), $"Cantiere Nord, rientra il {today.AddDays(random.Next(5, 40)).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}"),
-                    < 14 => ("untraceable", today.AddDays(-random.Next(10, 60)), "Non trovato all'ultimo inventario"),
-                    _ => ("in_use", (DateOnly?)null, ""),
+                    < 3 => ("retired", today.AddDays(-random.Next(60, 700)), "Usura oltre i limiti", null),
+                    < 5 => ("out_of_service", today.AddDays(-random.Next(5, 90)), "In attesa di ricambio", null),
+                    < 9 => ("in_calibration", today.AddDays(-random.Next(2, 20)), "Al laboratorio esterno", null),
+                    < 13 => ("on_loan", today.AddDays(-random.Next(12, 40)), "Con custodia", today.AddDays(random.Next(-6, 40))), // Some should already be back.
+                    < 14 => ("untraceable", today.AddDays(-random.Next(10, 60)), "Non trovato all'ultimo inventario", null),
+                    _ => ("in_use", (DateOnly?)null, "", (DateOnly?)null),
                 };
                 instruments.Add(Line(
                     id, code, description, kind.Type, Makers[random.Next(Makers.Length)], $"{kind.Prefix[0]}{random.Next(10, 99)}", $"SN{random.Next(100_000, 999_999)}",
                     string.Format(CultureInfo.InvariantCulture, kind.Range, size), kind.Resolution, Departments[random.Next(Departments.Length)], Locations[random.Next(Locations.Length)],
-                    kind.Interval, condition, since, note, withPeople && random.Next(12) != 0 ? people[random.Next(people.Length)] : "", random.Next(6) == 0 ? Notes[random.Next(Notes.Length)] : ""));
+                    kind.Interval, condition, since, note, expected is null ? "" : "Cantiere Nord", expected, withPeople && random.Next(12) != 0 ? people[random.Next(people.Length)] : "", random.Next(6) == 0 ? Notes[random.Next(Notes.Length)] : ""));
 
                 // Not all of them have been calibrated: some are new, some do not need it.
                 if (kind.Interval is not { } months || random.Next(100) < 3)

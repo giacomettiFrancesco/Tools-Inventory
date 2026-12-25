@@ -38,6 +38,28 @@ public static class PdfTableWriter
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(output);
+        await DrawAsync(document, (size, pages) =>
+        {
+            using var stream = new SKManagedWStream(output);
+            // From the defaults: a new value would mean "JPEG at quality 0" for opaque images.
+            var metadata = SKDocumentPdfMetadata.Default;
+            metadata.Title = document.Title;
+            metadata.Creator = document.Look.AppName;
+            metadata.Creation = DateTime.UtcNow;
+            using var pdf = SKDocument.CreatePdf(stream, metadata);
+            foreach (var draw in pages)
+            {
+                draw(pdf.BeginPage(size.Width, size.Height));
+                pdf.EndPage();
+            }
+
+            pdf.Close();
+        }, cancellationToken);
+    }
+
+    /// <summary>Gives the size of the pages and what draws each of them, that is valid only during the call.</summary>
+    internal static async Task DrawAsync(TableDocument document, Action<SKSize, IReadOnlyList<Action<SKCanvas>>> onto, CancellationToken cancellationToken)
+    {
         using var pen = new Pen(document.Look);
 
         var (pageWidth, pageHeight) = document.Landscape ? (841.89f, 595.28f) : (595.28f, 841.89f);
@@ -56,16 +78,10 @@ public static class PdfTableWriter
 
         var pages = await LayOutAsync(document, available, detailsTop + (details.Count * LineHeight) + 8, bottom, pen, cancellationToken);
 
-        using var stream = new SKManagedWStream(output);
-        // From the defaults: a new value would mean "JPEG at quality 0" for opaque images.
-        var metadata = SKDocumentPdfMetadata.Default;
-        metadata.Title = document.Title;
-        metadata.Creator = document.Look.AppName;
-        metadata.Creation = DateTime.UtcNow;
-        using var pdf = SKDocument.CreatePdf(stream, metadata);
-        for (var p = 0; p < pages.Count; p++)
+        onto(new SKSize(pageWidth, pageHeight), [.. pages.Select((_, p) => (Action<SKCanvas>)(canvas => DrawPage(canvas, p)))]);
+
+        void DrawPage(SKCanvas canvas, int p)
         {
-            var canvas = pdf.BeginPage(pageWidth, pageHeight);
             if (p == 0)
             {
                 DrawTitle(canvas, logo, logoScale, pageWidth, company, title, titleTop, details, detailsTop, pen);
@@ -84,10 +100,7 @@ public static class PdfTableWriter
             }
 
             canvas.DrawText(number, pageWidth - Margin, baseline, SKTextAlign.Right, pen.Text, pen.Ink);
-            pdf.EndPage();
         }
-
-        pdf.Close();
     }
 
     /// <summary>Decides what goes on each page before drawing, because every page says how many there are.</summary>

@@ -34,7 +34,10 @@ public static class AuditText
     private static readonly JsonSerializerOptions DefinitionJson = new() { Converters = { new JsonStringEnumConverter() } };
 
     /// <summary>Days. Another text that looks like one, such as a serial number, stays as it was written.</summary>
-    private static readonly HashSet<string> Days = ["Date", "FirstDueDate", "ConditionSince", "Since"];
+    private static readonly HashSet<string> Days = ["Date", "FirstDueDate", "ConditionSince", "Since", "LoanReturn"];
+
+    /// <summary>One of these changes alone when the condition stays the same.</summary>
+    private static readonly string[] AboutCondition = ["ConditionSince", "ConditionNote", "LoanTo", "LoanReturn"];
 
     /// <summary>When the object does not say more: see the other <see cref="OperationName(AuditRow, AuditNames)"/>.</summary>
     private static readonly Dictionary<string, string> Operations = new()
@@ -93,6 +96,8 @@ public static class AuditText
         ["Condition"] = "Condizione",
         ["ConditionSince"] = "Condizione dal",
         ["ConditionNote"] = "Nota sulla condizione",
+        ["LoanTo"] = "In prestito a",
+        ["LoanReturn"] = "Rientro previsto",
         ["Notes"] = "Note",
         ["LegacyId"] = "Codice nel vecchio applicativo",
         ["InstrumentConditionChange.From"] = "Da",
@@ -201,7 +206,7 @@ public static class AuditText
         {
             (nameof(Operation.ManageInstruments), "Instrument") => isNew ? "Creazione dello strumento"
                 : after.ContainsKey("Condition") ? "Cambio di condizione"
-                : after.ContainsKey("ConditionSince") || after.ContainsKey("ConditionNote") ? "Aggiornamento della condizione" : "Modifica dei dati",
+                : AboutCondition.Any(after.ContainsKey) ? "Aggiornamento della condizione" : "Modifica dei dati",
             (nameof(Operation.ManageInstruments), "InstrumentConditionChange") =>
                 after.TryGetValue("From", out var from) && after.TryGetValue("To", out var to) && from?.ToString() == to?.ToString() ? "Aggiornamento della condizione" : "Cambio di condizione",
             (nameof(Operation.ManageInstruments), "Assignment") when !isNew && !after.ContainsKey("EndedAt") => "Correzione di un periodo",

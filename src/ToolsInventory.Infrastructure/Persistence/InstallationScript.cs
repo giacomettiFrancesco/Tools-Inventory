@@ -44,6 +44,18 @@ public enum LoginPasswords
     Changed,
 }
 
+/// <summary>The schema of a database beside what a version of the program needs.</summary>
+public enum SchemaFit
+{
+    Good,
+
+    /// <summary>Something is missing: a copy made before an update has been put back.</summary>
+    Older,
+
+    /// <summary>A later version of the program has changed it in a way that this one cannot live with.</summary>
+    Newer,
+}
+
 /// <summary>
 /// The one script that creates database, schema, accounts and permissions. Setup runs it when it has the rights,
 /// otherwise the database administrator runs the same text. Repeatable: what already exists is left as it is.
@@ -54,12 +66,18 @@ public static partial class InstallationScript
     private const string WebHash = "<web>";
     private const string JobsHash = "<jobs>";
 
-    /// <summary>The migrations contained in this version of the program.</summary>
-    public static IReadOnlyList<string> Migrations()
+    private static readonly Lazy<IReadOnlyList<string>> Contained = new(() =>
     {
         using var db = ModelOnly();
         return [.. db.Database.GetMigrations()];
-    }
+    });
+
+    /// <summary>The migrations contained in this version of the program.</summary>
+    public static IReadOnlyList<string> Migrations() => Contained.Value;
+
+    /// <summary>Whether this version of the program can work on a database with these migrations. One that has more of them is good too, unless they break it.</summary>
+    public static SchemaFit Fit(IReadOnlyCollection<string> applied) =>
+        applied.Except(Migrations()).Any(IsBreaking) ? SchemaFit.Newer : Migrations().Except(applied).Any() ? SchemaFit.Older : SchemaFit.Good;
 
     /// <summary>
     /// A change of schema that the previous version of the program cannot live with says so in its name. All the others only

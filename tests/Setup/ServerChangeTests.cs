@@ -228,6 +228,35 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
     [Fact]
     [Trait("Req", "FR-070")]
     [Trait("Req", "SEC-18")]
+    public async Task A_wildcard_certificate_is_good_for_the_names_of_its_level()
+    {
+        RequireInstallation();
+        using var wildcard = Installation.CreateCertificate("*.prova.localhost");
+        SetupContext With(string host) => new(_context.Answers.With(new JsonObject { ["siteHost"] = host, ["certificateThumbprint"] = wildcard.Thumbprint }), _context.Payload);
+        try
+        {
+            foreach (var other in (string[])["prova.localhost", "strumenti.sede.prova.localhost"])
+            {
+                using var refused = new StringWriter();
+                Assert.Equal(SetupOutcome.ChecksFailed, await Commands(With(other), refused).ConfigureAsync(Token));
+                Assert.Contains($"il certificato non è per {other}", refused.ToString(), StringComparison.Ordinal);
+            }
+
+            using var log = new StringWriter();
+            var good = With("strumenti.prova.localhost");
+            Assert.True(await Commands(good, log).ConfigureAsync(Token) == SetupOutcome.Completed, log.ToString());
+            await RequireWorkingAsync(good); // Through IIS, and its checks accept only that certificate.
+        }
+        finally
+        {
+            Assert.Equal(SetupOutcome.Completed, await Commands(_context).ConfigureAsync(Token));
+            Installation.RemoveCertificate(wildcard);
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "FR-070")]
+    [Trait("Req", "SEC-18")]
     public async Task A_new_certificate_is_applied_and_what_was_altered_is_repaired()
     {
         RequireInstallation();

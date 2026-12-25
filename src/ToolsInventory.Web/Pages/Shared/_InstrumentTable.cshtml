@@ -1,6 +1,7 @@
 @using ToolsInventory.Application.Instruments
 @using ToolsInventory.Domain.Instruments
 @model (IReadOnlyList<InstrumentListItem> Items, bool WithResponsible)
+@inject ToolsInventory.Application.IClock Clock
 @{
     static string? Long(string? text) => text?.Split(' ').Any(word => word.Length > 20) == true ? "ti-code-long" : null;
 }
@@ -18,7 +19,8 @@
             <partial name="_Status" model="item.Status" />
             @if (item.Condition.IsAway())
             {
-                <span class="ti-status ti-status-warning ti-away">@Display.Condition(item.Condition, item.ConditionSince)</span>
+                var (away, level) = Display.Away(item.Condition, item.ConditionSince, item.LoanReturn, Clock.Today);
+                <span class="ti-status ti-status-@level ti-away" title="@(item.LoanTo is null ? null : $"A {item.LoanTo}")">@away</span>
             }
         </td>
         @if (Model.WithResponsible)

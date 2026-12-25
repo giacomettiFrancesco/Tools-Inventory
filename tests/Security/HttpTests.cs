@@ -204,6 +204,28 @@ public partial class HttpTests(RunningApp running) : IClassFixture<RunningApp>
         Assert.Equal(404, (await HealthAsync(running.App, "/health/ready", null)).Status);
     }
 
+    [Theory]
+    [Trait("Req", "FR-063")]
+    [InlineData("INSERT INTO ops.MigrationHistory VALUES (N'29990101000000_Future', N'99')", 200, "Healthy", "Risponde, ", null)]
+    [InlineData("DELETE FROM ops.MigrationHistory WHERE MigrationId = (SELECT MAX(MigrationId) FROM ops.MigrationHistory)", 503, "Unhealthy", "Lo schema è più vecchio del programma", "comando update")]
+    [InlineData("INSERT INTO ops.MigrationHistory VALUES (N'29990101000000_Future_Breaking', N'99')", 200, "Degraded", "Una versione più recente del programma ha cambiato lo schema", "Installa quella versione")]
+    public async Task A_schema_that_is_not_the_one_of_the_program_is_noticed_with_what_to_do(string change, int status, string health, string detail, string? advice)
+    {
+        await using var database = await InventoryDatabase.CreateAsync(null, Token);
+        await using var app = RunningApp.Build(database.ConnectionString);
+        await app.StartAsync(Token);
+        Assert.Equal((200, "Healthy"), await HealthAsync(app, "/health/ready", "127.0.0.1"));
+        await using var db = database.NewContext();
+        await db.Database.ExecuteSqlRawAsync(change, Token);
+
+        Assert.Equal((status, health), await HealthAsync(app, "/health/ready", "127.0.0.1"));
+        using var request = Request(HttpMethod.Get, "amministratore", "/admin");
+        using var response = await app.GetTestClient().SendAsync(request, Token);
+        var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Token));
+        Assert.Contains(detail, html, StringComparison.Ordinal);
+        Assert.Contains(advice ?? detail, html, StringComparison.Ordinal);
+    }
+
     [Fact]
     [Trait("Req", "FR-067")]
     public async Task During_maintenance_the_message_reaches_the_user_and_nothing_is_written()
