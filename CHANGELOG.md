@@ -2,6 +2,11 @@
 
 Le versioni sotto la 1.0 servono per le prove. La 1.0 arriva dopo quelle nel dominio, elencate in [docs/TODO-HW.md](docs/TODO-HW.md).
 
+## 0.25.1
+
+- Nel dominio gli utenti entrano senza interventi a mano su IIS. Prima, con le impostazioni scritte da Setup, il sito rifiutava tutti.
+- La verifica finale controlla anche questa impostazione. Su un server già installato la mettono a posto l'aggiornamento e **Modifica o ripara**.
+
 ## 0.25.0
 
 - Per un prestito si scrive **a chi** e, se si sa, il **rientro previsto**. La nota diventa facoltativa.

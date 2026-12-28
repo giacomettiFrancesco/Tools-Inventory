@@ -83,9 +83,11 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 
 **Grafica del sito:** unita con la pull request n. 30, versione 0.24.0 (DEC-139), pubblicata. Approvata dal committente sulle immagini e su una copia dal vivo.
 
-**Lavori rimasti nei documenti:** chiusi sul branch `fix/leftovers`, versione 0.24.1. Schema non adatto segnalato (DEC-140), confronto visivo di pagine e PDF (DEC-141), logo danneggiato provato. Ciò che resta dipende dal dominio ([TODO-HW.md](TODO-HW.md)) o da risposte del committente ([DOMANDE.md](DOMANDE.md)).
+**Lavori rimasti nei documenti:** chiusi nella versione 0.24.1, uscita con la 0.25.0. Schema non adatto segnalato (DEC-140), confronto visivo di pagine e PDF (DEC-141), logo danneggiato provato. Ciò che resta dipende dal dominio ([TODO-HW.md](TODO-HW.md)) o da risposte del committente ([DOMANDE.md](DOMANDE.md)).
 
-**Prestiti:** scritti sul branch `feat/loans`, versione 0.25.0 (DEC-142, DEC-143). A chi e rientro previsto, con i ritardi in evidenza. Una prova installa su IIS con un certificato wildcard.
+**Prestiti:** chiusi (tag `v0.25.0`), uniti in `main` con la pull request n. 32 (DEC-142, DEC-143). A chi e rientro previsto, con i ritardi in evidenza. Una prova installa su IIS con un certificato wildcard.
+
+**Prima installazione in un dominio vero**, fatta dal committente il 28/12/2026 con la 0.25.0: installata, un amministratore entra con Kerberos. Serviva un intervento a mano su IIS, che la 0.25.1 fa da sola (DEC-144), sul branch `fix/kerberos-user-mode`.
 
 **Prova su un server:** la guida è in [PROVA-SERVER.md](PROVA-SERVER.md), con e senza dominio.
 

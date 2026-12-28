@@ -122,13 +122,11 @@ Il database e il certificato restano: elimina `ToolsInventoryProva` da SQL Serve
 2. Fai la prima configurazione, §6. Lascia spente le mail.
 3. Fai entrare un utente per ruolo, **dal suo PC**, senza che il browser chieda la password.
 
-   Se nessuno entra, prova questo per primo. La console di IIS segnala che il solo Kerberos non va d'accordo con l'autenticazione in modalità kernel, che Setup lascia accesa come consiglia Microsoft per gli account di servizio. Qui non si è potuto provare:
+   Con la versione 0.25.0 o precedente il sito rifiuta tutti finché non spegni l'autenticazione in modalità kernel. Dalla 0.25.1 lo fa Setup (DEC-144). Senza aggiornare:
 
    ```powershell
    & "$env:windir\System32\inetsrv\appcmd.exe" set config "ToolsInventory" -section:system.webServer/security/authentication/windowsAuthentication /useKernelMode:false /commit:apphost
    ```
-
-   Se così funziona, segnalalo: va cambiato Setup.
 4. Ripeti le prove della parte A, punto 5.
 5. Completa la tabella qui sotto. Ogni riga corrisponde a una prova di [TODO-HW.md](TODO-HW.md).
 

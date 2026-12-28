@@ -336,7 +336,7 @@ Il rapporto resta in `C:\ProgramData\ToolsInventory\setup\verify.txt`. Prima di 
 | Certificato del sito | Importalo con la chiave privata, oppure rinnovalo (§10). L'attenzione parte 30 giorni prima |
 | Sito in HTTPS, accesso anonimo rifiutato | In IIS: sito e pool avviati, accesso anonimo spento, accesso Windows acceso. Poi leggi i log |
 | HTTP reindirizzato a HTTPS | Controlla il sito `ToolsInventory-http` in IIS |
-| Accesso Windows solo con Kerberos | Nei provider lascia solo `Negotiate:Kerberos`. Protezione estesa su **Obbligatoria** |
+| Accesso Windows solo con Kerberos | Nei provider lascia solo `Negotiate:Kerberos`. Protezione estesa su **Obbligatoria**. Autenticazione in modalità kernel spenta. Rimette tutto a posto `configure` senza file di risposte |
 | Gruppo degli amministratori | Confronta `host.json` con le risposte. Se il testo parla di versione precedente, riavvia il pool |
 | Il sito raggiunge il database | Leggi il log. Cause frequenti: accesso del gMSA, SPN o certificato di SQL Server, firewall |
 | Database, schema e ruoli degli account | Il dettaglio dice che cosa manca. Se hai `create-database.sql`, chi gestisce SQL può rieseguirlo. Se il server attivo è un altro, vedi §16 |
@@ -850,7 +850,7 @@ Parti da **Panoramica**. Se il sito non si apre, esegui `verify` sul server.
 | Sintomo | Causa probabile | Che cosa fare |
 |---|---|---|
 | Il sito non risponde o dà 503 senza la pagina dell'applicativo | Pool fermo, gMSA non utilizzabile, `host.json` non valido | Controlla il pool in IIS e gli errori nel registro **Applicazione** e in **Sistema**. Avvia il pool |
-| Il browser chiede le credenziali, o "Accesso non riuscito" | SPN del sito mancante o doppio, sito fuori dalla zona Intranet, uso dell'indirizzo IP | Controlla lo SPN con `setspn -Q HTTP/strumenti.example.invalid` e il criterio di gruppo `[DA VERIFICARE]` |
+| Il browser chiede le credenziali, o "Accesso non riuscito" | SPN del sito mancante o doppio, sito fuori dalla zona Intranet, uso dell'indirizzo IP, modalità kernel accesa in IIS | Controlla lo SPN con `setspn -Q HTTP/strumenti.example.invalid` e il criterio di gruppo `[DA VERIFICARE]`. Sul server esegui `verify` |
 | "Permesso mancante" per un utente che dovrebbe entrare | Non è nel gruppo, il ruolo non ha un gruppo, non è rientrato in Windows | Controlla gruppo e pagina **Ruoli**. Fallo uscire e rientrare. L'evento 4001 dice quale pagina |
 | "Permesso mancante" per tutti | Nessun gruppo associato | Associa i gruppi in **Ruoli** |
 | "Servizio non disponibile" | Il database non risponde | Controlla SQL Server, rete e certificato. Il pannello resta aperto agli amministratori |

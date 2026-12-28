@@ -381,6 +381,9 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         await FaultAsync("signin",
             () => Reconfigure(name, "-section:system.webServer/security/authentication/windowsAuthentication", "/extendedProtection.tokenChecking:None"),
             () => Reconfigure(name, "-section:system.webServer/security/authentication/windowsAuthentication", "/extendedProtection.tokenChecking:Require"));
+        await FaultAsync("signin",
+            () => Reconfigure(name, "-section:system.webServer/security/authentication/windowsAuthentication", "/useKernelMode:true"),
+            () => Reconfigure(name, "-section:system.webServer/security/authentication/windowsAuthentication", "/useKernelMode:false"));
         await FaultAsync("group",
             () => File.WriteAllText(_context.Files.HostFile, hostFile.Replace("S-1-5-32-545", "S-1-5-32-546", StringComparison.Ordinal)),
             () => File.WriteAllText(_context.Files.HostFile, hostFile));
