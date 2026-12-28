@@ -365,7 +365,18 @@ public class WizardTests
         }
     }
 
+    /// <summary>One at a time: the windows of every thread share some tables of Windows, that two threads together can corrupt.</summary>
+    private static readonly Lock Windows = new();
+
     internal static void OnWindowsThread(Action action)
+    {
+        lock (Windows)
+        {
+            RunOnWindowsThread(action);
+        }
+    }
+
+    private static void RunOnWindowsThread(Action action)
     {
         Exception? failure = null;
         var thread = new Thread(() =>

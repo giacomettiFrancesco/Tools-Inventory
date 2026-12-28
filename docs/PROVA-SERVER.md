@@ -122,10 +122,12 @@ Il database e il certificato restano: elimina `ToolsInventoryProva` da SQL Serve
 2. Fai la prima configurazione, §6. Lascia spente le mail.
 3. Fai entrare un utente per ruolo, **dal suo PC**, senza che il browser chieda la password.
 
-   Con la versione 0.25.0 o precedente il sito rifiuta tutti finché non spegni l'autenticazione in modalità kernel. Dalla 0.26.0 lo fa Setup (DEC-144). Senza aggiornare:
+   Con la versione 0.25.0 o precedente il sito rifiuta tutti finché non spegni l'autenticazione in modalità kernel. Dalla 0.26.0 lo fa Setup (DEC-144): aggiorna. Se non puoi, spegnila a mano e poi riavvia i servizi web, altrimenti Windows ricorda l'impostazione di prima. Il riavvio ferma per qualche secondo **tutti** i siti di quel server:
 
    ```powershell
    & "$env:windir\System32\inetsrv\appcmd.exe" set config "ToolsInventory" -section:system.webServer/security/authentication/windowsAuthentication /useKernelMode:false /commit:apphost
+   net stop WAS /y
+   net start W3SVC
    ```
 4. Ripeti le prove della parte A, punto 5.
 5. Completa la tabella qui sotto. Ogni riga corrisponde a una prova di [TODO-HW.md](TODO-HW.md).

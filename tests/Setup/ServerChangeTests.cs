@@ -278,6 +278,7 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
             Run("icacls.exe", Path.Combine(_context.WebDirectory, "web.config"), "/grant", "*S-1-5-32-545:M");
             Assert.True(await Commands(changed, log).ConfigureAsync(Token) == SetupOutcome.Completed, log.ToString());
             await RequireWorkingAsync(changed);
+            Assert.Contains("Panoramica", await PageAsync(changed), StringComparison.Ordinal); // The settings are right, and people get in.
 
             // An address that already has a certificate is of somebody else.
             var taken = installation.NewContext("TI-Test-occupata").Answers.HttpsPort;
