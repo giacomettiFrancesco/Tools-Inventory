@@ -55,6 +55,13 @@ try {
   Limit-Sbom "$work/sbom.json" $shipped
   Expect 'the SBOM of the release has only what is shipped' '^MailKit$' @(@(Get-SbomPackages "$work/sbom.json").Id -join ',')
 
+  $log = "# Changelog`n`n## 1.2.0`n`n- New`n`n## 1.1.0`n`n- Old`n"
+  function Notes($version, $tag, $text = $log) { try { Get-ReleaseNotes $version $tag $text '{tag}: {changes}' } catch { "refused: $($_.Exception.Message)" } }
+  Expect 'the notes of a release are its part of the changelog' '^v1\.2\.0: - New$' @(Notes '1.2.0' 'v1.2.0')
+  Expect 'a tag of another version is refused' 'refused: The tag is v1\.1\.0' @(Notes '1.2.0' 'v1.1.0')
+  Expect 'a version that is not in the changelog is refused' 'refused: The first version' @(Notes '1.3.0' 'v1.3.0')
+  Expect 'a version without a word in the changelog is refused' 'refused: The changelog says nothing' @(Notes '1.2.0' 'v1.2.0' "## 1.2.0`n`n## 1.1.0`n- Old")
+
   Put 'brief.md' "| FR-001 | Elenco | 1 | Criterio |`n| FR-050 | Import | 5 | Criterio |"
   Put 'tests/A.cs' '[Trait("Req", "FR-050")]'
   $plan = [pscustomobject]@{ closedPhase = 1; security = [pscustomobject]@{}; verifiedByCustomer = @() }

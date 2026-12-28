@@ -205,6 +205,8 @@ Il pacchetto contiene `ToolsInventory.Setup.exe`, `answers.example.json`, `THIRD
 Get-FileHash .\ToolsInventory.Setup.exe -Algorithm SHA256
 ```
 
+Dalla 0.27.0 i file sono compilati da GitHub e hanno un'attestazione: dice da quale versione dei sorgenti vengono. Si controlla da un PC con Internet e [GitHub CLI](https://cli.github.com), con il comando scritto nelle note di ogni versione. Se il controllo fallisce, non usare il file.
+
 ### Procedura guidata
 
 1. Avvia `ToolsInventory.Setup.exe` come amministratore.

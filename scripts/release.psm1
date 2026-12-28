@@ -81,4 +81,17 @@ function Write-Notices([string]$Path, [object[]]$Shipped, [string]$Root) {
   ($all -join "`n`n").Replace("`r`n", "`n") + "`n" | Set-Content $Path -Encoding utf8NoBOM -NoNewline
 }
 
+<#
+.SYNOPSIS
+  The notes of a version: its part of the changelog inside deploy/release-notes.md. Stops if tag, version and changelog do not agree.
+#>
+function Get-ReleaseNotes([string]$Version, [string]$Tag, [string]$Changelog, [string]$Template) {
+  if ($Tag -cne "v$Version") { throw "The tag is $Tag and the version of the sources is $Version." }
+  $parts = $Changelog.Replace("`r`n", "`n") -split '(?m)^## '
+  if ($parts.Count -lt 2 -or $parts[1] -notmatch "^$([regex]::Escape($Version))\n") { throw "The first version in the changelog is not $Version." }
+  $changes = $parts[1].Substring($Version.Length).Trim()
+  if (-not $changes) { throw "The changelog says nothing of $Version." }
+  $Template.Replace("`r`n", "`n").Replace('{changes}', $changes).Replace('{tag}', $Tag)
+}
+
 Export-ModuleMember -Function *-*

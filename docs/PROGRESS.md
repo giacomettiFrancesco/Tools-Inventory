@@ -88,7 +88,8 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 **Prestiti:** chiusi (tag `v0.25.0`), uniti in `main` con la pull request n. 32 (DEC-142, DEC-143). A chi e rientro previsto, con i ritardi in evidenza. Una prova installa su IIS con un certificato wildcard.
 
 **Prima installazione in un dominio vero**, fatta dal committente il 28/12/2026 con la 0.25.0: installata, un amministratore entra con Kerberos. Serviva un intervento a mano su IIS, che la 0.26.0 fa da sola (DEC-144). Dalla prova vengono anche i due soli gruppi (DEC-146), le attenzioni che si possono accettare (DEC-145) e le date in gg/mm/aaaa (DEC-147). Pull request n. 33. Con la 0.26.0 l'installazione da zero funziona senza interventi a mano.
-**Ricerca tollerante e responsabile nel modulo:** scritti sul branch `feat/search`, versione 0.27.0 (DEC-148…150, DEC-153). Con loro le correzioni nate da un'analisi esterna del 28/12/2026: limite comune per Active Directory (DEC-151), numeri riservati (DEC-152), nome breve del dominio, logo JPEG, chiavi della password di posta.
+**Ricerca tollerante e responsabile nel modulo:** scritti sul branch `feat/search`, versione 0.27.0 (DEC-148…150, DEC-153). Con loro le correzioni nate da un'analisi esterna del 28/12/2026: limite comune per Active Directory (DEC-151), numeri riservati (DEC-152), nome breve del dominio, logo JPEG, chiavi della password di posta. Pull request n. 34.
+**Release compilata da GitHub:** branch `feat/release-on-github` (DEC-154). Resta da ottenere il certificato per firmare Setup.
 
 **Prova su un server:** la guida è in [PROVA-SERVER.md](PROVA-SERVER.md), con e senza dominio.
 
