@@ -6,6 +6,8 @@ Le versioni sotto la 1.0 servono per le prove. La 1.0 arriva dopo quelle nel dom
 
 - Nel dominio gli utenti entrano senza interventi a mano su IIS. Prima, con le impostazioni scritte da Setup, il sito rifiutava tutti.
 - La verifica finale controlla anche questa impostazione. Su un server già installato la mettono a posto l'aggiornamento e **Modifica o ripara**.
+- Nella pagina **Posta** è chiaro che l'utente serve solo per accedere al server, e che non è il nome del mittente.
+- Nella **Panoramica** un amministratore può accettare un'attenzione che dipende da una scelta dell'azienda: eccezioni di sicurezza, posta non configurata, mail spente. La riga diventa verde e dice chi l'ha accettata. Se la situazione cambia, l'attenzione torna. Errori, scadenze e spazio non si possono nascondere.
 
 ## 0.25.0
 

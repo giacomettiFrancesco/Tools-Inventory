@@ -112,6 +112,7 @@ public partial class MailHttpTests
     [InlineData("Sender", "a@example.invalid\r\nBcc: b@example.invalid", "indirizzo valido")]
     [InlineData("Sender", "strumenti.@example.invalid", "indirizzo valido")]
     [InlineData("UserName", "utente", "serve la password")]
+    [InlineData("UserName", "Nome del mittente", "la connessione deve essere cifrata. Se il server di posta non chiede una password, lascia vuoto l'utente")]
     [InlineData("Encryption", "7", "deve essere cifrata")]
     public async Task A_server_that_setup_does_not_allow_is_refused(string field, string value, string message)
     {

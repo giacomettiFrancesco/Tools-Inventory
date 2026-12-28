@@ -58,11 +58,16 @@ public interface IPanelSettings
 
     Task<Stored<DocumentTexts>> ReadDocumentTextsAsync(CancellationToken cancellationToken);
 
+    Task<Stored<AcceptedWarnings>> ReadAcceptedWarningsAsync(CancellationToken cancellationToken);
+
     /// <summary>To be called inside a unit of work. Fails if the version is not the stored one.</summary>
     Task SaveAsync(Rules rules, string version, CancellationToken cancellationToken);
 
     /// <inheritdoc cref="SaveAsync(Rules, string, CancellationToken)"/>
     Task SaveAsync(DocumentTexts texts, string version, CancellationToken cancellationToken);
+
+    /// <inheritdoc cref="SaveAsync(Rules, string, CancellationToken)"/>
+    Task SaveAsync(AcceptedWarnings warnings, string version, CancellationToken cancellationToken);
 
     /// <summary>To be called inside a unit of work. The secret replaces the stored one, null included.</summary>
     Task SaveAsync(MailServer server, byte[]? secret, bool keepSecret, string version, CancellationToken cancellationToken);
@@ -217,13 +222,13 @@ public sealed class SaveMailServer(
             && stored.Value.Port == clean.Port && stored.Value.UserName == clean.UserName;
         if (clean.UserName is null && given)
         {
-            problems[nameof(MailServer.UserName)] = "Con una password serve il nome utente.";
+            problems[nameof(MailServer.UserName)] = "Con una password serve l'utente.";
         }
         else if (clean.UserName is not null && !given && !sameDestination)
         {
             problems[PasswordField] = stored.HasSecret
                 ? "Hai cambiato server, porta o utente: scrivi di nuovo la password."
-                : "Con un nome utente serve la password.";
+                : "Con un utente serve la password. Se il server di posta non la chiede, lascia vuoto l'utente.";
         }
         else if (password?.Length > MaximumLength)
         {
@@ -277,7 +282,7 @@ public sealed class SaveMailServer(
         }
         else if (server.Encryption == MailEncryption.None && server.UserName is not null)
         {
-            problems[nameof(MailServer.Encryption)] = "Con una password la connessione deve essere cifrata.";
+            problems[nameof(MailServer.Encryption)] = "Con un utente la connessione deve essere cifrata. Se il server di posta non chiede una password, lascia vuoto l'utente.";
         }
 
         return problems;

@@ -36,6 +36,11 @@ public sealed class Overview(
     /// <summary>A run that ends later than now was recorded with a wrong clock: counted, it would hide for years that the jobs have stopped.</summary>
     public static readonly TimeSpan ClockTolerance = TimeSpan.FromMinutes(10);
 
+    private const string MailServerName = "Server di posta";
+    private const string MailQueueName = "Coda delle mail";
+    private const string NoMailServer = "Non configurato.";
+    private const string MailIsOff = "Le mail sono spente.";
+
     /// <summary>A message that has been waiting for so long is stuck.</summary>
     public static readonly TimeSpan MailError = TimeSpan.FromHours(2);
 
@@ -58,13 +63,42 @@ public sealed class Overview(
             ("Server attivo", null, "Fai usare l'altro server, oppure attiva questo con Setup.", true, _ => ActiveServerAsync(installation)),
             ("Processi pianificati", null, "Senza, non partono le mail e non si aggiornano i nomi delle persone. Sul server controlla che l'attività pianificata sia abilitata: manuale operativo, §8.", true, token => JobsAsync(installation, token)),
             ("Active Directory", null, "Avvisa chi gestisce il dominio. Intanto non si cercano persone e gruppi: il resto funziona.", false, DirectoryAsync),
-            ("Server di posta", "/admin/posta", "Controlla i dati del server e invia una mail di prova.", true, MailServerAsync),
-            ("Coda delle mail", "/admin/invii", "Guarda il motivo accanto a ogni mail, poi rimettila in coda.", true, token => MailQueueAsync(installation, token)),
+            (MailServerName, "/admin/posta", "Controlla i dati del server e invia una mail di prova.", true, MailServerAsync),
+            (MailQueueName, "/admin/invii", "Guarda il motivo accanto a ogni mail, poi rimettila in coda.", true, token => MailQueueAsync(installation, token)),
             ("Certificato del sito", null, "Fallo rinnovare: dopo la scadenza il browser blocca il sito a tutti. Manuale operativo, §10.", false, _ => Task.FromResult(Certificate())),
             ("File di log", null, "Il resto funziona, ma di un errore non resterebbe traccia. Sul server controlla lo spazio su disco e i permessi della cartella logs: manuale operativo, §8.", false, _ => Task.FromResult(Logs())),
             ("Eccezioni di sicurezza", null, null, false, _ => Task.FromResult(Exceptions())),
         ];
-        return await Task.WhenAll(checks.Select(c => ExamineAsync(c.Name, c.Page, c.Advice, c.NeedsDatabase ? installation : null, c.Check, cancellationToken)));
+        var accepted = AcceptedAsync(installation, cancellationToken);
+        var found = await Task.WhenAll(checks.Select(c => ExamineAsync(c.Name, c.Page, c.Advice, c.NeedsDatabase ? installation : null, c.Check, cancellationToken)));
+        return [.. found.Zip(Enumerable.Repeat(await accepted, found.Length), WithAcceptance)];
+    }
+
+    /// <summary>Only the very warning that somebody has read and accepted: another exception, for example, has not been accepted by anybody.</summary>
+    private static ComponentHealth WithAcceptance(ComponentHealth row, IReadOnlyList<AcceptedWarning> accepted) =>
+        row.CanBeAccepted && accepted.FirstOrDefault(a => a.Component == row.Name && a.Detail == row.Detail) is { } acceptance
+            ? new ComponentHealth(row.Name, HealthLevel.Good, row.Detail, Accepted: acceptance)
+            : row;
+
+    /// <summary>None when they cannot be read: the warnings are then all there.</summary>
+    private async Task<IReadOnlyList<AcceptedWarning>> AcceptedAsync(Task<InstallationStatus> installation, CancellationToken cancellationToken)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(CheckTimeout);
+        try
+        {
+            if (!(await installation).DatabaseAvailable)
+            {
+                return [];
+            }
+
+            await using var db = Open();
+            return await PanelSettingsStore.AcceptedWarningsAsync(db, limit.Token).WaitAsync(CheckTimeout, cancellationToken);
+        }
+        catch (Exception error) when (!cancellationToken.IsCancellationRequested && error is SqlException or InvalidOperationException or TimeoutException or OperationCanceledException)
+        {
+            return [];
+        }
     }
 
     public async Task<IReadOnlyList<MissingSetting>> ListMissingAsync(CancellationToken cancellationToken)
@@ -87,6 +121,9 @@ public sealed class Overview(
         var roles = await db.RoleMappings.Select(m => m.Role).ToListAsync(cancellationToken);
         var rules = await PanelSettingsStore.RulesAsync(db, cancellationToken);
         var hasMail = await db.Settings.AnyAsync(s => s.Section == PanelSettingsStore.MailServerSection, cancellationToken);
+        // Who has decided to do without the mail is not asked for it every day.
+        var accepted = await PanelSettingsStore.AcceptedWarningsAsync(db, cancellationToken);
+        var (withoutServer, withoutMail) = (accepted.Any(a => (a.Component, a.Detail) == (MailServerName, NoMailServer)), accepted.Any(a => (a.Component, a.Detail) == (MailQueueName, MailIsOff)));
         var look = await new AppearanceStore(db, time).ReadPublishedAsync(cancellationToken);
         var original = AppearanceSnapshot.Original.Values;
         // Going back to the original appearance also publishes something, which sets nothing.
@@ -98,9 +135,9 @@ public sealed class Overview(
             (!roles.Contains(AppRole.Operator), "Gruppo degli Operatori", "senza, solo i Gestori registrano tarature", "/admin/ruoli"),
             (!roles.Contains(AppRole.Reader), "Gruppo dei Lettori", "senza, chi deve solo consultare non entra", "/admin/ruoli"),
             (!hasLook, "Nome, logo e colori", "finché mancano restano quelli iniziali, anche nei documenti", "/admin/aspetto"),
-            (!hasMail, "Server di posta", "serve per promemoria e avvisi. Chiedi a chi gestisce la posta nome e porta del server", "/admin/posta"),
-            (rules.ManagerAddresses.Count == 0, "Indirizzi dei gestori", "ricevono il riepilogo e gli avvisi che non hanno altri destinatari", "/admin/regole"),
-            (!rules.MailOn, "Invio delle mail", "accendilo per ultimo, dopo il server di posta e l'import dello storico", "/admin/regole"),
+            (!hasMail && !withoutServer, "Server di posta", "serve per promemoria e avvisi. Chiedi a chi gestisce la posta nome e porta del server", "/admin/posta"),
+            (rules.ManagerAddresses.Count == 0 && !withoutMail, "Indirizzi dei gestori", "ricevono il riepilogo e gli avvisi che non hanno altri destinatari", "/admin/regole"),
+            (!rules.MailOn && !withoutMail, "Invio delle mail", "accendilo per ultimo, dopo il server di posta e l'import dello storico", "/admin/regole"),
         ];
         return [.. all.Where(s => s.IsMissing).Select(s => new MissingSetting(s.Name, s.Reason, s.Page))];
     }
@@ -126,7 +163,7 @@ public sealed class Overview(
             var found = await check(limit.Token).WaitAsync(CheckTimeout, cancellationToken);
             return found.Level == HealthLevel.Good
                 ? new ComponentHealth(name, found.Level, found.Detail)
-                : new ComponentHealth(name, found.Level, found.Detail, found.Advice ?? advice, found.Page ?? page);
+                : new ComponentHealth(name, found.Level, found.Detail, found.Advice ?? advice, found.Page ?? page, found.IsChoice);
         }
         catch (Exception error) when (!cancellationToken.IsCancellationRequested
             && error is SqlException or InvalidOperationException or TimeoutException or OperationCanceledException or DirectoryUnavailableException)
@@ -228,7 +265,7 @@ public sealed class Overview(
         // they share a database context, and the checks run together.
         if (!(await settings.ReadMailServerAsync(cancellationToken)).Value.IsConfigured())
         {
-            return new Finding(HealthLevel.Warning, "Non configurato.") { Advice = "Serve per promemoria e avvisi. Chiedi a chi gestisce la posta nome e porta del server." };
+            return new Finding(HealthLevel.Warning, NoMailServer) { IsChoice = true, Advice = "Serve per promemoria e avvisi. Chiedi a chi gestisce la posta nome e porta del server." };
         }
 
         try
@@ -252,7 +289,7 @@ public sealed class Overview(
             : queue.OldestPending < time.GetUtcNow().UtcDateTime - MailError ? new Finding(HealthLevel.Error, text + " Alcune aspettano da più di due ore.") { Advice = "Di solito sono fermi i processi pianificati o il server di posta: guarda le loro righe qui sopra." }
             : failed > 0 ? (HealthLevel.Warning, text)
             : (await PanelSettingsStore.RulesAsync(db, cancellationToken)).MailOn ? (HealthLevel.Good, text)
-            : new Finding(HealthLevel.Warning, "Le mail sono spente.") { Advice = "Si accendono dalla pagina Regole, per ultime: dopo il server di posta e l'import dello storico.", Page = "/admin/regole" };
+            : new Finding(HealthLevel.Warning, MailIsOff) { IsChoice = true, Advice = "Si accendono dalla pagina Regole, per ultime: dopo il server di posta e l'import dello storico.", Page = "/admin/regole" };
     }
 
     private Finding Certificate()
@@ -323,7 +360,7 @@ public sealed class Overview(
         var advice = "Vanno bene in prova, non in produzione."
             + (options.Host?.TestEnvironment == true ? " Per uscire dall'ambiente di prova rimuovi l'installazione e ricollegala: manuale operativo, §13 e §16." : "")
             + (options.Host is { TrustSqlCertificate: true } or { AllowUnencryptedMail: true } ? " I certificati e la cifratura si cambiano con Setup, comando configure: manuale operativo, §10." : "");
-        return new Finding(HealthLevel.Warning, "Attive: " + string.Join("; ", found) + ".") { Advice = advice };
+        return new Finding(HealthLevel.Warning, "Attive: " + string.Join("; ", found) + ".") { IsChoice = true, Advice = advice };
     }
 
     /// <summary>What a check says. Without an advice or a page of its own, those of the component are shown.</summary>
@@ -332,6 +369,12 @@ public sealed class Overview(
         public string? Advice { get; init; }
 
         public string? Page { get; init; }
+
+        /// <summary>
+        /// The company may want it so, for good. Never what gets worse by waiting (certificate, space, messages not sent) nor what ends
+        /// by itself (maintenance): accepted, it would be noticed too late.
+        /// </summary>
+        public bool IsChoice { get; init; }
 
         public static implicit operator Finding((HealthLevel Level, string Detail) found) => new(found.Level, found.Detail);
     }

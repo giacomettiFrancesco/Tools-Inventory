@@ -7,6 +7,10 @@
 }
 <h1>Amministrazione</h1>
 <partial name="_AdminMenu" />
+@if (Model.Problem is not null)
+{
+    <p class="alert alert-danger" role="alert">@Model.Problem</p>
+}
 @if (Model.Missing.Count > 0)
 {
     <section class="alert alert-warning" aria-labelledby="da-completare">
@@ -46,7 +50,7 @@
         {
             <tr>
                 <th scope="row">@item.Name</th>
-                <td><span class="ti-status ti-status-@item.Level.ToString().ToLowerInvariant()">@IndexModel.Label(item.Level)</span></td>
+                <td><span class="ti-status ti-status-@item.Level.ToString().ToLowerInvariant()">@(item.Accepted is null ? IndexModel.Label(item.Level) : "Accettata")</span></td>
                 <td>
                     @item.Detail
                     @* What is still to be set is explained once, in the list above. *@
@@ -59,6 +63,23 @@
                                 <a href="@item.Page">Apri la pagina<span class="visually-hidden"> per @item.Name</span></a>
                             }
                         </div>
+                    }
+                    @if (item.CanBeAccepted)
+                    {
+                        <form method="post" asp-page-handler="Accept" class="mt-2">
+                            <input type="hidden" name="component" value="@item.Name" />
+                            <input type="hidden" name="detail" value="@item.Detail" />
+                            <button class="btn btn-sm btn-outline-primary" type="submit">Accetta<span class="visually-hidden"> l'attenzione su @item.Name</span></button>
+                            <span class="small ms-2">Solo se è una vostra scelta. Se cambia, l'attenzione torna.</span>
+                        </form>
+                    }
+                    @if (item.Accepted is { } accepted)
+                    {
+                        <form method="post" asp-page-handler="Withdraw" class="mt-2">
+                            <input type="hidden" name="component" value="@item.Name" />
+                            <button class="btn btn-sm btn-outline-primary" type="submit">Segnala di nuovo<span class="visually-hidden"> @item.Name</span></button>
+                            <span class="small ms-2">Accettata da @accepted.By il @Display.Time(accepted.At).</span>
+                        </form>
                     }
                 </td>
             </tr>

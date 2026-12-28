@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ToolsInventory.Application.Administration;
 using ToolsInventory.DevAuth;
@@ -71,6 +72,84 @@ public class PanelHttpTests
         {
             Assert.True((item.Level == HealthLevel.Good) == (item.Advice is null), $"{item}");
             Assert.True(item.Page is null || (await site.GetAsync("amministratore", item.Page)).Status == HttpStatusCode.OK, $"{item}");
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "FR-063")]
+    [Trait("Req", "SEC-10")]
+    public async Task A_warning_that_is_a_choice_can_be_accepted_and_reported_again()
+    {
+        const string Component = "Eccezioni di sicurezza", Detail = "Attive: ambiente di prova, con account locali o simulati.";
+        await using var site = await Site.StartAsync();
+        Assert.Equal((HealthLevel.Warning, true), await StateAsync(Component));
+
+        Assert.Equal(HttpStatusCode.Redirect, (await AcceptAsync(Component, Detail)).Status);
+        Assert.Equal((HealthLevel.Good, false), await StateAsync(Component));
+        var page = (await site.GetAsync("amministratore", "/admin")).Body;
+        Assert.All(["Accettata", @"Accettata da SIM\amministratore il ", Detail], text => Assert.Contains(text, page, StringComparison.Ordinal)); // It hides nothing.
+        Assert.Contains(site.Events, e => e.Contains("Accepted warning", StringComparison.Ordinal) && e.Contains(Component, StringComparison.Ordinal));
+        var log = (await site.GetAsync("amministratore", "/admin/audit")).Body;
+        Assert.All(["Attenzioni accettate nella Panoramica", $"{Component}: {Detail}"], text => Assert.Contains(text, log, StringComparison.Ordinal));
+
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("amministratore", "/admin?handler=Withdraw", ("component", Component))).Status);
+        Assert.Equal((HealthLevel.Warning, true), await StateAsync(Component));
+
+        // What was accepted is what was written then: with another exception the warning is there again.
+        await site.ExecuteAsync("""UPDATE app.Setting SET Value = N'{"Warnings":[{"Component":"Eccezioni di sicurezza","Detail":"Attive: certificato di SQL Server non verificato.","By":"x","At":"2026-01-01T00:00:00Z"}]}' WHERE Section = N'warnings';""");
+        Assert.Equal((HealthLevel.Warning, true), await StateAsync(Component));
+
+        async Task<(HealthLevel, bool)> StateAsync(string name)
+        {
+            await using var scope = site.App.Services.CreateAsyncScope();
+            var row = (await scope.ServiceProvider.GetRequiredService<IOverview>().ExamineAsync(Token)).Single(c => c.Name == name);
+            return (row.Level, row.CanBeAccepted);
+        }
+
+        Task<Reply> AcceptAsync(string component, string detail) => site.PostAsync("amministratore", "/admin?handler=Accept", ("component", component), ("detail", detail));
+    }
+
+    [Theory]
+    [Trait("Req", "FR-063")]
+    [Trait("Req", "SEC-02")]
+    [InlineData("amministratore", "Processi pianificati", "Nessuna esecuzione completata.")] // An error.
+    [InlineData("amministratore", "Server attivo", null)] // A warning, for the maintenance, that ends by itself.
+    [InlineData("amministratore", "Eccezioni di sicurezza", "Attive: altro.")] // Not what the page says now.
+    [InlineData("amministratore", "Inventato", "x")]
+    [InlineData("gestore", "Eccezioni di sicurezza", "Attive: ambiente di prova, con account locali o simulati.")]
+    public async Task Nothing_else_can_be_accepted(string user, string component, string? detail)
+    {
+        await using var site = await Site.StartAsync(detail is null ? "UPDATE ops.Installation SET MaintenanceOn = 1;" : "SELECT 1;");
+        var reply = await site.PostAsync(user, "/admin?handler=Accept", ("component", component), ("detail", detail ?? $"{Environment.MachineName}, in manutenzione."));
+        if (user == "amministratore")
+        {
+            Assert.Contains("non si può accettare", reply.Body, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, reply.Status);
+        }
+
+        await using var db = site.Database.NewContext();
+        Assert.False(await db.Settings.AnyAsync(Token));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-063")]
+    public async Task Who_does_without_the_mail_is_not_asked_for_it_again()
+    {
+        await using var site = await Site.StartAsync();
+        string[] asked = ["Server di posta", "Indirizzi dei gestori", "Invio delle mail"];
+        Assert.Equal(asked, (await MissingAsync()).Intersect(asked));
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("amministratore", "/admin?handler=Accept", ("component", "Server di posta"), ("detail", "Non configurato."))).Status);
+        Assert.Equal(asked[1..], (await MissingAsync()).Intersect(asked));
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("amministratore", "/admin?handler=Accept", ("component", "Coda delle mail"), ("detail", "Le mail sono spente."))).Status);
+        Assert.Empty((await MissingAsync()).Intersect(asked));
+
+        async Task<IEnumerable<string>> MissingAsync()
+        {
+            await using var scope = site.App.Services.CreateAsyncScope();
+            return (await scope.ServiceProvider.GetRequiredService<IOverview>().ListMissingAsync(Token)).Select(m => m.Name);
         }
     }
 

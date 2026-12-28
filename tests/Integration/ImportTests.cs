@@ -809,6 +809,10 @@ public sealed class ImportTests : IAsyncLifetime
         public Task SaveAsync(MailServer server, byte[]? secret, bool keepSecret, string version, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task SaveAsync(Application.Export.DocumentTexts texts, string version, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<Stored<Application.Administration.AcceptedWarnings>> ReadAcceptedWarningsAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task SaveAsync(Application.Administration.AcceptedWarnings warnings, string version, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class FakeDirectory : IPeopleDirectory

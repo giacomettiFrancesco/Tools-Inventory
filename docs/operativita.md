@@ -432,6 +432,8 @@ Controlla i componenti ogni volta che la apri.
 | **File di log** | | Il sito non riesce a scriverli: disco pieno, o permessi cambiati |
 | **Eccezioni di sicurezza** | Una o più attive | |
 
+Tre attenzioni possono essere una vostra scelta: **Eccezioni di sicurezza**, **Server di posta** non configurato e mail spente. Con **Accetta** la riga diventa verde e dice chi l'ha accettata e quando. Se la situazione cambia, per esempio con un'eccezione in più, l'attenzione torna. **Segnala di nuovo** la rimette subito. Le altre attenzioni e gli errori non si possono accettare. Accettare un'eccezione non la rende sicura: la verifica di Setup la segnala sempre.
+
 ### Indirizzi per il monitoraggio
 
 Rispondono solo a richieste che partono dal server stesso. Dagli altri computer la risposta è 404. L'agente di monitoraggio va quindi eseguito sul server:
