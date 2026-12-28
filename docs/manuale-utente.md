@@ -1,6 +1,6 @@
 # Tools Inventory, manuale utente
 
-Versione 0.24 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail, export e pannello di amministrazione.
+Versione 0.26 del programma. Descrive ciò che esiste oggi: strumenti, responsabili, tarature, scadenziario, mail, export e pannello di amministrazione.
 
 `[DA VERIFICARE]` indica ciò che si può confermare solo sull'ambiente reale.
 
@@ -12,14 +12,13 @@ Il nome e il logo in alto possono essere diversi da quelli di questo manuale: li
 
 ### Cosa può fare ogni ruolo
 
-| Cosa vuoi fare | Lettore | Operatore | Gestore | Amministratore |
-|---|---|---|---|---|
-| Consultare strumenti, tarature, certificati e scadenze | Sì | Sì | Sì | No |
-| Registrare una taratura | No | Sì | Sì | No |
-| Creare e modificare strumenti, elenchi e responsabili | No | No | Sì | No |
-| Annullare una taratura | No | No | Sì | No |
-| Usare il pannello **Amministrazione** | No | No | No | Sì |
-| Scegliere il tema chiaro o scuro | Sì | Sì | Sì | Sì |
+| Cosa vuoi fare | Lettore | Operatore | Amministratore |
+|---|---|---|---|
+| Consultare strumenti, tarature, certificati e scadenze | Sì | Sì | No |
+| Registrare e annullare una taratura | No | Sì | No |
+| Creare e modificare strumenti, elenchi e responsabili | No | Sì | No |
+| Usare il pannello **Amministrazione** | No | No | Sì |
+| Scegliere il tema chiaro o scuro | Sì | Sì | Sì |
 
 - I ruoli dipendono dai gruppi di Active Directory e si sommano. Un Amministratore che deve anche consultare gli strumenti ha bisogno di un secondo ruolo.
 - Se cambi gruppo, esci da Windows e rientra. Solo allora il nuovo ruolo vale.
@@ -31,8 +30,8 @@ Lo stato si calcola da solo, ogni volta che apri una pagina. Nessuno lo scrive a
 
 | Stato | Quando | Cosa fare | Promemoria |
 |---|---|---|---|
-| **Dismesso** | Il Gestore lo ha dismesso | Nulla | No |
-| **Fuori servizio** | Il Gestore lo ha messo fuori servizio | Nulla, finché resta fermo | No |
+| **Dismesso** | Un Operatore lo ha dismesso | Nulla | No |
+| **Fuori servizio** | Un Operatore lo ha messo fuori servizio | Nulla, finché resta fermo | No |
 | **Non soggetto** | Non richiede tarature | Nulla | No |
 | **Non idoneo** | L'ultima taratura valida ha decisione "Non idoneo" | Non usarlo. Serve una nuova taratura con decisione "Idoneo" | No, ma parte un avviso |
 | **Da tarare** | Nessuna taratura valida e nessuna prima scadenza | Registrare la prima taratura | No, è nel riepilogo del lunedì |
@@ -102,7 +101,7 @@ Qui ci sono solo gli strumenti **Scaduto**, **In scadenza** e **Valido**. Gli al
 
 La scelta vale solo per te, su ogni PC.
 
-## 4. Registrare una taratura (Operatore, Gestore)
+## 4. Registrare una taratura (Operatore)
 
 Prepara i certificati in PDF: almeno uno, al massimo dieci. La dimensione massima è scritta sotto il campo: 25 MB in tutto, salvo un limite più basso deciso dall'Amministratore.
 
@@ -134,7 +133,7 @@ La taratura e i suoi certificati sono una prova: chi la legge tra anni deve trov
 
 Un errore si rimedia con l'annullo. La taratura sbagliata resta visibile e barrata, con motivo, autore e data. Poi se ne registra una nuova.
 
-## 5. Annullare una taratura (Gestore)
+## 5. Annullare una taratura (Operatore)
 
 1. Apri la scheda dello strumento.
 2. Nella riga della taratura premi **Annulla taratura**.
@@ -145,7 +144,7 @@ Un errore si rimedia con l'annullo. La taratura sbagliata resta visibile e barra
 
 Registra subito la taratura corretta, se c'è.
 
-## 6. Gestire gli strumenti (Gestore)
+## 6. Gestire gli strumenti (Operatore)
 
 ### Preparare gli elenchi
 
@@ -165,6 +164,8 @@ Cambiare l'intervallo di un tipo non modifica gli strumenti esistenti.
 3. Lascia la spunta su **Soggetto a taratura** se va tarato. L'**Intervallo di taratura, in mesi** va da 1 a 120; se lo lasci vuoto vale quello del tipo, scritto accanto a ogni voce dell'elenco dei tipi.
 4. Se conosci già la data entro cui tararlo, scrivila in **Prima scadenza**. Vale finché non registri una taratura.
 5. Premi **Salva**.
+
+Le date si scrivono come **gg/mm/aaaa**, per esempio 31/12/2026: le barre compaiono da sole. L'icona accanto apre il calendario.
 
 Lo strumento nasce **In uso** e senza responsabile. Un codice non si può riutilizzare, nemmeno dopo la dismissione.
 
@@ -213,19 +214,19 @@ Passano tutti gli strumenti, anche quelli dismessi, oppure nessuno. Se intanto i
 
 ### Sistemare gli strumenti di chi è uscito dall'azienda
 
-Accanto al nome compare **account disabilitato** o **non più in Active Directory**. Il controllo avviene una volta al giorno. I promemoria di quegli strumenti vanno agli indirizzi dei gestori finché non scegli un'altra persona.
+Accanto al nome compare **account disabilitato** o **non più in Active Directory**. Il controllo avviene una volta al giorno. I promemoria di quegli strumenti vanno agli indirizzi del riepilogo finché non scegli un'altra persona.
 
 ## 7. Le mail
 
 Le mail partono solo dopo che l'Amministratore le ha accese. Il programma prepara e invia ogni quarto d'ora. Promemoria e riepilogo partono dalle 7:00 del mattino.
 
-"I gestori", per le mail, sono gli **indirizzi scritti dall'Amministratore** nella pagina **Regole**. Avere il ruolo Gestore non basta per riceverle.
+**Gli indirizzi del riepilogo** li scrive l'Amministratore nella pagina **Regole**. Avere il ruolo Operatore non basta per ricevere quelle mail.
 
 | Mail | Quando | A chi |
 |---|---|---|
-| Promemoria | 30 giorni prima, 7 giorni prima, il giorno della scadenza, poi ogni 7 giorni finché è scaduto | Al responsabile. Ai gestori, se il responsabile manca, ha l'account disabilitato o non ha un indirizzo mail |
-| Riepilogo settimanale | Il lunedì, anche se è tutto a posto | Ai gestori |
-| Strumento non idoneo | Quando lo strumento lo diventa, entro circa un quarto d'ora, a qualsiasi ora | Ai gestori e al responsabile |
+| Promemoria | 30 giorni prima, 7 giorni prima, il giorno della scadenza, poi ogni 7 giorni finché è scaduto | Al responsabile. Agli indirizzi del riepilogo, se il responsabile manca, ha l'account disabilitato o non ha un indirizzo mail |
+| Riepilogo settimanale | Il lunedì, anche se è tutto a posto | Agli indirizzi del riepilogo |
+| Strumento non idoneo | Quando lo strumento lo diventa, entro circa un quarto d'ora, a qualsiasi ora | Agli indirizzi del riepilogo e al responsabile |
 
 - I giorni sono i valori iniziali: l'Amministratore può cambiarli.
 - Il promemoria è uno solo al giorno per persona. Elenca gli strumenti che oggi hanno raggiunto un nuovo termine, non tutti quelli già segnalati. Il quadro completo è in **I miei strumenti**.
@@ -248,7 +249,7 @@ Con **Solo lo storico tarature** le colonne sono fisse.
 
 Per esportare solo alcune righe, spuntale nell'anteprima: la scelta resta anche cambiando pagina. Se cambi una condizione la scelta si annulla, e la pagina lo dice.
 
-**Modelli.** Scrivi un nome e premi **Salva il modello**: conserva condizioni, colonne, ordine e titolo, e ogni volta ricalcola i dati. I primi cinque, a cominciare dai tuoi, sono in cima a **Esporta**, tutti in **Modelli**; quelli di tutti hanno la scritta **condiviso**: da lì **Excel** e **PDF** danno subito il file. Solo un Gestore può condividerne uno con tutti.
+**Modelli.** Scrivi un nome e premi **Salva il modello**: conserva condizioni, colonne, ordine e titolo, e ogni volta ricalcola i dati. I primi cinque, a cominciare dai tuoi, sono in cima a **Esporta**, tutti in **Modelli**; quelli di tutti hanno la scritta **condiviso**: da lì **Excel** e **PDF** danno subito il file. Solo un Operatore può condividerne uno con tutti.
 
 **Scheda di uno strumento.** Nella scheda premi **Scheda in PDF**: contiene tutto lo storico, anche le tarature annullate.
 
@@ -307,7 +308,7 @@ Il tuo utente non ha un ruolo, oppure la pagina ne richiede un altro. La pagina 
 Non è normale. Controlla di usare il nome del sito e non l'indirizzo IP, poi avvisa il reparto ICT.
 
 **Ho sbagliato una taratura.**
-Non si modifica. Chiedi a un Gestore di annullarla, indicando codice, data e motivo. Poi registrane una nuova con i dati giusti.
+Non si modifica. Annullala, scrivendo il motivo (§5), poi registrane una nuova con i dati giusti.
 
 **Ho annullato la taratura sbagliata.**
 L'annullo non si toglie. Registra di nuovo la taratura, con la stessa data e lo stesso PDF, e spiega nelle note che cosa è successo.
@@ -328,13 +329,13 @@ Controlla, nell'ordine:
 3. il messaggio è nella posta indesiderata?
 4. chiedi all'Amministratore se le mail sono accese e che cosa dice la pagina **Invii**.
 
-Se sei un Gestore e non ricevi il riepilogo, il tuo indirizzo manca nella pagina **Regole**.
+Se non ricevi il riepilogo del lunedì, il tuo indirizzo manca nella pagina **Regole**: chiedi all'Amministratore.
 
 **Ricevo promemoria per uno strumento già tarato.**
 La taratura non è stata registrata, è annullata, oppure riguarda un altro codice. Il promemoria smette quando la nuova scadenza è lontana.
 
 **Ricevo promemoria per uno strumento che non è più mio.**
-Chiedi a un Gestore di assegnarlo a un'altra persona.
+Chiedi a un Operatore di assegnarlo a un'altra persona.
 
 **Il file viene rifiutato.**
 Il messaggio dice perché: non è un PDF, è vuoto, è lo stesso documento già scelto con un altro nome, oppure i file sono più di dieci o troppo grandi tutti insieme. Rinominare un altro file in `.pdf` non basta.

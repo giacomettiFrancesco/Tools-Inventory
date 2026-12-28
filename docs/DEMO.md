@@ -14,7 +14,6 @@ La prima volta crea il database `ToolsInventory_Demo` con 320 strumenti e circa 
 
 | Indirizzo | Ruolo |
 |---|---|
-| `http://gestore.localhost:5080` | Gestore |
 | `http://operatore.localhost:5080` | Operatore |
 | `http://lettore.localhost:5080` | Lettore |
 | `http://amministratore.localhost:5080` | Amministratore |
@@ -52,7 +51,7 @@ Dopo circa un minuto gli strumenti sono nel sito, e in `C:\ProgramData\ToolsInve
 | 1 | Stessa pagina, allega un file che non è un PDF, rinominato `.pdf` | Viene rifiutato, e ciò che è stato scritto resta |
 | 2 | **Scadenziario**: i mesi, poi il mese prossimo | Il lavoro si pianifica invece di rincorrerlo |
 | 2 | **Esporta** in Excel e in PDF. Poi **Esporta**, una condizione e un modello salvato | Il documento per un audit in pochi secondi, sempre con dati aggiornati |
-| 1 | Una scheda da **Gestore** e la stessa da **Lettore**, senza pulsanti di modifica | Ognuno fa solo ciò che gli spetta |
+| 1 | Una scheda da **Operatore** e la stessa da **Lettore**, senza pulsanti di modifica | Ognuno fa solo ciò che gli spetta |
 | 2 | **Amministratore**: **Aspetto** con i colori aziendali, poi **Registro modifiche**: il codice dello strumento appena tarato | Chi ha fatto che cosa e quando. Una taratura non si cancella: si annulla, con un motivo |
 
 ## Domande probabili

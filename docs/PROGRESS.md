@@ -87,7 +87,7 @@ Verifica indipendente di §13.3 fatta il 23/12/2026: 8 difetti seri e 11 minori,
 
 **Prestiti:** chiusi (tag `v0.25.0`), uniti in `main` con la pull request n. 32 (DEC-142, DEC-143). A chi e rientro previsto, con i ritardi in evidenza. Una prova installa su IIS con un certificato wildcard.
 
-**Prima installazione in un dominio vero**, fatta dal committente il 28/12/2026 con la 0.25.0: installata, un amministratore entra con Kerberos. Serviva un intervento a mano su IIS, che la 0.25.1 fa da sola (DEC-144), sul branch `fix/kerberos-user-mode`.
+**Prima installazione in un dominio vero**, fatta dal committente il 28/12/2026 con la 0.25.0: installata, un amministratore entra con Kerberos. Serviva un intervento a mano su IIS, che la 0.26.0 fa da sola (DEC-144). Dalla prova vengono anche i due soli gruppi (DEC-146), le attenzioni che si possono accettare (DEC-145) e le date in gg/mm/aaaa (DEC-147). Pull request n. 33.
 
 **Prova su un server:** la guida è in [PROVA-SERVER.md](PROVA-SERVER.md), con e senza dominio.
 

@@ -39,6 +39,32 @@ public class AdminTests
     }
 
     [Fact]
+    [Trait("Req", "FR-060")]
+    [Trait("Req", "FR-066")]
+    [Trait("Req", "SEC-02")]
+    public async Task The_group_of_the_old_managers_works_until_it_is_taken_away_and_cannot_be_given_again()
+    {
+        const string Notice = "Ruolo non più usato", User = "vecchio-gestore";
+        await using var site = await Site.StartAsync($"INSERT INTO app.RoleMapping (Role, GroupSid, GroupName) VALUES (3, '{SimulatedDirectory.GroupSid(AppRole.Manager)}', N'TI-Gestori');");
+        // After the update nobody is left outside, and whoever administers sees that the group is still there.
+        Assert.Equal(HttpStatusCode.OK, (await site.GetAsync(User, "/strumenti/nuovo")).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await site.GetAsync(User, "/admin")).Status);
+        var page = await site.GetAsync("amministratore", "/admin/ruoli");
+        Assert.All([Notice, "TI-Gestori"], text => Assert.Contains(text, page.Body, StringComparison.Ordinal));
+        Assert.DoesNotContain("role=Manager", page.RawBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("Cerca il gruppo", (await site.GetAsync("amministratore", "/admin/ruoli?role=Manager")).Body, StringComparison.Ordinal);
+
+        var given = await site.PostAsync("amministratore", "/admin/ruoli?handler=Set", ("role", "Manager"), ("sid", SimulatedDirectory.GroupSid(AppRole.Reader)));
+        Assert.Contains("Il ruolo Gestore non esiste più", given.Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Forbidden, (await site.GetAsync("lettore", "/strumenti/nuovo")).Status);
+
+        Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("amministratore", "/admin/ruoli?handler=Clear", ("role", "Manager"))).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await site.GetAsync(User, "/strumenti")).Status);
+        Assert.DoesNotContain(Notice, (await site.GetAsync("amministratore", "/admin/ruoli")).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await site.GetAsync("operatore", "/strumenti/nuovo")).Status);
+    }
+
+    [Fact]
     [Trait("Req", "FR-066")]
     [Trait("Req", "SEC-02")]
     public async Task A_role_belongs_to_the_group_chosen_in_the_directory_and_changes_at_once()

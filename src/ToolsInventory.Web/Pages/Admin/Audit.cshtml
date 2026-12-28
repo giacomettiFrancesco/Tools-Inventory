@@ -120,3 +120,6 @@ else
     <partial name="_Pager" model="new Pager(Model.Result.Number, Model.Result.Count, n => Model.LinkTo(n), IsRepeated: true)" />
 }
 </div>
+@section Scripts {
+    <script src="~/js/dates.js" asp-append-version="true"></script>
+}

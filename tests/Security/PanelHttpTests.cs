@@ -139,7 +139,7 @@ public class PanelHttpTests
     public async Task Who_does_without_the_mail_is_not_asked_for_it_again()
     {
         await using var site = await Site.StartAsync();
-        string[] asked = ["Server di posta", "Indirizzi dei gestori", "Invio delle mail"];
+        string[] asked = ["Server di posta", "Indirizzi per riepilogo e avvisi", "Invio delle mail"];
         Assert.Equal(asked, (await MissingAsync()).Intersect(asked));
         Assert.Equal(HttpStatusCode.Redirect, (await site.PostAsync("amministratore", "/admin?handler=Accept", ("component", "Server di posta"), ("detail", "Non configurato."))).Status);
         Assert.Equal(asked[1..], (await MissingAsync()).Intersect(asked));

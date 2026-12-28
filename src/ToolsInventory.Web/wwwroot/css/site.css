@@ -1064,6 +1064,20 @@ h1 {
     max-width: 42rem;
   }
 
+  /* The date of the browser lies unseen below the one that is read: its calendar opens there. */
+  .ti-date > input[type="date"] {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .ti-date > .form-control {
+    min-width: 0;
+  }
+
   .input-group > .form-control-color {
     flex: 0 0 3rem;
     min-height: 2.125rem;

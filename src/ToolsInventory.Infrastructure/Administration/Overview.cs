@@ -131,12 +131,11 @@ public sealed class Overview(
             || (look.Values.AppName, look.Values.PrimaryColor, look.Values.AccentColor, look.Values.HeaderColor) != (original.AppName, original.PrimaryColor, original.AccentColor, original.HeaderColor);
         (bool IsMissing, string Name, string Reason, string Page)[] all =
         [
-            (!roles.Contains(AppRole.Manager), "Gruppo dei Gestori", "senza, nessuno può creare strumenti", "/admin/ruoli"),
-            (!roles.Contains(AppRole.Operator), "Gruppo degli Operatori", "senza, solo i Gestori registrano tarature", "/admin/ruoli"),
+            (!roles.Contains(AppRole.Operator), "Gruppo degli Operatori", "senza, nessuno può inserire strumenti e tarature", "/admin/ruoli"),
             (!roles.Contains(AppRole.Reader), "Gruppo dei Lettori", "senza, chi deve solo consultare non entra", "/admin/ruoli"),
             (!hasLook, "Nome, logo e colori", "finché mancano restano quelli iniziali, anche nei documenti", "/admin/aspetto"),
             (!hasMail && !withoutServer, "Server di posta", "serve per promemoria e avvisi. Chiedi a chi gestisce la posta nome e porta del server", "/admin/posta"),
-            (rules.ManagerAddresses.Count == 0 && !withoutMail, "Indirizzi dei gestori", "ricevono il riepilogo e gli avvisi che non hanno altri destinatari", "/admin/regole"),
+            (rules.ManagerAddresses.Count == 0 && !withoutMail, "Indirizzi per riepilogo e avvisi", "ricevono il riepilogo e gli avvisi che non hanno altri destinatari", "/admin/regole"),
             (!rules.MailOn && !withoutMail, "Invio delle mail", "accendilo per ultimo, dopo il server di posta e l'import dello storico", "/admin/regole"),
         ];
         return [.. all.Where(s => s.IsMissing).Select(s => new MissingSetting(s.Name, s.Reason, s.Page))];

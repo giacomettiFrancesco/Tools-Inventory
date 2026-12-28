@@ -17,10 +17,11 @@ public sealed class SimulatedDirectory : IPeopleDirectory, IGroupDirectory
         [
             User(1, "lettore", "Lettore Di Prova", AppRole.Reader),
             User(2, "operatore", "Operatore Di Prova", AppRole.Operator),
-            User(3, "gestore", "Gestore Di Prova", AppRole.Manager),
+            User(3, "gestore", "Gestore Di Prova", AppRole.Operator),
             User(4, "amministratore", "Amministratore Di Prova", AppRole.Administrator),
             User(5, "esterno", "Senza Gruppi"),
             User(6, "disabilitato", "Account Disabilitato", enabled: false),
+            User(7, "vecchio-gestore", "Vecchio Gestore", AppRole.Manager), // In the group of a role that is no longer given.
             .. DemoPeople.Select((p, i) => User(100 + i, p.Login, p.Name)),
         ];
     }

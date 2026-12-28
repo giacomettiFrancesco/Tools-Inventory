@@ -160,17 +160,17 @@ FROM ops.Installation WITH (HOLDLOCK);
 
 È la sorgente del test di FR-060: una tabella nel codice, letta dai casi d'uso e dai test.
 
-| Operazione | Lettore | Operatore | Gestore | Amministratore |
-|---|---|---|---|---|
-| Consultare strumenti, tarature, PDF, scadenziario | ✔ | ✔ | ✔ | |
-| "I miei strumenti", tema personale | ✔ | ✔ | ✔ | solo tema |
-| Esportare, modelli personali | ✔ | ✔ | ✔ | |
-| Registrare una taratura | | ✔ | ✔ | |
-| Strumenti, condizione, elenchi, assegnazioni | | | ✔ | |
-| Annullare una taratura, modelli condivisi | | | ✔ | |
-| Pannello, audit, processi, coda mail | | | | ✔ |
+| Operazione | Lettore | Operatore | Amministratore |
+|---|---|---|---|
+| Consultare strumenti, tarature, PDF, scadenziario | ✔ | ✔ | |
+| "I miei strumenti", tema personale | ✔ | ✔ | solo tema |
+| Esportare, modelli personali | ✔ | ✔ | |
+| Registrare e annullare una taratura | | ✔ | |
+| Strumenti, condizione, elenchi, assegnazioni | | ✔ | |
+| Modelli condivisi | | ✔ | |
+| Pannello, audit, processi, coda mail | | | ✔ |
 
-I ruoli si sommano: chi amministra e consulta sta in due gruppi.
+I ruoli si sommano: chi amministra e consulta sta in due gruppi. Il Gestore del brief non c'è più (DEC-146): `RoleMap` conta come Operatore chi sta ancora in quel gruppo.
 
 ### 5.4 Protezione delle richieste
 

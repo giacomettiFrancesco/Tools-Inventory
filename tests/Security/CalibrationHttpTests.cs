@@ -422,7 +422,7 @@ public class CalibrationHttpTests
             Assert.Equal(HttpStatusCode.Forbidden, (await RecordAsync(site, user)).Status);
         }
 
-        foreach (var user in (string[])["lettore", "operatore", "amministratore"])
+        foreach (var user in (string[])["lettore", "amministratore"])
         {
             Assert.Equal(HttpStatusCode.Forbidden, (await site.GetAsync(user, $"/tarature/{id}/annulla")).Status);
             Assert.Equal(HttpStatusCode.Forbidden, (await site.PostAsync(user, $"/tarature/{id}/annulla", ("reason", "x"))).Status);

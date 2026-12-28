@@ -7,12 +7,13 @@ namespace ToolsInventory.Infrastructure.Administration;
 
 public sealed class SettingsStore(InventoryDbContext db) : ISettingsStore
 {
-    private static readonly AppRole[] Mapped = [AppRole.Reader, AppRole.Operator, AppRole.Manager];
+    private static readonly AppRole[] Mapped = [AppRole.Reader, AppRole.Operator];
 
     public async Task<IReadOnlyList<RoleGroup>> ListRolesAsync(CancellationToken cancellationToken)
     {
         var stored = await db.RoleMappings.ToDictionaryAsync(m => m.Role, cancellationToken);
-        return [.. Mapped.Select(role => new RoleGroup(
+        // The old role is shown as long as a group has it: whoever is in that group can do what the operators do.
+        return [.. Mapped.Concat(stored.Keys.Where(role => role == AppRole.Manager)).Select(role => new RoleGroup(
             role, stored.TryGetValue(role, out var mapping) ? new DirectoryGroup(mapping.GroupSid, mapping.GroupName) : null))];
     }
 

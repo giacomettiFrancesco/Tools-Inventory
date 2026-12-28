@@ -282,7 +282,7 @@ public partial class InstrumentHttpTests
             Assert.Matches("value=\"OnLoan\" selected", refused.RawBody);
         }
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await site.PostAsync("operatore", Address("TARDI"), Terms("Cantiere Alfa", today))).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await site.PostAsync("lettore", Address("TARDI"), Terms("Cantiere Alfa", today))).Status);
         Assert.Empty(await db.ConditionChanges.ToListAsync(Token));
         Assert.DoesNotContain("in ritardo", (await site.GetAsync("lettore", "/")).Body, StringComparison.Ordinal);
 
@@ -359,7 +359,7 @@ public partial class InstrumentHttpTests
     [Fact]
     [Trait("Req", "FR-060")]
     [Trait("Req", "SEC-02")]
-    public async Task Readers_and_operators_look_and_only_managers_change()
+    public async Task Readers_look_and_only_operators_change()
     {
         await using var site = await StartAsync();
         await site.PostAsync("gestore", "/strumenti/nuovo", Form(("Code", "RUOLI")));
@@ -374,7 +374,7 @@ public partial class InstrumentHttpTests
 
         Assert.Equal(HttpStatusCode.Forbidden, (await site.GetAsync("amministratore", "/strumenti")).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await site.GetAsync("amministratore", $"/strumenti/{id}")).Status);
-        foreach (var user in (string[])["lettore", "operatore", "amministratore"])
+        foreach (var user in (string[])["lettore", "amministratore"])
         {
             Assert.Equal(HttpStatusCode.Forbidden, (await site.GetAsync(user, "/strumenti/nuovo")).Status);
             Assert.Equal(HttpStatusCode.Forbidden, (await site.GetAsync(user, $"/strumenti/{id}/modifica")).Status);

@@ -47,7 +47,7 @@ public class CardHttpTests
         Assert.Matches("<input[^>]*value=\"Da non perdere\"[^>]*autofocus[^>]*aria-describedby=\"condition-problem reason-help\"", refused);
         Assert.Matches("role=\"alert\" id=\"condition-problem\">[^<]*futura", refused);
 
-        var looking = (await site.GetAsync("operatore", "/strumenti/1")).RawBody;
+        var looking = (await site.GetAsync("lettore", "/strumenti/1")).RawBody;
         Assert.All(["<details", "#to", "/responsabile"], text => Assert.DoesNotContain(text, looking, StringComparison.Ordinal));
     }
 

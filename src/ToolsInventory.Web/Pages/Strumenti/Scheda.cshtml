@@ -5,12 +5,11 @@
     var details = Model.Details!;
     var (item, instrument) = (details.Item, details.Instrument);
     ViewData["Title"] = item.Code;
-    var manager = User.HasClaim(AppClaims.Role, nameof(AppRole.Manager));
+    var isOperator = User.HasClaim(AppClaims.Role, nameof(AppRole.Operator));
     var optional = new (string Label, string? Value)[]
     {
         ("Costruttore", instrument.Manufacturer), ("Modello", instrument.Model), ("Matricola", instrument.Serial), ("Campo di misura", instrument.Range), ("Risoluzione", instrument.Resolution),
     };
-    var recorder = manager || User.HasClaim(AppClaims.Role, nameof(AppRole.Operator));
 }
 <p class="ti-back"><a class="ti-i-back" href="/strumenti" data-back-to-list>Torna all'elenco</a></p>
 <div class="ti-head">
@@ -19,11 +18,11 @@
     <form method="post" asp-page="/Strumenti/Pdf" asp-route-id="@item.Id">
         <button class="btn btn-outline-primary ti-i-file" type="submit">Scheda in PDF</button>
     </form>
-    @if (manager)
+    @if (isOperator)
     {
         <a class="btn btn-outline-primary ti-i-pencil" href="/strumenti/@item.Id/modifica">Modifica</a>
     }
-    @if (recorder && instrument.Condition != InstrumentCondition.Retired)
+    @if (isOperator && instrument.Condition != InstrumentCondition.Retired)
     {
         <a class="btn btn-primary ti-i-record" href="/strumenti/@item.Id/taratura">Registra taratura</a>
     }
@@ -80,14 +79,14 @@
             <dt>Responsabile</dt>
             <dd>
                 @(item.Responsible ?? "Nessuno")
-                @if (manager)
+                @if (isOperator)
                 {
                     <a href="/strumenti/@item.Id/responsabile" aria-label="Cambia responsabile">Cambia</a>
                 }
                 @if (Display.Problem(item.ResponsibleState) is { } account)
                 {
                     <span class="ti-status ti-status-warning small d-block">@account</span>
-                    if (manager)
+                    if (isOperator)
                     {
                         <small class="d-block">Assegna lo strumento a un'altra persona.</small>
                     }
@@ -107,7 +106,7 @@
             <dt>@(instrument.Condition.IsAway() ? "Nota sulla condizione" : "Condizione")</dt>
             <dd>
                 @(instrument.Condition.IsAway() ? instrument.ConditionNote ?? "Nessuna" : Display.Condition(instrument.Condition, instrument.ConditionSince))
-                @if (manager)
+                @if (isOperator)
                 {
                     <a href="#to" aria-label="Cambia condizione">Cambia</a>
                 }
@@ -141,15 +140,11 @@
                 <tbody>
                     @foreach (var calibration in Model.Calibrations)
                     {
-                        <partial name="_Calibration" model="(calibration, calibration.Id == Model.CurrentCalibration, manager)" />
+                        <partial name="_Calibration" model="(calibration, calibration.Id == Model.CurrentCalibration, isOperator)" />
                     }
                 </tbody>
             </table>
         </div>
-        @if (recorder && !manager && Model.CurrentCalibration is not null)
-        {
-            <p class="ti-note ti-panel-end">Una taratura sbagliata la annulla il Gestore. Poi se ne registra una nuova.</p>
-        }
     }
 </section>
 <div class="ti-two">
@@ -175,7 +170,7 @@
     </section>
     <section class="ti-panel ti-pad" aria-labelledby="condizione">
         <h2 id="condizione">Condizione nel tempo</h2>
-        @if (manager)
+        @if (isOperator)
         {
             @* The link beside the condition leads to a field inside: browsers open the form by themselves, also without scripts. *@
             <details class="ti-disclosure mb-3" open="@(Model.Problem is not null)">
@@ -243,5 +238,6 @@
 </div>
 @section Scripts {
     <script src="~/js/list.js" asp-append-version="true"></script>
+    <script src="~/js/dates.js" asp-append-version="true"></script>
     <script src="~/js/condition.js" asp-append-version="true"></script>
 }

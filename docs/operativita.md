@@ -69,7 +69,7 @@ Senza argomenti si apre la procedura guidata, che chiede che cosa vuoi fare. Gli
 - Per il gMSA dei processi, il diritto di accedere come processo batch `[DA VERIFICARE]`.
 - Lo SPN `HTTP/strumenti.example.invalid` registrato sul gMSA del sito `[DA VERIFICARE]`.
 - Un gruppo per gli amministratori dell'applicativo, con almeno un membro.
-- Tre gruppi di sicurezza per Lettore, Operatore e Gestore. Si associano dal pannello, dopo l'installazione. Le liste di distribuzione non funzionano.
+- Due gruppi di sicurezza, per Lettore e Operatore. Si associano dal pannello, dopo l'installazione. Le liste di distribuzione non funzionano.
 - Solo se il server di posta chiede una password: un gruppo che contiene i due gMSA. Dopo averlo creato può servire il riavvio del server `[DA VERIFICARE]`.
 
 Per cosa l'applicativo chiede al dominio, cosa può e non può farvi, e le impostazioni di sicurezza consigliate (account, gruppi, delega, firewall, eventi da sorvegliare), vedi [SICUREZZA-DOMINIO.md](SICUREZZA-DOMINIO.md).
@@ -355,11 +355,11 @@ La verifica lavora dal server stesso. Prova sempre anche dal PC di un utente: so
 Accedi da un PC con un utente del gruppo degli amministratori e apri **Amministrazione**. Segui questo ordine:
 
 1. **Panoramica**: tutto deve essere **OK**, tranne posta e mail. In alto, **Da completare** elenca ciò che manca, con il collegamento alla pagina.
-2. **Ruoli**: associa i tre gruppi.
+2. **Ruoli**: associa i due gruppi.
 3. **Aspetto**: nome, logo e colori. Facoltativo.
 4. **Posta**: server e mail di prova.
-5. **Regole**: indirizzi dei gestori e soglie. Lascia spento **Invia le mail**.
-6. Un Gestore compila **Tipi, reparti, ubicazioni**, poi inserisce strumenti e responsabili.
+5. **Regole**: indirizzi per riepilogo e avvisi, e soglie. Lascia spento **Invia le mail**.
+6. Un Operatore compila **Tipi, reparti, ubicazioni**, poi inserisce strumenti e responsabili.
 7. Quando i dati sono completi, in **Regole** spunta **Invia le mail** e premi **Salva**.
 
 Accendere le mail all'ultimo evita promemoria su dati parziali. I promemoria non partono subito: arrivano dalle 7:00 successive, con la situazione del giorno. Il primo riepilogo arriva il lunedì dopo.
@@ -374,6 +374,7 @@ Accendere le mail all'ultimo evita promemoria su dati parziali. I promemoria non
 - I ruoli si sommano. L'Amministratore non può consultare gli strumenti senza un altro ruolo.
 - **Togli** lascia il ruolo a nessuno, subito e senza chiedere conferma.
 - Chi cambia gruppo deve uscire da Windows e rientrare.
+- Fino alla versione 0.25 c'era anche il ruolo **Gestore**. Se aveva un gruppo, la pagina lo mostra ancora: quelle persone hanno i permessi dell'Operatore. Aggiungile al gruppo degli Operatori, poi premi **Togli**.
 - Gli amministratori si riconoscono dal gruppo scritto in `host.json`. Entrano anche con il database fermo.
 
 ### Server di posta
@@ -393,7 +394,7 @@ La scelta consigliata è un relay interno senza password.
 | Campo | Valore iniziale | Limiti |
 |---|---|---|
 | **Invia le mail** | Spento | Richiede il server di posta e almeno un indirizzo |
-| **Indirizzi dei gestori** | Nessuno | Uno per riga, al massimo 20. Sono indipendenti dal gruppo Gestore |
+| **Indirizzi per riepilogo e avvisi** | Nessuno | Uno per riga, al massimo 20. Non dipendono dai gruppi |
 | **Giorni di "In scadenza"** | 30 | Da 1 a 365 |
 | **Promemoria prima della scadenza, in giorni** | 30, 7, 0 | Da 1 a 10 valori, nessuno oltre i giorni di "In scadenza" |
 | **Dopo la scadenza, un promemoria ogni quanti giorni** | 7 | Da 1 a 90 |
@@ -405,7 +406,7 @@ L'attività `\ToolsInventory\run` parte ogni 15 minuti e fa, nell'ordine:
 
 1. una volta al giorno, allinea con Active Directory nome, mail, reparto e stato dei responsabili;
 2. una volta al giorno, dalle 7:00, prepara i promemoria;
-3. una volta alla settimana, dal lunedì alle 7:00, prepara il riepilogo per i gestori;
+3. una volta alla settimana, dal lunedì alle 7:00, prepara il riepilogo per gli indirizzi scritti in **Regole**;
 4. invia le mail in coda, al massimo 500 per volta.
 
 Se una parte fallisce, le altre proseguono. Se il server era fermo, il lavoro riprende alla prima esecuzione.

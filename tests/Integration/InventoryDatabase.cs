@@ -99,8 +99,7 @@ public sealed class InventoryDatabase : IAsyncDisposable
             """
             INSERT INTO app.RoleMapping (Role, GroupSid, GroupName) VALUES
                 (1, 'S-1-5-21-1000000001-1000000002-1000000003-2001', N'TI-Lettori'),
-                (2, 'S-1-5-21-1000000001-1000000002-1000000003-2002', N'TI-Operatori'),
-                (3, 'S-1-5-21-1000000001-1000000002-1000000003-2003', N'TI-Gestori');
+                (2, 'S-1-5-21-1000000001-1000000002-1000000003-2002', N'TI-Operatori');
             """,
             cancellationToken);
         await db.Database.ExecuteSqlAsync($"ALTER SEQUENCE app.Ids RESTART WITH 1000001;", cancellationToken);

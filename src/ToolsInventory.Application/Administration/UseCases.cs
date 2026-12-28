@@ -126,6 +126,11 @@ public sealed class SetRoleGroup(
             throw new BusinessRuleException("Il gruppo degli amministratori si cambia solo con Setup.");
         }
 
+        if (role == AppRole.Manager && sid is not null)
+        {
+            throw new BusinessRuleException("Il ruolo Gestore non esiste più: scegli Operatore, che ha gli stessi permessi.");
+        }
+
         DirectoryGroup? group = null;
         if (sid is not null)
         {

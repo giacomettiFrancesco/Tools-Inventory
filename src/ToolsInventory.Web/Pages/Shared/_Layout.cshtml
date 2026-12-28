@@ -47,7 +47,7 @@
                         <a class="nav-link ti-i-calendar" href="/scadenziario" aria-current="@(path.StartsWith("/scadenziario", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Scadenziario</a>
                         <a class="nav-link ti-i-download" href="/export" aria-current="@(path.StartsWith("/export", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Esporta</a>
                     }
-                    @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Manager)))
+                    @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Operator)))
                     {
                         <a class="nav-link ti-i-tag" href="/elenchi/tipi" aria-current="@(path.StartsWith("/elenchi", StringComparison.OrdinalIgnoreCase) ? "page" : null)">Tipi, reparti, ubicazioni</a>
                     }

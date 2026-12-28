@@ -167,7 +167,7 @@ public static class AuditText
         [nameof(Rules.DueSoonDays)] = "In scadenza da (giorni prima)",
         [nameof(Rules.ReminderDaysBefore)] = "Promemoria (giorni prima)",
         [nameof(Rules.ReminderRepeatDays)] = "Ripetizione se scaduto (giorni)",
-        [nameof(Rules.ManagerAddresses)] = "Indirizzi dei gestori",
+        [nameof(Rules.ManagerAddresses)] = "Indirizzi per riepilogo e avvisi",
         [nameof(Rules.MaximumDocumentMegabytes)] = "Limite dei PDF (MB)",
         [nameof(Rules.MailOn)] = "Mail accese",
         [nameof(MailServer.Server)] = "Server",

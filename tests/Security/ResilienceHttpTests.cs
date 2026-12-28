@@ -59,7 +59,7 @@ public class ResilienceHttpTests
         var opened = new List<string>();
         var middleware = new AvailabilityMiddleware(context => { opened.Add(context.Request.Path); return Task.CompletedTask; }, new Away());
         await Assert.ThrowsAsync<DatabaseUnavailableException>(() => middleware.InvokeAsync(Request("/strumenti", AppRole.Reader)));
-        await Assert.ThrowsAsync<DatabaseUnavailableException>(() => middleware.InvokeAsync(Request("/", AppRole.Manager)));
+        await Assert.ThrowsAsync<DatabaseUnavailableException>(() => middleware.InvokeAsync(Request("/", AppRole.Operator)));
         Assert.Empty(opened);
 
         // Whoever has to repair it gets in.

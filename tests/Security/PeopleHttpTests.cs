@@ -144,10 +144,10 @@ public class PeopleHttpTests
     [Fact]
     [Trait("Req", "FR-060")]
     [Trait("Req", "SEC-02")]
-    public async Task Only_managers_can_search_people_and_assign()
+    public async Task Only_operators_can_search_people_and_assign()
     {
         await using var site = await StartAsync();
-        foreach (var user in (string[])["lettore", "operatore", "amministratore"])
+        foreach (var user in (string[])["lettore", "amministratore"])
         {
             foreach (var page in (string[])["/strumenti/1/responsabile", "/strumenti/1/responsabile?persona=prova", "/riassegna", "/riassegna?persona=prova"])
             {

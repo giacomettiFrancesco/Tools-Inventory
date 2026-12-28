@@ -40,8 +40,8 @@ public sealed class RuoliModel(ListRoleGroups list, SearchGroups search, SetRole
     public static string Description(AppRole role) => role switch
     {
         AppRole.Reader => "Consulta ed esporta",
-        AppRole.Operator => "Come il Lettore, e registra le tarature",
-        AppRole.Manager => "Come l'Operatore, e gestisce strumenti, responsabili, elenchi e annulli",
+        AppRole.Operator => "Come il Lettore, e fa tutto il resto: strumenti, tarature, annulli, responsabili, elenchi",
+        AppRole.Manager => "Ruolo non più usato: vale come Operatore. Aggiungi queste persone al gruppo degli Operatori, poi toglilo",
         _ => "Usa solo questo pannello, se non ha anche un altro ruolo",
     };
 

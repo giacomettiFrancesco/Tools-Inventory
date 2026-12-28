@@ -14,7 +14,7 @@
 [CmdletBinding(DefaultParameterSetName = 'Site')]
 param(
   [Parameter(ParameterSetName = 'Site')]
-  [ValidateSet('lettore', 'operatore', 'gestore', 'amministratore', 'esterno', 'disabilitato')][string]$User = 'gestore',
+  [ValidateSet('lettore', 'operatore', 'gestore', 'amministratore', 'esterno', 'disabilitato')][string]$User = 'operatore',
   [Parameter(ParameterSetName = 'Site')][Parameter(ParameterSetName = 'Demo')][ValidateRange(1024, 65535)][int]$Port = 5080,
   [Parameter(ParameterSetName = 'Site')][Parameter(ParameterSetName = 'Demo')][string]$Server = '.\TIDEV1',
   [Parameter(ParameterSetName = 'Demo', Mandatory)][switch]$Demo,
@@ -30,7 +30,7 @@ if ($DemoFiles) {
 }
 
 if ($Demo) {
-  'gestore', 'operatore', 'lettore', 'amministratore' | ForEach-Object { "http://$_.localhost:$Port" }
+  'operatore', 'lettore', 'amministratore' | ForEach-Object { "http://$_.localhost:$Port" }
 }
 
 $database = $Demo ? 'ToolsInventory_Demo' : 'ToolsInventory_Dev'

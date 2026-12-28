@@ -11,10 +11,10 @@ Servono Windows, SDK .NET 10, PowerShell 7.6, Git, gitleaks e SQL Server Express
 ```powershell
 git config core.hooksPath .githooks
 pwsh scripts/verify.ps1
-pwsh scripts/dev.ps1 -User gestore
+pwsh scripts/dev.ps1 -User operatore
 ```
 
-Utenti simulati: `lettore`, `operatore`, `gestore`, `amministratore`, `esterno`, `disabilitato`.
+Utenti simulati: `lettore`, `operatore`, `gestore` (un altro operatore), `amministratore`, `esterno`, `disabilitato`.
 
 ## Documenti
 
