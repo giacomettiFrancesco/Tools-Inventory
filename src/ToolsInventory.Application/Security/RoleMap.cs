@@ -29,7 +29,7 @@ public sealed partial class RoleMap
     public IReadOnlySet<AppRole> RolesFor(IEnumerable<string> userGroupSids)
     {
         var groups = userGroupSids.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return _groupSids.Where(entry => groups.Contains(entry.Value)).Select(entry => entry.Key).ToHashSet();
+        return _groupSids.Where(entry => groups.Contains(entry.Value)).Select(entry => entry.Key == AppRole.Manager ? AppRole.Operator : entry.Key).ToHashSet();
     }
 
     [GeneratedRegex(@"^S-1(-[0-9]{1,20}){2,16}$", RegexOptions.CultureInvariant)]

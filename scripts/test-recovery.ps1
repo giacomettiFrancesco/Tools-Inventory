@@ -118,7 +118,7 @@ try {
   Assert "the history is imported: $(Invoke-Sql 'SELECT COUNT(*) FROM app.Instrument') instruments, $(Invoke-Sql 'SELECT COUNT(*) FROM app.Calibration') calibrations, $documents documents" ($report -and [int]$documents -gt 0) (Get-Content "$work\data\logs\jobs-*.log" -Tail 10)
   # What the panel would do by looking for groups and people in Active Directory, that is not here.
   Invoke-Sql @"
-INSERT INTO app.RoleMapping (Role, GroupSid, GroupName) VALUES (1, 'S-1-5-32-544', N'Prova'), (3, 'S-1-5-32-544', N'Prova');
+INSERT INTO app.RoleMapping (Role, GroupSid, GroupName) VALUES (1, 'S-1-5-32-544', N'Prova'), (2, 'S-1-5-32-544', N'Prova');
 DECLARE @person int = NEXT VALUE FOR app.Ids;
 INSERT INTO app.Person (Id, ObjectGuid, Sid, DisplayName, AccountState, Mail) VALUES (@person, NEWID(), 'S-1-5-21-7-7-7-7', N'Persona di Prova', 1, 'persona@example.invalid');
 UPDATE app.Assignment SET EndedAt = SYSUTCDATETIME() WHERE EndedAt IS NULL;

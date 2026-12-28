@@ -61,7 +61,7 @@ public static class DemoData
             }
 
             // The format of the import has no interval for the types: in an office the manager writes it once.
-            var manager = new DemoCaller("gestore", AppRole.Manager);
+            var manager = new DemoCaller("gestore", AppRole.Operator);
             var work = new UnitOfWork(db, manager, Server, TimeProvider.System);
             var save = new SaveLookup(manager, work, new LookupStore(db));
             foreach (var type in await db.InstrumentTypes.AsNoTracking().ToListAsync(cancellationToken))

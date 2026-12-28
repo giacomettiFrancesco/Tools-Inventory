@@ -175,7 +175,9 @@ public sealed class WebSiteStep(SetupContext context) : ISetupStep
 
         Iis.Set(_answers.SiteName, Anonymous, "/enabled:false");
         // Extended Protection ties the sign-in to this TLS connection: a captured ticket is useless elsewhere (SEC-12).
-        Iis.Set(_answers.SiteName, Windows, "/enabled:true", "/extendedProtection.tokenChecking:Require");
+        // Not in kernel mode: with only Kerberos among the providers IIS refused everybody, in a real domain (DEC-144). On a site that is
+        // already there it would not be enough to change it: Windows remembers the old one until the site is made again.
+        Iis.Set(_answers.SiteName, Windows, "/enabled:true", "/useKernelMode:false", "/extendedProtection.tokenChecking:Require");
         Iis.Set(_answers.SiteName, Windows, "/-providers.[value='NTLM']");
         if (!_answers.TestEnvironment)
         {

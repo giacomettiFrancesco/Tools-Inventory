@@ -5,7 +5,7 @@ Le esegue il committente, oppure l'agente dopo conferma (DEC-014). Non bloccano 
 | # | Prova | Nata in | Quando | Perché non qui |
 |---|---|---|---|---|
 | HW-1 | Aprire in Excel i file XLSX di prova, anche quello con lo storico in un secondo foglio: nessun avviso di riparazione, logo non deformato, filtri e stampa | Fase 0 | Appena possibile | Excel non è installato sulla macchina di sviluppo |
-| HW-2 | Accesso Kerberos a IIS con gMSA, provider `Negotiate:Kerberos`, Extended Protection. La console di IIS dichiara questo provider incompatibile con l'autenticazione in modalità kernel, che Setup lascia attiva: se l'accesso non riesce, provare a spegnerla | Fase 0 | Appena chiuso il blocco 1b | La macchina non è in dominio |
+| HW-2 | Accesso Kerberos a IIS con gMSA, provider `Negotiate:Kerberos`, Extended Protection. **Riuscito il 28/12/2026** per un amministratore, dopo aver spento la modalità kernel; dalla 0.26.0 lo fa Setup (DEC-144). Restano da provare lo stesso accesso dopo un riavvio del server, gli altri ruoli, chi è fuori dai gruppi e l'accesso da incognito | Fase 0 | Appena chiuso il blocco 1b | La macchina non è in dominio |
 | HW-5 | Attività pianificata eseguita con il gMSA dei processi | Fase 1 | Come HW-2 | Come HW-2 |
 | HW-6 | Active Directory con gli account veri: ricerca di gruppi e persone, assegnazione, allineamento giornaliero. Se il dominio limita la lettura agli account comuni, controllare che si trovino le persone. Una ricerca con molti risultati ne mostra 20: Samba, usato nella prova automatica, ignora questo limite | Fase 1 | Come HW-2 | Come HW-2 |
 | HW-3 | Connessione a SQL con gMSA e certificato verificato | Fase 0 | Come HW-2 | Come sopra |

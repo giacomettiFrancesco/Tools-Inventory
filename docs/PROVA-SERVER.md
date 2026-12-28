@@ -111,7 +111,7 @@ Il database e il certificato restano: elimina `ToolsInventoryProva` da SQL Serve
 | 2 | Due gMSA diversi, sito e processi, utilizzabili da quella VM | Quello dei processi con il diritto di accedere come processo batch |
 | 3 | Un nome DNS per il sito e lo SPN `HTTP/<nome>` sul gMSA del sito | Un nome nuovo, non quello della VM |
 | 4 | Un certificato per quel nome, con chiave privata | Emesso dalla CA aziendale, così i PC si fidano già. Va bene anche un wildcard dello stesso livello |
-| 5 | Quattro gruppi di sicurezza: amministratori dell'applicativo, Lettore, Operatore, Gestore | Con almeno un utente di prova ciascuno |
+| 5 | Tre gruppi di sicurezza: amministratori dell'applicativo, Lettore, Operatore | Con almeno un utente di prova ciascuno |
 | 6 | Un'istanza SQL Server 2019 o successiva, con TCP/IP, porta fissa, certificato e SPN `MSSQLSvc` | Permessi di chi installa: [operativita.md](operativita.md), §3 |
 | 7 | Il sito nella zona Intranet dei PC di prova | Con un criterio di gruppo |
 | 8 | Un server di posta che accetti la VM | Facoltativo per cominciare |
@@ -122,13 +122,13 @@ Il database e il certificato restano: elimina `ToolsInventoryProva` da SQL Serve
 2. Fai la prima configurazione, §6. Lascia spente le mail.
 3. Fai entrare un utente per ruolo, **dal suo PC**, senza che il browser chieda la password.
 
-   Se nessuno entra, prova questo per primo. La console di IIS segnala che il solo Kerberos non va d'accordo con l'autenticazione in modalità kernel, che Setup lascia accesa come consiglia Microsoft per gli account di servizio. Qui non si è potuto provare:
+   Con la versione 0.25.0 o precedente il sito rifiuta tutti finché non spegni l'autenticazione in modalità kernel. Dalla 0.26.0 lo fa Setup (DEC-144): aggiorna. Se non puoi, spegnila a mano e poi riavvia i servizi web, altrimenti Windows ricorda l'impostazione di prima. Il riavvio ferma per qualche secondo **tutti** i siti di quel server:
 
    ```powershell
    & "$env:windir\System32\inetsrv\appcmd.exe" set config "ToolsInventory" -section:system.webServer/security/authentication/windowsAuthentication /useKernelMode:false /commit:apphost
+   net stop WAS /y
+   net start W3SVC
    ```
-
-   Se così funziona, segnalalo: va cambiato Setup.
 4. Ripeti le prove della parte A, punto 5.
 5. Completa la tabella qui sotto. Ogni riga corrisponde a una prova di [TODO-HW.md](TODO-HW.md).
 

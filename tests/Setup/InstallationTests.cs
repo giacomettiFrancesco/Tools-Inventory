@@ -11,6 +11,7 @@ using Microsoft.Data.SqlClient;
 using ToolsInventory.Infrastructure;
 using ToolsInventory.Infrastructure.Persistence;
 using ToolsInventory.Setup;
+using ToolsInventory.Setup.Operations;
 using ToolsInventory.Setup.Steps;
 using Xunit;
 
@@ -381,6 +382,10 @@ public class InstallationTests(Installation installation) : IClassFixture<Instal
         await FaultAsync("signin",
             () => Reconfigure(name, "-section:system.webServer/security/authentication/windowsAuthentication", "/extendedProtection.tokenChecking:None"),
             () => Reconfigure(name, "-section:system.webServer/security/authentication/windowsAuthentication", "/extendedProtection.tokenChecking:Require"));
+        await FaultAsync("signin",
+            () => Reconfigure(name, "-section:system.webServer/security/authentication/windowsAuthentication", "/useKernelMode:true"),
+            // As "configure" does. Put back by hand it would not be enough: Windows remembers the old one as long as the site is there.
+            () => new ServerMover(TextWriter.Null).Move(_context, _context, _context.Files.ReadConnection().Current, _context.Files.ReadHost().ActivationEpoch));
         await FaultAsync("group",
             () => File.WriteAllText(_context.Files.HostFile, hostFile.Replace("S-1-5-32-545", "S-1-5-32-546", StringComparison.Ordinal)),
             () => File.WriteAllText(_context.Files.HostFile, hostFile));

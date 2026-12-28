@@ -144,7 +144,7 @@ FROM ops.Installation WITH (HOLDLOCK);
 |---|---|
 | Sito principale | 443 con nome host; autenticazione Windows, anonima disattivata |
 | Provider | Solo `Negotiate:Kerberos`; NTLM rimosso |
-| Decifratura dei ticket | Con l'identità dell'app pool, perché lo SPN è sul gMSA. Con `Negotiate:Kerberos` IIS rifiuta NTLM, con la modalità kernel accesa o spenta: lo prova `tests/Directory/iis-provider.ps1`. Che l'accesso Kerberos riesca è `[DA VERIFICARE]` in `hw` (HW-2) |
+| Decifratura dei ticket | Con l'identità dell'app pool, perché lo SPN è sul gMSA. Modalità kernel spenta: accesa, nel dominio il sito rifiutava tutti (DEC-144). Con `Negotiate:Kerberos` IIS rifiuta NTLM in tutti e due i modi: lo prova `tests/Directory/iis-provider.ps1` |
 | Health check | Percorso `/health` con accesso anonimo, sullo stesso indirizzo del sito (DEC-022). Un middleware risponde 404 a chi non è sul server |
 | Porta 80 | Sito separato, solo reindirizzamento |
 | App pool | Sempre attivo, una sola istanza, gMSA web |
@@ -160,17 +160,17 @@ FROM ops.Installation WITH (HOLDLOCK);
 
 È la sorgente del test di FR-060: una tabella nel codice, letta dai casi d'uso e dai test.
 
-| Operazione | Lettore | Operatore | Gestore | Amministratore |
-|---|---|---|---|---|
-| Consultare strumenti, tarature, PDF, scadenziario | ✔ | ✔ | ✔ | |
-| "I miei strumenti", tema personale | ✔ | ✔ | ✔ | solo tema |
-| Esportare, modelli personali | ✔ | ✔ | ✔ | |
-| Registrare una taratura | | ✔ | ✔ | |
-| Strumenti, condizione, elenchi, assegnazioni | | | ✔ | |
-| Annullare una taratura, modelli condivisi | | | ✔ | |
-| Pannello, audit, processi, coda mail | | | | ✔ |
+| Operazione | Lettore | Operatore | Amministratore |
+|---|---|---|---|
+| Consultare strumenti, tarature, PDF, scadenziario | ✔ | ✔ | |
+| "I miei strumenti", tema personale | ✔ | ✔ | solo tema |
+| Esportare, modelli personali | ✔ | ✔ | |
+| Registrare e annullare una taratura | | ✔ | |
+| Strumenti, condizione, elenchi, assegnazioni | | ✔ | |
+| Modelli condivisi | | ✔ | |
+| Pannello, audit, processi, coda mail | | | ✔ |
 
-I ruoli si sommano: chi amministra e consulta sta in due gruppi.
+I ruoli si sommano: chi amministra e consulta sta in due gruppi. Il Gestore del brief non c'è più (DEC-146): `RoleMap` conta come Operatore chi sta ancora in quel gruppo.
 
 ### 5.4 Protezione delle richieste
 

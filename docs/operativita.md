@@ -69,7 +69,7 @@ Senza argomenti si apre la procedura guidata, che chiede che cosa vuoi fare. Gli
 - Per il gMSA dei processi, il diritto di accedere come processo batch `[DA VERIFICARE]`.
 - Lo SPN `HTTP/strumenti.example.invalid` registrato sul gMSA del sito `[DA VERIFICARE]`.
 - Un gruppo per gli amministratori dell'applicativo, con almeno un membro.
-- Tre gruppi di sicurezza per Lettore, Operatore e Gestore. Si associano dal pannello, dopo l'installazione. Le liste di distribuzione non funzionano.
+- Due gruppi di sicurezza, per Lettore e Operatore. Si associano dal pannello, dopo l'installazione. Le liste di distribuzione non funzionano.
 - Solo se il server di posta chiede una password: un gruppo che contiene i due gMSA. Dopo averlo creato può servire il riavvio del server `[DA VERIFICARE]`.
 
 Per cosa l'applicativo chiede al dominio, cosa può e non può farvi, e le impostazioni di sicurezza consigliate (account, gruppi, delega, firewall, eventi da sorvegliare), vedi [SICUREZZA-DOMINIO.md](SICUREZZA-DOMINIO.md).
@@ -336,7 +336,7 @@ Il rapporto resta in `C:\ProgramData\ToolsInventory\setup\verify.txt`. Prima di 
 | Certificato del sito | Importalo con la chiave privata, oppure rinnovalo (§10). L'attenzione parte 30 giorni prima |
 | Sito in HTTPS, accesso anonimo rifiutato | In IIS: sito e pool avviati, accesso anonimo spento, accesso Windows acceso. Poi leggi i log |
 | HTTP reindirizzato a HTTPS | Controlla il sito `ToolsInventory-http` in IIS |
-| Accesso Windows solo con Kerberos | Nei provider lascia solo `Negotiate:Kerberos`. Protezione estesa su **Obbligatoria** |
+| Accesso Windows solo con Kerberos | Nei provider lascia solo `Negotiate:Kerberos`. Protezione estesa su **Obbligatoria**. Autenticazione in modalità kernel spenta. Rimette tutto a posto `configure` senza file di risposte |
 | Gruppo degli amministratori | Confronta `host.json` con le risposte. Se il testo parla di versione precedente, riavvia il pool |
 | Il sito raggiunge il database | Leggi il log. Cause frequenti: accesso del gMSA, SPN o certificato di SQL Server, firewall |
 | Database, schema e ruoli degli account | Il dettaglio dice che cosa manca. Se hai `create-database.sql`, chi gestisce SQL può rieseguirlo. Se il server attivo è un altro, vedi §16 |
@@ -355,11 +355,11 @@ La verifica lavora dal server stesso. Prova sempre anche dal PC di un utente: so
 Accedi da un PC con un utente del gruppo degli amministratori e apri **Amministrazione**. Segui questo ordine:
 
 1. **Panoramica**: tutto deve essere **OK**, tranne posta e mail. In alto, **Da completare** elenca ciò che manca, con il collegamento alla pagina.
-2. **Ruoli**: associa i tre gruppi.
+2. **Ruoli**: associa i due gruppi.
 3. **Aspetto**: nome, logo e colori. Facoltativo.
 4. **Posta**: server e mail di prova.
-5. **Regole**: indirizzi dei gestori e soglie. Lascia spento **Invia le mail**.
-6. Un Gestore compila **Tipi, reparti, ubicazioni**, poi inserisce strumenti e responsabili.
+5. **Regole**: indirizzi per riepilogo e avvisi, e soglie. Lascia spento **Invia le mail**.
+6. Un Operatore compila **Tipi, reparti, ubicazioni**, poi inserisce strumenti e responsabili.
 7. Quando i dati sono completi, in **Regole** spunta **Invia le mail** e premi **Salva**.
 
 Accendere le mail all'ultimo evita promemoria su dati parziali. I promemoria non partono subito: arrivano dalle 7:00 successive, con la situazione del giorno. Il primo riepilogo arriva il lunedì dopo.
@@ -374,6 +374,7 @@ Accendere le mail all'ultimo evita promemoria su dati parziali. I promemoria non
 - I ruoli si sommano. L'Amministratore non può consultare gli strumenti senza un altro ruolo.
 - **Togli** lascia il ruolo a nessuno, subito e senza chiedere conferma.
 - Chi cambia gruppo deve uscire da Windows e rientrare.
+- Fino alla versione 0.25 c'era anche il ruolo **Gestore**. Se aveva un gruppo, la pagina lo mostra ancora: quelle persone hanno i permessi dell'Operatore. Aggiungile al gruppo degli Operatori, poi premi **Togli**.
 - Gli amministratori si riconoscono dal gruppo scritto in `host.json`. Entrano anche con il database fermo.
 
 ### Server di posta
@@ -393,7 +394,7 @@ La scelta consigliata è un relay interno senza password.
 | Campo | Valore iniziale | Limiti |
 |---|---|---|
 | **Invia le mail** | Spento | Richiede il server di posta e almeno un indirizzo |
-| **Indirizzi dei gestori** | Nessuno | Uno per riga, al massimo 20. Sono indipendenti dal gruppo Gestore |
+| **Indirizzi per riepilogo e avvisi** | Nessuno | Uno per riga, al massimo 20. Non dipendono dai gruppi |
 | **Giorni di "In scadenza"** | 30 | Da 1 a 365 |
 | **Promemoria prima della scadenza, in giorni** | 30, 7, 0 | Da 1 a 10 valori, nessuno oltre i giorni di "In scadenza" |
 | **Dopo la scadenza, un promemoria ogni quanti giorni** | 7 | Da 1 a 90 |
@@ -405,7 +406,7 @@ L'attività `\ToolsInventory\run` parte ogni 15 minuti e fa, nell'ordine:
 
 1. una volta al giorno, allinea con Active Directory nome, mail, reparto e stato dei responsabili;
 2. una volta al giorno, dalle 7:00, prepara i promemoria;
-3. una volta alla settimana, dal lunedì alle 7:00, prepara il riepilogo per i gestori;
+3. una volta alla settimana, dal lunedì alle 7:00, prepara il riepilogo per gli indirizzi scritti in **Regole**;
 4. invia le mail in coda, al massimo 500 per volta.
 
 Se una parte fallisce, le altre proseguono. Se il server era fermo, il lavoro riprende alla prima esecuzione.
@@ -431,6 +432,8 @@ Controlla i componenti ogni volta che la apri.
 | **Certificato del sito** | Scade entro 30 giorni | Scaduto o assente |
 | **File di log** | | Il sito non riesce a scriverli: disco pieno, o permessi cambiati |
 | **Eccezioni di sicurezza** | Una o più attive | |
+
+Tre attenzioni possono essere una vostra scelta: **Eccezioni di sicurezza**, **Server di posta** non configurato e mail spente. Con **Accetta** la riga diventa verde e dice chi l'ha accettata e quando. Se la situazione cambia, per esempio con un'eccezione in più, l'attenzione torna. **Segnala di nuovo** la rimette subito. Le altre attenzioni e gli errori non si possono accettare. Accettare un'eccezione non la rende sicura: la verifica di Setup la segnala sempre.
 
 ### Indirizzi per il monitoraggio
 
@@ -850,7 +853,7 @@ Parti da **Panoramica**. Se il sito non si apre, esegui `verify` sul server.
 | Sintomo | Causa probabile | Che cosa fare |
 |---|---|---|
 | Il sito non risponde o dà 503 senza la pagina dell'applicativo | Pool fermo, gMSA non utilizzabile, `host.json` non valido | Controlla il pool in IIS e gli errori nel registro **Applicazione** e in **Sistema**. Avvia il pool |
-| Il browser chiede le credenziali, o "Accesso non riuscito" | SPN del sito mancante o doppio, sito fuori dalla zona Intranet, uso dell'indirizzo IP | Controlla lo SPN con `setspn -Q HTTP/strumenti.example.invalid` e il criterio di gruppo `[DA VERIFICARE]` |
+| Il browser chiede le credenziali, o "Accesso non riuscito" | SPN del sito mancante o doppio, sito fuori dalla zona Intranet, uso dell'indirizzo IP, modalità kernel accesa in IIS | Controlla lo SPN con `setspn -Q HTTP/strumenti.example.invalid` e il criterio di gruppo `[DA VERIFICARE]`. Sul server esegui `verify` |
 | "Permesso mancante" per un utente che dovrebbe entrare | Non è nel gruppo, il ruolo non ha un gruppo, non è rientrato in Windows | Controlla gruppo e pagina **Ruoli**. Fallo uscire e rientrare. L'evento 4001 dice quale pagina |
 | "Permesso mancante" per tutti | Nessun gruppo associato | Associa i gruppi in **Ruoli** |
 | "Servizio non disponibile" | Il database non risponde | Controlla SQL Server, rete e certificato. Il pannello resta aperto agli amministratori |

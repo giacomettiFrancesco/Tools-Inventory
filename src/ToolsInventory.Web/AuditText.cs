@@ -167,7 +167,7 @@ public static class AuditText
         [nameof(Rules.DueSoonDays)] = "In scadenza da (giorni prima)",
         [nameof(Rules.ReminderDaysBefore)] = "Promemoria (giorni prima)",
         [nameof(Rules.ReminderRepeatDays)] = "Ripetizione se scaduto (giorni)",
-        [nameof(Rules.ManagerAddresses)] = "Indirizzi dei gestori",
+        [nameof(Rules.ManagerAddresses)] = "Indirizzi per riepilogo e avvisi",
         [nameof(Rules.MaximumDocumentMegabytes)] = "Limite dei PDF (MB)",
         [nameof(Rules.MailOn)] = "Mail accese",
         [nameof(MailServer.Server)] = "Server",
@@ -175,6 +175,7 @@ public static class AuditText
         [nameof(MailServer.Encryption)] = "Cifratura",
         [nameof(MailServer.Sender)] = "Mittente",
         [nameof(MailServer.UserName)] = "Utente",
+        [nameof(AcceptedWarnings.Warnings)] = "Attenzioni accettate",
         ["Database"] = "Database",
         ["From"] = "Connessione precedente",
         ["Header"] = "Intestazione",
@@ -224,6 +225,7 @@ public static class AuditText
                 "mail" => "Cambio della posta",
                 "documents" => "Cambio dei testi dei documenti",
                 "connection" => "Cambio del database",
+                "warnings" => "Attenzioni accettate nella Panoramica",
                 _ => "Cambio delle impostazioni",
             },
             (nameof(Operation.Administer), "Installation") when after.TryGetValue("MaintenanceOn", out var on) => on is { } state && Yes(state) == true ? "Inizio della manutenzione" : "Fine della manutenzione",
@@ -280,7 +282,7 @@ public static class AuditText
         }
     }
 
-    private static string SectionName(string section) => section switch { "rules" => "regole", "mail" => "posta", "documents" => "documenti", "connection" => "database", _ => section };
+    private static string SectionName(string section) => section switch { "rules" => "regole", "mail" => "posta", "documents" => "documenti", "connection" => "database", "warnings" => "attenzioni accettate", _ => section };
 
     private static string Internal(int id) => string.Create(CultureInfo.InvariantCulture, $"(numero interno {id})");
 
@@ -356,6 +358,7 @@ public static class AuditText
         (_, JsonValueKind.Null) => Empty,
         (_, JsonValueKind.True) => "sì",
         (_, JsonValueKind.False) => "no",
+        (nameof(AcceptedWarnings.Warnings), JsonValueKind.Array) when given.Deserialize<AcceptedWarning[]>() is { Length: > 0 } warnings => string.Join(" ", warnings.Select(w => $"{w.Component}: {w.Detail}")),
         (_, JsonValueKind.Array) => given.GetArrayLength() == 0 ? Empty : string.Join(", ", given.EnumerateArray().Select(v => v.ToString())),
         (_, JsonValueKind.String) => Word(field, given.GetString()!),
         _ => given.ToString(),

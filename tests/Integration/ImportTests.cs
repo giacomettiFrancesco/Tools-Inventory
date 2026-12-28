@@ -271,7 +271,7 @@ public sealed class ImportTests : IAsyncLifetime
         await ImportAsync(trial: false);
         await using (var db = _database.NewContext())
         {
-            await TestCaller.UnitOfWork(db, AppRole.Manager).RunAsync(Operation.ManageInstruments, async t =>
+            await TestCaller.UnitOfWork(db, AppRole.Operator).RunAsync(Operation.ManageInstruments, async t =>
                 (await db.Instruments.AsTracking().SingleAsync(t)).Description = "Corretta a mano", Token);
         }
 
@@ -482,7 +482,7 @@ public sealed class ImportTests : IAsyncLifetime
         Assert.Equal(0, (await ImportAsync(trial: false)).Differences);
         await using (var db = _database.NewContext())
         {
-            await TestCaller.UnitOfWork(db, AppRole.Manager).RunAsync(Operation.ManageInstruments, async t =>
+            await TestCaller.UnitOfWork(db, AppRole.Operator).RunAsync(Operation.ManageInstruments, async t =>
                 (await db.Instruments.AsTracking().SingleAsync(t)).IntervalMonths = 6, Token);
         }
 
@@ -809,6 +809,10 @@ public sealed class ImportTests : IAsyncLifetime
         public Task SaveAsync(MailServer server, byte[]? secret, bool keepSecret, string version, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task SaveAsync(Application.Export.DocumentTexts texts, string version, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<Stored<Application.Administration.AcceptedWarnings>> ReadAcceptedWarningsAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task SaveAsync(Application.Administration.AcceptedWarnings warnings, string version, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class FakeDirectory : IPeopleDirectory

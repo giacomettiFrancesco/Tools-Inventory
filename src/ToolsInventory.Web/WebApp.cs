@@ -397,6 +397,7 @@ public static class WebApp
         services.AddScoped<ISecurityEvents, SecurityEventLog>();
         services.AddScoped<IOverview, Overview>();
         services.AddScoped<GetOverview>();
+        services.AddScoped<AcceptWarning>();
         services.AddScoped<SetMaintenance>();
         services.AddScoped<ListRoleGroups>();
         services.AddScoped<SearchGroups>();

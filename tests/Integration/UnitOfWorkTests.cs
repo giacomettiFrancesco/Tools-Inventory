@@ -31,12 +31,12 @@ public class UnitOfWorkTests(EmptyDatabase fixture) : IClassFixture<EmptyDatabas
         await AddAsync("Collaudo");
         await using var db = _database.NewContext();
         var id = await db.Departments.Where(d => d.Name == "Collaudo").Select(d => d.Id).SingleAsync(Token);
-        await TestCaller.UnitOfWork(db, AppRole.Manager).RunAsync(Operation.ManageInstruments, async token =>
+        await TestCaller.UnitOfWork(db, AppRole.Operator).RunAsync(Operation.ManageInstruments, async token =>
         {
             var department = await db.Departments.AsTracking().SingleAsync(d => d.Id == id, token);
             department.Name = "Collaudo età €";
         }, Token);
-        await TestCaller.UnitOfWork(db, AppRole.Manager).RunAsync(Operation.ManageInstruments, async token =>
+        await TestCaller.UnitOfWork(db, AppRole.Operator).RunAsync(Operation.ManageInstruments, async token =>
             db.Departments.Remove(await db.Departments.AsTracking().SingleAsync(d => d.Id == id, token)), Token);
 
         var entries = await db.AuditEntries.Where(e => e.Entity == nameof(Department) && e.EntityId == $"{id}").OrderBy(e => e.Id).ToListAsync(Token);
@@ -62,7 +62,7 @@ public class UnitOfWorkTests(EmptyDatabase fixture) : IClassFixture<EmptyDatabas
         var department = await db.Departments.SingleAsync(d => d.Name == "Non tracciato", Token);
 
         // Read without tracking, changed and passed to Update(): the previous value is lost.
-        await Assert.ThrowsAsync<InvalidOperationException>(() => TestCaller.UnitOfWork(db, AppRole.Manager).RunAsync(
+        await Assert.ThrowsAsync<InvalidOperationException>(() => TestCaller.UnitOfWork(db, AppRole.Operator).RunAsync(
             Operation.ManageInstruments,
             _ =>
             {
@@ -93,7 +93,7 @@ public class UnitOfWorkTests(EmptyDatabase fixture) : IClassFixture<EmptyDatabas
         await using var db = _database.NewContext();
         var before = await db.AuditEntries.CountAsync(e => e.After!.Contains("Annullato"), Token);
 
-        await Assert.ThrowsAsync<TimeoutException>(() => TestCaller.UnitOfWork(db, AppRole.Manager).RunAsync(
+        await Assert.ThrowsAsync<TimeoutException>(() => TestCaller.UnitOfWork(db, AppRole.Operator).RunAsync(
             Operation.ManageInstruments,
             async token =>
             {
@@ -112,7 +112,7 @@ public class UnitOfWorkTests(EmptyDatabase fixture) : IClassFixture<EmptyDatabas
     public async Task Without_the_permission_nothing_happens()
     {
         await using var db = _database.NewContext();
-        var unitOfWork = TestCaller.UnitOfWork(db, AppRole.Reader, AppRole.Operator, AppRole.Administrator);
+        var unitOfWork = TestCaller.UnitOfWork(db, AppRole.Reader, AppRole.Administrator);
         var error = await Assert.ThrowsAsync<AccessDeniedException>(
             () => unitOfWork.RunAsync(Operation.ManageInstruments, _ => throw new InvalidOperationException("must not run"), Token));
         Assert.Equal(Operation.ManageInstruments, error.Operation);
@@ -140,7 +140,7 @@ public class UnitOfWorkTests(EmptyDatabase fixture) : IClassFixture<EmptyDatabas
         await using var db = database.NewContext();
         await db.Database.ExecuteSqlRawAsync(change, Token);
 
-        var error = await Assert.ThrowsAsync<WriteRefusedException>(() => TestCaller.UnitOfWork(db, AppRole.Manager)
+        var error = await Assert.ThrowsAsync<WriteRefusedException>(() => TestCaller.UnitOfWork(db, AppRole.Operator)
             .RunAsync(Operation.ManageInstruments, _ => throw new InvalidOperationException("must not run"), Token));
 
         Assert.Equal(expected, error.Reason);
@@ -162,7 +162,7 @@ public class UnitOfWorkTests(EmptyDatabase fixture) : IClassFixture<EmptyDatabas
         Assert.True(await db.Database.SqlQueryRaw<bool>(
             "SELECT is_read_committed_snapshot_on AS Value FROM sys.databases WHERE name = DB_NAME()").SingleAsync(Token));
 
-        await TestCaller.UnitOfWork(db, AppRole.Manager).RunAsync(Operation.ManageInstruments, async token =>
+        await TestCaller.UnitOfWork(db, AppRole.Operator).RunAsync(Operation.ManageInstruments, async token =>
         {
             var error = await Assert.ThrowsAsync<SqlException>(() => other.Database.ExecuteSqlRawAsync(
                 "SET LOCK_TIMEOUT 300; UPDATE ops.Installation SET ActivationEpoch = 2;", token));
@@ -176,7 +176,7 @@ public class UnitOfWorkTests(EmptyDatabase fixture) : IClassFixture<EmptyDatabas
     private async Task AddAsync(string name)
     {
         await using var db = _database.NewContext();
-        await TestCaller.UnitOfWork(db, AppRole.Manager).RunAsync(Operation.ManageInstruments, _ =>
+        await TestCaller.UnitOfWork(db, AppRole.Operator).RunAsync(Operation.ManageInstruments, _ =>
         {
             db.Departments.Add(new Department { Name = name });
             return Task.CompletedTask;

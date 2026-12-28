@@ -234,6 +234,12 @@ public sealed class Verification(SetupContext context)
             return (CheckStatus.Failed, "la Protezione estesa non è obbligatoria. Impostala su Obbligatoria in IIS.");
         }
 
+        // From this server nobody can tell that the users are refused: only the setting shows it.
+        if (!configuration.Contains("useKernelMode=\"false\"", StringComparison.OrdinalIgnoreCase))
+        {
+            return (CheckStatus.Failed, "è accesa l'autenticazione in modalità kernel: con il solo Kerberos IIS rifiuta gli utenti. Esegui configure senza file di risposte.");
+        }
+
         if (_answers.TestEnvironment)
         {
             return (CheckStatus.Warning, "ambiente di prova: sono accettati account locali. Mai in produzione.");

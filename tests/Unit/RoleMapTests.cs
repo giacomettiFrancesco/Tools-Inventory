@@ -24,6 +24,22 @@ public class RoleMapTests
     }
 
     [Fact]
+    [Trait("Req", "FR-060")]
+    public void A_group_of_the_old_managers_counts_as_one_of_operators()
+    {
+        const string OldManagers = "S-1-5-21-1-2-3-3003", Operators = "S-1-5-21-1-2-3-3002";
+        var map = new RoleMap(new Dictionary<AppRole, string>
+        {
+            [AppRole.Administrator] = Administrators,
+            [AppRole.Operator] = Operators,
+            [AppRole.Manager] = OldManagers,
+        });
+
+        Assert.Equal([AppRole.Operator], map.RolesFor([OldManagers]));
+        Assert.Equal([AppRole.Operator], map.RolesFor([OldManagers, Operators]));
+    }
+
+    [Fact]
     public void Without_an_administrators_group_the_map_is_refused() =>
         Assert.Throws<ArgumentException>(() => new RoleMap(new Dictionary<AppRole, string> { [AppRole.Reader] = Readers }));
 

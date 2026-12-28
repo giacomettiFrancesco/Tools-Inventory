@@ -107,7 +107,7 @@ for (var i = 0; i < people; i++)
     {
         < 5 => crowd.RecordAsync($"operator-{number}", random, stop.Token),
         < 9 => crowd.ReadAsync($"reader-{number}", random, stop.Token),
-        _ => crowd.ManageAsync($"manager-{number}", random, stop.Token),
+        _ => crowd.ManageAsync($"operator-{5_000 + number}", random, stop.Token),
     });
 }
 

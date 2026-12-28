@@ -31,7 +31,7 @@ I ruoli si riconoscono dall'identificativo (SID) del gruppo, non dal nome.
 | Può | Non può |
 |---|---|
 | Leggere nome, utente, mail, reparto e stato delle persone; nome e SID dei gruppi di sicurezza | Creare, cambiare o eliminare utenti, gruppi, criteri o qualsiasi altro oggetto |
-| Mostrare al massimo 20 risultati per ricerca, solo a Gestore (persone) e Amministratore (gruppi) | Ripiegare su NTLM quando legge la directory: usa solo Kerberos, con firma e cifratura del traffico |
+| Mostrare al massimo 20 risultati per ricerca, solo a Operatore (persone) e Amministratore (gruppi) | Ripiegare su NTLM quando legge la directory: usa solo Kerberos, con firma e cifratura del traffico |
 | Scrivere nel proprio database, nei limiti dei suoi ruoli | Cambiare o eliminare tarature, certificati e registro delle modifiche: SQL Server lo nega agli account di servizio |
 | Contattare SQL Server e posta, solo con i suffissi DNS e le porte scelti in Setup | Contattare altri indirizzi, anche se scritti dentro il certificato del server di posta |
 

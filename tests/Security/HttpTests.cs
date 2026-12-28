@@ -45,7 +45,6 @@ public partial class HttpTests(RunningApp running) : IClassFixture<RunningApp>
     [Trait("Req", "SEC-02")]
     [Trait("Req", "FR-060")]
     [InlineData("lettore")]
-    [InlineData("operatore")]
     [InlineData("amministratore")]
     public async Task Direct_requests_without_the_permission_are_refused(string user)
     {

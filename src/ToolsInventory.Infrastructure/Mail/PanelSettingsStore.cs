@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using ToolsInventory.Application;
+using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Export;
 using ToolsInventory.Application.Mail;
 using ToolsInventory.Application.Security;
@@ -15,6 +16,7 @@ public sealed class PanelSettingsStore(InventoryDbContext db, ICaller caller, Ti
     internal const string MailServerSection = "mail";
     private const string RulesSection = "rules";
     private const string DocumentsSection = "documents";
+    private const string WarningsSection = "warnings";
 
     private static readonly JsonSerializerOptions Json = new() { Converters = { new JsonStringEnumConverter() } };
 
@@ -26,6 +28,15 @@ public sealed class PanelSettingsStore(InventoryDbContext db, ICaller caller, Ti
 
     public Task SaveAsync(DocumentTexts texts, string version, CancellationToken cancellationToken) =>
         SaveAsync(DocumentsSection, JsonSerializer.Serialize(texts, Json), null, false, version, cancellationToken);
+
+    public Task<Stored<AcceptedWarnings>> ReadAcceptedWarningsAsync(CancellationToken cancellationToken) => ReadAsync<AcceptedWarnings>(db, WarningsSection, cancellationToken);
+
+    public Task SaveAsync(AcceptedWarnings warnings, string version, CancellationToken cancellationToken) =>
+        SaveAsync(WarningsSection, JsonSerializer.Serialize(warnings, Json), null, false, version, cancellationToken);
+
+    /// <inheritdoc cref="RulesAsync"/>
+    internal static async Task<IReadOnlyList<AcceptedWarning>> AcceptedWarningsAsync(InventoryDbContext db, CancellationToken cancellationToken) =>
+        (await ReadAsync<AcceptedWarnings>(db, WarningsSection, cancellationToken)).Value.Warnings;
 
     /// <summary>For whoever has a database context of its own.</summary>
     internal static async Task<Rules> RulesAsync(InventoryDbContext db, CancellationToken cancellationToken) =>

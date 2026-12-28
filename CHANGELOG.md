@@ -2,6 +2,15 @@
 
 Le versioni sotto la 1.0 servono per le prove. La 1.0 arriva dopo quelle nel dominio, elencate in [docs/TODO-HW.md](docs/TODO-HW.md).
 
+## 0.26.0
+
+- Nel dominio gli utenti entrano senza interventi a mano su IIS. Prima, con le impostazioni scritte da Setup, il sito rifiutava tutti.
+- La verifica finale controlla anche questa impostazione. Su un server già installato la mettono a posto l'aggiornamento e **Modifica o ripara**.
+- Nella pagina **Posta** è chiaro che l'utente serve solo per accedere al server, e che non è il nome del mittente.
+- Nella **Panoramica** un amministratore può accettare un'attenzione che dipende da una scelta dell'azienda: eccezioni di sicurezza, posta non configurata, mail spente. La riga diventa verde e dice chi l'ha accettata. Se la situazione cambia, l'attenzione torna. Errori, scadenze e spazio non si possono nascondere.
+- I ruoli sono tre: **Lettore**, **Operatore** e **Amministratore**. L'Operatore ora fa tutto ciò che faceva il Gestore: strumenti, responsabili, elenchi, annulli, modelli condivisi. Un gruppo già associato al Gestore continua a funzionare come Operatore, finché un amministratore non lo toglie dalla pagina **Ruoli**.
+- Le date si scrivono e si leggono come gg/mm/aaaa anche con un browser in un'altra lingua. Una data che non esiste viene segnalata prima dell'invio.
+
 ## 0.25.0
 
 - Per un prestito si scrive **a chi** e, se si sa, il **rientro previsto**. La nota diventa facoltativa.

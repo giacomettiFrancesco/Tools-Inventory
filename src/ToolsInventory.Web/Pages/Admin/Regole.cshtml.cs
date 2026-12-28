@@ -61,7 +61,7 @@ public sealed class RegoleModel(ReadPanelSettings read, SaveRules save) : PageMo
 
     public IEnumerable<FormField> MailFields =>
     [
-        Field(nameof(Input.ManagerAddresses), "Indirizzi dei gestori", Input.ManagerAddresses, "Uno per riga. Ricevono il riepilogo del lunedì, gli strumenti non idonei e i promemoria di chi non ha un responsabile a cui scrivere.")
+        Field(nameof(Input.ManagerAddresses), "Indirizzi per riepilogo e avvisi", Input.ManagerAddresses, "Uno per riga. Ricevono il riepilogo del lunedì, gli strumenti non idonei e i promemoria di chi non ha un responsabile a cui scrivere.")
             with { Type = "textarea", MaximumLength = 5_200 },
         Field(nameof(Input.ReminderDaysBefore), "Promemoria prima della scadenza, in giorni", Input.ReminderDaysBefore, "Separati da virgole. 0 è il giorno stesso.") with { MaximumLength = 60 },
         Field(nameof(Input.ReminderRepeatDays), "Dopo la scadenza, un promemoria ogni quanti giorni", Input.ReminderRepeatDays, "Finché lo strumento non viene tarato.") with { Type = "number", Minimum = 1, Maximum = 90 },

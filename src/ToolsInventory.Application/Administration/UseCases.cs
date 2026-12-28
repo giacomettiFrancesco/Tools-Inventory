@@ -1,3 +1,4 @@
+using ToolsInventory.Application.Mail;
 using ToolsInventory.Application.Security;
 
 namespace ToolsInventory.Application.Administration;
@@ -11,6 +12,51 @@ public sealed class GetOverview(ICaller caller, IOverview overview)
         var (components, missing) = (overview.ExamineAsync(cancellationToken), overview.ListMissingAsync(cancellationToken));
         return (await components, await missing);
     }
+}
+
+/// <summary>
+/// An administrator says that a warning of the overview is a choice of the company, or takes it back. It hides nothing: the row stays,
+/// with who has accepted it, and the warning comes back by itself as soon as it says something else.
+/// </summary>
+public sealed class AcceptWarning(
+    ICaller caller, IUnitOfWork unitOfWork, IPanelSettings settings, IOverview overview, ISecurityEvents events, TimeProvider time)
+{
+    /// <param name="component">Name of the component.</param>
+    /// <param name="detail">What the administrator has read.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    public async Task ExecuteAsync(string? component, string? detail, CancellationToken cancellationToken)
+    {
+        caller.Demand(Operation.Administer);
+        // As it is now: an error, or a warning that has just changed, cannot be accepted by whoever sends the old page.
+        var found = (await overview.ExamineAsync(cancellationToken)).FirstOrDefault(c => c.Name == component);
+        if (found is not { CanBeAccepted: true } || found.Detail != detail)
+        {
+            throw new BusinessRuleException("Questa attenzione è cambiata, oppure non si può accettare. Rileggi la riga qui sotto.");
+        }
+
+        var stored = await settings.ReadAcceptedWarningsAsync(cancellationToken);
+        events.SettingChanged("Accepted warning", $"{found.Name}: {found.Detail}");
+        await SaveAsync([.. Others(stored, found.Name), new AcceptedWarning(found.Name, found.Detail, caller.Name, time.GetUtcNow().UtcDateTime)], stored.Version, cancellationToken);
+    }
+
+    public async Task WithdrawAsync(string? component, CancellationToken cancellationToken)
+    {
+        caller.Demand(Operation.Administer);
+        var stored = await settings.ReadAcceptedWarningsAsync(cancellationToken);
+        var others = Others(stored, component);
+        if (others.Count == stored.Value.Warnings.Count)
+        {
+            return; // Somebody else has just done it.
+        }
+
+        events.SettingChanged("Accepted warning", $"{component}: no longer accepted");
+        await SaveAsync(others, stored.Version, cancellationToken);
+    }
+
+    private static List<AcceptedWarning> Others(Stored<AcceptedWarnings> stored, string? component) => [.. stored.Value.Warnings.Where(w => w.Component != component)];
+
+    private Task SaveAsync(IReadOnlyList<AcceptedWarning> warnings, string version, CancellationToken cancellationToken) =>
+        PanelSettings.SaveAsync(unitOfWork, token => settings.SaveAsync(new AcceptedWarnings { Warnings = warnings }, version, token), cancellationToken);
 }
 
 public sealed class SetMaintenance(
@@ -78,6 +124,11 @@ public sealed class SetRoleGroup(
         if (role is not (AppRole.Reader or AppRole.Operator or AppRole.Manager))
         {
             throw new BusinessRuleException("Il gruppo degli amministratori si cambia solo con Setup.");
+        }
+
+        if (role == AppRole.Manager && sid is not null)
+        {
+            throw new BusinessRuleException("Il ruolo Gestore non esiste più: scegli Operatore, che ha gli stessi permessi.");
         }
 
         DirectoryGroup? group = null;

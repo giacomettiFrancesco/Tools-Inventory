@@ -25,7 +25,10 @@ else if (Model.Saved)
                 <td>@RuoliModel.Description(item.Role)</td>
                 <td>@(item.Group is null ? "Nessuno: il ruolo non è assegnato" : item.Group.Name) @if (item.Group is not null) { <small class="ti-serial d-block">@item.Group.Sid</small> }</td>
                 <td>
-                    <a class="btn btn-outline-primary btn-sm" asp-page="/Admin/Ruoli" asp-route-role="@item.Role">Cambia</a>
+                    @if (item.Role != AppRole.Manager)
+                    {
+                        <a class="btn btn-outline-primary btn-sm" asp-page="/Admin/Ruoli" asp-route-role="@item.Role">Cambia</a>
+                    }
                     @if (item.Group is not null)
                     {
                         <details class="ti-remove d-inline-block align-top">
@@ -43,7 +46,7 @@ else if (Model.Saved)
     </tbody>
 </table>
 </div>
-@if (Model.Role is { } role)
+@if (Model.Role is AppRole.Reader or AppRole.Operator && Model.Role is { } role)
 {
     <div class="ti-panel ti-pad">
     <h2>Gruppo per il ruolo @Display.Label(role)</h2>

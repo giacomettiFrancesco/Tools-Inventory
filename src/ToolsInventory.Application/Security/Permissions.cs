@@ -27,7 +27,7 @@ public enum Operation
 /// <summary>The role × operation matrix (PROGETTAZIONE.md §5.3). Roles add up; what is not listed is denied.</summary>
 public static class Permissions
 {
-    private static readonly AppRole[] Everybody = [AppRole.Reader, AppRole.Operator, AppRole.Manager];
+    private static readonly AppRole[] Everybody = [AppRole.Reader, AppRole.Operator];
 
     private static readonly Dictionary<Operation, AppRole[]> Matrix = new()
     {
@@ -36,10 +36,10 @@ public static class Permissions
         [Operation.ChooseTheme] = [.. Everybody, AppRole.Administrator],
         [Operation.Export] = Everybody,
         [Operation.ManageOwnTemplates] = Everybody,
-        [Operation.RecordCalibration] = [AppRole.Operator, AppRole.Manager],
-        [Operation.ManageInstruments] = [AppRole.Manager],
-        [Operation.VoidCalibration] = [AppRole.Manager],
-        [Operation.ManageSharedTemplates] = [AppRole.Manager],
+        [Operation.RecordCalibration] = [AppRole.Operator],
+        [Operation.ManageInstruments] = [AppRole.Operator],
+        [Operation.VoidCalibration] = [AppRole.Operator],
+        [Operation.ManageSharedTemplates] = [AppRole.Operator],
         [Operation.Administer] = [AppRole.Administrator],
         [Operation.AlignPeople] = [],
         [Operation.SendMail] = [],

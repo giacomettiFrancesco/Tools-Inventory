@@ -9,16 +9,16 @@ public class PermissionsTests
 {
     public static TheoryData<Operation, string> Matrix => new()
     {
-        // R = reader, O = operator, M = manager, A = administrator
-        { Operation.ViewInstruments, "ROM" },
-        { Operation.ViewOwnInstruments, "ROM" },
-        { Operation.ChooseTheme, "ROMA" },
-        { Operation.Export, "ROM" },
-        { Operation.ManageOwnTemplates, "ROM" },
-        { Operation.RecordCalibration, "OM" },
-        { Operation.ManageInstruments, "M" },
-        { Operation.VoidCalibration, "M" },
-        { Operation.ManageSharedTemplates, "M" },
+        // R = reader, O = operator, A = administrator. M, the old manager, has no permission of its own: see RoleMapTests.
+        { Operation.ViewInstruments, "RO" },
+        { Operation.ViewOwnInstruments, "RO" },
+        { Operation.ChooseTheme, "ROA" },
+        { Operation.Export, "RO" },
+        { Operation.ManageOwnTemplates, "RO" },
+        { Operation.RecordCalibration, "O" },
+        { Operation.ManageInstruments, "O" },
+        { Operation.VoidCalibration, "O" },
+        { Operation.ManageSharedTemplates, "O" },
         { Operation.Administer, "A" },
         { Operation.AlignPeople, "" },
         { Operation.SendMail, "" },

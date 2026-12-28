@@ -89,7 +89,7 @@ public class SchemaTests(DatabaseWithRoles fixture) : IClassFixture<DatabaseWith
         await db.Database.ExecuteSqlRawAsync("EXECUTE AS USER = 'test_web';", Token);
         try
         {
-            await TestCaller.UnitOfWork(db, AppRole.Manager).RunAsync(Operation.ManageInstruments, async token =>
+            await TestCaller.UnitOfWork(db, AppRole.Operator).RunAsync(Operation.ManageInstruments, async token =>
             {
                 db.Departments.Add(new Department { Name = "Scritto dal sito" });
                 (await db.Instruments.AsTracking().FirstAsync(token)).Notes = "Modificato dal sito";

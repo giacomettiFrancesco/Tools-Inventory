@@ -100,7 +100,7 @@ public sealed class PeopleTests : IAsyncLifetime
     {
         await AssignAsync(7, Sid(1));
         await using var slow = _database.NewContext();
-        await Assert.ThrowsAsync<ConcurrentChangeException>(() => TestCaller.UnitOfWork(slow, AppRole.Manager).RunAsync(
+        await Assert.ThrowsAsync<ConcurrentChangeException>(() => TestCaller.UnitOfWork(slow, AppRole.Operator).RunAsync(
             Operation.ManageInstruments,
             async token =>
             {
@@ -243,7 +243,7 @@ public sealed class PeopleTests : IAsyncLifetime
 
     private AssignResponsible Assigner(InventoryDbContext db)
     {
-        var caller = new TestCaller(AppRole.Manager);
+        var caller = new TestCaller(AppRole.Operator);
         return new AssignResponsible(caller, new UnitOfWork(db, caller, InventoryDatabase.Server, _time), new PeopleStore(db), _directory, _time);
     }
 

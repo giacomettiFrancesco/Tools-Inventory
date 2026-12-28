@@ -78,7 +78,22 @@ public enum HealthLevel
 /// <param name="Detail">What has been found.</param>
 /// <param name="Advice">What to do about it. Null when all is well.</param>
 /// <param name="Page">Page of the panel where it is done, when there is one.</param>
-public sealed record ComponentHealth(string Name, HealthLevel Level, string Detail, string? Advice = null, string? Page = null);
+/// <param name="CanBeAccepted">A warning about something that the company has chosen, not about something that is getting worse.</param>
+/// <param name="Accepted">Who has accepted the warning, if anybody: the component then counts as good.</param>
+public sealed record ComponentHealth(
+    string Name, HealthLevel Level, string Detail, string? Advice = null, string? Page = null, bool CanBeAccepted = false, AcceptedWarning? Accepted = null);
+
+/// <param name="Component">Name of the component.</param>
+/// <param name="Detail">What the warning said: if it ever says something else, nobody has accepted that.</param>
+/// <param name="By">Who has accepted it.</param>
+/// <param name="At">When, in UTC.</param>
+public sealed record AcceptedWarning(string Component, string Detail, string By, DateTime At);
+
+/// <summary>A section of the settings, like the rules.</summary>
+public sealed record AcceptedWarnings
+{
+    public IReadOnlyList<AcceptedWarning> Warnings { get; init; } = [];
+}
 
 public interface IOverview
 {

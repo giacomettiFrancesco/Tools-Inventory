@@ -68,9 +68,9 @@ public sealed class PostaModel(ReadPanelSettings read, SaveMailServer save, Send
                 .. limits.AllowsUnencrypted ? [(nameof(MailEncryption.None), "Nessuna, sconsigliata")] : Array.Empty<(string, string)>(),
             ],
         },
-        Field(nameof(Input.Sender), "Indirizzo del mittente", Input.Sender, null) with { Type = "email", Required = true, MaximumLength = MailAddresses.MaximumLength },
-        Field(nameof(Input.UserName), "Nome utente, facoltativo", Input.UserName, "Meglio un server interno che non chiede credenziali.") with { MaximumLength = 200 },
-        Field(SaveMailServer.PasswordField, "Password", null, HasPassword ? "Ce n'è una salvata, che non si può rileggere. Lascia vuoto per tenerla." : "Serve solo con un nome utente.")
+        Field(nameof(Input.Sender), "Indirizzo del mittente", Input.Sender, "Nelle mail compare accanto al nome dell'applicativo, che si cambia in Aspetto.") with { Type = "email", Required = true, MaximumLength = MailAddresses.MaximumLength },
+        Field(nameof(Input.UserName), "Utente per accedere al server, facoltativo", Input.UserName, "Non è il nome del mittente. Lascia vuoto se il server di posta non chiede una password: è la scelta migliore.") with { MaximumLength = 200 },
+        Field(SaveMailServer.PasswordField, "Password", null, HasPassword ? "Ce n'è una salvata, che non si può rileggere. Lascia vuoto per tenerla." : "Solo se hai scritto l'utente.")
             with { Type = "password", MaximumLength = 200 },
     ];
 

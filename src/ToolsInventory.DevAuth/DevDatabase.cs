@@ -23,7 +23,7 @@ public static class DevDatabase
                 VALUES (1, {InstallationId}, 1, {Environment.MachineName}, {Epoch}, 0);
             """,
             cancellationToken);
-        foreach (var role in (AppRole[])[AppRole.Reader, AppRole.Operator, AppRole.Manager])
+        foreach (var role in (AppRole[])[AppRole.Reader, AppRole.Operator])
         {
             await db.Database.ExecuteSqlAsync(
                 $"""

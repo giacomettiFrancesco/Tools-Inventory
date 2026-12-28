@@ -269,7 +269,8 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
             Assert.Equal([1433, 1500], _context.Files.ReadHost().AllowedSqlPorts);
             await RequireWorkingAsync(changed); // Its checks accept only that certificate.
 
-            // Somebody touches the program, the tasks and the permissions.
+            // Somebody touches the program, the tasks, the permissions and the sign-in, which was also like this until version 0.25.0.
+            Run("inetsrv\\appcmd.exe", "set", "config", _context.Answers.SiteName, "-section:system.webServer/security/authentication/windowsAuthentication", "/useKernelMode:true", "/commit:apphost");
             var victim = Path.Combine(_context.WebDirectory, "appsettings.json");
             await File.AppendAllTextAsync(victim, " ", Token);
             Run("schtasks.exe", "/Delete", "/TN", _context.TaskName, "/F");
@@ -277,6 +278,7 @@ public sealed class ServerChangeTests(Installation installation) : IClassFixture
             Run("icacls.exe", Path.Combine(_context.WebDirectory, "web.config"), "/grant", "*S-1-5-32-545:M");
             Assert.True(await Commands(changed, log).ConfigureAsync(Token) == SetupOutcome.Completed, log.ToString());
             await RequireWorkingAsync(changed);
+            Assert.Contains("Panoramica", await PageAsync(changed), StringComparison.Ordinal); // The settings are right, and people get in.
 
             // An address that already has a certificate is of somebody else.
             var taken = installation.NewContext("TI-Test-occupata").Answers.HttpsPort;

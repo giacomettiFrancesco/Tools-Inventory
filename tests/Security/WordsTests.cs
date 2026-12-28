@@ -118,11 +118,9 @@ public class WordsTests
     [Fact]
     [Trait("Req", "FR-020")]
     [Trait("Req", "FR-023")]
-    public async Task A_calibration_in_force_is_the_last_one_and_who_may_not_void_it_reads_who_can()
+    public async Task A_calibration_in_force_is_the_last_one_and_only_an_operator_may_void_it()
     {
-        const string Hint = "Una taratura sbagliata la annulla il Gestore";
         await using var site = await StartAsync();
-        Assert.DoesNotContain(Hint, (await site.GetAsync("operatore", "/strumenti/1")).Body, StringComparison.Ordinal); // Nothing to void yet.
         await site.ExecuteAsync(
             """
             INSERT INTO app.Calibration (Id, InstrumentId, Number, Date, InTolerance, Suitable, Origin, CreatedAt) VALUES (1, 1, 1, '2025-03-10', 0, 0, 2, '2025-03-10'), (2, 1, 2, '2025-06-10', 1, 1, 2, '2025-06-10');
@@ -131,9 +129,8 @@ public class WordsTests
         var card = await site.GetAsync("operatore", "/strumenti/1");
         Assert.Matches("10/03/2025\\s+<strong>Ultima</strong>", card.RawBody);
         Assert.DoesNotContain("Ultima valida", card.Body, StringComparison.Ordinal);
-        Assert.Contains(Hint, card.Body, StringComparison.Ordinal);
-        Assert.All(["lettore", "gestore"], user => Assert.DoesNotContain(Hint, site.GetAsync(user, "/strumenti/1").GetAwaiter().GetResult().Body, StringComparison.Ordinal));
-        Assert.Contains(">Annulla taratura<span class=\"visually-hidden\"> del 10/03/2025</span></a>", (await site.GetAsync("gestore", "/strumenti/1")).RawBody, StringComparison.Ordinal);
+        Assert.Contains(">Annulla taratura<span class=\"visually-hidden\"> del 10/03/2025</span></a>", card.RawBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("Annulla taratura", (await site.GetAsync("lettore", "/strumenti/1")).Body, StringComparison.Ordinal);
         // The box is always there: without scripts it must make sense also when there is nothing to confirm.
         Assert.Contains("data-when-shown=\"Esito e decisione sono in contrasto: confermo, e spiego il motivo nelle note.\">Se esito e decisione sono in contrasto:", (await site.GetAsync("operatore", "/strumenti/1/taratura")).RawBody, StringComparison.Ordinal);
     }
