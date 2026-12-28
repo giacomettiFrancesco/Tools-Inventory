@@ -18,6 +18,9 @@ public sealed class InvalidFieldsException(IReadOnlyDictionary<string, string> p
 
     /// <summary>The instrument that already has the code, when that is the problem.</summary>
     public int? SameCode { get; init; }
+
+    /// <summary>The people who have the name that was written, when there is more than one.</summary>
+    public IReadOnlyList<DirectoryPerson> People { get; init; } = [];
 }
 
 /// <summary>Somebody else has changed the same data meanwhile: nothing has been saved.</summary>

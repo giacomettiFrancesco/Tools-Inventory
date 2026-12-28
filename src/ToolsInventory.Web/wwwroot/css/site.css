@@ -931,6 +931,37 @@ h1 {
     display: none;
   }
 
+  form:not(:has(#WithPassword:checked)) > .ti-credentials {
+    display: none;
+  }
+
+  /* The people offered below the field, over what follows. */
+  .ti-person-field {
+    position: relative;
+  }
+
+  .ti-people {
+    position: absolute;
+    z-index: 10;
+    width: 100%;
+    min-width: 18rem;
+    max-height: 18rem;
+    overflow-y: auto;
+    box-shadow: var(--bs-box-shadow);
+  }
+
+  .ti-people > [role="option"] {
+    cursor: pointer;
+  }
+
+  .ti-people > .active,
+  .ti-people > .active > small,
+  .ti-people > [role="option"]:hover {
+    color: var(--ti-on-primary-subtle) !important;
+    background-color: var(--ti-primary-subtle);
+    border-color: var(--bs-list-group-border-color);
+  }
+
   .ti-disclosure[open] > summary {
     margin-bottom: 0.75rem;
   }
@@ -1234,6 +1265,53 @@ h1 {
     margin-bottom: 0.125rem;
     font-weight: 400;
     color: var(--ti-text-secondary);
+  }
+
+  /* The list follows the filters by itself: the button is for who has no scripts. */
+  @media (scripting: enabled) {
+    [data-live-form] > .ti-filters-do {
+      display: none;
+    }
+  }
+
+  .ti-active {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+  }
+
+  .ti-chips-all {
+    padding: 0.625rem 1.25rem 0 0;
+    font-size: 0.8125rem;
+  }
+
+  .ti-active > .ti-chips:not(:last-child) {
+    padding-right: 0.625rem;
+  }
+
+  /* It does most of the work: it has the room for a few words. */
+  .ti-filters > .ti-search {
+    grid-column: span 2;
+  }
+
+  .ti-reading {
+    padding: 0.5rem 1.25rem 0;
+    margin: 0;
+  }
+
+  .ti-reading + .ti-empty {
+    padding-top: 1.5rem;
+  }
+
+  [data-live][aria-busy="true"] {
+    opacity: 0.6;
+  }
+
+  mark {
+    padding: 0;
+    color: inherit;
+    background-color: var(--ti-warning-fill);
+    border-radius: 0.125rem;
   }
 
   /* Which filters are in use is seen at a glance. */
@@ -2989,6 +3067,10 @@ h1 {
   .ti-legend {
     display: flex;
     gap: 0 1rem;
+  }
+
+  .ti-chips-all {
+    display: none;
   }
 
   /* The filters in use, as a sentence. */

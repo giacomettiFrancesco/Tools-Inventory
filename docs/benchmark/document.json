@@ -5,7 +5,7 @@
   "measures": [
     {
       "name": "write 25 MB, slowest",
-      "value": 331,
+      "value": 372,
       "unit": "ms",
       "limit": 3000
     },
@@ -17,13 +17,13 @@
     },
     {
       "name": "read 25 MB, slowest",
-      "value": 218,
+      "value": 224,
       "unit": "ms",
       "limit": null
     },
     {
       "name": "read, peak live memory above the baseline",
-      "value": 0.2,
+      "value": 0.1,
       "unit": "MB",
       "limit": 8
     }

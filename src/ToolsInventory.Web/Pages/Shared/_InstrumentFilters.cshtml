@@ -1,7 +1,7 @@
 @using ToolsInventory.Application.Instruments
 @using ToolsInventory.Domain.Instruments
 @model InstrumentFilterForm
-<form method="get" class="ti-filters" role="search" aria-label="Filtri">
+<form method="get" class="ti-filters" role="search" aria-label="Filtri" data-live-form>
     @foreach (var (name, value) in Model.Kept.Where(k => k.Value is not null))
     {
         <input type="hidden" name="@name" value="@value" />
@@ -10,9 +10,9 @@
     {
         <input type="hidden" name="ritardo" value="true" />
     }
-    <div>
+    <div class="ti-search">
         <label class="form-label" for="testo">Cerca</label>
-        <input class="form-control" id="testo" name="testo" value="@Model.Filter.Text" maxlength="100" placeholder="Es. calibro 150" title="Parole o parti di parola, in qualsiasi ordine: cerca in codice, descrizione, matricola, costruttore, modello, campo di misura e tipo. * vale per qualsiasi testo" />
+        <input class="form-control" id="testo" name="testo" value="@Model.Filter.Text" maxlength="100" type="search" autocomplete="off" placeholder="Es. calibri scaduti collaudo, oppure cal7" title="Parole in qualsiasi ordine, anche a metà: codice, descrizione, matricola, costruttore, modello, reparto, ubicazione, responsabile. Capisce anche gli stati, come scaduti o in prestito" />
     </div>
     @foreach (var (name, label, options, selected) in Model.Lists)
     {
@@ -67,12 +67,20 @@
         <a class="btn btn-link" href="@Model.Path">Azzera</a>
     </div>
 </form>
+<div data-live>
 @if (Model.Active is { Count: > 0 } active)
 {
+    <div class="ti-active">
     <ul class="ti-chips" aria-label="Filtri attivi">
         @foreach (var (label, address) in active)
         {
             <li><a href="@address" title="Togli questo filtro"><span class="visually-hidden">Togli </span>@label</a></li>
         }
     </ul>
+    @if (active.Count > 1)
+    {
+        <a class="ti-chips-all" href="@Model.Path">Togli tutti</a>
+    }
+    </div>
 }
+</div>

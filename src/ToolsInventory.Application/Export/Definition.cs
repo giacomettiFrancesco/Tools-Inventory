@@ -161,7 +161,7 @@ public static class ExportRules
         }
 
         if (definition.Columns.Any(c => FieldCatalog.Find(c)?.Value is null) || definition.Columns.Distinct().Count() != definition.Columns.Count
-            || !Enum.IsDefined(definition.Sort) || definition.Sort == InstrumentSort.Urgency || !Enum.IsDefined(definition.Content))
+            || !definition.Sort.IsColumn() || !Enum.IsDefined(definition.Content))
         {
             throw new InvalidExportException("Column, order or content outside the closed lists.");
         }

@@ -17,6 +17,7 @@ namespace ToolsInventory.Infrastructure.Export;
 public sealed class ExportStore(InventoryDbContext db) : IExportStore
 {
     public const int PageSize = 25;
+    private readonly InstrumentTexts _texts = new(db);
 
     private static readonly Expression<Func<InstrumentRow, InstrumentStatus, DateOnly?, ExportRow>> Row = (r, status, due) => new ExportRow
     {
@@ -49,7 +50,7 @@ public sealed class ExportStore(InventoryDbContext db) : IExportStore
     };
 
     public async Task<int> CountAsync(IReadOnlyList<FilterCondition> conditions, DateOnly today, CancellationToken cancellationToken) =>
-        await Apply(conditions, today, await StatusAsync(today, cancellationToken)).CountAsync(cancellationToken);
+        await (await ApplyAsync(conditions, today, await StatusAsync(today, cancellationToken), cancellationToken)).CountAsync(cancellationToken);
 
     public async Task<PageOf<ExportRow>> PreviewAsync(ExportDefinition definition, int page, DateOnly today, CancellationToken cancellationToken)
     {
@@ -93,7 +94,7 @@ public sealed class ExportStore(InventoryDbContext db) : IExportStore
     {
         var window = await PanelSettingsStore.DueSoonDaysAsync(db, cancellationToken);
         var status = ParameterSwap.Compose(InstrumentQueries.Facts, StatusRule.Status(today, window));
-        var query = Apply(definition.Conditions, today, status);
+        var query = await ApplyAsync(definition.Conditions, today, status, cancellationToken);
         if (only is not null)
         {
             query = query.Where(r => only.Contains(r.Instrument.Id));
@@ -105,11 +106,19 @@ public sealed class ExportStore(InventoryDbContext db) : IExportStore
     private async Task<Expression<Func<InstrumentRow, InstrumentStatus>>> StatusAsync(DateOnly today, CancellationToken cancellationToken) =>
         ParameterSwap.Compose(InstrumentQueries.Facts, StatusRule.Status(today, await PanelSettingsStore.DueSoonDaysAsync(db, cancellationToken)));
 
-    private IQueryable<InstrumentRow> Apply(
-        IReadOnlyList<FilterCondition> conditions, DateOnly today, Expression<Func<InstrumentRow, InstrumentStatus>> status) =>
-        conditions.Aggregate(db.WithFacts(), (query, condition) => condition.Field == FieldCatalog.Search
-            ? query.Search(condition.Values[0])
-            : query.Where(Translate(condition, today, status)));
+    private async Task<IQueryable<InstrumentRow>> ApplyAsync(
+        IReadOnlyList<FilterCondition> conditions, DateOnly today, Expression<Func<InstrumentRow, InstrumentStatus>> status, CancellationToken cancellationToken)
+    {
+        var query = db.WithFacts();
+        foreach (var condition in conditions)
+        {
+            query = condition.Field == FieldCatalog.Search
+                ? query.Search(await _texts.ReadAsync(condition.Values[0], cancellationToken), today, status)
+                : query.Where(Translate(condition, today, status));
+        }
+
+        return query;
+    }
 
     /// <summary>From the closed list to an expression of this file: nothing that arrives from outside becomes part of a query (SEC-05).</summary>
     private static Expression<Func<InstrumentRow, bool>> Translate(

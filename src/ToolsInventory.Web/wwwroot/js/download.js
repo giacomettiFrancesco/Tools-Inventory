@@ -19,22 +19,27 @@
   // Where each form speaks. Made at once and then only filled: a screen reader says what changes in a place that it knows
   // already, and may not notice one that arrives with its text. Below the line of the buttons, that so stays where it is.
   const places = new Map();
-  for (const form of new Set([...buttons()].map((button) => button.form))) {
-    const place = form.querySelector("[data-download-status]") ?? document.createElement("div");
-    place.dataset.downloadStatus = "";
-    place.classList.add("ti-download");
-    const [status, alert] = ["status", "alert"].map((role) => {
-      const part = document.createElement("div");
-      part.setAttribute("role", role);
-      return part;
-    });
-    place.replaceChildren(status, alert);
-    if (!place.isConnected) {
-      (form.closest(".ti-bar") ?? form).after(place);
-    }
+  const prepare = () => {
+    places.clear();
+    for (const form of new Set([...buttons()].map((button) => button.form))) {
+      const place = form.querySelector("[data-download-status]") ?? document.createElement("div");
+      place.dataset.downloadStatus = "";
+      place.classList.add("ti-download");
+      const [status, alert] = ["status", "alert"].map((role) => {
+        const part = document.createElement("div");
+        part.setAttribute("role", role);
+        return part;
+      });
+      place.replaceChildren(status, alert);
+      if (!place.isConnected) {
+        (form.closest(".ti-bar") ?? form).after(place);
+      }
 
-    places.set(form, { status, alert });
-  }
+      places.set(form, { status, alert });
+    }
+  };
+  prepare();
+  document.addEventListener("ti-live", prepare); // The buttons of the new list.
 
   const say = (form, text, isProblem) => {
     for (const { status, alert } of places.values()) {
@@ -43,7 +48,12 @@
       alert.className = "";
     }
 
-    const { status, alert } = places.get(form);
+    const place = places.get(form);
+    if (!place) {
+      return; // The list has changed meanwhile, with its buttons. The file arrives all the same.
+    }
+
+    const { status, alert } = place;
     if (isProblem) {
       alert.className = "alert alert-danger";
     }

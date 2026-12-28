@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.RateLimiting;
 using ToolsInventory.Application;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Domain.Instruments;
@@ -24,6 +25,9 @@ public abstract class InstrumentForm(ReadInstrumentChoices choices) : PageModel
     public bool Conflict { get; protected set; }
 
     public IReadOnlyDictionary<string, string> Errors { get; private set; } = new Dictionary<string, string>();
+
+    /// <summary>The people among whom to choose, when the name is of more than one.</summary>
+    public IReadOnlyList<DirectoryPerson> Candidates { get; private set; } = [];
 
     public abstract string Heading { get; }
 
@@ -60,7 +64,7 @@ public abstract class InstrumentForm(ReadInstrumentChoices choices) : PageModel
             with { Type = "number", Minimum = Instrument.MinimumInterval, Maximum = Instrument.MaximumInterval }, 3),
         (Text(nameof(Input.FirstDueDate), "Prima scadenza", Input.FirstDueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), null,
             "Vale solo finché non c'è una taratura.") with { Type = "date" }, 3),
-        (Text(nameof(Input.Notes), "Note", Input.Notes, Instrument.NotesMaximumLength) with { Type = "textarea", Rows = 2 }, 6),
+        (Text(nameof(Input.Notes), "Note", Input.Notes, Instrument.NotesMaximumLength) with { Type = "textarea", Rows = 2 }, 12),
     ];
 
     protected async Task<IActionResult> SaveAsync(InstrumentInput input, Func<Task<int>> save, CancellationToken cancellationToken)
@@ -76,7 +80,7 @@ public abstract class InstrumentForm(ReadInstrumentChoices choices) : PageModel
         }
         catch (InvalidFieldsException error)
         {
-            (Errors, _sameCode) = (error.Problems, error.SameCode);
+            (Errors, _sameCode, Candidates) = (error.Problems, error.SameCode, error.People);
         }
 
         await LoadChoicesAsync(cancellationToken);
@@ -97,6 +101,7 @@ public abstract class InstrumentForm(ReadInstrumentChoices choices) : PageModel
         };
 }
 
+[EnableRateLimiting(WebApp.ProbePolicy)] // Saving may ask the directory for the responsible.
 public sealed class NuovoModel(ReadInstrumentChoices choices, SaveInstrument save, SuggestCodes suggest) : InstrumentForm(choices)
 {
     public override string Heading => "Nuovo strumento";
@@ -121,6 +126,7 @@ public sealed class NuovoModel(ReadInstrumentChoices choices, SaveInstrument sav
         SaveAsync(input, () => save.CreateAsync(input, cancellationToken), cancellationToken);
 }
 
+[EnableRateLimiting(WebApp.ProbePolicy)]
 public sealed class ModificaModel(ReadInstrumentChoices choices, OpenInstrument open, SaveInstrument save) : InstrumentForm(choices)
 {
     public int Id { get; private set; }
@@ -138,7 +144,7 @@ public sealed class ModificaModel(ReadInstrumentChoices choices, OpenInstrument 
             return NotFound();
         }
 
-        Input = InstrumentInput.From(details.Instrument);
+        Input = InstrumentInput.From(details.Instrument) with { Responsible = details.Item.Responsible, ResponsibleSeen = details.Item.Responsible };
         Version = Convert.ToBase64String(details.Instrument.RowVersion);
         await LoadChoicesAsync(cancellationToken);
         return Page();

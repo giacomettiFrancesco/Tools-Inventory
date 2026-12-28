@@ -9,6 +9,57 @@ namespace ToolsInventory.Tests.E2E;
 public class CardTests(RunningBrowser running) : IClassFixture<RunningBrowser>
 {
     [Fact]
+    [Trait("Req", "FR-010")]
+    [Trait("Req", "FR-002")]
+    [Trait("Req", "NFR-08")]
+    public async Task The_responsible_is_chosen_with_the_keyboard_while_the_name_is_typed()
+    {
+        await using var context = await running.SignInAsync("operatore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/strumenti/15/modifica");
+        var field = page.GetByRole(AriaRole.Combobox, new() { Name = "Responsabile" });
+        await field.FillAsync("");
+        await field.PressSequentiallyAsync("ferr", new() { Delay = 30 });
+        var option = page.GetByRole(AriaRole.Option, new() { Name = "Giulia Ferri" });
+        await Assertions.Expect(option).ToBeVisibleAsync();
+        await field.PressAsync("ArrowDown");
+        await Assertions.Expect(option).ToHaveAttributeAsync("aria-selected", "true");
+        Assert.Empty(await BrowserTests.ViolationsAsync(page));
+        await field.PressAsync("Enter"); // It chooses, and does not send the form.
+        await Assertions.Expect(field).ToHaveValueAsync("Giulia Ferri");
+        await Assertions.Expect(option).ToBeHiddenAsync();
+        await page.ClickAsync("main button[type=submit]");
+        await page.WaitForURLAsync("**/strumenti/15?salvato=Dati");
+        await Assertions.Expect(page.Locator("main")).ToContainTextAsync("Giulia Ferri");
+
+        // With the mouse; and a name changed after the choice is no longer that person.
+        await page.GotoAsync("/strumenti/15/modifica");
+        await field.FillAsync("conti");
+        await page.GetByRole(AriaRole.Option, new() { Name = "Paolo Conti" }).ClickAsync();
+        Assert.NotEqual("", await page.InputValueAsync("input[name=ResponsibleSid]"));
+        await field.PressSequentiallyAsync("x");
+        Assert.Equal("", await page.InputValueAsync("input[name=ResponsibleSid]"));
+        await Assertions.Expect(page.Locator(".ti-people")).ToContainTextAsync("Nessuna persona trovata");
+        await field.PressAsync("Escape");
+        await page.ClickAsync("main button[type=submit]");
+        await Assertions.Expect(page.Locator("#Responsible-help")).ToContainTextAsync("Nessuna persona con questo nome");
+    }
+
+    [Fact]
+    [Trait("Req", "FR-065")]
+    public async Task User_and_password_of_the_mail_server_appear_only_when_they_are_needed()
+    {
+        await using var context = await running.SignInAsync("amministratore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/admin/posta");
+        await Assertions.Expect(page.Locator("#Password")).ToBeHiddenAsync();
+        await page.CheckAsync("#WithPassword");
+        await Assertions.Expect(page.Locator("#UserName")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("#Password")).ToBeVisibleAsync();
+        Assert.Empty(await BrowserTests.ViolationsAsync(page));
+    }
+
+    [Fact]
     [Trait("Req", "FR-005")]
     [Trait("Req", "FR-020")]
     [Trait("Req", "FR-002")]

@@ -381,7 +381,7 @@ Accendere le mail all'ultimo evita promemoria su dati parziali. I promemoria non
 
 La scelta consigliata è un relay interno senza password.
 
-1. In **Posta** compila **Server**, **Porta**, **Cifratura** e **Indirizzo del mittente**, poi premi **Salva**.
+1. In **Posta** compila **Server**, **Porta**, **Cifratura** e **Indirizzo del mittente**, poi premi **Salva**. Solo se il server lo richiede, spunta **Il server di posta chiede utente e password**.
 2. In **Mail di prova** scrivi il tuo indirizzo e premi **Invia la prova**. Parte anche a mail spente, ma non in manutenzione.
 3. Controlla che il messaggio arrivi `[DA VERIFICARE]`.
 

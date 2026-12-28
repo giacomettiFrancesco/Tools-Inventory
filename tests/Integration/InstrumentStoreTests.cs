@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ToolsInventory.Application;
 using ToolsInventory.Application.Administration;
+using ToolsInventory.Application.Calibrations;
 using ToolsInventory.Application.Instruments;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Instruments;
@@ -66,6 +67,30 @@ public class InstrumentStoreTests(LargeDatabase large) : IClassFixture<LargeData
         });
 
         List<int> Some(int maximum) => random.Next(3) != 0 ? [] : [.. Enumerable.Range(1, random.Next(1, 4)).Select(_ => random.Next(1, maximum + 1)).Distinct()];
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-14")]
+    [Trait("Req", "FR-020")]
+    public async Task Nobody_can_keep_more_numbers_than_the_maximum()
+    {
+        await using var db = large.Value.NewContext();
+        await db.Database.ExecuteSqlRawAsync("DELETE FROM app.CalibrationNumber;", Token);
+        var store = new CalibrationStore(db);
+        var numbers = new List<int>();
+        for (var instrument = 1; instrument <= RecordCalibration.MaximumReservations + 5; instrument++)
+        {
+            var now = DateTime.UtcNow.AddSeconds(instrument);
+            await TestCaller.UnitOfWork(db, AppRole.Operator).RunAsync(
+                Operation.RecordCalibration, async token => numbers.Add(await store.ReserveNumberAsync(instrument, null, "S-1", now, now.AddHours(12), token)), Token);
+        }
+
+        Assert.Equal(RecordCalibration.MaximumReservations, await db.CalibrationNumbers.CountAsync(Token));
+        Assert.Equal(numbers.Take(5), numbers.TakeLast(5)); // Those of the forms opened first.
+        // Somebody else has the next one, as always.
+        await TestCaller.UnitOfWork(db, AppRole.Operator).RunAsync(Operation.RecordCalibration, async token =>
+            Assert.Equal(numbers.Max() + 1, await store.ReserveNumberAsync(1, null, "S-2", DateTime.UtcNow, DateTime.UtcNow.AddHours(12), token)), Token);
+        await db.Database.ExecuteSqlRawAsync("DELETE FROM app.CalibrationNumber;", Token);
     }
 
     [Fact]

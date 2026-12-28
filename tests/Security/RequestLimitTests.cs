@@ -96,6 +96,26 @@ public class RequestLimitTests
         Assert.Equal(HttpStatusCode.TooManyRequests, statuses[^1]);
     }
 
+    /// <summary>Opening the form keeps a number (DEC-087): nobody may do it without end.</summary>
+    [Fact]
+    [Trait("Req", "SEC-04")]
+    public async Task The_form_of_a_calibration_cannot_be_opened_without_end()
+    {
+        await using var site = await Site.StartAsync(data: ToolsInventory.TestData.SyntheticInventory.Create(instruments: 9, calibrations: 0));
+        var id = await site.Database.NewContext().Instruments.Where(i => i.Condition != ToolsInventory.Domain.Instruments.InstrumentCondition.Retired).Select(i => i.Id).FirstAsync(Token);
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 0; i < 62; i++)
+        {
+            // A name of a handler that does not exist opens the form all the same.
+            statuses.Add((await site.GetAsync("operatore", $"/strumenti/{id}/taratura{(i % 2 == 0 ? "" : "?handler=altro")}")).Status);
+        }
+
+        Assert.Equal(2, statuses.Count(s => s == HttpStatusCode.TooManyRequests));
+        // Asking for the due date changes nothing, and somebody else goes on.
+        Assert.Equal(HttpStatusCode.OK, (await site.GetAsync("operatore", $"/strumenti/{id}/taratura?handler=Scadenza&data=2026-01-10")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await site.GetAsync("gestore", $"/strumenti/{id}/taratura")).Status);
+    }
+
     [Fact]
     public async Task Whoever_sends_a_form_a_byte_at_a_time_is_stopped_by_the_time_limit()
     {

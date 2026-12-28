@@ -1,6 +1,6 @@
 @using ToolsInventory.Application.Instruments
 @using ToolsInventory.Domain.Instruments
-@model (IReadOnlyList<InstrumentListItem> Items, bool WithResponsible)
+@model InstrumentRows
 @inject ToolsInventory.Application.IClock Clock
 @{
     static string? Long(string? text) => text?.Split(' ').Any(word => word.Length > 20) == true ? "ti-code-long" : null;
@@ -9,11 +9,11 @@
 {
     @* What list.js remembers, to go from one calibration to the next. A retired instrument is not calibrated. *@
     <tr data-instrument="@(item.Condition == InstrumentCondition.Retired ? null : item.Id)" data-code="@item.Code">
-        <td class="@(Long(item.Code) ?? "ti-code")"><a href="/strumenti/@item.Id">@item.Code</a></td>
-        <td>@item.Description @if (item.Serial is not null) { <small class="ti-serial">@item.Serial</small> }</td>
-        <td class="@Long(item.Type)">@item.Type</td>
-        <td class="@Long(item.Department)">@item.Department</td>
-        <td class="@Long(item.Location)">@item.Location</td>
+        <td class="@(Long(item.Code) ?? "ti-code")"><a href="/strumenti/@item.Id">@Marks.In(item.Code, Model.Marks)</a></td>
+        <td>@Marks.In(item.Description, Model.Marks) @if (item.Serial is not null) { <small class="ti-serial">@Marks.In(item.Serial, Model.Marks)</small> }</td>
+        <td class="@Long(item.Type)">@Marks.In(item.Type, Model.Marks)</td>
+        <td class="@Long(item.Department)">@Marks.In(item.Department, Model.Marks)</td>
+        <td class="@Long(item.Location)">@Marks.In(item.Location, Model.Marks)</td>
         <td class="ti-day">@Display.Date(item.DueDate)</td>
         <td>
             <partial name="_Status" model="item.Status" />
@@ -26,7 +26,7 @@
         @if (Model.WithResponsible)
         {
             <td class="@Long(item.Responsible)">
-                @(item.Responsible ?? "Nessuno")
+                @if (item.Responsible is null) { <text>Nessuno</text> } else { @Marks.In(item.Responsible, Model.Marks) }
                 @if (Display.Problem(item.ResponsibleState) is { } problem)
                 {
                     <span class="ti-status ti-status-warning ti-away">@problem</span>

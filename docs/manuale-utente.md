@@ -61,19 +61,34 @@ Se sei solo Amministratore, il sito si apre sul pannello.
 
 ### Trovare uno strumento
 
-**Se conosci il codice**, scrivilo nella casella in alto a destra, su qualsiasi pagina, e premi Invio: si apre la scheda. Con altre parole si apre l'elenco filtrato.
+**Se conosci il codice**, scrivilo nella casella in alto a destra, su qualsiasi pagina, e premi Invio: si apre la scheda. Va bene anche scritto in fretta: `cal7` apre `CAL-007`. Con altre parole si apre l'elenco filtrato.
 
 **Per cercare con più filtri:**
 
 1. Apri **Strumenti**.
-2. In **Cerca** scrivi una o più parole, anche a metà e in qualsiasi ordine: `ohm 100` trova "100 Ohm", `capto posiz` trova "Posizionamento Capto". La ricerca guarda codice, descrizione, matricola, costruttore, modello, campo di misura e tipo. `*` vale per qualsiasi testo: `c*pto`. Puoi anche scegliere **Tipo**, **Reparto**, **Ubicazione**, **Responsabile**, **Stato** e **Condizione**.
-3. Premi **Filtra**. Compaiono solo gli strumenti che rispettano tutte le scelte, 50 per pagina.
+2. In **Cerca** scrivi quello che ricordi: l'elenco si aggiorna mentre scrivi. Puoi anche scegliere **Tipo**, **Reparto**, **Ubicazione**, **Responsabile**, **Stato** e **Condizione**.
+3. Compaiono solo gli strumenti che rispettano tutte le scelte, 50 per pagina. All'inizio ci sono i più adatti alle parole che hai scritto, che nell'elenco sono in evidenza.
 4. Per ordinare, fai clic sul titolo di una colonna. Un secondo clic inverte l'ordine.
 5. Sopra e sotto la tabella ci sono i numeri di pagina: la prima, l'ultima e quelle vicine.
 
+**Che cosa puoi scrivere in Cerca:**
+
+| Scrivi | Trovi |
+|---|---|
+| `corsoio 150`, `150 cors` | Le parole in qualsiasi ordine, anche a metà |
+| `calibri` | Anche "calibro": singolare e plurale sono uguali |
+| `cal7` | `CAL-007`: trattini e zeri non servono |
+| `calbro` | "calibro": se nessuno strumento ha quella parola, cerca la più simile e te lo dice |
+| `calibri montaggio rossi` | Anche per reparto, ubicazione, responsabile, costruttore, matricola, modello, tipo, a chi è in prestito |
+| `calibri scaduti`, `in prestito`, `senza responsabile` | Gli stati e le condizioni valgono come filtri |
+| `"scaduti"` | Tra virgolette, proprio quella parola |
+| `c*soio` | `*` vale per qualsiasi testo |
+
+I numeri non vengono mai corretti: `150` non trova 160. Se non c'è nulla, la pagina propone quale parola togliere.
+
 Per vedere solo gli strumenti che sono al loro posto, scegli la condizione **In uso**. Per l'elenco dei prestiti scegli **In prestito**: l'export può avere anche le colonne **In prestito a**, **Rientro previsto**, **Condizione dal** e **Nota sulla condizione**.
 
-I filtri in uso compaiono sotto i campi: fai clic su uno per togliere solo quello. **Azzera** li toglie tutti. In **Responsabile**, la voce **Nessuno** trova gli strumenti non assegnati; **Nessuno, o persona non più attiva** aggiunge quelli di persone il cui account non funziona più.
+I filtri in uso compaiono sotto i campi: fai clic su uno per togliere solo quello. **Togli tutti** li toglie insieme. In **Responsabile**, la voce **Nessuno** trova gli strumenti non assegnati; **Nessuno, o persona non più attiva** aggiunge quelli di persone il cui account non funziona più.
 
 I filtri restano nell'indirizzo della pagina. Copialo per mandare la stessa vista a un collega: la vedrà solo se ha un ruolo.
 
@@ -161,18 +176,19 @@ Cambiare l'intervallo di un tipo non modifica gli strumenti esistenti.
 
 1. In **Strumenti** premi **Nuovo strumento**.
 2. Compila **Codice**, **Descrizione**, **Tipo**, **Reparto** e **Ubicazione**: sono obbligatori.
-3. Lascia la spunta su **Soggetto a taratura** se va tarato. L'**Intervallo di taratura, in mesi** va da 1 a 120; se lo lasci vuoto vale quello del tipo, scritto accanto a ogni voce dell'elenco dei tipi.
-4. Se conosci già la data entro cui tararlo, scrivila in **Prima scadenza**. Vale finché non registri una taratura.
-5. Premi **Salva**.
+3. In **Responsabile** scrivi almeno tre lettere del nome e scegli la persona dall'elenco che compare. Puoi lasciarlo vuoto e pensarci dopo.
+4. Lascia la spunta su **Soggetto a taratura** se va tarato. L'**Intervallo di taratura, in mesi** va da 1 a 120; se lo lasci vuoto vale quello del tipo, scritto accanto a ogni voce dell'elenco dei tipi.
+5. Se conosci già la data entro cui tararlo, scrivila in **Prima scadenza**. Vale finché non registri una taratura.
+6. Premi **Salva**.
 
 Le date si scrivono come **gg/mm/aaaa**, per esempio 31/12/2026: le barre compaiono da sole. L'icona accanto apre il calendario.
 
-Lo strumento nasce **In uso** e senza responsabile. Un codice non si può riutilizzare, nemmeno dopo la dismissione.
+Lo strumento nasce **In uso**. Un codice non si può riutilizzare, nemmeno dopo la dismissione.
 
 ### Modificare uno strumento
 
 1. Dalla scheda premi **Modifica**.
-2. Correggi i dati e premi **Salva**. **Esci senza salvare** torna alla scheda. Se lasci la pagina in un altro modo con modifiche non salvate, il browser chiede conferma.
+2. Correggi i dati, anche il **Responsabile**, e premi **Salva**. **Esci senza salvare** torna alla scheda. Se lasci la pagina in un altro modo con modifiche non salvate, il browser chiede conferma.
 
 Se intanto un collega ha modificato lo stesso strumento, un avviso ti dice che non è stato salvato nulla. Apri la scheda aggiornata e confronta: se premi di nuovo **Salva**, valgono i tuoi dati.
 
@@ -194,6 +210,8 @@ Se un prestito passa a un altro o si allunga, scegli di nuovo **In prestito (agg
 Uno strumento non si elimina mai: si dismette. Resta consultabile e può tornare in uso. Su uno strumento dismesso non si registrano tarature.
 
 ### Assegnare un responsabile
+
+Si può scegliere quando si crea o si modifica lo strumento. Per cambiare solo quello:
 
 1. Nella scheda, accanto a **Responsabile**, premi **Cambia**.
 2. Scrivi almeno 3 caratteri del nome, dell'utente o della mail e premi **Cerca**. Compaiono al massimo 20 persone, solo con l'account attivo.

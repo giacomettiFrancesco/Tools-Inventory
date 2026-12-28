@@ -27,6 +27,52 @@ public class ActiveDirectoryTests
         await Assert.ThrowsAsync<DirectoryUnavailableException>(() => directory.PingAsync(Token).WaitAsync(TimeSpan.FromSeconds(30), Token));
     }
 
+    /// <summary>The library cannot be interrupted: what has been left waiting keeps its thread, so there must not be too many.</summary>
+    [Fact]
+    [Trait("Req", "SEC-14")]
+    [Trait("Req", "FR-063")]
+    [SupportedOSPlatform("windows")]
+    public async Task With_a_domain_controller_that_hangs_the_requests_do_not_pile_up()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The connection is made by Windows.");
+        using var server = new FakeDomainController(isSilent: true);
+        var directory = new ActiveDirectory(new Loopback(server.Port)) { Limit = TimeSpan.FromSeconds(2), Together = 2 };
+        await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Assert.ThrowsAsync<DirectoryUnavailableException>(() => directory.PingAsync(Token))));
+
+        // Both are still there, although nobody waits for them any more: the next ones are refused at once.
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var refused = await Assert.ThrowsAsync<DirectoryUnavailableException>(() => directory.PingAsync(Token));
+        Assert.Contains("still waiting", refused.Message, StringComparison.Ordinal);
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 1);
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-14")]
+    [SupportedOSPlatform("windows")]
+    public async Task A_request_that_ends_gives_its_place_back_also_when_it_fails()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The connection is made by Windows.");
+        using var server = new FakeDomainController(isSilent: false);
+        var directory = new ActiveDirectory(new Loopback(server.Port)) { Together = 1 };
+        for (var i = 0; i < 3; i++)
+        {
+            var error = await Assert.ThrowsAsync<DirectoryUnavailableException>(() => directory.PingAsync(Token));
+            Assert.DoesNotContain("still waiting", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>The two names come from the same place: the computer, and not the account that runs the import.</summary>
+    [Fact]
+    [Trait("Req", "FR-010")]
+    [SupportedOSPlatform("windows")]
+    public void The_short_name_of_the_domain_is_that_of_the_computer()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows knows it.");
+        var joined = WindowsHost.JoinedDomain();
+        Assert.Equal(new WindowsHost().Domain.Length == 0, joined is null);
+        Assert.Equal(joined ?? Environment.UserDomainName, new WindowsHost().ShortDomain);
+    }
+
     /// <summary>Whoever answers in place of the domain controller must not receive anything to reuse elsewhere.</summary>
     [Fact]
     [Trait("Req", "SEC-12")]

@@ -88,12 +88,14 @@ public class WordsTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         await using var context = await running.SignInAsync("gestore");
         var page = await context.NewPageAsync();
         await page.GotoAsync("/strumenti/nuovo");
-        var (box, field) = (await BoxAsync("#SubjectToCalibration"), await BoxAsync("#LocationId"));
+        var (box, field) = (await BoxAsync("#SubjectToCalibration"), await BoxAsync("#IntervalMonths"));
         Assert.InRange(Math.Abs(box.Y + (box.Height / 2) - field.Y - (field.Height / 2)), 0, 2);
-        // The second row of columns is that of the first ones.
-        Assert.Equal((await BoxAsync("#Resolution")).X, (await BoxAsync("#IntervalMonths")).X, 1f);
-        Assert.Equal((await BoxAsync("#DepartmentId")).X, (await BoxAsync("#FirstDueDate")).X, 1f);
-        Assert.Equal((await BoxAsync("#DepartmentId")).Width, (await BoxAsync("#FirstDueDate")).Width, 1f);
+        // The second row of columns is that of the first ones, and the people beside the place.
+        Assert.Equal((await BoxAsync("#Resolution")).X, box.X, 1f);
+        Assert.Equal((await BoxAsync("#DepartmentId")).X, field.X, 1f);
+        Assert.Equal((await BoxAsync("#LocationId")).Y, (await BoxAsync("#Responsible")).Y, 1f);
+        Assert.Equal((await BoxAsync("#LocationId")).X, (await BoxAsync("#FirstDueDate")).X, 1f);
+        Assert.Equal((await BoxAsync("#LocationId")).Width, (await BoxAsync("#FirstDueDate")).Width, 1f);
 
         // After the type, the last code used for it.
         var note = page.Locator("[data-note-of=TypeId]");

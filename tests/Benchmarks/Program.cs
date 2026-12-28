@@ -86,6 +86,8 @@ internal static class ListTrial
             ("page 1 by code", new(), InstrumentSort.Code, 1),
             ("page 60 by code", new(), InstrumentSort.Code, 60),
             ("text search", new() { Text = "metro" }, InstrumentSort.Code, 1),
+            ("text search, best first", new() { Text = "calibri scaduti" }, InstrumentSort.Relevance, 1),
+            ("text search corrected", new() { Text = "calbro" }, InstrumentSort.Relevance, 1),
             ("expired", new() { Statuses = [InstrumentStatus.Expired] }, InstrumentSort.Code, 1),
             ("due soon by due date", new() { Statuses = [InstrumentStatus.DueSoon] }, InstrumentSort.DueDate, 1),
             ("department and expired", new() { Departments = [3], Statuses = [InstrumentStatus.Expired] }, InstrumentSort.Code, 1),

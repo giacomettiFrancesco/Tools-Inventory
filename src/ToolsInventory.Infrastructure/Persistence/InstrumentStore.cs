@@ -12,6 +12,9 @@ namespace ToolsInventory.Infrastructure.Persistence;
 public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
 {
     private static readonly Expression<Func<InstrumentRow, DateOnly?>> Due = InstrumentQueries.DueDate;
+    private readonly InstrumentTexts _texts = new(db);
+
+    public Task<SearchReading> ReadTextAsync(string text, CancellationToken cancellationToken) => _texts.ReadAsync(text, cancellationToken);
 
     public async Task<PageOf<InstrumentListItem>> SearchAsync(
         InstrumentFilter filter, InstrumentSort sort, bool descending, int page, DateOnly today, CancellationToken cancellationToken)
@@ -31,7 +34,13 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
 
         var window = await PanelSettingsStore.DueSoonDaysAsync(db, cancellationToken);
         var status = ParameterSwap.Compose(InstrumentQueries.Facts, StatusRule.Status(today, window));
-        var query = Apply(db.WithFacts(), filter, today, status);
+        var reading = await ReadingAsync(filter, cancellationToken);
+        var query = Apply(db.WithFacts(), filter, reading, today, status);
+        if (sort == InstrumentSort.Relevance && reading?.Scores is { } scores)
+        {
+            return await BestAsync(query, scores, page, today, window, cancellationToken);
+        }
+
         var total = await query.CountAsync(cancellationToken);
         var number = Math.Clamp(page, 1, Math.Max(1, (total + SearchInstruments.PageSize - 1) / SearchInstruments.PageSize));
         var items = await Order(query, sort, descending, status)
@@ -40,11 +49,26 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
         return new PageOf<InstrumentListItem>(items, total, number, SearchInstruments.PageSize);
     }
 
+    /// <summary>How well a text fits is known here and not to SQL Server, which only says which of those instruments pass the other filters.</summary>
+    private static async Task<PageOf<InstrumentListItem>> BestAsync(
+        IQueryable<InstrumentRow> query, IReadOnlyDictionary<int, int> scores, int page, DateOnly today, int window, CancellationToken cancellationToken)
+    {
+        var all = (await query.Select(r => new { r.Instrument.Id, r.Instrument.Code }).ToListAsync(cancellationToken))
+            .OrderByDescending(i => scores[i.Id]).ThenBy(i => i.Code, StringComparer.OrdinalIgnoreCase).Select(i => i.Id).ToList();
+        var number = Math.Clamp(page, 1, Math.Max(1, (all.Count + SearchInstruments.PageSize - 1) / SearchInstruments.PageSize));
+        int[] shown = [.. all.Skip((number - 1) * SearchInstruments.PageSize).Take(SearchInstruments.PageSize)];
+        var items = await query.Where(r => shown.Contains(r.Instrument.Id)).Select(InstrumentQueries.WithStatus(today, window, ListItem)).ToDictionaryAsync(i => i.Id, cancellationToken);
+        return new PageOf<InstrumentListItem>([.. shown.Where(items.ContainsKey).Select(id => items[id])], all.Count, number, SearchInstruments.PageSize);
+    }
+
+    private async Task<SearchReading?> ReadingAsync(InstrumentFilter filter, CancellationToken cancellationToken) =>
+        string.IsNullOrWhiteSpace(filter.Text) ? null : await _texts.ReadAsync(filter.Text, cancellationToken);
+
     public async Task<IReadOnlyDictionary<InstrumentStatus, int>> CountByStatusAsync(InstrumentFilter filter, DateOnly today, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(filter);
         var status = await StatusAsync(today, cancellationToken);
-        return await Apply(db.WithFacts(), filter, today, status).GroupBy(status)
+        return await Apply(db.WithFacts(), filter, await ReadingAsync(filter, cancellationToken), today, status).GroupBy(status)
             .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, cancellationToken);
     }
 
@@ -64,7 +88,7 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
         ArgumentNullException.ThrowIfNull(filter);
         // The month as a single number, so there is one value to group by.
         var month = ParameterSwap.Compose(Due, d => (d!.Value.Year * 12) + d.Value.Month - 1);
-        var months = await Apply(db.WithFacts(), filter, today, await StatusAsync(today, cancellationToken))
+        var months = await Apply(db.WithFacts(), filter, await ReadingAsync(filter, cancellationToken), today, await StatusAsync(today, cancellationToken))
             .Where(ParameterSwap.Compose(Due, d => d != null)).GroupBy(month)
             .Select(g => new { g.Key, Count = g.Count() }).ToListAsync(cancellationToken);
         return [.. months.OrderBy(m => m.Key).Select(m => new MonthCount(new DateOnly(m.Key / 12, (m.Key % 12) + 1, 1), m.Count))];
@@ -111,11 +135,11 @@ public sealed class InstrumentStore(InventoryDbContext db) : IInstrumentStore
     public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
 
     private static IQueryable<InstrumentRow> Apply(
-        IQueryable<InstrumentRow> query, InstrumentFilter filter, DateOnly today, Expression<Func<InstrumentRow, InstrumentStatus>> status)
+        IQueryable<InstrumentRow> query, InstrumentFilter filter, SearchReading? reading, DateOnly today, Expression<Func<InstrumentRow, InstrumentStatus>> status)
     {
-        if (!string.IsNullOrWhiteSpace(filter.Text))
+        if (reading is not null)
         {
-            query = query.Search(filter.Text);
+            query = query.Search(reading, today, status);
         }
 
         if (filter.Types.Count > 0)

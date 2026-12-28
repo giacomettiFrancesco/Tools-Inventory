@@ -1,5 +1,6 @@
 using System.DirectoryServices.Protocols;
 using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Principal;
 
@@ -29,11 +30,12 @@ internal interface IDirectoryHost
 }
 
 [SupportedOSPlatform("windows")]
-internal sealed class WindowsHost : IDirectoryHost
+internal sealed partial class WindowsHost : IDirectoryHost
 {
     public string Domain => IPGlobalProperties.GetIPGlobalProperties().DomainName;
 
-    public string ShortDomain => Environment.UserDomainName;
+    /// <summary>Of the computer, like <see cref="Domain"/>. The one of the account is another when the import is run by a local account.</summary>
+    public string ShortDomain => JoinedDomain() ?? Environment.UserDomainName;
 
     public void Protect(LdapSessionOptions options)
     {
@@ -57,4 +59,31 @@ internal sealed class WindowsHost : IDirectoryHost
             return null;
         }
     }
+
+    /// <summary>Asked to this computer, not to the domain. Null outside a domain.</summary>
+    internal static string? JoinedDomain()
+    {
+        const int domain = 3;
+        if (NetGetJoinInformation(null, out var name, out var status) != 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            return status == domain ? Marshal.PtrToStringUni(name) : null;
+        }
+        finally
+        {
+            _ = NetApiBufferFree(name);
+        }
+    }
+
+    [LibraryImport("netapi32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial int NetGetJoinInformation(string? server, out nint name, out int status);
+
+    [LibraryImport("netapi32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial int NetApiBufferFree(nint buffer);
 }

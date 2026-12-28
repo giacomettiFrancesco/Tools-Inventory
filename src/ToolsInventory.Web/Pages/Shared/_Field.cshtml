@@ -8,7 +8,11 @@
     @if (Model.Options is { } options)
     {
         <select class="form-select @(wrong ? "is-invalid" : null)" id="@Model.Name" name="@Model.Name" aria-invalid="@(wrong ? "true" : null)" aria-describedby="@help">
-            <option value=""></option>
+            @if (string.IsNullOrEmpty(Model.Value))
+            {
+                @* In sight until something is chosen, and not among the voices of the menu. *@
+                <option value="" selected disabled hidden>Scegli…</option>
+            }
             @foreach (var (value, text) in options)
             {
                 <option value="@value" selected="@(value == Model.Value)" data-note="@Model.Notes.GetValueOrDefault(value)">@text</option>

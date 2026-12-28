@@ -1,0 +1,36 @@
+@using ToolsInventory.Application.Instruments
+@using ToolsInventory.Domain.Instruments
+@model ReadingNote
+@{
+    // Said in words, so that nobody wonders why a row is there or is not.
+    var (reading, isEmpty, addressOf) = Model;
+    List<string> understood =
+    [
+        .. reading.Statuses.Select(s => $"stato {Display.Label(s).ToLowerInvariant()}"), .. reading.Conditions.Select(c => $"condizione {Display.Label(c).ToLowerInvariant()}"),
+        .. reading.LateLoans ? ["prestiti in ritardo"] : Array.Empty<string>(), .. reading.WithoutResponsible ? ["senza responsabile"] : Array.Empty<string>(),
+    ];
+}
+@if (understood.Count > 0 || reading.Corrections.Count > 0)
+{
+    <p class="ti-reading">
+        @foreach (var (written, used) in reading.Corrections)
+        {
+            <text>Nessuno strumento con <strong>@written</strong>: cerco <strong>@used</strong>. </text>
+        }
+        @if (understood.Count > 0)
+        {
+            <text>Filtro anche per <strong>@string.Join(", ", understood)</strong>@(reading.Corrections.Count > 0 ? "." : ". Per cercare proprio quelle parole, scrivile tra virgolette.")</text>
+        }
+    </p>
+}
+@if (isEmpty && reading.WithoutOne.Count > 0)
+{
+    <p class="ti-reading">
+        Nessuno strumento ha tutte queste parole. Prova
+        @for (var i = 0; i < reading.WithoutOne.Count; i++)
+        {
+            var (word, left) = reading.WithoutOne[i];
+            <text>@(i == 0 ? "" : i == reading.WithoutOne.Count - 1 ? " o " : ", ")</text><a href="@addressOf(left)">senza "@word"</a>
+        }
+    </p>
+}

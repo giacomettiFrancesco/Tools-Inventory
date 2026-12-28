@@ -117,6 +117,9 @@ public sealed class RecordCalibration(
 
     /// <summary>A working day. Then whoever opens a form may get the number, if it has not been used.</summary>
     public static readonly TimeSpan Reservation = TimeSpan.FromHours(12);
+
+    /// <summary>For each person: opening forms cannot take the numbers of everybody else further and further.</summary>
+    public const int MaximumReservations = 100;
     public const string Retired = "Lo strumento è dismesso: per registrare una taratura cambia prima la sua condizione.";
     private static readonly DateOnly Oldest = new(1970, 1, 1);
     private static readonly byte[] PdfSignature = "%PDF-"u8.ToArray();

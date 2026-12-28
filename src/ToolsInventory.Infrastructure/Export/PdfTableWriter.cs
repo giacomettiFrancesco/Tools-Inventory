@@ -57,6 +57,22 @@ public static class PdfTableWriter
         }, cancellationToken);
     }
 
+    /// <summary>
+    /// Only the header is read here. The size is checked again as this library sees it, before it takes the memory for the whole image:
+    /// a file made on purpose could tell two different ones.
+    /// </summary>
+    internal static SKImage? ReadLogo(LogoImage? logo)
+    {
+        if (logo is null)
+        {
+            return null;
+        }
+
+        using var data = SKData.CreateCopy(logo.Content.Span);
+        using var codec = SKCodec.Create(data);
+        return codec?.Info is { Width: <= LogoImage.MaximumSide, Height: <= LogoImage.MaximumSide } ? SKImage.FromEncodedData(data) : null;
+    }
+
     /// <summary>Gives the size of the pages and what draws each of them, that is valid only during the call.</summary>
     internal static async Task DrawAsync(TableDocument document, Action<SKSize, IReadOnlyList<Action<SKCanvas>>> onto, CancellationToken cancellationToken)
     {
@@ -64,7 +80,7 @@ public static class PdfTableWriter
 
         var (pageWidth, pageHeight) = document.Landscape ? (841.89f, 595.28f) : (595.28f, 841.89f);
         var available = pageWidth - (2 * Margin);
-        using var logo = document.Logo is null ? null : SKImage.FromEncodedData(document.Logo.Content.Span);
+        using var logo = ReadLogo(document.Logo);
         var logoScale = logo is null ? 0 : Math.Min(LogoHeight / logo.Height, LogoMaximumWidth / logo.Width);
         var besideLogo = available - (logo is null ? 0 : (logo.Width * logoScale) + 12);
         var company = Wrap(document.Look.CompanyName is { } name ? $"{document.Look.AppName} - {name}" : document.Look.AppName, pen.Text, besideLogo);

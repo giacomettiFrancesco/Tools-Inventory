@@ -12,6 +12,8 @@ public class ReadAgainTests
 {
     private const string Nobody = "ti-test-read-again";
 
+    private const int NotActiveAnyMore = 6106;
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -169,7 +171,14 @@ public class ReadAgainTests
 #pragma warning disable CA2100 // A number.
             await using var kill = new SqlCommand(string.Create(CultureInfo.InvariantCulture, $"KILL {session}"), connection);
 #pragma warning restore CA2100
-            await kill.ExecuteNonQueryAsync(Token);
+            try
+            {
+                await kill.ExecuteNonQueryAsync(Token);
+            }
+            catch (SqlException error) when (error.Number == NotActiveAnyMore)
+            {
+                // It has ended by itself since the list was read: it is cut all the same.
+            }
         }
     }
 }

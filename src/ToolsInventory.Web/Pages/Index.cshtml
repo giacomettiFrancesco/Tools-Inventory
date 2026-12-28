@@ -27,7 +27,7 @@
                     <tr><th scope="col">Codice</th><th scope="col">Descrizione</th><th scope="col">Tipo</th><th scope="col">Reparto</th><th scope="col">Ubicazione</th><th scope="col">Scadenza</th><th scope="col">Stato</th></tr>
                 </thead>
                 <tbody>
-                    <partial name="_InstrumentTable" model="(own.Items, false)" />
+                    <partial name="_InstrumentTable" model="new InstrumentRows(own.Items, false)" />
                 </tbody>
             </table>
         </div>

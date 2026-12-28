@@ -3,10 +3,14 @@
 (() => {
   const key = "ti-list";
   const link = document.querySelector("[data-back-to-list]");
-  if (!link) {
+  const remember = () => {
     const rows = [...document.querySelectorAll("tr[data-instrument]")].map((row) => [Number(row.dataset.instrument), row.dataset.code]);
     sessionStorage.setItem(key, window.location.pathname + window.location.search);
     sessionStorage.setItem("ti-list-rows", JSON.stringify(rows));
+  };
+  if (!link) {
+    remember();
+    document.addEventListener("ti-live", remember); // Other rows, and another address.
     return;
   }
 
@@ -19,8 +23,8 @@
 
 // The names of the columns stay in sight above the rows, and at times the browser leaves half under them what the keyboard has just
 // reached. Only with the keyboard: under the mouse a row that moves away would lose the click.
-document.querySelector("table.ti-instruments tbody")?.addEventListener("focusin", ({ target }) => {
-  if (target.matches(":focus-visible")) {
+document.addEventListener("focusin", ({ target }) => {
+  if (target.closest("table.ti-instruments tbody") && target.matches(":focus-visible")) {
     target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
   }
 });

@@ -32,7 +32,7 @@ Autovalutazione del 23/12/2026 sul codice della versione 0.7, fatta da chi ha sc
 | 2.1.1–2.1.3 | Sì | Regole in `BRIEF.md` §5, limiti in §4 e SEC-14 |
 | 2.2.1–2.2.3 | Sì | Convalida nei casi d'uso, non nelle pagine, e vincoli nel database |
 | 2.3.1, 2.3.3 | Sì | Ogni scrittura è una transazione con il suo registro; una taratura e i suoi PDF si salvano insieme |
-| 2.3.2, 2.4.1 | Sì | Limiti per utente su caricamenti, export, ricerche e prove di connessione (SEC-14) |
+| 2.3.2, 2.4.1 | Sì | Limiti per utente su caricamenti, moduli di taratura, export, ricerche e prove di connessione; per Active Directory anche uno per tutto il sito (SEC-14, DEC-151) |
 | 2.3.4 | Sì | Controllo di concorrenza sulle modifiche, un solo responsabile attivo garantito dal database, doppio invio riconosciuto |
 
 ## V3. Browser
@@ -45,7 +45,7 @@ Autovalutazione del 23/12/2026 sul codice della versione 0.7, fatta da chi ha sc
 | 3.4.1 | In parte | HSTS di un anno su tutte le risposte dell'applicativo. La prima risposta di IIS, 401, non lo contiene |
 | 3.4.2 | Sì | Nessuna intestazione CORS |
 | 3.4.3, 3.4.5, 3.4.6 | Sì | CSP senza eccezioni, `object-src` e `base-uri` a `none`, `frame-ancestors 'none'`, Referrer-Policy |
-| 3.5.1, 3.5.3 | Sì | Token e controllo dell'origine su ogni scrittura; nessuna modifica con GET (SEC-04) |
+| 3.5.1, 3.5.3 | Sì | Token e controllo dell'origine su ogni scrittura (SEC-04). Con GET si scrive una cosa sola: aprire il modulo di una taratura riserva un numero. Altri siti non possono farlo, e ha un limite per persona (DEC-136, DEC-152) |
 | 3.5.4 | Sì | Un nome dedicato, richiesto da Setup |
 | 3.7.1, 3.7.2 | Sì | Solo HTML e librerie mantenute, servite in locale. Nessun reindirizzamento verso altri siti |
 | 3.5.2, 3.5.5 | No | Nessun uso di preflight o `postMessage` |

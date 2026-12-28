@@ -293,7 +293,6 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         var page = await context.NewPageAsync();
         await page.GotoAsync(path);
         await page.SelectOptionAsync("#reparto", new SelectOptionValue { Index = 1 });
-        await page.ClickAsync("text=Filtra");
         await page.WaitForURLAsync("**reparto=*");
         var chosen = await page.Locator("#reparto option:checked").InnerTextAsync();
         Assert.All(await page.Locator("tbody tr td:nth-child(4)").AllInnerTextsAsync(), text => Assert.Contains(text, (string[])[chosen, ""]));
@@ -313,7 +312,6 @@ public class BrowserTests(RunningBrowser running) : IClassFixture<RunningBrowser
         await page.WaitForURLAsync("**mese=*");
         var month = await page.InnerTextAsync("main h2 >> nth=1");
         await page.FillAsync("#testo", "STR");
-        await page.ClickAsync("text=Filtra");
         await page.WaitForURLAsync("**testo=STR*");
         Assert.Equal(month, await page.InnerTextAsync("main h2 >> nth=1"));
 

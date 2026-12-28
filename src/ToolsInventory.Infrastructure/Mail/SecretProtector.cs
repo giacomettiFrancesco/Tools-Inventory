@@ -42,7 +42,7 @@ public sealed class SecretProtector(InventoryDbContext db, ICaller caller, Serve
 
         try
         {
-            return Create(mayAddKeys: true).Protect(Encoding.UTF8.GetBytes(secret));
+            return Use(mayAddKeys: true, protector => protector.Protect(Encoding.UTF8.GetBytes(secret)));
         }
         catch (CryptographicException error)
         {
@@ -54,7 +54,7 @@ public sealed class SecretProtector(InventoryDbContext db, ICaller caller, Serve
     {
         try
         {
-            return Encoding.UTF8.GetString(Create(mayAddKeys: false).Unprotect(secret));
+            return Encoding.UTF8.GetString(Use(mayAddKeys: false, protector => protector.Unprotect(secret)));
         }
         catch (Exception error) when (error is CryptographicException or PlatformNotSupportedException or InvalidOperationException)
         {
@@ -62,7 +62,7 @@ public sealed class SecretProtector(InventoryDbContext db, ICaller caller, Serve
         }
     }
 
-    private IDataProtector Create(bool mayAddKeys)
+    private byte[] Use(bool mayAddKeys, Func<IDataProtector, byte[]> work)
     {
         var services = new ServiceCollection();
         // The library changes key every 90 days, and without a current one it does not even read. Here nothing would create
@@ -81,7 +81,8 @@ public sealed class SecretProtector(InventoryDbContext db, ICaller caller, Serve
                 : builder.ProtectKeysWithDpapi(protectToLocalMachine: true);
         }
 
-        return services.BuildServiceProvider().GetRequiredService<IDataProtectionProvider>().CreateProtector(Purpose);
+        using var provider = services.BuildServiceProvider();
+        return work(provider.GetRequiredService<IDataProtectionProvider>().CreateProtector(Purpose));
     }
 
     /// <summary>
