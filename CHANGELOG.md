@@ -14,6 +14,8 @@ Le versioni sotto la 1.0 servono per le prove. La 1.0 arriva dopo quelle nel dom
 - L'apertura del modulo di una taratura ha un limite di frequenza, e nessuno può tenere riservati più di 100 numeri.
 - L'import riconosce i responsabili scritti come `DOMINIO\utente` anche quando lo avvia un account locale del server.
 - Controlli più stretti sul logo in formato JPEG.
+- Il pacchetto è compilato e provato da GitHub, con un'attestazione che dice da quali sorgenti viene.
+- Il database non cambia: si può tornare alla versione 0.26.0.
 
 ## 0.26.0
 

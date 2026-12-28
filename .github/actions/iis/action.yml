@@ -1,0 +1,15 @@
+name: IIS and the Hosting Bundle
+description: Enables IIS and installs the ASP.NET Core Hosting Bundle on a Windows runner, from a file signed by Microsoft.
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        Install-WindowsFeature Web-Server, Web-Windows-Auth, Web-Http-Redirect | Out-Null
+        $file = Join-Path $env:RUNNER_TEMP 'dotnet-hosting-win.exe'
+        Invoke-WebRequest 'https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/10.0.16/dotnet-hosting-10.0.16-win.exe' -OutFile $file
+        $signature = Get-AuthenticodeSignature $file
+        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'The Hosting Bundle is not signed by Microsoft.' }
+        $process = Start-Process $file '/install /quiet /norestart OPT_NO_X86=1' -Wait -PassThru
+        if ($process.ExitCode -notin 0, 3010) { throw "The Hosting Bundle failed with code $($process.ExitCode)." }

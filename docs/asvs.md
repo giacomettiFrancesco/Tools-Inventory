@@ -151,7 +151,7 @@ Non applicabili: nessun token autonomo, nessun OAuth o OpenID Connect, nessun We
 | Voci | Esito | Come |
 |---|---|---|
 | 15.1.1, 15.2.1 | In parte | Ogni verifica si ferma su un componente con vulnerabilità note o fuori supporto. I tempi di correzione dopo il rilascio li decide il committente |
-| 15.1.2 | Sì | SBOM CycloneDX in ogni pacchetto |
+| 15.1.2 | Sì | SBOM CycloneDX in ogni pacchetto. Il pacchetto è compilato da GitHub, con l'attestazione di provenienza (DEC-154) |
 | 15.1.3, 15.2.2 | Sì | Export, caricamenti e ricerche elencati e limitati (SEC-14), a memoria costante |
 | 15.2.3 | Sì | Il pacchetto è controllato: niente test né codice di sviluppo (SEC-03) |
 | 15.3.1, 15.3.3 | Sì | Le pagine ricevono modelli con i soli campi previsti |
