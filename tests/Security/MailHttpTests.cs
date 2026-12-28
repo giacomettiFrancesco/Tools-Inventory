@@ -111,13 +111,13 @@ public partial class MailHttpTests
     [InlineData("Port", "0", "non sono ammessi")]
     [InlineData("Sender", "a@example.invalid\r\nBcc: b@example.invalid", "indirizzo valido")]
     [InlineData("Sender", "strumenti.@example.invalid", "indirizzo valido")]
-    [InlineData("UserName", "utente", "serve la password")]
+    [InlineData("UserName", "utente", "serve la password")] // With the box ticked, as below.
     [InlineData("UserName", "Nome del mittente", "la connessione deve essere cifrata. Se il server di posta non chiede una password, lascia vuoto l'utente")]
     [InlineData("Encryption", "7", "deve essere cifrata")]
     public async Task A_server_that_setup_does_not_allow_is_refused(string field, string value, string message)
     {
         await using var site = await StartAsync();
-        var refused = await SaveServerAsync(site, 25, (field, value));
+        var refused = await SaveServerAsync(site, 25, (field, value), ("WithPassword", "true"));
         Assert.Equal(HttpStatusCode.OK, refused.Status);
         Assert.Contains(message, refused.Body, StringComparison.Ordinal);
         await using var db = site.Database.NewContext();
@@ -130,7 +130,7 @@ public partial class MailHttpTests
     {
         const string password = "parola-segreta-di-prova";
         await using var site = await StartAsync();
-        var changes = new[] { ("Encryption", "StartTls"), ("UserName", "utente"), ("Password", password) };
+        var changes = new[] { ("Encryption", "StartTls"), ("UserName", "utente"), ("WithPassword", "true"), ("Password", password) };
         // Also when something else is wrong: the form comes back with everything but the password.
         var refused = await SaveServerAsync(site, 25, [.. changes, ("Sender", "")]);
         Assert.Equal(HttpStatusCode.OK, refused.Status);
@@ -147,9 +147,24 @@ public partial class MailHttpTests
         if (OperatingSystem.IsWindows())
         {
             Assert.Contains("Ce n'è una salvata", (await site.GetAsync("amministratore", "/admin/posta")).Body, StringComparison.Ordinal);
-            var moved = await SaveServerAsync(site, 2525, [.. changes.Take(2)]);
+            var moved = await SaveServerAsync(site, 2525, [.. changes.Take(3)]);
             Assert.Contains("scrivi di nuovo la password", moved.Body, StringComparison.Ordinal);
         }
+    }
+
+    /// <summary>What a browser had filled in by itself, in fields that nobody sees, is not saved.</summary>
+    [Fact]
+    [Trait("Req", "FR-065")]
+    [Trait("Req", "SEC-17")]
+    public async Task Without_the_box_user_and_password_are_ignored()
+    {
+        await using var site = await StartAsync();
+        Assert.DoesNotMatch("id=\"WithPassword\"[^>]*checked", (await site.GetAsync("amministratore", "/admin/posta")).RawBody);
+        Assert.Equal(HttpStatusCode.Redirect, (await SaveServerAsync(site, 25, ("UserName", "utente"), ("Password", "parola-segreta-di-prova"))).Status);
+        await using var db = site.Database.NewContext();
+        var saved = await db.Settings.SingleAsync(Token);
+        Assert.Null(saved.Secret);
+        Assert.DoesNotContain("utente", saved.Value, StringComparison.Ordinal);
     }
 
     [Fact]

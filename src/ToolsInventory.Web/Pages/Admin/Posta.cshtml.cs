@@ -14,6 +14,9 @@ public sealed record MailServerInput
     public MailEncryption Encryption { get; init; }
     public string? Sender { get; init; }
     public string? UserName { get; init; }
+
+    /// <summary>Ticked only for a server that asks for it. Otherwise user and password are not even read.</summary>
+    public bool WithPassword { get; init; }
 }
 
 /// <summary>The password is only ever received: the page says whether there is one, never which (SEC-17).</summary>
@@ -69,8 +72,12 @@ public sealed class PostaModel(ReadPanelSettings read, SaveMailServer save, Send
             ],
         },
         Field(nameof(Input.Sender), "Indirizzo del mittente", Input.Sender, "Nelle mail compare accanto al nome dell'applicativo, che si cambia in Aspetto.") with { Type = "email", Required = true, MaximumLength = MailAddresses.MaximumLength },
-        Field(nameof(Input.UserName), "Utente per accedere al server, facoltativo", Input.UserName, "Non è il nome del mittente. Lascia vuoto se il server di posta non chiede una password: è la scelta migliore.") with { MaximumLength = 200 },
-        Field(SaveMailServer.PasswordField, "Password", null, HasPassword ? "Ce n'è una salvata, che non si può rileggere. Lascia vuoto per tenerla." : "Solo se hai scritto l'utente.")
+    ];
+
+    public IEnumerable<FormField> Credentials =>
+    [
+        Field(nameof(Input.UserName), "Utente", Input.UserName, "Quello dato da chi gestisce la posta. Non è il nome del mittente.") with { MaximumLength = 200 },
+        Field(SaveMailServer.PasswordField, "Password", null, HasPassword ? "Ce n'è una salvata, che non si può rileggere. Lascia vuoto per tenerla." : null)
             with { Type = "password", MaximumLength = 200 },
     ];
 
@@ -93,9 +100,9 @@ public sealed class PostaModel(ReadPanelSettings read, SaveMailServer save, Send
                 Port = input.Port ?? 0,
                 Encryption = input.Encryption,
                 Sender = input.Sender ?? "",
-                UserName = input.UserName,
+                UserName = input.WithPassword ? input.UserName : null,
             };
-            await save.ExecuteAsync(server, password, Version, cancellationToken);
+            await save.ExecuteAsync(server, input.WithPassword ? password : null, Version, cancellationToken);
             return RedirectToPage(new { salvato = true });
         }
         catch (InvalidFieldsException error)
@@ -130,7 +137,7 @@ public sealed class PostaModel(ReadPanelSettings read, SaveMailServer save, Send
         var stored = await read.MailServerAsync(cancellationToken);
         var server = stored.Value;
         (Version, HasPassword, IsConfigured) = (stored.Version, stored.HasSecret, server.IsConfigured());
-        Input = new MailServerInput { Server = server.Server, Port = server.Port, Encryption = server.Encryption, Sender = server.Sender, UserName = server.UserName };
+        Input = new MailServerInput { Server = server.Server, Port = server.Port, Encryption = server.Encryption, Sender = server.Sender, UserName = server.UserName, WithPassword = server.UserName is not null };
     }
 
     private FormField Field(string name, string label, string? value, string? help) => new(name, label, value) { Help = help, Error = Errors.GetValueOrDefault(name) };

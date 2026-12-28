@@ -18,7 +18,7 @@ public enum ScheduleView
     InScadenza,
 }
 
-public sealed class ScadenziarioModel(ReadSchedule schedule, SearchInstruments search, InstrumentFilters filters, IClock clock) : PageModel
+public sealed class ScadenziarioModel(ReadSchedule schedule, SearchInstruments search, ReadSearchText read, InstrumentFilters filters, IClock clock) : PageModel
 {
     private static readonly CultureInfo Italian = CultureInfo.GetCultureInfo("it-IT");
 
@@ -35,6 +35,9 @@ public sealed class ScadenziarioModel(ReadSchedule schedule, SearchInstruments s
     public DateOnly CurrentMonth { get; } = clock.Today.AddDays(1 - clock.Today.Day);
 
     public PageOf<InstrumentListItem> Result { get; private set; } = new([], 0, 1, 1);
+
+    /// <summary>What has been understood of the text.</summary>
+    public SearchReading Reading { get; private set; } = new();
 
     /// <summary>The list as it is shown, with the due date first.</summary>
     public ExportDefinition Export { get; private set; } = new();
@@ -62,6 +65,7 @@ public sealed class ScadenziarioModel(ReadSchedule schedule, SearchInstruments s
         }
 
         (View, Month) = (vista, mese is null ? null : month);
+        Reading = await read.ExecuteAsync(filter.Text, cancellationToken);
         Schedule = await schedule.ExecuteAsync(filter, cancellationToken);
         var shown = Month is { } first
             ? filter with { Statuses = ReadSchedule.WithDueDate, DueFrom = first, DueTo = first.AddMonths(1).AddDays(-1) }
@@ -86,9 +90,14 @@ public sealed class ScadenziarioModel(ReadSchedule schedule, SearchInstruments s
         return Page();
     }
 
-    public string? LinkTo(ScheduleView view, DateOnly? month, int page) => Url.Page(null, new
+    public string? LinkTo(ScheduleView view, DateOnly? month, int page) => LinkTo(view, month, page, Form.Filter.Text);
+
+    /// <summary>The same page with other words.</summary>
+    public string? LinkTo(string text) => LinkTo(View, Month, 1, text);
+
+    private string? LinkTo(ScheduleView view, DateOnly? month, int page, string? text) => Url.Page(null, new
     {
-        testo = Form.Filter.Text,
+        testo = text,
         tipo = Form.Filter.Types,
         reparto = Form.Filter.Departments,
         ubicazione = Form.Filter.Locations,

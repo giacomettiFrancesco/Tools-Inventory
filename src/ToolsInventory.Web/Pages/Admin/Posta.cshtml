@@ -18,6 +18,19 @@
         {
             <partial name="_Field" model="field" />
         }
+        <div class="mb-3 ti-field">
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="WithPassword" name="WithPassword" value="true" checked="@Model.Input.WithPassword" />
+                <label class="form-check-label" for="WithPassword">Il server di posta chiede utente e password</label>
+            </div>
+        </div>
+        @* Shown by the style sheet when the box is ticked: it works without scripts too. *@
+        <div class="ti-credentials">
+            @foreach (var field in Model.Credentials)
+            {
+                <partial name="_Field" model="field" />
+            }
+        </div>
         <div class="ti-panel-end"><button class="btn btn-primary ti-i-check" type="submit">Salva</button></div>
     </form>
     <form method="post" asp-page-handler="Test" class="ti-panel ti-settings">

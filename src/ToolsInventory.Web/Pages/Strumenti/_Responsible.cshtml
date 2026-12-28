@@ -1,0 +1,35 @@
+@using ToolsInventory.Application.Instruments
+@model ToolsInventory.Web.Pages.Strumenti.InstrumentForm
+@{
+    var input = Model.Input;
+    var error = Model.Errors.GetValueOrDefault(nameof(InstrumentInput.Responsible));
+}
+<div class="mb-3 ti-field ti-person-field" data-person>
+    <label class="form-label" for="Responsible">Responsabile</label>
+    <input class="form-control @(error is null ? null : "is-invalid")" id="Responsible" name="Responsible" value="@input.Responsible" maxlength="200" autocomplete="off" placeholder="Nome, utente o mail" data-people="ResponsibleSid" data-chosen="@(Model.Candidates.Count == 0 && error is null ? input.ResponsibleSid : null)" aria-invalid="@(error is null ? null : "true")" aria-describedby="Responsible-help" />
+    @* As it was when the page was opened: nobody is changed without anybody having asked for it. *@
+    <input type="hidden" name="ResponsibleSeen" value="@input.ResponsibleSeen" />
+    <div id="Responsible-help" class="form-text">
+        @if (error is not null)
+        {
+            <span class="text-danger">@error</span>
+        }
+        else
+        {
+            <text>Facoltativo. Bastano tre lettere.</text>
+        }
+    </div>
+    @if (Model.Candidates.Count > 0)
+    {
+        <fieldset data-candidates>
+            <legend class="visually-hidden">Scegli la persona</legend>
+            @foreach (var person in Model.Candidates)
+            {
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" id="sid-@person.Sid" name="ResponsibleSid" value="@person.Sid" />
+                    <label class="form-check-label" for="sid-@person.Sid">@person.DisplayName <small class="ti-serial">@person.Department @person.Mail</small></label>
+                </div>
+            }
+        </fieldset>
+    }
+</div>

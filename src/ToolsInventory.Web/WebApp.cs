@@ -56,6 +56,9 @@ public static class WebApp
     public const string ExportPolicy = "export";
     public const string OverviewPolicy = "overview";
     private const int UploadsPerMinute = 10;
+
+    /// <summary>Whoever records one after the other opens a form for each.</summary>
+    private const int FormsPerMinute = 60;
     private const int DownloadsTogether = 4;
     private const int DownloadsWaiting = 8;
     private const int ExportsTogether = 2;
@@ -108,6 +111,7 @@ public static class WebApp
         builder.Services.AddScoped<ListLookups>();
         builder.Services.AddScoped<SaveLookup>();
         builder.Services.AddScoped<SearchInstruments>();
+        builder.Services.AddScoped<ReadSearchText>();
         builder.Services.AddScoped<OpenInstrument>();
         builder.Services.AddScoped<FindInstrument>();
         builder.Services.AddScoped<ReadInstrumentChoices>();
@@ -319,11 +323,13 @@ public static class WebApp
                     ? RateLimitPartition.GetFixedWindowLimiter(
                         context.User.Identity?.Name ?? "", _ => new FixedWindowRateLimiterOptions { PermitLimit = ExportsPerMinute, Window = TimeSpan.FromMinutes(1) })
                     : RateLimitPartition.GetNoLimiter(""));
-            // Only the sending of a file counts: opening the form keeps a number and little else.
+            // Opening the form keeps a number, so it has a limit of its own; the due date, asked when the day changes, only reads.
             options.AddPolicy(UploadPolicy, context => !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method)
                 ? RateLimitPartition.GetFixedWindowLimiter(
                     context.User.Identity?.Name ?? "", _ => new FixedWindowRateLimiterOptions { PermitLimit = UploadsPerMinute, Window = TimeSpan.FromMinutes(1) })
-                : RateLimitPartition.GetNoLimiter(""));
+                : string.Equals(context.Request.Query["handler"], "Scadenza", StringComparison.OrdinalIgnoreCase) ? RateLimitPartition.GetNoLimiter("")
+                : RateLimitPartition.GetFixedWindowLimiter(
+                    $"form {context.User.Identity?.Name}", _ => new FixedWindowRateLimiterOptions { PermitLimit = FormsPerMinute, Window = TimeSpan.FromMinutes(1) }));
             // Somebody may open several certificates together; a few more wait for their turn.
             options.AddPolicy(DownloadPolicy, context => RateLimitPartition.GetConcurrencyLimiter(
                 context.User.Identity?.Name ?? "", _ => new ConcurrencyLimiterOptions { PermitLimit = DownloadsTogether, QueueLimit = DownloadsWaiting }));
@@ -443,8 +449,10 @@ public static class WebApp
 
         if (OperatingSystem.IsWindows())
         {
-            services.TryAddSingleton<IGroupDirectory, ActiveDirectory>();
-            services.TryAddSingleton<IPeopleDirectory, ActiveDirectory>();
+            // Only one: it counts the requests still waiting for a domain controller.
+            services.TryAddSingleton<ActiveDirectory>();
+            services.TryAddSingleton<IGroupDirectory>(s => s.GetRequiredService<ActiveDirectory>());
+            services.TryAddSingleton<IPeopleDirectory>(s => s.GetRequiredService<ActiveDirectory>());
         }
     }
 

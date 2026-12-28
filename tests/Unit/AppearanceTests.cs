@@ -109,8 +109,14 @@ public class AppearanceTests
         var read = LogoImage.TryRead(jpeg);
         Assert.Equal((LogoFormat.Jpeg, 100, 50), (read!.Format, read.Width, read.Height));
 
+        // Two markers that stand alone, without a length, before the frame.
+        Assert.Equal((100, 50), LogoImage.TryRead([0xFF, 0xD8, 0xFF, 0x01, 0xFF, 0xD0, 0xFF, 0xC0, 0, 17, 8, 0, 50, 0, 100, 3, 0, 0, 0]) is { } alone ? (alone.Width, alone.Height) : default);
+
         Assert.All((byte[][])
         [
+            // The data begins, or the image ends, before its size; a length that does not count itself.
+            [0xFF, 0xD8, 0xFF, 0xDA, 0, 4, 0, 0, 0xFF, 0xC0, 0, 17, 8, 0, 50, 0, 100, 3, 0, 0, 0], [0xFF, 0xD8, 0xFF, 0xD9, 0xFF, 0xC0, 0, 17, 8, 0, 50, 0, 100, 3, 0, 0, 0],
+            [0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0xFF, 0xC0, 0, 17, 8, 0, 50, 0, 100, 3, 0, 0, 0],
             [], [0xFF, 0xD8], "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"u8.ToArray(), "GIF89a"u8.ToArray(), Png(480, 160)[..20],
             [0xFF, 0xD8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0xFF, 0xD8, 0xFF, 0xE0, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0],
             Png(0, 10), Png(4_001, 10), Png(10, 4_001), Png(-1, 10), [.. Png(10, 10), .. new byte[LogoImage.MaximumBytes]],

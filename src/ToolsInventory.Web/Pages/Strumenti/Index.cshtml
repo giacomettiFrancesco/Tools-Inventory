@@ -7,9 +7,9 @@
 @{
     ViewData["Title"] = "Strumenti";
     var result = Model.Result;
-    var export = ExportDefinition.From("Elenco strumenti", Model.Form.Filter, Model.Sort, Model.Descending, Clock.Today);
+    var export = ExportDefinition.From("Elenco strumenti", Model.Form.Filter, Model.Sort.IsColumn() ? Model.Sort : InstrumentSort.Code, Model.Descending, Clock.Today);
 }
-<div class="ti-head">
+<div class="ti-head" data-live>
     <h1>Strumenti</h1>
     @if (User.HasClaim(AppClaims.Role, nameof(AppRole.Operator)))
     {
@@ -19,6 +19,8 @@
 </div>
 <div class="ti-panel">
 <partial name="_InstrumentFilters" model="Model.Form" />
+<div data-live>
+<partial name="_SearchReading" model="new ReadingNote(Model.Reading, result.Total == 0, Model.LinkTo)" />
 @if (result.Total == 0)
 {
     <p class="ti-empty ti-i-search" role="status">Nessuno strumento trovato.@if (Request.QueryString.HasValue) { <text> </text><a href="/strumenti">Togli i filtri</a> }</p>
@@ -26,7 +28,7 @@
 else
 {
     <div class="ti-bar">
-        <p role="status">@Display.Count(result.Total, "strumento", "strumenti"), pagina @result.Number di @result.Count, in ordine di @Display.Label(Model.Sort).ToLowerInvariant()</p>
+        <p role="status">@Display.Count(result.Total, "strumento", "strumenti"), pagina @result.Number di @result.Count, @(Model.Sort == InstrumentSort.Relevance ? "prima i più adatti" : $"in ordine di {Display.Label(Model.Sort).ToLowerInvariant()}")</p>
         <partial name="_Pager" model="new Pager(result.Number, result.Count, n => Model.LinkTo(n, Model.Sort, Model.Descending))" />
         <partial name="_ExportButtons" model="(export, true)" />
     </div>
@@ -34,7 +36,7 @@ else
         <table class="table table-hover ti-instruments mb-0">
             <thead>
                 <tr>
-                    @foreach (var sort in Enum.GetValues<InstrumentSort>().Where(s => s != InstrumentSort.Urgency))
+                    @foreach (var sort in InstrumentSorts.Columns)
                     {
                         var active = sort == Model.Sort;
                         <th scope="col" aria-sort="@(active ? Model.Descending ? "descending" : "ascending" : null)">
@@ -44,14 +46,16 @@ else
                 </tr>
             </thead>
             <tbody>
-                <partial name="_InstrumentTable" model="(result.Items, true)" />
+                <partial name="_InstrumentTable" model="new InstrumentRows(result.Items, true, Model.Reading.Marks)" />
             </tbody>
         </table>
     </div>
     <partial name="_Pager" model="new Pager(result.Number, result.Count, n => Model.LinkTo(n, Model.Sort, Model.Descending), IsRepeated: true)" />
 }
 </div>
+</div>
 @section Scripts {
+    <script src="~/js/live.js" asp-append-version="true"></script>
     <script src="~/js/list.js" asp-append-version="true"></script>
     <script src="~/js/download.js" asp-append-version="true"></script>
 }

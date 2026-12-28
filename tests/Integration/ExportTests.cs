@@ -287,6 +287,25 @@ public class ExportTests
     }
 
     [Fact]
+    [Trait("Req", "SEC-09")]
+    public void A_logo_larger_than_its_header_said_is_not_opened()
+    {
+        Assert.Equal(64, Read(64)!.Width);
+        Assert.Null(Read(LogoImage.MaximumSide + 1));
+        Assert.Null(PdfTableWriter.ReadLogo(null));
+
+        // As if the first check had read another size: with a real one of this width it does not get here.
+        static SKImage? Read(int width)
+        {
+            using var bitmap = new SKBitmap(new SKImageInfo(width, 1));
+            var png = bitmap.Encode(SKEncodedImageFormat.Png, 100).ToArray();
+            var small = (LogoImage)Activator.CreateInstance(
+                typeof(LogoImage), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, [LogoFormat.Png, 10, 10, (ReadOnlyMemory<byte>)png], null)!;
+            return PdfTableWriter.ReadLogo(small);
+        }
+    }
+
+    [Fact]
     [Trait("Req", "FR-040")]
     public async Task Pdf_keeps_an_opaque_logo_lossless()
     {

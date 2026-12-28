@@ -2,6 +2,19 @@
 
 Le versioni sotto la 1.0 servono per le prove. La 1.0 arriva dopo quelle nel dominio, elencate in [docs/TODO-HW.md](docs/TODO-HW.md).
 
+## 0.27.0
+
+- La ricerca degli strumenti capisce ciò che si scrive in fretta: singolare e plurale, codici senza trattini e zeri (`cal7` trova `CAL-007`), errori di battitura. Quando corregge una parola lo dice.
+- Si cerca anche per reparto, ubicazione, responsabile e a chi è in prestito. Parole come `scaduti`, `in prestito` o `senza responsabile` filtrano per stato o condizione.
+- Elenco e scadenziario si aggiornano mentre si scrive, con le parole trovate in evidenza. Se non c'è nulla, la pagina dice quale parola togliere.
+- **Nuovo strumento** e **Modifica** hanno il campo **Responsabile**: si scrivono tre lettere del nome e si sceglie la persona.
+- Nei menu a tendina non c'è più la voce vuota: finché non si sceglie si legge **Scegli…**.
+- Nella pagina **Posta** utente e password compaiono solo se si dice che il server li chiede.
+- Se un domain controller non risponde, le richieste in attesa hanno un limite per tutto il sito: le successive ricevono subito il messaggio, invece di accumularsi.
+- L'apertura del modulo di una taratura ha un limite di frequenza, e nessuno può tenere riservati più di 100 numeri.
+- L'import riconosce i responsabili scritti come `DOMINIO\utente` anche quando lo avvia un account locale del server.
+- Controlli più stretti sul logo in formato JPEG.
+
 ## 0.26.0
 
 - Nel dominio gli utenti entrano senza interventi a mano su IIS. Prima, con le impostazioni scritte da Setup, il sito rifiutava tutti.

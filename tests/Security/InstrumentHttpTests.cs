@@ -201,6 +201,47 @@ public partial class InstrumentHttpTests
     }
 
     [Fact]
+    [Trait("Req", "FR-001")]
+    [Trait("Req", "SEC-06")]
+    public async Task What_is_found_is_pointed_out_and_what_was_understood_is_said_without_trusting_any_text()
+    {
+        await using var site = await StartAsync();
+        await site.PostAsync("gestore", "/strumenti/nuovo", Form(("Code", "CAL-007"), ("Description", "<i>Calibro</i> & asta")));
+
+        var marked = await site.GetAsync("lettore", "/strumenti?testo=calibri");
+        Assert.Equal("&lt;i&gt;<mark>Calibr</mark>o&lt;/i&gt; &amp; asta", Regex.Match(marked.RawBody, "CAL-007</a></td>\\s*<td>(.*?)\\s*</td>").Groups[1].Value);
+        var corrected = await site.GetAsync("lettore", "/strumenti?testo=calbri");
+        Assert.Contains("Nessuno strumento con calbri: cerco calibro.", Regex.Replace(corrected.Body, "</?strong>", ""), StringComparison.Ordinal);
+        Assert.Contains(">CAL-007</a>", corrected.RawBody, StringComparison.Ordinal);
+        Assert.Contains("stato scaduto", (await site.GetAsync("lettore", "/strumenti?testo=calibri+scaduti")).Body, StringComparison.Ordinal);
+
+        // What was typed comes back in the page, never as part of it.
+        foreach (var text in (string[])["<script>alert(1)</script> calibro", "\"><img src=x>", "calibro <mark onclick=x>"])
+        {
+            var page = await site.GetAsync("lettore", "/strumenti?testo=" + Uri.EscapeDataString(text));
+            Assert.Equal(HttpStatusCode.OK, page.Status);
+            Assert.All(["<script>alert", "<img src=x", "<mark onclick"], part => Assert.DoesNotContain(part, page.RawBody, StringComparison.Ordinal));
+        }
+
+        // The quick search of every page opens a code written in haste.
+        Assert.Equal(HttpStatusCode.Redirect, (await site.GetAsync("lettore", "/cerca?testo=cal7")).Status);
+    }
+
+    [Fact]
+    [Trait("Req", "FR-002")]
+    public async Task The_menus_offer_only_what_can_be_chosen()
+    {
+        await using var site = await StartAsync();
+        var page = (await site.GetAsync("gestore", "/strumenti/nuovo")).RawBody;
+        Assert.Equal(3, Regex.Count(page, "<option value=\"\" selected disabled hidden>Scegli"));
+        Assert.DoesNotMatch("<option[^>]*>\\s*</option>", page);
+        await site.PostAsync("gestore", "/strumenti/nuovo", Form(("Code", "M-1")));
+        await using var db = site.Database.NewContext();
+        var id = await db.Instruments.Select(i => i.Id).SingleAsync(Token);
+        Assert.DoesNotContain("Scegli", (await site.GetAsync("gestore", $"/strumenti/{id}/modifica")).RawBody.Split("<form method=\"post\"")[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
     [Trait("Req", "FR-003")]
     [Trait("Req", "FR-030")]
     public async Task An_instrument_on_loan_says_since_when_and_to_whom_and_stays_in_the_schedule()

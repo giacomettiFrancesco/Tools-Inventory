@@ -90,6 +90,7 @@ public static class Labels
         InstrumentSort.DueDate => "Scadenza",
         InstrumentSort.Responsible => "Responsabile",
         InstrumentSort.Urgency => "Urgenza",
+        InstrumentSort.Relevance => "Pertinenza",
         _ => "Stato",
     };
 

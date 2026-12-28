@@ -147,7 +147,6 @@ public class ListTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         Assert.Equal("calibro", await page.InputValueAsync("#testo"));
 
         await page.SelectOptionAsync("#reparto", new SelectOptionValue { Index = 2 });
-        await page.ClickAsync("text=Filtra");
         await page.WaitForURLAsync("**reparto=*");
         var active = page.GetByRole(AriaRole.List, new() { Name = "Filtri attivi" });
         await Assertions.Expect(active.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(2);
@@ -156,5 +155,49 @@ public class ListTests(RunningBrowser running) : IClassFixture<RunningBrowser>
         await Assertions.Expect(active.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
         Assert.Equal("", await page.InputValueAsync("#testo"));
         Assert.NotEqual("", await page.InputValueAsync("#reparto"));
+    }
+
+    [Theory]
+    [Trait("Req", "FR-001")]
+    [Trait("Req", "FR-030")]
+    [Trait("Req", "NFR-08")]
+    [InlineData("/strumenti")]
+    [InlineData("/scadenziario")]
+    public async Task The_list_follows_what_is_typed_and_the_focus_stays_in_the_field(string path)
+    {
+        await using var context = await running.SignInAsync("lettore");
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(path);
+        await Assertions.Expect(page.Locator("text=Filtra >> visible=true")).ToHaveCountAsync(0);
+        await page.EvaluateAsync("window.same = true");
+        await page.Locator("#testo").PressSequentiallyAsync("calbri", new() { Delay = 30 });
+        await Assertions.Expect(page.Locator(".ti-reading")).ToContainTextAsync("Nessuno strumento con calbri");
+        await Assertions.Expect(page.Locator("tbody mark").First).ToBeVisibleAsync();
+        Assert.EndsWith("testo=calbri", page.Url, StringComparison.Ordinal);
+        Assert.True(await page.EvaluateAsync<bool>("window.same && document.activeElement.id === 'testo'")); // The same page, ready for the next letter.
+        Assert.Empty(await BrowserTests.ViolationsAsync(page));
+
+        await page.Locator("#testo").FillAsync("calibro pippo");
+        await page.GetByRole(AriaRole.Link, new() { Name = "senza \"pippo\"" }).ClickAsync();
+        await page.WaitForURLAsync("**testo=calibro");
+        Assert.Equal("calibro", await page.InputValueAsync("#testo"));
+    }
+
+    [Fact]
+    [Trait("Req", "FR-001")]
+    public async Task Without_scripts_the_list_is_filtered_with_the_button()
+    {
+        await using var context = await running.Browser.NewContextAsync(new()
+        {
+            BaseURL = running.Address,
+            JavaScriptEnabled = false,
+            ExtraHTTPHeaders = [KeyValuePair.Create(ToolsInventory.DevAuth.SimulatedAuthenticationHandler.HeaderName, "lettore")],
+        });
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/strumenti");
+        await page.FillAsync("#testo", "calibri");
+        await page.ClickAsync("text=Filtra");
+        await page.WaitForURLAsync("**testo=calibri*");
+        await Assertions.Expect(page.Locator("tbody mark").First).ToBeVisibleAsync();
     }
 }

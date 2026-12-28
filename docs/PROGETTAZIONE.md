@@ -258,7 +258,7 @@ FieldDefinition(Key, Etichetta, Tipo, Operatori, Espressione, Formato, Larghezza
 ```
 
 - Dal browser arrivano solo chiavi. Una chiave o un operatore fuori catalogo → 400.
-- I filtri viaggiano nella query string (chiave, operatore, valori), al massimo 8.192 caratteri (`web.config`). Il testo di ricerca può contenere il nome di un responsabile: nell'indirizzo si usa l'ID, non il nome.
+- I filtri viaggiano nella query string (chiave, operatore, valori), al massimo 8.192 caratteri (`web.config`). Per il filtro **Responsabile** nell'indirizzo si usa l'ID, non il nome. Il testo cercato è quello che si scrive, e dalla 0.27.0 può essere anche il nome di un responsabile (DEC-148).
 - `contiene` usa `LIKE` con caratteri speciali neutralizzati. Su 5.000 righe è una scansione: ammessa e misurata (DEC-007).
 - La selezione delle righe sta nel `sessionStorage` e si invia solo alla generazione, via POST, come elenco di ID.
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using ToolsInventory.Application.Administration;
 using ToolsInventory.Application.Mail;
+using ToolsInventory.Application.People;
 using ToolsInventory.Application.Security;
 using ToolsInventory.Domain.Instruments;
 using ToolsInventory.Domain.People;
@@ -21,12 +22,23 @@ public enum InstrumentSort
 
     /// <summary>Not a column: first what needs somebody to act, last what is no longer in use.</summary>
     Urgency,
+
+    /// <summary>Not a column: first what fits best the text that is searched.</summary>
+    Relevance,
+}
+
+public static class InstrumentSorts
+{
+    /// <summary>Those that a person chooses.</summary>
+    public static IReadOnlyList<InstrumentSort> Columns { get; } = [.. Enum.GetValues<InstrumentSort>().Where(IsColumn)];
+
+    public static bool IsColumn(this InstrumentSort sort) => Enum.IsDefined(sort) && sort is not (InstrumentSort.Urgency or InstrumentSort.Relevance);
 }
 
 /// <summary>Conditions of the list. Different fields are combined with "and", values of the same field with "or".</summary>
 public sealed record InstrumentFilter
 {
-    /// <summary>Words, or parts of them, in any order: each one must be in one of the texts that describe the instrument.</summary>
+    /// <summary>As people write it: see <see cref="TextSearch"/>.</summary>
     public string? Text { get; init; }
     public IReadOnlyList<int> Types { get; init; } = [];
     public IReadOnlyList<int> Departments { get; init; } = [];
@@ -102,6 +114,15 @@ public sealed record InstrumentInput
     public DateOnly? FirstDueDate { get; init; }
     public string? Notes { get; init; }
 
+    /// <summary>Who answers for it, as written. Empty for nobody.</summary>
+    public string? Responsible { get; init; }
+
+    /// <summary>The person chosen among those offered. Empty when the name was only written.</summary>
+    public string? ResponsibleSid { get; init; }
+
+    /// <summary>The name that was there when the form was opened: when it is still the same, nobody has asked for a change.</summary>
+    public string? ResponsibleSeen { get; init; }
+
     public static InstrumentInput From(Instrument instrument)
     {
         ArgumentNullException.ThrowIfNull(instrument);
@@ -130,6 +151,9 @@ public interface IInstrumentStore
 {
     Task<PageOf<InstrumentListItem>> SearchAsync(
         InstrumentFilter filter, InstrumentSort sort, bool descending, int page, DateOnly today, CancellationToken cancellationToken);
+
+    /// <summary>What has been understood of a text. Asking again for the same one costs nothing.</summary>
+    Task<SearchReading> ReadTextAsync(string text, CancellationToken cancellationToken);
 
     Task<IReadOnlyDictionary<InstrumentStatus, int>> CountByStatusAsync(InstrumentFilter filter, DateOnly today, CancellationToken cancellationToken);
 
@@ -173,6 +197,16 @@ public sealed class SearchInstruments(ICaller caller, IInstrumentStore store, IC
     }
 }
 
+/// <summary>To say on the page what has been understood of the text, and what has been corrected.</summary>
+public sealed class ReadSearchText(ICaller caller, IInstrumentStore store)
+{
+    public async Task<SearchReading> ExecuteAsync(string? text, CancellationToken cancellationToken)
+    {
+        caller.Demand(Operation.ViewInstruments);
+        return string.IsNullOrWhiteSpace(text) ? new SearchReading() : await store.ReadTextAsync(text, cancellationToken);
+    }
+}
+
 public sealed class OpenInstrument(ICaller caller, IInstrumentStore store, IClock clock)
 {
     public Task<InstrumentDetails?> ExecuteAsync(int id, CancellationToken cancellationToken)
@@ -185,11 +219,13 @@ public sealed class OpenInstrument(ICaller caller, IInstrumentStore store, ICloc
 /// <summary>Who has the instrument in their hands types its code, or reads it with a scanner (FR-001).</summary>
 public sealed class FindInstrument(ICaller caller, IInstrumentStore store)
 {
-    /// <returns>The instrument with exactly this code, null for anything else.</returns>
+    /// <returns>The instrument with this code, also written in haste if there is only one ("cal7" for CAL-007). Null for anything else.</returns>
     public async Task<int?> ExecuteAsync(string? code, CancellationToken cancellationToken)
     {
         caller.Demand(Operation.ViewInstruments);
-        return code?.Trim() is { Length: > 0 and <= Instrument.CodeMaximumLength } exact ? await store.FindAsync(exact, cancellationToken) : null;
+        return code?.Trim() is { Length: > 0 and <= Instrument.CodeMaximumLength } written
+            ? await store.FindAsync(written, cancellationToken) ?? (await store.ReadTextAsync(written, cancellationToken)).OnlyCode
+            : null;
     }
 }
 
@@ -309,7 +345,8 @@ public sealed class SuggestCodes(ICaller caller, IInstrumentStore store)
 }
 
 /// <summary>Creates an instrument, or modifies one (FR-002).</summary>
-public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInstrumentStore store, ILookupStore lookups, NotSuitableNotice notice, IClock clock)
+public sealed class SaveInstrument(
+    ICaller caller, IUnitOfWork unitOfWork, IInstrumentStore store, ILookupStore lookups, IPeopleStore people, IPeopleDirectory directory, NotSuitableNotice notice, IClock clock, TimeProvider time)
 {
     /// <summary>For the pages that show the form.</summary>
     public void EnsureAllowed() => caller.Demand(Operation.ManageInstruments);
@@ -318,8 +355,9 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
     {
         caller.Demand(Operation.ManageInstruments);
         var valid = await ValidateAsync(input, null, cancellationToken);
+        var responsible = await FindResponsibleAsync(input, cancellationToken);
         var id = 0;
-        await RunAsync(valid.Code!, _ =>
+        await RunAsync(valid.Code!, null, async token =>
         {
             id = store.Add(new Instrument
             {
@@ -339,7 +377,11 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
                 FirstDueDate = valid.FirstDueDate,
                 Condition = InstrumentCondition.InUse,
             });
-            return Task.CompletedTask;
+            if (responsible is not null)
+            {
+                await store.SaveAsync(token);
+                await AssignAsync(id, responsible, token);
+            }
         }, cancellationToken);
         return id;
     }
@@ -351,12 +393,25 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
     public async Task UpdateAsync(int id, InstrumentInput input, byte[] version, CancellationToken cancellationToken)
     {
         caller.Demand(Operation.ManageInstruments);
-        await RunAsync(input.Code, async token =>
+        // The same name as before: the directory is not even asked. It may be down, or the person may have left, and the rest is saved.
+        var changes = IsResponsibleChanged(input);
+        var responsible = changes ? await FindResponsibleAsync(input, cancellationToken) : null;
+        await RunAsync(input.Code, id, async token =>
         {
             var instrument = await store.LoadAsync(id, version, token) ?? throw new BusinessRuleException("Lo strumento non esiste.");
             var valid = await ValidateAsync(input, instrument, token);
             // An instrument that was not subject to calibration may have a bad one: now it counts.
             await notice.AroundAsync(id, () => ChangeAsync(instrument, valid, token), token);
+            if (changes)
+            {
+                var now = (await store.ReadAsync(id, clock.Today, token))?.Item.Responsible;
+                if (now != Clean(input.ResponsibleSeen))
+                {
+                    throw Refused($"Nel frattempo qualcun altro ha cambiato il responsabile: ora è {now ?? "nessuno"}. Riapri la scheda e controlla.");
+                }
+
+                await AssignAsync(id, responsible, token);
+            }
         }, cancellationToken);
 
         Task ChangeAsync(Instrument instrument, InstrumentInput valid, CancellationToken token)
@@ -379,7 +434,61 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
         }
     }
 
-    private async Task RunAsync(string? code, Func<CancellationToken, Task> work, CancellationToken cancellationToken)
+    private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    private static bool IsResponsibleChanged(InstrumentInput input) => !string.IsNullOrEmpty(input.ResponsibleSid) || Clean(input.Responsible) != Clean(input.ResponsibleSeen);
+
+    private static InvalidFieldsException Refused(string problem, IReadOnlyList<DirectoryPerson>? choices = null) =>
+        new(new Dictionary<string, string> { [nameof(InstrumentInput.Responsible)] = problem }) { People = choices ?? [] };
+
+    /// <summary>Before the unit of work: a slow directory must not hold locks. Null for nobody.</summary>
+    private async Task<DirectoryPerson?> FindResponsibleAsync(InstrumentInput input, CancellationToken cancellationToken)
+    {
+        if (Clean(input.Responsible) is not { } name)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (!string.IsNullOrEmpty(input.ResponsibleSid))
+            {
+                // Asked again to the directory: what comes from the browser is only an identifier.
+                return await directory.FindBySidAsync(input.ResponsibleSid, cancellationToken) is { Enabled: true } person ? person
+                    : throw Refused("Questa persona non esiste più in Active Directory o il suo account è disabilitato.");
+            }
+
+            if (name.Length < DirectorySearch.MinimumLength)
+            {
+                throw Refused($"Scrivi almeno {DirectorySearch.MinimumLength} caratteri del nome.");
+            }
+
+            var found = await directory.SearchAsync(name, cancellationToken);
+            var same = found.Where(p => string.Equals(p.DisplayName, name, StringComparison.OrdinalIgnoreCase)).ToList();
+            return found.Count == 0 ? throw Refused("Nessuna persona con questo nome. Controlla come è scritto, oppure lascia vuoto.")
+                : same is [var only] ? only
+                : found is [var one] ? one
+                : throw Refused("Più persone corrispondono: scegli quella giusta.", same.Count > 0 ? same : found);
+        }
+        catch (DirectoryUnavailableException)
+        {
+            throw Refused(Clean(input.ResponsibleSeen) is { } before
+                ? $"Active Directory non risponde. Rimetti {before} e salva il resto: lo cambierai più tardi."
+                : "Active Directory non risponde. Lascia vuoto e salva il resto: lo aggiungerai più tardi.");
+        }
+    }
+
+    private async Task AssignAsync(int id, DirectoryPerson? person, CancellationToken cancellationToken)
+    {
+        int? personId = person is null ? null : await people.KeepAsync(person, cancellationToken);
+        await people.AssignAsync([id], personId, person?.DisplayName, caller.Name, time.GetUtcNow().UtcDateTime, cancellationToken);
+    }
+
+    /// <param name="code">Code that is being saved.</param>
+    /// <param name="own">The instrument, when it exists already.</param>
+    /// <param name="work">What to do.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    private async Task RunAsync(string? code, int? own, Func<CancellationToken, Task> work, CancellationToken cancellationToken)
     {
         try
         {
@@ -389,10 +498,16 @@ public sealed class SaveInstrument(ICaller caller, IUnitOfWork unitOfWork, IInst
         {
             // Null only if the other one has just changed its code.
             var other = await store.FindAsync(code!.Trim(), cancellationToken) is { } id ? await store.ReadAsync(id, clock.Today, cancellationToken) : null;
+            if (own is not null && other?.Item.Id == own)
+            {
+                throw Refused("Qualcun altro ha appena cambiato il responsabile. Riapri la scheda e controlla.");
+            }
+
             throw new InvalidFieldsException(new Dictionary<string, string>
             {
                 [nameof(InstrumentInput.Code)] = other is null
-                    ? "Codice già usato. I codici non si riutilizzano."
+                    // Or somebody else was keeping the same person in the same moment: the second time it goes through, or says what is wrong.
+                    ? "Un altro salvataggio è arrivato nello stesso momento e non è stato salvato nulla. Premi di nuovo Salva."
                     : $"Codice già usato da \"{other.Item.Description}\"{(other.Item.Condition == InstrumentCondition.Retired ? ", dismesso. I codici non si riutilizzano." : ".")}",
             })
             { SameCode = other?.Item.Id };

@@ -86,7 +86,20 @@ public sealed class LogoImage
                     BinaryPrimitives.ReadUInt16BigEndian(data[(position + 5)..]));
             }
 
-            position += 2 + BinaryPrimitives.ReadUInt16BigEndian(data[(position + 2)..]);
+            if (marker is 0x01 or (>= 0xD0 and <= 0xD7))
+            {
+                position += 2; // Alone, without a length after it.
+                continue;
+            }
+
+            // The image begins, or ends, before its size has been said; or a length that does not even count itself.
+            var length = BinaryPrimitives.ReadUInt16BigEndian(data[(position + 2)..]);
+            if (marker is 0x00 or 0xD8 or 0xD9 or 0xDA || length < 2)
+            {
+                return null;
+            }
+
+            position += 2 + length;
         }
 
         return null;

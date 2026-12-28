@@ -51,6 +51,9 @@ public sealed class CalibrationStore(InventoryDbContext db) : ICalibrationStore
                     SET @number = @wanted;
                 IF @number IS NULL SELECT @number = MIN(Number) FROM app.CalibrationNumber WHERE PersonSid = {personSid} AND InstrumentId = {instrumentId};
                 IF @number IS NULL SELECT @number = MIN(Number) FROM app.CalibrationNumber WHERE ReservedUntil < {now};
+                -- Nobody has so many forms open: the number of the one opened first moves to this one, and that form will say so.
+                IF @number IS NULL AND (SELECT COUNT(*) FROM app.CalibrationNumber WHERE PersonSid = {personSid}) >= {RecordCalibration.MaximumReservations}
+                    SELECT TOP (1) @number = Number FROM app.CalibrationNumber WHERE PersonSid = {personSid} ORDER BY ReservedUntil, Number;
                 IF @number IS NULL SET @number = @last + 1;
 
                 UPDATE app.CalibrationNumber SET PersonSid = {personSid}, InstrumentId = {instrumentId}, ReservedUntil = {until} WHERE Number = @number;

@@ -190,7 +190,7 @@ else if (Model.Saved)
                 <div class="col-6">
                     <label class="form-label" for="ordine">In ordine di</label>
                     <select class="form-select" id="ordine" name="ordine">
-                        @foreach (var sort in Enum.GetValues<InstrumentSort>().Where(s => s != InstrumentSort.Urgency))
+                        @foreach (var sort in InstrumentSorts.Columns)
                         {
                             <option value="@sort" selected="@(sort == definition.Sort)">@Display.Label(sort)</option>
                         }

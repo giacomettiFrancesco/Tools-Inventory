@@ -21,6 +21,7 @@ public sealed class ActiveDirectory : IGroupDirectory, IPeopleDirectory
     private static readonly string[] PersonAttributes = ["objectGUID", "objectSid", "displayName", "sAMAccountName", "mail", "department", "userAccountControl"];
 
     private readonly IDirectoryHost _host;
+    private int _running;
 
     [SupportedOSPlatform("windows")]
     public ActiveDirectory()
@@ -32,6 +33,12 @@ public sealed class ActiveDirectory : IGroupDirectory, IPeopleDirectory
 
     /// <summary>For a whole request. The library has a time limit for each part of it but not for the sign-in, which can last four minutes.</summary>
     internal TimeSpan Limit { get; init; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// For everybody together, those already left to themselves included: their thread lasts as long as the sign-in. A domain controller
+    /// that works answers in a moment and never gets near it; with one that hangs, whoever comes next is told at once.
+    /// </summary>
+    internal int Together { get; init; } = 20;
 
     public async Task<IReadOnlyList<DirectoryGroup>> SearchGroupsAsync(string text, CancellationToken cancellationToken)
     {
@@ -130,18 +137,33 @@ public sealed class ActiveDirectory : IGroupDirectory, IPeopleDirectory
             throw new DirectoryUnavailableException("This server is not in a domain.");
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
+        if (Interlocked.Increment(ref _running) > Together)
+        {
+            Interlocked.Decrement(ref _running);
+            throw new DirectoryUnavailableException("Active Directory does not answer: too many requests are still waiting for it.");
+        }
+
         try
         {
             // The library has no asynchronous API. A thread of its own: with a domain controller that hangs, those of the site would run out.
+            // It is not cancelled before it starts, because it is what gives the place back.
             return await Task.Factory.StartNew(() =>
             {
-                using var connection = new LdapConnection(new LdapDirectoryIdentifier(domain, _host.Port)) { AuthType = AuthType.Kerberos, Timeout = Timeout };
-                connection.SessionOptions.ProtocolVersion = 3;
-                _host.Protect(connection.SessionOptions);
-                connection.SessionOptions.ReferralChasing = ReferralChasingOptions.None;
-                connection.Bind();
-                return work(connection);
-            }, cancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(Limit, cancellationToken);
+                try
+                {
+                    using var connection = new LdapConnection(new LdapDirectoryIdentifier(domain, _host.Port)) { AuthType = AuthType.Kerberos, Timeout = Timeout };
+                    connection.SessionOptions.ProtocolVersion = 3;
+                    _host.Protect(connection.SessionOptions);
+                    connection.SessionOptions.ReferralChasing = ReferralChasingOptions.None;
+                    connection.Bind();
+                    return work(connection);
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref _running);
+                }
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(Limit, cancellationToken);
         }
         catch (Exception error) when (error is LdapException or DirectoryException or TimeoutException)
         {
